@@ -195,7 +195,7 @@ impl BattleRuntime {
                         &pool,
                         catalog,
                         &mut self.determinism,
-                        context,
+                        settlement_context,
                     ),
                     commands.iter().cloned(),
                     device_operations,
@@ -211,7 +211,7 @@ impl BattleRuntime {
                     &pool,
                     catalog,
                     &mut self.determinism,
-                    context,
+                    settlement_context,
                 ),
                 commands.iter().cloned(),
                 device_operations,
@@ -226,10 +226,10 @@ impl BattleRuntime {
             .map(
                 |runtime_target_uid| crate::engine::skill::target::TargetContext {
                     runtime_target_uid,
-                    ..context
+                    ..settlement_context
                 },
             )
-            .unwrap_or(context);
+            .unwrap_or(settlement_context);
         let conduit = if ended_by_player {
             Default::default()
         } else {
@@ -254,7 +254,7 @@ impl BattleRuntime {
             &pool,
             catalog,
             &mut self.determinism,
-            context,
+            settlement_context,
             1,
             crate::engine::manager::emitter::UID,
         )
@@ -424,7 +424,7 @@ impl BattleRuntime {
                         &pool,
                         catalog,
                         &mut self.determinism,
-                        context,
+                        settlement_context,
                     ),
                     &promotions,
                     &defeated_defender_slots,
@@ -435,7 +435,7 @@ impl BattleRuntime {
                     &mut self.managers,
                     catalog,
                     &mut self.determinism,
-                    context,
+                    settlement_context,
                     &promotions,
                 )
             }
@@ -562,7 +562,7 @@ impl BattleRuntime {
                         &pool,
                         catalog,
                         &mut self.determinism,
-                        context,
+                        settlement_context,
                     ),
                     action_round,
                     choices,
@@ -607,7 +607,7 @@ impl BattleRuntime {
                                 &pool,
                                 catalog,
                                 &mut self.determinism,
-                                context,
+                                settlement_context,
                             ),
                             &round_end_promotions,
                             &defeated_defender_slots,
@@ -618,7 +618,7 @@ impl BattleRuntime {
                             &mut self.managers,
                             catalog,
                             &mut self.determinism,
-                            context,
+                            settlement_context,
                             &round_end_promotions,
                         )
                     }

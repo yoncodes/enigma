@@ -282,3 +282,50 @@ fn hero_round_interval_45100_counts_rounds_since_reserve_entry() {
     assert!(runtime.managers.buff.has_buff_id(-2, 119391031));
     assert!(!runtime.managers.buff.has_buff_id(-2, 119391032));
 }
+
+#[test]
+fn advance_round_records_active_round_as_entry_round_for_reserve_promotion() {
+    crate::test_support::init_config();
+    let entity = |uid, team, position, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(position),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut opening_defeated = entity(-1, 2, 1, 10_000);
+    opening_defeated.passive_skill = vec![116400140];
+    let mut opening_alive = entity(-2, 2, 2, 10_000);
+    opening_alive.passive_skill = vec![116400140];
+    let mut reserve = entity(-5, 2, -1, 10_000);
+    reserve.passive_skill = vec![116400140];
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        cur_round: Some(4),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 10_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![opening_defeated, opening_alive],
+            sub_entitys: vec![reserve],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    // Defeat -1 before resolving Round 4 so -5 promotes during Round 4 and then enters
+    // Round 5 start (nextRoundBeginStep) on its 2nd field round (Low Tide 119391032).
+    runtime.managers.hp.lose(-1, 10_000, 0, None).unwrap();
+    let reply = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    assert_eq!(reply.cur_round, Some(5));
+    assert_eq!(runtime.managers.entity.hero_round(-5, 4), 1);
+    assert_eq!(runtime.managers.entity.hero_round(-5, 5), 2);
+    assert!(runtime.managers.buff.has_buff_id(-5, 119391032));
+    assert!(!runtime.managers.buff.has_buff_id(-5, 119391031));
+    assert!(runtime.managers.buff.has_buff_id(-2, 119391031));
+    assert!(!runtime.managers.buff.has_buff_id(-2, 119391032));
+}
