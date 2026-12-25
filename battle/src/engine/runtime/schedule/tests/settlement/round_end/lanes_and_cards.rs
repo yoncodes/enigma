@@ -801,3 +801,80 @@ fn wangqi_return_uses_its_lifecycle_frame_after_final_settlement() {
         Some(0)
     );
 }
+
+#[test]
+fn after_ai_round_end_summary_excludes_defenders_defeated_before_small_round_end() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    entity_type: Some(2),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(1),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        buff_id: Some(4150001),
+                        layer: Some(10),
+                        count: Some(1),
+                        uid: Some(1),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    entity_type: Some(2),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let outcome = run_after_ai_round_end_with_summary(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-1), 0);
+    assert_eq!(managers.hp.current(-2), 1_000);
+    assert_eq!(outcome.living_defenders_at_small_round_end, 1);
+}

@@ -341,6 +341,12 @@ fn run_duration_advances_for_event(
     drain::run_command_group(managers, pool, catalog, determinism, context, ops)
 }
 
+pub struct AfterAiRoundEndOutcome {
+    pub steps: DrainResult,
+    pub living_defenders_at_small_round_end: usize,
+}
+
+#[cfg(test)]
 pub fn run_after_ai_round_end(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -348,13 +354,48 @@ pub fn run_after_ai_round_end(
     determinism: &mut RoundDeterminism,
     context: TargetContext,
 ) -> Result<DrainResult, DrainError> {
+    Ok(run_after_ai_round_end_with_summary(managers, pool, catalog, determinism, context)?.steps)
+}
+
+pub fn run_after_ai_round_end_with_summary(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<AfterAiRoundEndOutcome, DrainError> {
     let (mut result, settled_buffs) =
         run_defender_settlement(managers, pool, catalog, determinism, context)?;
+    let living_defenders_at_small_round_end = living_main_defender_count(pool, managers);
     append(
         &mut result,
         run_round_end_transition(managers, pool, catalog, determinism, context, settled_buffs)?,
     );
-    Ok(result)
+    Ok(AfterAiRoundEndOutcome {
+        steps: result,
+        living_defenders_at_small_round_end,
+    })
+}
+
+fn living_main_defender_count(pool: &TargetPool, managers: &BattleManagers) -> usize {
+    let mut main_uids = pool
+        .defender_main
+        .iter()
+        .filter(|entity| managers.hp.current(entity.uid) > 0)
+        .map(|entity| entity.uid)
+        .collect::<Vec<_>>();
+    for uid in managers.entity.ordered_uids() {
+        if !main_uids.contains(&uid)
+            && managers.hp.current(uid) > 0
+            && managers.entity.team_type(uid)
+                == Some(crate::engine::fight::rules::Side::Defender.team_type())
+            && managers.entity.roster_lane(uid)
+                == Some(crate::engine::manager::entity::RosterLane::Main)
+        {
+            main_uids.push(uid);
+        }
+    }
+    main_uids.len()
 }
 
 pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleManagers) -> Vec<i64> {

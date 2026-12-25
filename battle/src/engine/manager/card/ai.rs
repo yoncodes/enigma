@@ -16,6 +16,7 @@ use crate::engine::{
 
 use super::pool::{active_enemy_entities, active_player_uids, card_for};
 
+#[cfg(test)]
 pub fn generate_ai_deck<R: Rng + ?Sized>(
     fight: &Fight,
     ex_point: &ExPointManager,
@@ -23,7 +24,24 @@ pub fn generate_ai_deck<R: Rng + ?Sized>(
     extra_actions: i32,
     rng: &mut R,
 ) -> Vec<CardInfo> {
-    let target_count = generated_ai_action_count(fight, ex_point, eureka, extra_actions);
+    generate_ai_deck_with_enemy_floor(fight, ex_point, eureka, extra_actions, 0, rng)
+}
+
+pub(crate) fn generate_ai_deck_with_enemy_floor<R: Rng + ?Sized>(
+    fight: &Fight,
+    ex_point: &ExPointManager,
+    eureka: &EurekaManager,
+    extra_actions: i32,
+    enemy_count_floor: usize,
+    rng: &mut R,
+) -> Vec<CardInfo> {
+    let target_count = generated_ai_action_count_with_enemy_floor(
+        fight,
+        ex_point,
+        eureka,
+        extra_actions,
+        enemy_count_floor,
+    );
     if target_count == 0 {
         return Vec::new();
     }
@@ -94,17 +112,31 @@ pub fn generate_ai_deck<R: Rng + ?Sized>(
     cards
 }
 
+#[cfg(test)]
 pub(crate) fn generated_ai_action_count(
     fight: &Fight,
     ex_point: &ExPointManager,
     eureka: &EurekaManager,
     extra_actions: i32,
 ) -> usize {
+    generated_ai_action_count_with_enemy_floor(fight, ex_point, eureka, extra_actions, 0)
+}
+
+pub(crate) fn generated_ai_action_count_with_enemy_floor(
+    fight: &Fight,
+    ex_point: &ExPointManager,
+    eureka: &EurekaManager,
+    extra_actions: i32,
+    enemy_count_floor: usize,
+) -> usize {
     if active_player_uids(fight).is_empty() {
         return 0;
     }
     let enemies = active_enemy_entities(fight);
-    let enemy_count = enemies.len();
+    if enemies.is_empty() {
+        return 0;
+    }
+    let enemy_count = enemies.len().max(enemy_count_floor);
     let ready_ult_count = enemies
         .iter()
         .filter(|entity| ready_ultimate(entity, ex_point, eureka).is_some())
