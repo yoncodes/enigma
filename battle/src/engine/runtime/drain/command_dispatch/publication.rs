@@ -207,21 +207,29 @@ pub(super) fn record(
                 crate::engine::runtime::change::BattleChange::Clue(clues.clone()),
             );
             if let Some(ex_point) = ex_point {
-                let target_frame = if frame_path.len() > 1
-                    && matches!(
-                        crate::engine::runtime::record::frame_at(&result.frames, frame_path).owner,
-                        crate::engine::runtime::record::FrameOwner::Skill { .. }
-                    ) {
-                    &frame_path[..frame_path.len() - 1]
-                } else {
-                    frame_path
-                };
+                let target_frame = clue_ex_point_frame(&result.frames, frame_path, ex_point);
                 push_change(
                     &mut result.frames,
                     target_frame,
                     crate::engine::runtime::change::BattleChange::ExPoint(*ex_point),
                 );
             }
+        }
+        RuleOutcome::ExPoint(ex_point)
+            if matches!(
+                ex_point,
+                crate::engine::manager::ex_point::ExPointChanges::Value { change, .. }
+                    if change.kind == crate::engine::manager::ex_point::ExPointKind::Clue
+                        && change.config_effect == 0
+                        && change.applied_delta != 0
+            ) =>
+        {
+            let target_frame = clue_ex_point_frame(&result.frames, frame_path, ex_point);
+            push_change(
+                &mut result.frames,
+                target_frame,
+                crate::engine::runtime::change::BattleChange::ExPoint(*ex_point),
+            );
         }
         _ => {
             for change in outcome.changes() {
@@ -804,4 +812,28 @@ pub(super) fn dispatch_after(
     }
 
     Ok(reactions)
+}
+
+fn clue_ex_point_frame<'a>(
+    frames: &[SemanticFrame],
+    frame_path: &'a [usize],
+    ex_point: &crate::engine::manager::ex_point::ExPointChanges,
+) -> &'a [usize] {
+    if frame_path.len() > 1
+        && matches!(
+            crate::engine::runtime::record::frame_at(frames, frame_path).owner,
+            crate::engine::runtime::record::FrameOwner::Skill { .. }
+        )
+        && matches!(
+            ex_point,
+            crate::engine::manager::ex_point::ExPointChanges::Value { change, .. }
+                if change.kind == crate::engine::manager::ex_point::ExPointKind::Clue
+                    && change.config_effect == 0
+                    && change.applied_delta != 0
+        )
+    {
+        &frame_path[..frame_path.len() - 1]
+    } else {
+        frame_path
+    }
 }
