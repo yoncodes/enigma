@@ -578,13 +578,13 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
     let mut determinism = RoundDeterminism::default();
     determinism.enqueue_random_buffs([4150001, 300704]);
     let ops = emit_all_ops(
-        invocation,
+        invocation.clone(),
         &managers,
         &pool,
         &attack_target_catalog,
         &mut determinism,
         TargetContext::default(),
-        &SkillOpTrigger::Event(event),
+        &SkillOpTrigger::Event(event.clone()),
     )
     .unwrap();
     let granted: Vec<(i64, i32, Option<i32>)> = ops
@@ -597,6 +597,34 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         })
         .collect();
     assert_eq!(granted, vec![(-2, 4150001, Some(5)), (-1, 300704, None)]);
+
+    let non_attack_event = match event {
+        BattleEvent::SkillAction(mut action) => {
+            action.is_attack = false;
+            action.target_uids = vec![10];
+            action.attacked_target_uids.clear();
+            BattleEvent::SkillAction(action)
+        }
+        other => other,
+    };
+    let mut non_attack_determinism = RoundDeterminism::default();
+    non_attack_determinism.enqueue_random_buffs([4150001]);
+    let non_attack_ops = emit_all_ops(
+        invocation,
+        &managers,
+        &pool,
+        &attack_target_catalog,
+        &mut non_attack_determinism,
+        TargetContext::default(),
+        &SkillOpTrigger::Event(non_attack_event),
+    )
+    .unwrap();
+    assert!(
+        !non_attack_ops
+            .iter()
+            .any(|op| matches!(op, RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(_))))),
+        "non-attack action must not grant AttackTargets (204) debuffs: {non_attack_ops:?}"
+    );
 }
 
 #[test]

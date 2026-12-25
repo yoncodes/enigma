@@ -460,7 +460,10 @@ pub(super) fn emit(
                     && slot.target.code == ALL_ENEMIES_TARGET_CODE
                     && slot.target.raw.is_empty()
                     && managers.fight_version() == FightVersion::V7));
-        let event_targets = if condition_uses_hit_targets && slot.target.code != SOURCE_TARGET_CODE
+        let uses_attack_targets = !slot.target_from_condition
+            && crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code);
+        let event_targets = if (condition_uses_hit_targets || uses_attack_targets)
+            && slot.target.code != SOURCE_TARGET_CODE
         {
             selected_event.and_then(active_skill_hit_targets)
         } else if condition_uses_active_skill_targets && uses_action_targets {
