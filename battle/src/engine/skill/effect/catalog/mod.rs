@@ -309,6 +309,46 @@ impl SkillEffectCatalog {
         marks
     }
 
+    // (skill, trigger_skill_id, random opcode, mark) for "active cast of specific skill, chance to add a mark" reactions.
+    pub fn active_use_skill_id_chance_marks(&self) -> Vec<(i32, i32, i32, i32)> {
+        let mut marks = self
+            .effects
+            .values()
+            .map(|entry| &entry.parsed)
+            .flat_map(|effect| {
+                effect.slots.iter().flat_map(move |slot| {
+                    let trigger_ids = query::find(&slot.conditions, &|condition| {
+                        matches!(condition.kind, ParsedConditionKind::ActiveSkillId(_))
+                    })
+                    .and_then(|condition| {
+                        if let ParsedConditionKind::ActiveSkillId(ids) = &condition.kind {
+                            Some(ids.as_slice())
+                        } else {
+                            None
+                        }
+                    });
+                    let random = query::find(&slot.conditions, &query::is_random);
+                    let buff_id = (slot.behavior.spec.kind == BehaviorKind::AddBuff)
+                        .then(|| slot.behavior.arg(0).filter(|id| *id > 0))
+                        .flatten();
+                    if let (Some(ids), Some(random), Some(buff_id)) =
+                        (trigger_ids, random, buff_id)
+                    {
+                        ids.iter()
+                            .copied()
+                            .map(|trigger_id| (effect.skill_id, trigger_id, random.opcode, buff_id))
+                            .collect::<Vec<_>>()
+                    } else {
+                        Vec::new()
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        marks.sort_unstable();
+        marks.dedup();
+        marks
+    }
+
     pub fn round_end_ultimate_chance(&self, skill_id: i32) -> Option<i32> {
         self.round_end_ultimate_check(skill_id)
             .map(|(_, opcode)| opcode)
