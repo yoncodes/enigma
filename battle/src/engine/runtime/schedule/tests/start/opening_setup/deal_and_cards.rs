@@ -1,0 +1,617 @@
+use super::*;
+
+#[test]
+fn opening_cards_exist_before_card_setup_rules_run() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+
+                passive_skill: vec![100],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(
+            BehaviorSpec::new(60189, "AddEnergyToCard"),
+            vec![1, -1, 2],
+            Vec::new(),
+        ),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 106,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::CardSetup),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![slot],
+    });
+
+    let (result, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(200),
+                card_effect: Some(1),
+                energy: Some(0),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 30,
+        },
+        1,
+    )
+    .unwrap();
+
+    let card_outcomes = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => Some(changes.as_ref()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        card_outcomes
+            .iter()
+            .map(|change| change.kind)
+            .collect::<Vec<_>>(),
+        vec![
+            crate::engine::manager::card::CardChangeKind::Setup,
+            crate::engine::manager::card::CardChangeKind::EnergyChanged,
+            crate::engine::manager::card::CardChangeKind::Composed,
+        ]
+    );
+    assert_eq!(managers.card.hand()[0].energy, Some(2));
+    assert_eq!(managers.card.deck_num(), 30);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(
+        steps.first().unwrap().act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Enterfightdeal as i32)
+    );
+    assert_eq!(steps[1].act_effect.len(), 2);
+    assert!(steps[1].act_effect.iter().all(|effect| {
+        effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Carddecknum as i32)
+            && effect.effect_num == Some(30)
+    }));
+    assert_eq!(
+        steps.last().unwrap().act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Carddecknum as i32)
+    );
+}
+
+#[test]
+fn opening_raw_deal_uses_surplus_cards_to_refill_composed_slots() {
+    init_config();
+    let entity = |uid, position, first, second| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(1),
+        current_hp: Some(100),
+        skill_group1: vec![first, first + 1, first + 2],
+        skill_group2: vec![second, second + 1, second + 2],
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 100, 200), entity(20, 2, 300, 400)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let raw_deal = vec![
+        card(10, 200),
+        card(10, 200),
+        card(10, 200),
+        card(20, 300),
+        card(20, 300),
+        card(20, 400),
+        card(10, 200),
+    ];
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let (_, dealt) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: raw_deal.clone(),
+            draw_pile: Vec::new(),
+            deck_num: 32,
+        },
+        5,
+    )
+    .unwrap();
+
+    assert_eq!(dealt, raw_deal);
+    assert_eq!(
+        managers
+            .card
+            .refilled()
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![400, 200]
+    );
+    assert_eq!(managers.card.normal_hand_len(), 5);
+    assert_eq!(
+        managers
+            .card
+            .hand()
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![201, 200, 301, 400, 200]
+    );
+    assert_eq!(managers.card.deck_num(), 32);
+}
+
+#[test]
+fn opening_ai_hand_compose_emits_bare_ex_point_after_opening_deal_and_before_final_deck_count() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![100, 101],
+                skill_group2: vec![200, 201],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                skill_group1: vec![300, 301],
+                skill_group2: vec![400, 401],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "OpeningAiHand"),
+                },
+                cards: vec![
+                    card(-1, 300),
+                    card(-1, 300),
+                    card(-1, 400),
+                    card(-1, 300),
+                    card(-1, 400),
+                    card(-1, 300),
+                    card(-1, 400),
+                    card(-1, 300),
+                ],
+            },
+        ))
+        .unwrap();
+
+    let (result, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: vec![card(10, 100), card(10, 200), card(10, 100), card(10, 200)],
+            draw_pile: Vec::new(),
+            deck_num: 16,
+        },
+        4,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-1), 1);
+    assert_eq!(
+        managers.card.ai_hand_len(),
+        crate::engine::manager::card::DEFENDER_HAND_SIZE - 1
+    );
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let enter_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect
+                .iter()
+                .any(|e| e.effect_type == Some(EffectType::Enterfightdeal as i32))
+        })
+        .expect("ENTERFIGHTDEAL step");
+    let ex_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|e| {
+                e.effect_type == Some(EffectType::Expointchange as i32)
+                    && e.target_id == Some(-1)
+                    && e.effect_num == Some(1)
+            })
+        })
+        .expect("opening defender EXPOINTCHANGE step");
+    let final_deck_idx = steps
+        .iter()
+        .rposition(|step| {
+            step.act_effect
+                .iter()
+                .any(|e| e.effect_type == Some(EffectType::Carddecknum as i32))
+        })
+        .expect("final CARDDECKNUM step");
+    assert!(enter_idx < ex_idx && ex_idx < final_deck_idx);
+}
+
+#[test]
+fn opening_setup_applies_the_configured_fourth_ally_limit_before_dealing() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: (0..4)
+                .map(|index| FightEntityInfo {
+                    uid: Some(index + 1),
+                    position: Some(index as i32 + 1),
+                    career: Some(if index == 3 { 101 } else { 6 }),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: (index == 3).then_some(40).into_iter().collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .battle_rule
+        .extend_owned_skills([crate::engine::fight::rules::OwnedBattleSkill {
+            owner_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+            skill_id: 1163852001,
+        }]);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(1, "AddBuff", vec![31490001]),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 5,
+        type_name: "EnterFight".to_owned(),
+        kind: ParsedConditionKind::Lifecycle(
+            crate::engine::skill::condition::lifecycle::LifecycleMode::EnterFight,
+        ),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    let mut catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [1163852001], std::iter::empty());
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 40,
+        slots: vec![slot],
+    });
+    let card = |skill_id| CardInfo {
+        uid: Some(1),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let opening = [
+        31070111, 31280121, 31070121, 31430121, 31430111, 31280111, 31070111, 31446011, 31446011,
+        31070121, 31430111,
+    ]
+    .into_iter()
+    .map(card)
+    .collect::<Vec<_>>();
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_card_draws(opening[8..].to_vec());
+
+    let (start, dealt) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: opening[..8].to_vec(),
+            draw_pile: opening[8..].to_vec(),
+            deck_num: 48,
+        },
+        8,
+    )
+    .unwrap();
+
+    assert!(
+        managers
+            .buff
+            .active_for(4)
+            .any(|buff| buff.buff_id == Some(1163852002))
+    );
+    assert_eq!(
+        crate::engine::mechanic::card::CardMechanic.normal_hand_limit(8, &managers, &pool),
+        11
+    );
+    assert_eq!(dealt, opening);
+    assert_eq!(managers.card.normal_hand_len(), 11);
+    assert_eq!(managers.card.deck_num(), 46);
+    let steps = crate::engine::packet::timeline::project_test(&start.frames).unwrap();
+    assert_eq!(
+        steps
+            .iter()
+            .flat_map(|step| &step.act_effect)
+            .filter(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Carddecknum as i32)
+            })
+            .filter_map(|effect| effect.effect_num)
+            .collect::<Vec<_>>(),
+        vec![48, 46, 46]
+    );
+}
+
+#[test]
+fn start_schedule_runs_the_leading_round_start_lane() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                passive_skill: vec![40],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 100,
+        type_name: "None".to_owned(),
+        kind: ParsedConditionKind::None(NoneMode::RoundStart),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 40,
+        slots: vec![slot],
+    });
+
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(10), 1);
+}
+
+#[test]
+fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
+    use crate::engine::{
+        manager::card::{CardCommand, CardDealAiHand},
+        skill::{
+            condition::parse_conditions,
+            effect::{ParsedBehavior, ParsedSkillEffect, SkillEffectSlot},
+            rule::route::ConditionRoute,
+            target::TargetRequest,
+        },
+    };
+    use sonettobuf::CardInfo;
+
+    init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                passive_skill: vec![9105, 9106],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                ex_point_type: Some(0),
+                skill_group1: vec![300, 301],
+                skill_group2: vec![400, 401],
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let make_slot = |condition_expr: &str, buff_id: i32| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![buff_id]),
+            TargetRequest {
+                code: 103,
+                raw: Vec::new(),
+            },
+        );
+        slot.condition_target = TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        };
+        slot.conditions = parse_conditions(db, condition_expr);
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9105,
+        slots: vec![make_slot("105", 30650204)],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 9106,
+        slots: vec![make_slot("106", 103374118)],
+    });
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    // Two identical adjacent AI cards compose at opening, granting defender -1 +1 ExPoint.
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::DealAiHand(CardDealAiHand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "OpeningAiHand"),
+            },
+            cards: vec![
+                card(-1, 300),
+                card(-1, 300),
+                card(-1, 400),
+                card(-1, 300),
+                card(-1, 400),
+                card(-1, 300),
+                card(-1, 400),
+                card(-1, 300),
+            ],
+        }))
+        .unwrap();
+
+    let (opening, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    let stage_105 = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 30650204),
+        )
+        .expect("Stage 105 (AfterRoundStart) rule must execute");
+    let ai_compose_ex = opening
+        .events
+        .iter()
+        .position(|event| {
+            matches!(
+                event,
+                BattleEvent::ExPointChanged(change)
+                    if change.target_uid == -1
+                        && change.origin.key.type_name == "OpeningAiHandCompose"
+            )
+        })
+        .expect("opening AI hand composition must grant +1 ExPoint to defender");
+    let stage_106 = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 103374118),
+        )
+        .expect("Stage 106 (CardSetup) rule must execute");
+
+    assert!(
+        stage_105 < ai_compose_ex && ai_compose_ex < stage_106,
+        "expected AfterRoundStart (105) < opening AI compose ExPoint < CardSetup (106), got {stage_105}, {ai_compose_ex}, {stage_106}"
+    );
+}
