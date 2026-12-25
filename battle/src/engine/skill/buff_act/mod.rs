@@ -65,6 +65,7 @@ pub mod contract_cast_channel;
 pub mod control_team_injury_count_round;
 pub mod count_continue_channel;
 pub mod create_additional_damage;
+pub mod create_hero_cards;
 pub mod create_max_hp_additional_damage_and_remove;
 pub mod create_sovereign_card;
 pub mod create_temp_card;

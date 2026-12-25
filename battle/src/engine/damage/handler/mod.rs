@@ -745,8 +745,8 @@ impl Handler {
                                 is_crit,
                                 career_restraint: restrains_target_either(
                                     context.managers.catalog(),
-                                    context.modifiers.attack_career.unwrap_or(source.career),
-                                    context.modifiers.additional_attack_career,
+                                    target_modifiers.attack_career.unwrap_or(source.career),
+                                    target_modifiers.additional_attack_career,
                                     target,
                                 ),
                                 reduce_hp: 0,
