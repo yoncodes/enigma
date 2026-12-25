@@ -866,3 +866,89 @@ fn after_damage_use_skill_star_6208_inherits_multi_targets_and_supports_rank_one
     dispatch(&mut managers, 11, vec![-1], 1, 1);
     assert_eq!(managers.ex_point.get(11), 2);
 }
+
+#[test]
+fn apply_event_context_sets_and_clears_judged_skill_rank_for_use_big_skill_like_3_rank() {
+    use crate::engine::{
+        event::payload::BattleEvent,
+        skill::action::{SkillActionEvent, SkillPhase},
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ex_skill: Some(31040131),
+                buffs: vec![BuffInfo {
+                    uid: Some(1),
+                    buff_id: Some(30870303),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let make_event = |skill_id, rank| {
+        BattleEvent::SkillAction(SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: Default::default(),
+            source_uid: 10,
+            card_index: 1,
+            skill_id,
+            target_uid: 10,
+            target_uids: vec![10],
+            attacked_target_uids: Vec::new(),
+            phase: SkillPhase::Immediate,
+            skill_slot: 3,
+            is_attack: false,
+            rank,
+            skill_type: 0,
+            effect_tag: 0,
+            assassinate: false,
+            ignore_riposte: false,
+            damage_amount: 0,
+            kill_count: 0,
+            crit_count: 0,
+            guard_break_count: 0,
+            additional_moxie: 0,
+            extra_skill_kind: 0,
+            mode: SkillExecutionMode::Active,
+            teammate_injury_count: 0,
+            teammate_injury_count_not_reset: 0,
+            team_injury_count_round: 0,
+            card_enchants: Vec::new(),
+            buff_additions: Box::default(),
+        })
+    };
+
+    let mut context = TargetContext::default();
+    crate::engine::runtime::skill::invoke::apply_event_context(
+        &managers,
+        &catalog,
+        &mut context,
+        &make_event(31040131, 0),
+    );
+    assert_eq!(context.judged_skill_rank, Some(3));
+
+    // A subsequent ranked cast must clear any prior judged_skill_rank rather than leaking Some(3).
+    crate::engine::runtime::skill::invoke::apply_event_context(
+        &managers,
+        &catalog,
+        &mut context,
+        &make_event(31040122, 2),
+    );
+    assert_eq!(context.judged_skill_rank, None);
+}

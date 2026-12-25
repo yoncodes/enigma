@@ -88,6 +88,35 @@ impl CardManager {
         self.resolving_ranks().fold(0, i32::saturating_add)
     }
 
+    pub fn total_resolving_rank_with_judged(
+        &self,
+        judge_ultimate: impl Fn(i64, i32) -> Option<i32>,
+    ) -> i32 {
+        let played = self
+            .played
+            .iter()
+            .map(|played| match self.card_skill_rank(&played.card) {
+                0 => played
+                    .ultimate_rank
+                    .or_else(|| judge_ultimate(played.caster_uid, played.skill_id))
+                    .unwrap_or_default(),
+                rank => rank,
+            });
+        let queued =
+            self.queued_use_cards
+                .iter()
+                .map(|queued| match self.card_skill_rank(&queued.card) {
+                    0 => queued
+                        .card
+                        .uid
+                        .zip(queued.card.skill_id)
+                        .and_then(|(uid, skill_id)| judge_ultimate(uid, skill_id))
+                        .unwrap_or_default(),
+                    rank => rank,
+                });
+        played.chain(queued).fold(0, i32::saturating_add)
+    }
+
     pub fn resolve_played_ranks(&mut self) -> Vec<CardRankChange> {
         let catalog = self.deck.catalog();
         let history = &mut self.played_history;

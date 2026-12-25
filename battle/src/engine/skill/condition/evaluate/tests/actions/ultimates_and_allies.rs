@@ -571,6 +571,56 @@ fn ally_ultimate_and_summon_selectors_use_runtime_owners() {
 }
 
 #[test]
+fn use_specific_skill_group_5_rank_3_matches_judged_rank_3_ultimate() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ex_skill: Some(31040131),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let rank_3 = exact_condition(66203, "UseSpecificSkill", &["5", "3"]);
+
+    assert!(!condition_matches(
+        &rank_3,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 31040131,
+            active_skill_rank: 0,
+            judged_skill_rank: None,
+            ..Default::default()
+        },
+    ));
+    assert!(condition_matches(
+        &rank_3,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 31040131,
+            active_skill_rank: 0,
+            judged_skill_rank: Some(3),
+            ..Default::default()
+        },
+    ));
+}
+
+#[test]
 fn divination_attack_type_rejects_nonattacking_mass_actions() {
     init_config();
     let condition = exact_condition(500212, "SkillType", &["2"]);

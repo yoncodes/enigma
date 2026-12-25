@@ -540,8 +540,18 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
             let [rate, power_id] = behavior.args.as_slice() else {
                 return None;
             };
-            let delta = (i64::from(context.managers.card.total_resolving_rank()) * i64::from(*rate)
-                / 1000)
+            let total_rank =
+                context
+                    .managers
+                    .card
+                    .total_resolving_rank_with_judged(|uid, skill_id| {
+                        crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                            context.managers,
+                            uid,
+                            skill_id,
+                        )
+                    });
+            let delta = (i64::from(total_rank) * i64::from(*rate) / 1000)
                 .clamp(0, i64::from(i32::MAX)) as i32;
             Some(
                 (delta > 0)

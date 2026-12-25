@@ -291,17 +291,23 @@ fn specific_skill_matches(
     context: TargetContext,
 ) -> bool {
     pool.entity(source_uid).is_some_and(|source| {
+        let ultimate_as_rank3 =
+            source.ex_skill == context.active_skill_id && context.judged_skill_rank == Some(3);
         let matches_group = match group {
             0 | 4 | 5 => {
                 source.skill_group1.contains(&context.active_skill_id)
                     || source.skill_group2.contains(&context.active_skill_id)
+                    || ultimate_as_rank3
             }
             1 => source.skill_group1.contains(&context.active_skill_id),
             2 => source.skill_group2.contains(&context.active_skill_id),
             3 => source.ex_skill == context.active_skill_id,
             _ => false,
         };
-        matches_group && (rank <= 0 || context.active_skill_rank == rank)
+        let effective_rank = context
+            .judged_skill_rank
+            .unwrap_or(context.active_skill_rank);
+        matches_group && (rank <= 0 || effective_rank == rank)
     })
 }
 
