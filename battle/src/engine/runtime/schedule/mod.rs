@@ -571,7 +571,12 @@ fn run_ai_actions_for_round_body(
                 Some(_) => None,
                 None if matches!(
                     managers.entity.roster_lane(choice.source_uid),
-                    Some(RosterLane::Replaced | RosterLane::Inactive)
+                    Some(
+                        RosterLane::Reserve
+                            | RosterLane::RetiringReserve
+                            | RosterLane::Replaced
+                            | RosterLane::Inactive
+                    )
                 ) =>
                 {
                     None

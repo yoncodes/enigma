@@ -412,3 +412,96 @@ fn allied_extra_round_settles_defeated_invalidation_and_alive_moxie_without_cast
         vec![(Some(-6), Some(1)), (Some(-5), Some(1))]
     );
 }
+
+#[test]
+fn defeated_defender_promoted_to_reserve_does_not_gain_moxie_on_cardinvalid() {
+    init_config();
+    let attacker =
+        crate::engine::fight::defender::Defender::test_monster(251417, 10, 1, 1).unwrap();
+    let mut defeated =
+        crate::engine::fight::defender::Defender::test_monster(251417, -2, 1, 2).unwrap();
+    defeated.current_hp = Some(0);
+    defeated.ex_point = Some(3);
+    let mut reserve =
+        crate::engine::fight::defender::Defender::test_monster(251417, -4, -1, 2).unwrap();
+    reserve.ex_point = Some(0);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defeated],
+            sub_entitys: vec![reserve],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let promoted = managers.entity.promote_reserves(&managers.hp);
+    assert_eq!(promoted.len(), 1);
+    assert_eq!(
+        managers.entity.roster_lane(-2),
+        Some(crate::engine::manager::entity::RosterLane::Reserve)
+    );
+    let cards = vec![CardInfo {
+        uid: Some(-2),
+        skill_id: Some(251401),
+        target_uid: Some(10),
+        ..Default::default()
+    }];
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "DefeatedReserveCardInvalidTest"),
+                },
+                cards: cards.clone(),
+            },
+        ))
+        .unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [251401], []);
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_ai_actions(
+        &fight,
+        BattleAccess {
+            managers: &mut managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            context: TargetContext::default(),
+        },
+        vec![AiSkillChoice {
+            source_uid: -2,
+            skill_id: 251401,
+            target_uid: 10,
+        }],
+        &[],
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-2), 3);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let card_invalids = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
+        })
+        .count();
+    let moxie_changes = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+        })
+        .count();
+    assert_eq!(card_invalids, 1);
+    assert_eq!(moxie_changes, 0);
+}
