@@ -156,4 +156,21 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn buff_type_116400010_replaces_across_ranks() {
+        crate::test_support::init_config();
+        assert!(replaces_rank(116400010));
+        for buff_id in [116400010, 116400011, 116400012, 116400013] {
+            let policy = super::super::BuffPolicy::try_for_buff_id(buff_id).expect("policy");
+            assert_eq!(
+                policy.match_existing,
+                super::super::ExistingBuffMatch::SameType
+            );
+            assert_eq!(
+                policy.on_duplicate,
+                super::super::DuplicateGrant::ReplaceExisting
+            );
+        }
+    }
 }

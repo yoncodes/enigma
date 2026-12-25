@@ -12,11 +12,8 @@ use crate::engine::{
     },
 };
 
-pub fn supports_skill_slots(skill_slots: &[i32]) -> bool {
-    !skill_slots.is_empty()
-        && skill_slots
-            .iter()
-            .all(|skill_slot| (1..=2).contains(skill_slot))
+pub fn supports_non_ultimate_damage_types(selectors: &[i32]) -> bool {
+    !selectors.is_empty() && selectors.iter().all(|selector| (1..=2).contains(selector))
 }
 
 pub fn supports_damage_types(selectors: &[i32]) -> bool {

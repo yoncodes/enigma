@@ -191,7 +191,7 @@ buff_act_definitions! {
     (505, "DodgeSpecSkill") => DodgeSpecSkill, effect_time_subscription: false,
         events: [EventKind::SkillEffectStarted],
         scoped_runtime: |context| buff_act::dodge_spec_skill::rule_ops(context.managers, context.subscriber, context.event?),
-        supports: buff_act::dodge_spec_skill::supports_skill_slots, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(505, "DodgeSpecSkill"), &[EffectType::Dodgespecskill as i32]));
+        supports: buff_act::dodge_spec_skill::supports_non_ultimate_damage_types, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(505, "DodgeSpecSkill"), &[EffectType::Dodgespecskill as i32]));
     (507, "DodgeSpecSkill2") => DodgeDamageType, effect_time_subscription: false,
         events: [EventKind::AllyAction, EventKind::BuffFeatureTriggered],
         scoped_runtime: |context| buff_act::dodge_spec_skill::rule_ops(context.managers, context.subscriber, context.event?),

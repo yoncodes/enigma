@@ -7,9 +7,9 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 #[test]
 fn exact_dodge_argument_domains_are_distinct() {
-    assert!(supports_skill_slots(&[1, 2]));
-    assert!(!supports_skill_slots(&[1, 2, 3]));
-    assert!(!supports_skill_slots(&[]));
+    assert!(supports_non_ultimate_damage_types(&[1, 2]));
+    assert!(!supports_non_ultimate_damage_types(&[1, 2, 3]));
+    assert!(!supports_non_ultimate_damage_types(&[]));
     assert!(supports_damage_types(&[1, 2, 3]));
     assert!(!supports_damage_types(&[3]));
     assert!(!supports_damage_types(&[2, 3]));
@@ -17,7 +17,7 @@ fn exact_dodge_argument_domains_are_distinct() {
 }
 
 #[test]
-fn skill_slot_and_damage_type_dodges_are_not_collapsed() {
+fn dodge_spec_skill_and_damage_type_dodges_are_not_collapsed() {
     crate::test_support::init_config();
     let entity = |uid, buff_id| FightEntityInfo {
         uid: Some(uid),
