@@ -200,6 +200,29 @@ pub(super) fn record(
                 hits,
             )?;
         }
+        RuleOutcome::Clue { clues, ex_point } => {
+            push_change(
+                &mut result.frames,
+                frame_path,
+                crate::engine::runtime::change::BattleChange::Clue(clues.clone()),
+            );
+            if let Some(ex_point) = ex_point {
+                let target_frame = if frame_path.len() > 1
+                    && matches!(
+                        crate::engine::runtime::record::frame_at(&result.frames, frame_path).owner,
+                        crate::engine::runtime::record::FrameOwner::Skill { .. }
+                    ) {
+                    &frame_path[..frame_path.len() - 1]
+                } else {
+                    frame_path
+                };
+                push_change(
+                    &mut result.frames,
+                    target_frame,
+                    crate::engine::runtime::change::BattleChange::ExPoint(*ex_point),
+                );
+            }
+        }
         _ => {
             for change in outcome.changes() {
                 if entry_halo_fanout
