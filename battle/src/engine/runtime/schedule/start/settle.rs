@@ -408,8 +408,6 @@ fn settle_round_start_with_cues(
     if policy.track_scheduled_death_card_cleanup {
         pre_sync_defeated.extend(settled_death_uids(&split_losses));
     }
-    append(&mut fight_steps, conditions.result);
-    append(&mut fight_steps, split_losses);
     let damage_heal_settlement = run_round_start_damage_heal_settlement(
         managers,
         pool,
@@ -418,8 +416,30 @@ fn settle_round_start_with_cues(
         context,
         Side::Attacker.team_type(),
     )?;
+    let leading_loss_reactions = if damage_heal_settlement.outcomes.is_empty()
+        && damage_heal_settlement
+            .frames
+            .iter()
+            .all(|frame| frame.items.is_empty())
+        && split_losses.frames.last().is_some_and(|frame| {
+            frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
+        }) {
+        split_losses.frames.pop()
+    } else {
+        None
+    };
+    append(&mut fight_steps, conditions.result);
+    append(&mut fight_steps, split_losses);
     append(&mut fight_steps, damage_heal_settlement);
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
+    if let Some(loss_reactions) = leading_loss_reactions {
+        settlement
+            .frames
+            .first_mut()
+            .expect("round-start settlement phase has a root")
+            .items
+            .extend(loss_reactions.items);
+    }
     let buff_setup = drain::run_buff_act_setup_stage_for_owners(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         SetupStage::RoundStart,

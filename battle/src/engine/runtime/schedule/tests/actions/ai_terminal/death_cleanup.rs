@@ -630,12 +630,31 @@ fn version_seven_round_start_loss_death_cleans_cards_after_settlement_and_before
     assert!(position(RoundPhase::EntityCardCleanup) < position(RoundPhase::RoundStartSync));
 
     let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
-    assert!(steps.iter().any(|step| skill_contains_effect(
-        step,
-        31200192,
-        sonettobuf::effect_type_enum::EffectType::Dead as i32,
-        -1,
-    )));
+    let settlement_step = steps
+        .iter()
+        .find(|step| {
+            skill_contains_effect(
+                step,
+                31200192,
+                sonettobuf::effect_type_enum::EffectType::Dead as i32,
+                -1,
+            )
+        })
+        .expect("loss-reaction kill step is present");
+    assert!(
+        !round
+            .frames
+            .iter()
+            .any(|frame| frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)),
+        "AfterLossBatch reaction should be merged into RoundStartSettlement instead of a separate root phase"
+    );
+    assert!(
+        settlement_step.act_effect.iter().any(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Buffactinfoupdate as i32)
+        }),
+        "AfterLossBatch reaction and RoundStartSettlement capacity heal should share the same root EFFECT 0 step"
+    );
     assert!(!steps.iter().any(|step| skill_contains_effect(
         step,
         31200192,
