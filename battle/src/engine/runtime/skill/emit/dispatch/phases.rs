@@ -32,7 +32,7 @@ pub(super) fn finish(
             .modifiers
             .rates
             .iter()
-            .any(|modifier| modifier.fixed_value().is_none());
+            .any(|modifier| modifier.amount.freezes_before_post_immediate_buffs());
         let freeze = || SkillEmissionOp {
             op: RuleOp::FreezeActiveSkillRates,
             owner: behavior::registry::OutputOwner::Skill,

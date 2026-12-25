@@ -2,26 +2,69 @@ use super::*;
 
 #[test]
 fn heat_scale_rate_uses_the_configured_scale_and_limit() {
-    assert_eq!(heat_scale_skill_rate(12, &[1000, 20, 9999]), 240);
-    assert_eq!(heat_scale_skill_rate(20, &[10000, 350, 9999]), 700);
+    use crate::engine::{
+        manager::gauge::{GaugeCommand, GaugeManager, GaugeOperation},
+        mechanic::lingering_glow,
+        skill::{
+            action::SkillRateAmount,
+            rule::{CommandOrigin, DefinitionKey, RuleDomain},
+        },
+    };
+
+    let key = lingering_glow::key(1);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
+    };
+    let mut gauges = GaugeManager::default();
+    gauges
+        .execute_command(GaugeCommand::new(
+            origin,
+            key,
+            GaugeOperation::Enable { max: Some(9999) },
+        ))
+        .unwrap();
+    gauges
+        .execute_command(GaugeCommand::new(
+            origin,
+            key,
+            GaugeOperation::ChangeValue { delta: 12 },
+        ))
+        .unwrap();
+    assert_eq!(
+        SkillRateAmount::gauge_scaled(key, 9999, 20, 1000).resolve(&gauges),
+        240
+    );
+    gauges
+        .execute_command(GaugeCommand::new(
+            origin,
+            key,
+            GaugeOperation::ChangeValue { delta: 8 },
+        ))
+        .unwrap();
+    assert_eq!(
+        SkillRateAmount::gauge_scaled(key, 9999, 350, 10000).resolve(&gauges),
+        700
+    );
 }
 
 #[test]
-fn caster_targeted_heat_scale_rate_applies_to_the_whole_attack() {
+fn caster_targeted_heat_scale_rate_stays_live_across_freeze_until_damage() {
     use crate::engine::{
         manager::gauge::{GaugeCommand, GaugeOperation},
         mechanic::lingering_glow,
         skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
     };
 
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
+    };
     let mut managers = BattleManagers::default();
     managers
         .gauge
         .execute_command(GaugeCommand::new(
-            CommandOrigin {
-                domain: RuleDomain::Behavior,
-                key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
-            },
+            origin,
             lingering_glow::key(1),
             GaugeOperation::Enable { max: Some(9999) },
         ))
@@ -29,10 +72,7 @@ fn caster_targeted_heat_scale_rate_applies_to_the_whole_attack() {
     managers
         .gauge
         .execute_command(GaugeCommand::new(
-            CommandOrigin {
-                domain: RuleDomain::Behavior,
-                key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
-            },
+            origin,
             lingering_glow::key(1),
             GaugeOperation::ChangeValue { delta: 12 },
         ))
@@ -62,7 +102,20 @@ fn caster_targeted_heat_scale_rate_applies_to_the_whole_attack() {
         Some(ops) if ops.is_empty()
     ));
     assert_eq!(modifiers.rates[0].target_uid, 0);
-    assert_eq!(modifiers.rates[0].fixed_value(), Some(240));
+    assert_eq!(modifiers.rates[0].fixed_value(), None);
+
+    // Pre-buff freeze (used by 60243 GaugeCurrent) must not snapshot 60255 GaugeScaled.
+    modifiers.freeze_rate_amounts(&managers.gauge);
+    assert_eq!(modifiers.rates[0].fixed_value(), None);
+    managers
+        .gauge
+        .execute_command(GaugeCommand::new(
+            origin,
+            lingering_glow::key(1),
+            GaugeOperation::ChangeValue { delta: 11 },
+        ))
+        .unwrap();
+    assert_eq!(modifiers.rates[0].amount.resolve(&managers.gauge), 460);
 }
 
 #[test]

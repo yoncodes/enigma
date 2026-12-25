@@ -150,24 +150,23 @@ impl BehaviorHandler for Handler {
             return Some(Vec::new());
         }
         if behavior.spec.kind == BehaviorKind::HeatScaleAddSkillRate {
-            let current = context
-                .managers
-                .gauge
-                .get(crate::engine::mechanic::lingering_glow::key(
-                    context.source_team,
-                ))
-                .map(|state| state.current)
-                .unwrap_or_default();
-            let delta = heat_scale_skill_rate(current, &behavior.args);
-            if context.active_skill_id != 0 && delta != 0 {
-                context.modifiers.rates.push(SkillRateModifier::fixed(
+            let [divisor, rate, limit] = behavior.args.as_slice() else {
+                return None;
+            };
+            if context.active_skill_id != 0 && *divisor > 0 && *rate > 0 && *limit > 0 {
+                context.modifiers.rates.push(SkillRateModifier::new(
                     if context.target_uid == context.source_uid {
                         0
                     } else {
                         context.target_uid
                     },
                     behavior.spec.key.opcode,
-                    delta,
+                    crate::engine::skill::action::SkillRateAmount::gauge_scaled(
+                        crate::engine::mechanic::lingering_glow::key(context.source_team),
+                        *limit,
+                        *rate,
+                        *divisor,
+                    ),
                     true,
                 ));
             }
@@ -677,18 +676,6 @@ pub(super) fn supports_crystal_card_rank(behavior: &ParsedBehavior) -> bool {
                     && crate::engine::manager::emanation::EmanationKind::from_id(*crystal_type)
                         .is_some()
         )
-}
-
-fn heat_scale_skill_rate(current: i32, args: &[i32]) -> i32 {
-    let [divisor, rate, limit] = args else {
-        return 0;
-    };
-    if *divisor <= 0 || *rate <= 0 || *limit <= 0 {
-        return 0;
-    }
-    (i64::from(current.clamp(0, *limit)) * i64::from(*rate) * 1000 / i64::from(*divisor))
-        .try_into()
-        .unwrap_or(i32::MAX)
 }
 
 fn status_skill_rate(

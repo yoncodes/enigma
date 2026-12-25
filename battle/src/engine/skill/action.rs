@@ -404,6 +404,12 @@ pub enum SkillRateAmount {
         factor: i32,
         count: i32,
     },
+    GaugeScaled {
+        key: crate::engine::manager::gauge::GaugeKey,
+        limit: i32,
+        rate: i32,
+        divisor: i32,
+    },
 }
 
 impl SkillRateAmount {
@@ -421,11 +427,29 @@ impl SkillRateAmount {
         }
     }
 
+    pub const fn gauge_scaled(
+        key: crate::engine::manager::gauge::GaugeKey,
+        limit: i32,
+        rate: i32,
+        divisor: i32,
+    ) -> Self {
+        Self::GaugeScaled {
+            key,
+            limit,
+            rate,
+            divisor,
+        }
+    }
+
     pub const fn fixed_value(self) -> Option<i32> {
         match self {
             Self::Fixed(value) => Some(value),
-            Self::GaugeCurrent { .. } => None,
+            Self::GaugeCurrent { .. } | Self::GaugeScaled { .. } => None,
         }
+    }
+
+    pub(crate) const fn freezes_before_post_immediate_buffs(self) -> bool {
+        matches!(self, Self::GaugeCurrent { .. })
     }
 
     pub fn resolve(self, gauges: &crate::engine::manager::gauge::GaugeManager) -> i32 {
@@ -448,7 +472,24 @@ impl SkillRateAmount {
                     .try_into()
                     .unwrap_or(i32::MAX)
             }
-            Self::GaugeCurrent { .. } => 0,
+            Self::GaugeScaled {
+                key,
+                limit,
+                rate,
+                divisor,
+            } if divisor > 0 && rate > 0 && limit > 0 => {
+                let current = i64::from(
+                    gauges
+                        .get(key)
+                        .map(|state| state.current)
+                        .unwrap_or_default()
+                        .clamp(0, limit),
+                );
+                (current * i64::from(rate) * 1000 / i64::from(divisor))
+                    .try_into()
+                    .unwrap_or(i32::MAX)
+            }
+            Self::GaugeCurrent { .. } | Self::GaugeScaled { .. } => 0,
         }
     }
 }
@@ -611,7 +652,9 @@ impl SkillModifiers {
         gauges: &crate::engine::manager::gauge::GaugeManager,
     ) {
         for modifier in &mut self.rates {
-            modifier.amount = SkillRateAmount::Fixed(modifier.amount.resolve(gauges));
+            if modifier.amount.freezes_before_post_immediate_buffs() {
+                modifier.amount = SkillRateAmount::Fixed(modifier.amount.resolve(gauges));
+            }
         }
     }
 }
