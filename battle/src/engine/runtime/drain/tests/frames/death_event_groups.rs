@@ -100,7 +100,6 @@ fn each_death_event_group_settles_before_the_next_group_reacts() {
             ancestor_reactive_skills: &[],
         },
         ReactionSelection {
-            include_attack_consumption: false,
             execute_unscoped_after_action: true,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
             owner_uids: None,

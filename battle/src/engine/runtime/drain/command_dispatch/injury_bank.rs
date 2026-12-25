@@ -131,7 +131,6 @@ pub(super) fn try_commit(
                         ancestor_reactive_skills: &ancestor_reactive_skills,
                     },
                     ReactionSelection {
-                        include_attack_consumption: false,
                         execute_unscoped_after_action: context.current_round > 0,
                         publication_phase:
                             crate::engine::event::subscription::PublicationPhase::AfterPublish,

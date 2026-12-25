@@ -123,7 +123,6 @@ pub(in super::super) fn prepare(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -178,7 +177,6 @@ pub(in super::super) fn prepare(
             ancestor_reactive_skills,
         },
         ReactionSelection {
-            include_attack_consumption: matches!(outcome, RuleOutcome::HpBatch(_)),
             execute_unscoped_after_action: context.current_round > 0,
             publication_phase: crate::engine::event::subscription::PublicationPhase::BeforePublish,
             owner_uids: None,
@@ -215,7 +213,6 @@ pub(in super::super) fn prepare(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: matches!(outcome, RuleOutcome::HpBatch(_)),
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -285,7 +282,6 @@ pub(in super::super) fn prepare(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::BeforePublish,

@@ -92,7 +92,6 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
                 ancestor_reactive_skills: &[],
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: true,
                 publication_phase: PublicationPhase::AfterPublish,
                 owner_uids: None,
@@ -196,7 +195,6 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
                 ancestor_reactive_skills: &[],
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: true,
                 publication_phase: PublicationPhase::AfterPublish,
                 owner_uids: None,

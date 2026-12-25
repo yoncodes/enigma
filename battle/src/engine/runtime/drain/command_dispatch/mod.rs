@@ -406,38 +406,7 @@ pub(super) fn drain_command(
     } else {
         Vec::new()
     };
-    let attack_hit_targets = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
-        reactions::ordered_hit_entities(&events, |hit| hit.target_uid)
-            .into_iter()
-            .filter_map(|target_uid| {
-                let hit_event = events.iter().find(|event| {
-                    matches!(
-                        event,
-                        BattleEvent::Hit(hit)
-                            if hit.target_uid == target_uid && hit.defeat.is_none()
-                    )
-                })?;
-                let damage_types = events
-                    .iter()
-                    .filter_map(|event| match event {
-                        BattleEvent::Hit(hit) if hit.target_uid == target_uid => {
-                            pool.entity(hit.source_uid).map(|_| {
-                                crate::engine::skill::buff_act::emitter_damage_type::source_type(
-                                    hit.source_uid,
-                                    pool,
-                                    managers,
-                                )
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                Some((target_uid, hit_event.clone(), damage_types))
-            })
-            .collect::<Vec<_>>()
-    } else {
-        Vec::new()
-    };
+    let has_hp_batch_hits = matches!(&outcome, RuleOutcome::HpBatch(_));
     let ancestor_reactive_skills =
         crate::engine::runtime::record::ancestor_reactive_skills(&result.frames, &frame_path);
     let has_active_continuation = queue.iter().any(|queued| {
@@ -478,7 +447,6 @@ pub(super) fn drain_command(
                 ancestor_reactive_skills: &ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -713,29 +681,15 @@ pub(super) fn drain_command(
         }
     }
 
-    if !attack_hit_targets.is_empty() {
-        let mut inline_ops = VecDeque::new();
-        for (target_uid, hit_event, damage_types) in attack_hit_targets {
-            if !terminal_owner_uids
-                .as_deref()
-                .is_none_or(|owners| owners.contains(&target_uid))
-            {
-                continue;
-            }
-            for (feature, op) in crate::engine::skill::buff_act::be_attacked_consumption_rule_ops(
-                managers,
-                target_uid,
-                &damage_types,
-                is_big_skill,
-            ) {
-                inline_ops.push_back(reactions::queued_buff_act_feature_op(
-                    feature,
-                    op,
-                    &hit_event,
-                    &event_scope,
-                )?);
-            }
-        }
+    if has_hp_batch_hits {
+        let inline_ops = reactions::queue_be_attacked_consumption(
+            managers,
+            pool,
+            &events,
+            terminal_owner_uids.as_deref(),
+            is_big_skill,
+            &event_scope,
+        )?;
         if !inline_ops.is_empty() {
             drain_nested_queue(
                 managers,

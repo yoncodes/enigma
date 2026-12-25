@@ -139,7 +139,6 @@ pub(super) fn record(
                     ancestor_reactive_skills,
                 },
                 ReactionSelection {
-                    include_attack_consumption: false,
                     execute_unscoped_after_action: context.current_round > 0,
                     publication_phase:
                         crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -394,7 +393,6 @@ pub(super) fn drain_after_each_hit(
         &[hp_lost],
         frame,
         ReactionSelection {
-            include_attack_consumption: false,
             execute_unscoped_after_action: context.current_round > 0,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterEachHit,
             owner_uids: None,
@@ -608,7 +606,6 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -679,7 +676,6 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -707,7 +703,6 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
