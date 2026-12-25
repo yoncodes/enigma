@@ -662,6 +662,82 @@ fn use_specific_skill_group_5_rank_3_matches_judged_rank_3_ultimate() {
 }
 
 #[test]
+fn use_specific_skill_group_5_matches_ranked_skill3_incantations() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                current_hp: Some(10_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                skill_group1: vec![31160111, 31160112, 31160113],
+                skill_group2: vec![31160121, 31160122, 31160123],
+                ex_skill: Some(31160131),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let group_5_rank_2 = exact_condition(66203, "UseSpecificSkill", &["5", "2"]);
+    let group_1_rank_2 = exact_condition(66203, "UseSpecificSkill", &["1", "2"]);
+
+    assert!(condition_matches(
+        &group_5_rank_2,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 31160102,
+            active_skill_rank: 2,
+            ..Default::default()
+        },
+    ));
+    assert!(!condition_matches(
+        &group_5_rank_2,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 31160101,
+            active_skill_rank: 1,
+            ..Default::default()
+        },
+    ));
+    assert!(!condition_matches(
+        &group_5_rank_2,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 31160131,
+            active_skill_rank: 0,
+            ..Default::default()
+        },
+    ));
+    assert!(!condition_matches(
+        &group_1_rank_2,
+        10,
+        &[10],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 31160102,
+            active_skill_rank: 2,
+            ..Default::default()
+        },
+    ));
+}
+
+#[test]
 fn divination_attack_type_rejects_nonattacking_mass_actions() {
     init_config();
     let condition = exact_condition(500212, "SkillType", &["2"]);
