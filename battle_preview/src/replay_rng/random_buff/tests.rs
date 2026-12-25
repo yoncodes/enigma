@@ -126,3 +126,37 @@ fn multi_slot_random_type_buffs_seed_each_slot_in_observed_order() {
         ]
     );
 }
+
+#[test]
+fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(370001020),
+            from_id: Some(-3),
+            act_effect: vec![ActEffect {
+                target_id: Some(-6),
+                effect_type: Some(EffectType::Buffadd as i32),
+                buff: Some(BuffInfo {
+                    buff_id: Some(31040005),
+                    from_uid: Some(-3),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs choice, got {seeded:?}");
+    };
+    assert_eq!(choice.rule.effect_id, 370001020);
+    assert_eq!(choice.rule.slot, 1);
+    assert_eq!(choice.source_uid, -3);
+    assert_eq!(choice.target_uid, -6);
+    assert_eq!(choice.buff_ids, vec![31040005]);
+}

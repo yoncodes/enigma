@@ -95,6 +95,26 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     choices.push(choice);
                     continue;
                 }
+                if let [slot] = effect.slots.as_slice() {
+                    let rule = &slot.behavior;
+                    if let Some(definition) = behavior::registry::find(rule)
+                        && definition.kind == behavior::classify::BehaviorKind::SelfRandomCopyBuffs
+                        && behavior::is_supported(rule)
+                        && let Some(count) = rule.arg(0)
+                        && count > 0
+                        && count != 99
+                        && !ids.is_empty()
+                        && ids.len() <= count as usize
+                    {
+                        choices.push(RandomBuffChoice {
+                            rule: ConfiguredRuleKey::new(rule.effect_id, rule.slot, definition.key),
+                            source_uid,
+                            target_uid,
+                            buff_ids: ids,
+                        });
+                        continue;
+                    }
+                }
                 let mut seen_pools = Vec::<Vec<i32>>::new();
                 for slot in &effect.slots {
                     let rule = &slot.behavior;

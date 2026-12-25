@@ -10,7 +10,7 @@ use battle::tooling::{
 use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType, fight_step::ActType};
 
 type CastKey = (i32, i64, i32);
-type Grant = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, i32)>;
+type Grant = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<i64>)>;
 type StageCast = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<Vec<i64>>)>;
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
@@ -88,10 +88,9 @@ fn visit(
     select: Grant,
     observations: &mut BTreeMap<CastKey, Option<i64>>,
 ) {
-    if let Some(((skill_id, source_uid, target_code), buff_id)) = select(catalog, step) {
-        let target = direct_target(step, source_uid, buff_id);
+    if let Some((key, target)) = select(catalog, step) {
         observations
-            .entry((skill_id, source_uid, target_code))
+            .entry(key)
             .and_modify(|prior| *prior = None)
             .or_insert(target);
     }
@@ -125,13 +124,22 @@ fn visit_stage(
     }
 }
 
-fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, i32)> {
+fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, Option<i64>)> {
     let [slot] = catalog.get(step.act_id?)?.slots.as_slice() else {
         return None;
     };
-    is_random_enemy_by_rng(slot.target.code).then_some(())?;
     let source_uid = step.from_id.filter(|uid| *uid != 0)?;
-    checked_grant(catalog, step, slot, source_uid)
+    if is_random_enemy_by_rng(slot.target.code)
+        && let Some((key, buff_id)) = checked_grant(catalog, step, slot, source_uid)
+    {
+        return Some((key, direct_target(step, source_uid, buff_id)));
+    }
+    if is_random_grant_target(slot.target.code)
+        && let Some(key) = checked_status_copy(catalog, step, slot, source_uid)
+    {
+        return Some((key, copied_buff_target(step, source_uid)));
+    }
+    None
 }
 
 fn is_setup_stage_slot(slot: &SkillEffectSlot, stage: SetupStage) -> bool {
@@ -256,6 +264,62 @@ fn grant_id(slot: &SkillEffectSlot) -> Option<i32> {
     let definition = behavior::registry::find(&slot.behavior)?;
     (definition.kind == BehaviorKind::AddBuff && behavior::is_slot_supported(slot) && *buff_id > 0)
         .then_some(*buff_id)
+}
+
+fn checked_status_copy(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+    slot: &SkillEffectSlot,
+    source_uid: i64,
+) -> Option<CastKey> {
+    if step.act_type != Some(ActType::Skill as i32) {
+        return None;
+    }
+    let skill_id = step.act_id?;
+    let definition = behavior::registry::find(&slot.behavior)?;
+    let target = &slot.target;
+    (definition.kind == BehaviorKind::SelfRandomCopyBuffs
+        && behavior::is_slot_supported(slot)
+        && slot
+            .compiled_route
+            .as_ref()
+            .is_ok_and(|route| route.branches.len() == 1)
+        && !slot.target_from_condition
+        && slot.condition_target.code != target.code
+        && catalog.issues(skill_id).is_empty()
+        && !catalog.is_attack(skill_id)
+        && catalog.damage_rate(skill_id) == 0
+        && catalog.logic_target(skill_id) != target.code
+        && target.raw.is_empty())
+    .then_some((skill_id, source_uid, target.code))
+}
+
+fn copied_buff_target(step: &FightStep, source_uid: i64) -> Option<i64> {
+    let mut target = None;
+    for effect in &step.act_effect {
+        let Ok(EffectType::Buffadd) = effect
+            .effect_type
+            .ok_or(())
+            .and_then(|value| EffectType::try_from(value).map_err(|_| ()))
+        else {
+            continue;
+        };
+        if effect.buff_act_id.unwrap_or_default() != 0
+            || effect.config_effect.unwrap_or_default() != 0
+            || effect.buff.as_ref()?.from_uid.unwrap_or_default() != source_uid
+        {
+            return None;
+        }
+        let target_uid = effect.target_id.filter(|uid| *uid != 0)?;
+        if let Some(existing) = target {
+            if existing != target_uid {
+                return None;
+            }
+        } else {
+            target = Some(target_uid);
+        }
+    }
+    target
 }
 
 fn direct_target(step: &FightStep, source_uid: i64, buff_id: i32) -> Option<i64> {

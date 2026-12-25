@@ -62,7 +62,10 @@ pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
 }
 
 pub(crate) fn is_random_ally_by_rng(target_code: i32) -> bool {
-    matches!(target_rule(target_code), Some(TargetRule::RandomAllyByRng))
+    matches!(
+        target_rule(target_code),
+        Some(TargetRule::RandomAllyByRng | TargetRule::RandomOtherAllyByRng)
+    )
 }
 
 pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {

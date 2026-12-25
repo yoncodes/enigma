@@ -391,3 +391,41 @@ fn round_start_late_grant_imports_45104_random_ally_rule_grant() {
     );
     assert_eq!(choice.targets, [205497633]);
 }
+
+#[test]
+fn status_copy_imports_target_131_random_other_ally() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(370001020),
+            from_id: Some(-3),
+            to_id: Some(-3),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Buffadd as i32),
+                target_id: Some(-6),
+                buff: Some(BuffInfo {
+                    buff_id: Some(31040005),
+                    from_uid: Some(-3),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let picked = choices(&catalog, &round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs target choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (370001020, -3, 131)
+    );
+    assert_eq!(choice.targets, [-6]);
+}

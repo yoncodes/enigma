@@ -22,6 +22,27 @@ pub(super) fn copy_status_ops(
         usize::try_from(*count).ok()?.min(candidates.len())
     };
     let origin = super::command_origin(behavior)?;
+    let mut observed = (*count != 99)
+        .then(|| {
+            let ids = candidates
+                .iter()
+                .map(|(buff_id, _)| *buff_id)
+                .collect::<Vec<_>>();
+            context.determinism.take_random_buff_pool(
+                crate::engine::skill::rule::ConfiguredRuleKey::new(
+                    behavior.effect_id,
+                    behavior.slot,
+                    origin.key,
+                ),
+                context.source_uid,
+                context.target_uid,
+                take,
+                &ids,
+            )
+        })
+        .flatten()
+        .into_iter()
+        .flatten();
     let mut ops = Vec::with_capacity(take);
     for _ in 0..take {
         let index = if *count == 99 {
@@ -31,9 +52,9 @@ pub(super) fn copy_status_ops(
                 .iter()
                 .map(|(buff_id, _)| *buff_id)
                 .collect::<Vec<_>>();
-            context
-                .determinism
-                .take_random_buff(&ids)
+            observed
+                .next()
+                .or_else(|| context.determinism.take_random_buff(&ids))
                 .and_then(|buff_id| ids.iter().position(|candidate| *candidate == buff_id))
                 .or_else(|| context.determinism.lua_random_index(candidates.len()))?
         };
