@@ -204,6 +204,10 @@ fn lethal_lost_life_settles_death_immediately() {
         Some(DeathSettlement::Immediate)
     );
     assert_eq!(
+        find_key(60310, "LostLife").map(|definition| definition.death_settlement),
+        Some(DeathSettlement::Immediate)
+    );
+    assert_eq!(
         find_key(60018, "Kill").map(|definition| definition.death_settlement),
         Some(DeathSettlement::Immediate)
     );
