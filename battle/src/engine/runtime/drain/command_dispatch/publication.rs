@@ -359,9 +359,13 @@ fn record_hp_executions(
                     hp_lost,
                 )?;
             }
-            if let Some(leech) = crate::engine::runtime::executor::outcome::hp_changes::leech(part)
-            {
-                push_change(&mut result.frames, frame_path, leech);
+            if let Some(heal) = part.pending_leech {
+                let leech = managers.commit_hit_leech(heal);
+                push_change(
+                    &mut result.frames,
+                    frame_path,
+                    crate::engine::runtime::change::BattleChange::Hp(Box::new(leech)),
+                );
             }
         }
     }

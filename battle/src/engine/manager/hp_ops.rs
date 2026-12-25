@@ -30,14 +30,18 @@ struct LeechPlan {
 }
 
 impl LeechPlan {
-    fn commit(&self, hp: &mut HpManager, amount: i32) -> Option<Box<hp::HpChanges>> {
+    fn resolved_heal(&self, amount: i32) -> Option<hp::HpHeal> {
         let amount = self.leech.amount(amount);
-        (amount > 0).then(|| {
+        (amount > 0).then_some(hp::HpHeal {
+            amount,
+            ..self.heal
+        })
+    }
+
+    fn commit(&self, hp: &mut HpManager, amount: i32) -> Option<Box<hp::HpChanges>> {
+        self.resolved_heal(amount).map(|heal| {
             Box::new(hp.commit_validated_command(
-                hp::HpCommand::Heal(hp::HpHeal {
-                    amount,
-                    ..self.heal
-                }),
+                hp::HpCommand::Heal(heal),
                 hp::DamageSettlement::default(),
             ))
         })
@@ -78,7 +82,16 @@ impl BattleManagers {
         if !plan.injury_bank.is_empty() {
             return Err(hp::HpCommandError::MissingInjuryBankOutcome);
         }
-        Ok(self.commit_hp(plan).changes)
+        let mut commit = self.commit_hp(plan);
+        if let Some(heal) = commit.pending_leech.take() {
+            commit.changes.leech = Some(Box::new(self.commit_hit_leech(heal)));
+        }
+        Ok(commit.changes)
+    }
+
+    pub(crate) fn commit_hit_leech(&mut self, heal: hp::HpHeal) -> hp::HpChanges {
+        self.hp
+            .commit_validated_command(hp::HpCommand::Heal(heal), hp::DamageSettlement::default())
     }
 
     pub(crate) fn execute_rule_hp(
@@ -103,6 +116,7 @@ impl BattleManagers {
             parent_after_hp_markers: commit.parent_after_hp_markers,
             shield_counter_credits: commit.shield_counter_credits,
             indicator,
+            pending_leech: commit.pending_leech,
         }
     }
 
@@ -621,7 +635,7 @@ impl BattleManagers {
                 .expect("a settled HP segment must have a registered entity");
             changes.next_segment = Some(hp::HpSegmentAdvance::Snapshot(Box::new(entity)));
         }
-        changes.leech = plan.leech.as_ref().and_then(|leech| {
+        let pending_leech = plan.leech.as_ref().and_then(|leech| {
             let amount = if immune || changes.hp.is_none() {
                 0
             } else {
@@ -640,7 +654,7 @@ impl BattleManagers {
                             .unwrap_or_default(),
                     )
             };
-            leech.commit(&mut self.hp, amount)
+            leech.resolved_heal(amount)
         });
         crate::engine::damage::export::settlement(
             command,
@@ -656,6 +670,7 @@ impl BattleManagers {
             before_hp_markers,
             after_hp_markers,
             parent_after_hp_markers,
+            pending_leech,
         }
     }
 

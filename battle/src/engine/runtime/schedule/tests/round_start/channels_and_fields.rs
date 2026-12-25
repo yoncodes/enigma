@@ -637,6 +637,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
             resolved_heal: None,
             redirected: None,
             injury_bank: Vec::new(),
+            pending_leech: None,
             changes: HpChanges {
                 origin: CommandOrigin { domain, key },
                 source_uid: 10,

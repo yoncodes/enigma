@@ -3,11 +3,7 @@ use crate::engine::{manager::HpExecution, runtime::change::BattleChange};
 pub(super) fn committed(execution: &HpExecution) -> impl Iterator<Item = BattleChange> + '_ {
     execution
         .parts()
-        .flat_map(|execution| part(execution).chain(leech(execution)))
-}
-
-pub(crate) fn leech(execution: &HpExecution) -> Option<BattleChange> {
-    execution.changes.leech.clone().map(BattleChange::Hp)
+        .flat_map(|execution| part(execution).chain(execution.changes.leech.clone().map(BattleChange::Hp)))
 }
 
 pub(crate) fn damage_part_without_deaths(
