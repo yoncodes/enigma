@@ -515,7 +515,6 @@ impl BattleRuntime {
             ai_turn.observe(&after_deal);
             fight_steps.extend(project_result(after_deal, wire)?);
         }
-        let mut defender_count_at_small_round_end = None;
         if runs_phase_two {
             let wave_entry_condition_uids = std::mem::take(&mut self.wave_entry_condition_uids);
             self.managers
@@ -574,7 +573,7 @@ impl BattleRuntime {
                 defender_start_round: defender_context.defender_start_round,
                 ..settlement_context
             };
-            let after_ai_round_end = schedule::run_after_ai_round_end_with_summary(
+            let after_ai_round_end = schedule::run_after_ai_round_end(
                 &mut self.managers,
                 &pool,
                 catalog,
@@ -582,9 +581,7 @@ impl BattleRuntime {
                 defender_settlement_context,
             )
             .map_err(|error| format!("{error:?}"))?;
-            defender_count_at_small_round_end =
-                Some(after_ai_round_end.living_defenders_at_small_round_end);
-            fight_steps.extend(project_result(after_ai_round_end.steps, wire)?);
+            fight_steps.extend(project_result(after_ai_round_end, wire)?);
             if !battle_ended(&self.fight, &pool, &self.managers) {
                 let defeated_defender_slots = self
                     .managers
@@ -879,11 +876,9 @@ impl BattleRuntime {
                 &mut self.determinism,
                 context,
             );
-            let enemy_count_floor = if wave_changed {
-                0
-            } else {
-                defender_count_at_small_round_end.unwrap_or(0)
-            };
+            if wave_changed {
+                self.managers.card.clear_next_round_defender_action_floor();
+            }
             let captured = self.determinism.take_next_ai_card_snapshot();
             let cards = crate::engine::manager::card::start::configured_next_round_ai_deck(
                 &self.fight,
@@ -892,9 +887,9 @@ impl BattleRuntime {
                 &self.determinism,
                 extra_ai_actions,
                 self.round_state.cur_round,
-                enemy_count_floor,
                 captured,
             )?;
+            self.managers.card.clear_next_round_defender_action_floor();
             battle_catalog.extend_skill_roots(
                 catalog,
                 cards.iter().filter_map(|card| card.skill_id),

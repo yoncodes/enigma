@@ -276,53 +276,6 @@ pub(crate) fn configured_start_decks(
     seed_value: i32,
     captured: Option<CapturedDeckSeed>,
 ) -> Result<ConfiguredStartDecks, String> {
-    configured_start_decks_with_enemy_floor(
-        fight,
-        managers,
-        skill_catalog,
-        determinism,
-        extra_ai_actions,
-        seed_value,
-        0,
-        captured,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn configured_next_round_ai_deck(
-    fight: &Fight,
-    managers: &crate::engine::manager::BattleManagers,
-    skill_catalog: &crate::engine::skill::effect::SkillEffectCatalog,
-    determinism: &crate::engine::runtime::determinism::RoundDeterminism,
-    extra_ai_actions: i32,
-    seed_value: i32,
-    enemy_count_floor: usize,
-    captured: Option<Vec<CardInfo>>,
-) -> Result<Vec<CardInfo>, String> {
-    Ok(configured_start_decks_with_enemy_floor(
-        fight,
-        managers,
-        skill_catalog,
-        determinism,
-        extra_ai_actions,
-        seed_value,
-        enemy_count_floor,
-        captured.map(CapturedDeckSeed::NextAi),
-    )?
-    .ai)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn configured_start_decks_with_enemy_floor(
-    fight: &Fight,
-    managers: &crate::engine::manager::BattleManagers,
-    skill_catalog: &crate::engine::skill::effect::SkillEffectCatalog,
-    determinism: &crate::engine::runtime::determinism::RoundDeterminism,
-    extra_ai_actions: i32,
-    seed_value: i32,
-    enemy_count_floor: usize,
-    captured: Option<CapturedDeckSeed>,
-) -> Result<ConfiguredStartDecks, String> {
     let mut current_fight = fight.clone();
     managers.sync_entities(&mut current_fight);
     let fight = &current_fight;
@@ -338,7 +291,7 @@ fn configured_start_decks_with_enemy_floor(
             ex_point: &managers.ex_point,
             eureka: &managers.eureka,
             extra_actions: extra_ai_actions,
-            enemy_count_floor,
+            enemy_count_floor: managers.card.next_round_defender_action_floor(),
             prepared: &prepared,
         },
         seed_value,
@@ -363,6 +316,27 @@ fn configured_start_decks_with_enemy_floor(
         )?;
     }
     Ok(decks)
+}
+
+pub(crate) fn configured_next_round_ai_deck(
+    fight: &Fight,
+    managers: &crate::engine::manager::BattleManagers,
+    skill_catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    determinism: &crate::engine::runtime::determinism::RoundDeterminism,
+    extra_ai_actions: i32,
+    seed_value: i32,
+    captured: Option<Vec<CardInfo>>,
+) -> Result<Vec<CardInfo>, String> {
+    Ok(configured_start_decks(
+        fight,
+        managers,
+        skill_catalog,
+        determinism,
+        extra_ai_actions,
+        seed_value,
+        captured.map(CapturedDeckSeed::NextAi),
+    )?
+    .ai)
 }
 
 struct AiDeckSetup<'a> {

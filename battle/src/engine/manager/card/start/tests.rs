@@ -799,6 +799,8 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
         },
     ];
 
+    let mut managers = managers;
+    managers.card.record_small_round_end_defender_count(4);
     let accepted = configured_next_round_ai_deck(
         &fight,
         &managers,
@@ -806,7 +808,6 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
         &determinism,
         0,
         1,
-        4,
         Some(captured_four.clone()),
     )
     .unwrap();
@@ -820,10 +821,11 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
     );
 
     let generated =
-        configured_next_round_ai_deck(&fight, &managers, &catalog, &determinism, 0, 1, 4, None)
+        configured_next_round_ai_deck(&fight, &managers, &catalog, &determinism, 0, 1, None)
             .unwrap();
     assert_eq!(generated.len(), 4);
 
+    managers.card.clear_next_round_defender_action_floor();
     let without_floor = configured_next_round_ai_deck(
         &fight,
         &managers,
@@ -831,12 +833,12 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
         &determinism,
         0,
         1,
-        0,
         Some(captured_four.clone()),
     )
     .unwrap();
     assert_eq!(without_floor.len(), 2);
 
+    managers.card.record_small_round_end_defender_count(4);
     let mut captured_five = captured_four;
     captured_five.push(CardInfo {
         uid: Some(-2),
@@ -850,7 +852,6 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
         &determinism,
         0,
         1,
-        4,
         Some(captured_five),
     )
     .unwrap();
@@ -860,7 +861,10 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
     for enemy in &mut defeated_fight.defender.as_mut().unwrap().entitys {
         enemy.current_hp = Some(0);
     }
-    let defeated_managers = crate::engine::manager::BattleManagers::seeded(&defeated_fight);
+    let mut defeated_managers = crate::engine::manager::BattleManagers::seeded(&defeated_fight);
+    defeated_managers
+        .card
+        .record_small_round_end_defender_count(4);
     let defeated = configured_next_round_ai_deck(
         &defeated_fight,
         &defeated_managers,
@@ -868,7 +872,6 @@ fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
         &determinism,
         0,
         1,
-        4,
         None,
     )
     .unwrap();

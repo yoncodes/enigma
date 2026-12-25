@@ -866,7 +866,7 @@ fn after_ai_round_end_summary_excludes_defenders_defeated_before_small_round_end
     let mut managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    let outcome = run_after_ai_round_end_with_summary(
+    run_after_ai_round_end(
         &mut managers,
         &pool,
         &catalog,
@@ -876,5 +876,5 @@ fn after_ai_round_end_summary_excludes_defenders_defeated_before_small_round_end
     .unwrap();
     assert_eq!(managers.hp.current(-1), 0);
     assert_eq!(managers.hp.current(-2), 1_000);
-    assert_eq!(outcome.living_defenders_at_small_round_end, 1);
+    assert_eq!(managers.card.next_round_defender_action_floor(), 1);
 }

@@ -92,6 +92,7 @@ pub struct CardManager {
     tuning_hand_limit_bonus: i32,
     dealt_hand_limit_bonus: usize,
     refill_floor: usize,
+    next_round_defender_action_floor: usize,
     preserve_deck_count: bool,
 }
 
@@ -130,6 +131,17 @@ enum PlaySource {
 }
 
 impl CardManager {
+    pub(crate) fn record_small_round_end_defender_count(&mut self, count: usize) {
+        self.next_round_defender_action_floor = count;
+    }
+
+    pub(crate) fn clear_next_round_defender_action_floor(&mut self) {
+        self.next_round_defender_action_floor = 0;
+    }
+
+    pub(crate) fn next_round_defender_action_floor(&self) -> usize {
+        self.next_round_defender_action_floor
+    }
     pub fn action_queue_state(&self, team_type: i32) -> ActionQueueCardState {
         ActionQueueCardState {
             hand: self.visible_cards().cloned().collect(),
@@ -195,6 +207,7 @@ impl CardManager {
             tuning_hand_limit_bonus: 0,
             dealt_hand_limit_bonus: 0,
             refill_floor: 0,
+            next_round_defender_action_floor: 0,
             preserve_deck_count: false,
         }
     }
@@ -228,6 +241,7 @@ impl CardManager {
             tuning_hand_limit_bonus: 0,
             dealt_hand_limit_bonus: 0,
             refill_floor: 0,
+            next_round_defender_action_floor: 0,
             preserve_deck_count: false,
         }
     }
