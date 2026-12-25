@@ -211,6 +211,12 @@ mod tests {
     #[test]
     fn validator_accepts_six_positive_args_and_rejects_malformed_shapes() {
         assert!(supports(&behavior()));
+        assert_eq!(
+            crate::engine::skill::behavior::registry::find(&behavior())
+                .expect("60194 registered")
+                .output_owner,
+            crate::engine::skill::behavior::registry::OutputOwner::SetupParent
+        );
         assert!(!supports(&ParsedBehavior::new(
             60194,
             "ColdSaturdayFIxBuff",
