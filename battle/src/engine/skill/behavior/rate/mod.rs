@@ -764,6 +764,7 @@ pub(crate) use attack_modifier::active_modifiers;
 use attack_modifier::collect_attack_modifier_slot;
 pub use attack_modifier::emit_active_target_attack_attributes;
 pub use attack_modifier::emit_passive_attack_attributes;
+pub(crate) use attack_modifier::collect_incoming_target_attack_modifiers;
 pub(crate) use attack_modifier::incoming_target_attack_modifiers;
 use conduit::conduit_power_up_ops;
 pub(super) use conduit::supports_conduit_power_up;

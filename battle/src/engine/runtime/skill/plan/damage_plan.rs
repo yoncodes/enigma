@@ -157,6 +157,7 @@ pub(in super::super) fn damage_ops(
     let mut shell_attributes = crate::engine::skill::buff_act::shell::ExtraActionAttributes::new(
         execution.context.extra_skill_kind,
     );
+    let mut incoming_attacker_attributes = Vec::new();
     let inherent_assassinate = execution.context.active_skill_assassinate;
     for (index, &target_uid) in targets.iter().enumerate() {
         if !crate::engine::skill::buff_act::dodge_spec_skill::ignored(managers, source_uid)
@@ -225,7 +226,7 @@ pub(in super::super) fn damage_ops(
         // source lane, but do not leak modifiers that the target applies to that action's actor.
         let linked_modifiers = target_modifiers.clone();
         let mut linked_attack_attributes = linked_modifiers.attack_attributes.clone();
-        let incoming_modifiers = rate::incoming_target_attack_modifiers(
+        let incoming = rate::collect_incoming_target_attack_modifiers(
             source_uid,
             target_uid,
             skill_id,
@@ -239,8 +240,14 @@ pub(in super::super) fn damage_ops(
         );
         // Target-owned incoming attributes describe the triggering attack. They constrain every
         // hit in that attack, including damage credited to a linked producer.
-        let shared_linked_attack_attributes = incoming_modifiers.attack_attributes.clone();
-        target_modifiers.merge(incoming_modifiers);
+        let mut shared_linked_attack_attributes = incoming_attacker_attributes.clone();
+        shared_linked_attack_attributes
+            .extend_from_slice(&incoming.modifiers.attack_attributes);
+        target_modifiers
+            .attack_attributes
+            .extend_from_slice(&incoming_attacker_attributes);
+        target_modifiers.merge(incoming.modifiers);
+        incoming_attacker_attributes.extend(incoming.attacker_attributes);
         execution.team_injury_count_consumed = execution
             .team_injury_count_consumed
             .or(target_modifiers.consume_team_injury_count_round);

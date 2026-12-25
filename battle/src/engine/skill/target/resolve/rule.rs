@@ -167,6 +167,10 @@ pub(crate) fn uses_active_attack_targets(code: i32) -> bool {
     target_rule(code) == Some(TargetRule::AttackTargets)
 }
 
+pub(crate) fn targets_event_source(code: i32) -> bool {
+    target_rule(code) == Some(TargetRule::EventSource)
+}
+
 pub fn is_supported_target(request: &TargetRequest) -> bool {
     target_rule(request.code).is_some_and(|rule| match rule {
         TargetRule::AlliesWithBuff | TargetRule::PriorityEnemyWithBuffType => {

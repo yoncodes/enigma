@@ -383,6 +383,12 @@ pub(crate) fn active_modifiers(
     modifiers
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct IncomingTargetAttackModifiers {
+    pub modifiers: SkillModifiers,
+    pub attacker_attributes: Vec<(crate::engine::entity::attr::AttrId, i32)>,
+}
+
 pub(crate) fn incoming_target_attack_modifiers(
     source_uid: i64,
     target_uid: i64,
@@ -390,6 +396,23 @@ pub(crate) fn incoming_target_attack_modifiers(
     runtime: RateRuntime<'_>,
     determinism: &mut RoundDeterminism,
 ) -> SkillModifiers {
+    collect_incoming_target_attack_modifiers(
+        source_uid,
+        target_uid,
+        active_skill_id,
+        runtime,
+        determinism,
+    )
+    .modifiers
+}
+
+pub(crate) fn collect_incoming_target_attack_modifiers(
+    source_uid: i64,
+    target_uid: i64,
+    active_skill_id: i32,
+    runtime: RateRuntime<'_>,
+    determinism: &mut RoundDeterminism,
+) -> IncomingTargetAttackModifiers {
     let RateRuntime {
         effects,
         managers,
@@ -397,7 +420,7 @@ pub(crate) fn incoming_target_attack_modifiers(
         mut context,
     } = runtime;
     if pool.entity(target_uid).is_none() || pool.entity(source_uid).is_none() {
-        return SkillModifiers::default();
+        return IncomingTargetAttackModifiers::default();
     }
     context.hit_source_uid = source_uid;
     context.hit_target_uid = target_uid;
@@ -426,6 +449,7 @@ pub(crate) fn incoming_target_attack_modifiers(
         );
     }
     let mut modifiers = SkillModifiers::default();
+    let mut attacker_attributes = Vec::new();
     modifiers.attack_attributes.extend(
         crate::engine::skill::buff_act::hedone_fix_attr::incoming_attributes(
             managers,
@@ -470,6 +494,12 @@ pub(crate) fn incoming_target_attack_modifiers(
                 determinism,
                 ModifierRoute::IncomingTarget,
             );
+            if crate::engine::skill::target::resolve::targets_event_source(slot.target.code)
+                && modifiers.attack_attributes.len() > attribute_count_before
+            {
+                attacker_attributes
+                    .extend_from_slice(&modifiers.attack_attributes[attribute_count_before..]);
+            }
             if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage)
                 && (modifiers.attack_attributes.len() > attribute_count_before
                     || modifiers.career_ratio_bonus != career_ratio_before)
@@ -483,5 +513,8 @@ pub(crate) fn incoming_target_attack_modifiers(
             }
         }
     }
-    modifiers
+    IncomingTargetAttackModifiers {
+        modifiers,
+        attacker_attributes,
+    }
 }
