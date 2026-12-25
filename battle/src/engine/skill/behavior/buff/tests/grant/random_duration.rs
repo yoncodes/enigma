@@ -58,6 +58,69 @@ fn random_pool_add_emits_distinct_configured_buff_commands() {
 }
 
 #[test]
+fn random_pool_add_preserves_configured_entry_stacks() {
+    crate::test_support::init_config();
+    let mut behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(20021, "AddBuffRanId"),
+        vec![30403, 1],
+        Vec::new(),
+    );
+    behavior.effect_id = 30399;
+    behavior.slot = 1;
+    let managers = BattleManagers::default();
+    let key = super::super::super::super::registry::find(&behavior)
+        .unwrap()
+        .key;
+    for (picked_id, expected_amount) in [(4150001, Some(5)), (300704, None)] {
+        let mut determinism = RoundDeterminism::default();
+        determinism.replace_random_buff_pools([
+            crate::engine::runtime::determinism::RandomBuffChoice {
+                rule: crate::engine::skill::rule::ConfiguredRuleKey::new(
+                    behavior.effect_id,
+                    behavior.slot,
+                    key,
+                ),
+                source_uid: 10,
+                target_uid: -1,
+                buff_ids: vec![picked_id],
+            },
+        ]);
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        let ops = super::super::super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 0,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &TargetPool::default(),
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+        assert!(
+            matches!(
+                ops.as_slice(),
+                [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+                    BuffGrant {
+                        buff_id,
+                        amount,
+                        ..
+                    }
+                )))] if *buff_id == picked_id && *amount == expected_amount
+            ),
+            "picked_id={picked_id} ops={ops:?}"
+        );
+    }
+}
+
+#[test]
 fn random_type_pool_replays_the_captured_configured_choice() {
     crate::test_support::init_config();
     let managers = BattleManagers::default();
