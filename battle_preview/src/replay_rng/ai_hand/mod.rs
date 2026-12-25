@@ -160,6 +160,13 @@ pub fn solve(
     let mut round_targets = Vec::with_capacity(wave_rounds.len());
     let mut prev_ai = start_ai;
     let mut active_pool = spec.pool.clone();
+    let mut entered_uids = spec.initial_uids.clone();
+    collect_entered_defender_uids(&start_round.fight_step, &spec.all_uids, &mut entered_uids);
+    collect_entered_defender_uids(
+        &start_round.next_round_begin_step,
+        &spec.all_uids,
+        &mut entered_uids,
+    );
     for round in wave_rounds {
         let obs = observe_round(&round.fight_step, &spec.all_uids);
         let mut round_transforms = Vec::new();
@@ -167,14 +174,20 @@ pub fn solve(
         for entity in round_transforms {
             apply_transformed_pool(entity, &spec.model_skills, &mut active_pool);
         }
+        collect_entered_defender_uids(&round.fight_step, &spec.all_uids, &mut entered_uids);
         let alive_after = round
             .ex_point_info
             .iter()
             .filter_map(|info| {
                 let uid = info.uid?;
-                (spec.all_uids.contains(&uid) && info.current_hp.unwrap_or(0) > 0).then_some(uid)
+                (entered_uids.contains(&uid) && info.current_hp.unwrap_or(0) > 0).then_some(uid)
             })
             .collect::<HashSet<_>>();
+        collect_entered_defender_uids(
+            &round.next_round_begin_step,
+            &spec.all_uids,
+            &mut entered_uids,
+        );
         let next_ai = card_keys(&round.ai_use_cards);
         let terminal = round.is_finish.unwrap_or(false) || next_ai.is_empty();
         round_targets.push(RoundTarget {
@@ -237,6 +250,29 @@ fn collect_summoned_defenders<'a>(steps: &'a [FightStep], out: &mut Vec<&'a Figh
             }
             if let Some(nested) = effect.fight_step.as_ref() {
                 collect_summoned_defenders(std::slice::from_ref(nested), out);
+            }
+        }
+    }
+}
+
+fn collect_entered_defender_uids(
+    steps: &[FightStep],
+    def_uids: &HashSet<i64>,
+    entered: &mut HashSet<i64>,
+) {
+    for step in steps {
+        for effect in &step.act_effect {
+            let effect_type = effect.effect_type.unwrap_or_default();
+            if (effect_type == EffectType::Changehero as i32
+                || effect_type == EffectType::Summon as i32)
+                && let Some(entity) = effect.entity.as_ref()
+                && let Some(uid) = entity.uid
+                && (entity.team_type == Some(2) || def_uids.contains(&uid))
+            {
+                entered.insert(uid);
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                collect_entered_defender_uids(std::slice::from_ref(nested), def_uids, entered);
             }
         }
     }
@@ -1132,13 +1168,29 @@ fn refill_dfs(
         } else if edge == Some(card) && spec.rank_up.contains_key(&card) {
             score += 20;
         }
-        if let Some(next) = next_round
-            && !next.cleanup_merges.is_empty()
-        {
-            if next.cleanup_merges.contains(&card.uid) {
-                score -= 4;
-            } else if next.dead_before_ai.contains(&card.uid) {
-                score -= 2;
+        if let Some(next) = next_round {
+            if !next.cleanup_merges.is_empty() {
+                if next.cleanup_merges.contains(&card.uid) {
+                    score -= 4;
+                } else if next.dead_before_ai.contains(&card.uid) {
+                    score -= 2;
+                }
+            }
+            if !next.sre1_merges.is_empty() && next.sre1_merges.contains(&card.uid) {
+                if hand.get(1) == Some(&card)
+                    && edge.is_some_and(|mid| mid != card && need_counts.contains_key(&mid))
+                {
+                    score -= 8;
+                } else if spec.rank_up.get(&card).is_some_and(|&up| {
+                    next.next_ai.contains(&CardKey {
+                        uid: card.uid,
+                        skill_id: up,
+                    })
+                }) {
+                    score -= 5;
+                } else {
+                    score -= 4;
+                }
             }
         }
         let have = hand.iter().filter(|&&c| c == card).count();

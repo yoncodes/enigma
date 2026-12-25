@@ -354,15 +354,43 @@ fn solves_reserve_defender_refills_without_dealing_reserves_in_opening_hand() {
         ai_use_cards: vec![card(-1, 10)],
         ..Default::default()
     };
+    let mut r1 = round_with_merges(
+        &[-1],
+        &[],
+        &[],
+        vec![card(-4, 40), card(-5, 50)],
+        &[-4, -5],
+        false,
+    );
+    r1.fight_step.insert(
+        1,
+        bare_step(vec![
+            ActEffect {
+                effect_type: Some(EffectType::Changehero as i32),
+                target_id: Some(-1),
+                effect_num: Some(1),
+                entity: Some(FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ActEffect {
+                effect_type: Some(EffectType::Changehero as i32),
+                target_id: Some(-1),
+                effect_num: Some(1),
+                entity: Some(FightEntityInfo {
+                    uid: Some(-5),
+                    team_type: Some(2),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ]),
+    );
     let rounds = vec![
-        round_with_merges(
-            &[-1],
-            &[],
-            &[],
-            vec![card(-4, 40), card(-5, 50)],
-            &[-4, -5],
-            false,
-        ),
+        r1,
         round_with_merges(&[], &[], &[], vec![], &[-4, -5], true),
     ];
 
@@ -630,9 +658,10 @@ fn solves_post_sre1_monster_change_refill_from_transformed_skills() {
         .expect("transformed defender should clear old hand and refill 8 Phase-2 cards");
     assert_eq!(plan.rounds[0].draws.len(), DEFENDER_HAND_SIZE);
     assert!(
-        plan.rounds[0].draws.iter().all(|c| {
-            c.uid == Some(-1) && matches!(c.skill_id, Some(117373141 | 117373143))
-        }),
+        plan.rounds[0]
+            .draws
+            .iter()
+            .all(|c| { c.uid == Some(-1) && matches!(c.skill_id, Some(117373141 | 117373143)) }),
         "all refill draws after MonsterChange must use Phase-2 skills"
     );
     assert!(
@@ -641,5 +670,113 @@ fn solves_post_sre1_monster_change_refill_from_transformed_skills() {
             .iter()
             .any(|c| c.skill_id == Some(117373143)),
         "Phase-2 refill must contain next_ai skill 117373143"
+    );
+}
+
+#[test]
+fn excludes_unentered_reserve_sub_entities_from_refill_until_change_hero() {
+    let reserve = FightEntityInfo {
+        uid: Some(-4),
+        model_id: Some(116400022),
+        team_type: Some(2),
+        skill_group1: vec![116400141, 116400142],
+        skill_group2: vec![116400143, 116400144],
+        ex_skill: Some(116400145),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(116400022),
+                    team_type: Some(2),
+                    skill_group1: vec![116400141, 116400142],
+                    skill_group2: vec![116400143, 116400144],
+                    ex_skill: Some(116400145),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    model_id: Some(116400021),
+                    team_type: Some(2),
+                    skill_group1: vec![116400131, 116400132],
+                    skill_group2: vec![116400133, 116400134],
+                    ex_skill: Some(116400135),
+                    ..Default::default()
+                },
+            ],
+            sub_entitys: vec![reserve.clone()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-1, 116400141), card(-3, 116400131)],
+        ..Default::default()
+    };
+    // R1: reserve -4 is still benched, even though ex_point_info reports current_hp > 0.
+    let r1 = round_with_merges(
+        &[],
+        &[],
+        &[],
+        vec![card(-1, 116400143), card(-3, 116400133)],
+        &[-1, -3, -4],
+        false,
+    );
+    // R2: -1 dies after sre1 and reserve -4 enters via Changehero.
+    let r2 = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 2)]),
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+            bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+            bare_step(vec![effect(EffectType::Removeentitycards, -1, 0)]),
+            bare_step(vec![ActEffect {
+                effect_type: Some(EffectType::Changehero as i32),
+                target_id: Some(-1),
+                effect_num: Some(1),
+                entity: Some(reserve),
+                ..Default::default()
+            }]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 55)]),
+        ],
+        ai_use_cards: vec![card(-4, 116400141), card(-3, 116400131)],
+        ex_point_info: vec![
+            FightExPointInfo {
+                uid: Some(-1),
+                current_hp: Some(0),
+                ..Default::default()
+            },
+            FightExPointInfo {
+                uid: Some(-3),
+                current_hp: Some(1000),
+                ..Default::default()
+            },
+            FightExPointInfo {
+                uid: Some(-4),
+                current_hp: Some(1000),
+                ..Default::default()
+            },
+        ],
+        is_finish: Some(false),
+        ..Default::default()
+    };
+    let r3 = round_with_merges(&[], &[], &[], vec![], &[-3, -4], true);
+
+    let plan = solve(&fight, &start, &[r1, r2, r3]).expect(
+        "solver should exclude unentered reserve -4 in R1 and include it after Changehero in R2",
+    );
+    assert!(
+        plan.rounds[0].draws.iter().all(|c| c.uid != Some(-4)),
+        "R1 refill must not draw cards for unentered reserve defender -4: {:?}",
+        plan.rounds[0].draws
+    );
+    assert!(
+        plan.rounds[1]
+            .draws
+            .iter()
+            .any(|c| c.uid == Some(-4) && c.skill_id == Some(116400141)),
+        "R2 refill after Changehero must be able to draw cards for promoted reserve -4: {:?}",
+        plan.rounds[1].draws
     );
 }
