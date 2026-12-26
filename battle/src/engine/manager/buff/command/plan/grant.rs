@@ -14,6 +14,7 @@ impl BuffManager {
         let requested_layer = match request.input {
             GrantInput::Layer(layer)
             | GrantInput::ChildUid { layer, .. }
+            | GrantInput::CopiedChildUid { layer, .. }
             | GrantInput::IndependentInstance { layer, .. }
             | GrantInput::ChildInstance { layer, .. }
             | GrantInput::TriggeredChildInstance { layer, .. } => layer,
@@ -50,22 +51,36 @@ impl BuffManager {
                         request.target_uid,
                     ))
         });
-        let duration_delta = self.grant_duration_delta(hp, request.target_uid, definition.status)
-            + self.grant_type_duration_delta(
-                hp,
-                request.source_uid,
-                definition.effective_type_id(),
+        if let GrantInput::CopiedChildUid {
+            duration: Some(copied_duration),
+            ..
+        } = request.input
+        {
+            definition.duration = copied_duration;
+        } else {
+            let duration_delta =
+                self.grant_duration_delta(hp, request.target_uid, definition.status)
+                    + self.grant_type_duration_delta(
+                        hp,
+                        request.source_uid,
+                        definition.effective_type_id(),
+                    );
+            definition.duration = crate::engine::skill::buff_act::buff_round_add::extend_duration(
+                definition.duration,
+                duration_delta,
             );
-        definition.duration = crate::engine::skill::buff_act::buff_round_add::extend_duration(
-            definition.duration,
-            duration_delta,
-        );
+        }
         let occurrences = i32::try_from(request.occurrences)
             .map_err(|_| BuffCommandError::UnsupportedOccurrences(request.occurrences))?;
         let args = match request.input {
             GrantInput::ChildUid {
                 layer,
                 layer_specified,
+            }
+            | GrantInput::CopiedChildUid {
+                layer,
+                layer_specified,
+                ..
             }
             | GrantInput::IndependentInstance {
                 layer,
@@ -130,7 +145,8 @@ impl BuffManager {
             GrantInput::Default
             | GrantInput::DiscardWeaker
             | GrantInput::Layer(_)
-            | GrantInput::ChildUid { .. } => false,
+            | GrantInput::ChildUid { .. }
+            | GrantInput::CopiedChildUid { .. } => false,
         };
         let configured_blocker = (!force_instance)
             .then(|| self.blocking_rejection(request.target_uid, &definition))
@@ -199,7 +215,11 @@ impl BuffManager {
             ))?;
         let repeat = if force_instance {
             0
-        } else if matches!(request.input, GrantInput::ChildUid { .. }) && args.count > 0 {
+        } else if matches!(
+            request.input,
+            GrantInput::ChildUid { .. } | GrantInput::CopiedChildUid { .. }
+        ) && args.count > 0
+        {
             1
         } else {
             typed_count_repeat(&definition, args.layer, args.layer_specified, args.count)
@@ -362,6 +382,7 @@ impl BuffManager {
                 matches!(
                     request.input,
                     GrantInput::ChildUid { .. }
+                        | GrantInput::CopiedChildUid { .. }
                         | GrantInput::ChildInstance { .. }
                         | GrantInput::TriggeredChildInstance { .. }
                 ) || policy.uid.allocation.uses_child_for_apply(args),
@@ -377,6 +398,7 @@ impl BuffManager {
                         || matches!(
                             request.input,
                             GrantInput::ChildUid { .. }
+                                | GrantInput::CopiedChildUid { .. }
                                 | GrantInput::ChildInstance { .. }
                                 | GrantInput::TriggeredChildInstance { .. }
                         )
@@ -439,6 +461,7 @@ impl BuffManager {
                 if matches!(
                     request.input,
                     GrantInput::ChildUid { .. }
+                        | GrantInput::CopiedChildUid { .. }
                         | GrantInput::ChildInstance { .. }
                         | GrantInput::TriggeredChildInstance { .. }
                 ) =>

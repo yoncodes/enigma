@@ -48,6 +48,12 @@ pub struct RelatedBuffGrant {
     pub relation: BuffGrantRelation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuffCopyGrant {
+    pub grant: BuffGrant,
+    pub duration: Option<i32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuffGrantChild {
     pub origin: CommandOrigin,
@@ -99,6 +105,11 @@ pub(super) enum GrantInput {
     ChildUid {
         layer: i32,
         layer_specified: bool,
+    },
+    CopiedChildUid {
+        layer: i32,
+        layer_specified: bool,
+        duration: Option<i32>,
     },
     IndependentInstance {
         layer: i32,
@@ -468,6 +479,7 @@ pub enum BuffCommand {
     GrantSourceRelative(SourceRelativeBuffGrant),
     GrantSharedAttribute(SharedAttributeGrant),
     GrantUsingChildUid(BuffGrant),
+    CopyUsingChildUid(BuffCopyGrant),
     GrantUsingNormalUid(BuffGrant),
     DiscardWeaker(BuffGrant),
     GrantChild(BuffGrantChild),

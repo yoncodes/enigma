@@ -26,7 +26,7 @@ pub(super) fn copy_status_ops(
         .then(|| {
             let ids = candidates
                 .iter()
-                .map(|(buff_id, _)| *buff_id)
+                .map(|candidate| candidate.buff_id)
                 .collect::<Vec<_>>();
             context.determinism.take_random_buff_pool(
                 crate::engine::skill::rule::ConfiguredRuleKey::new(
@@ -50,7 +50,7 @@ pub(super) fn copy_status_ops(
         } else {
             let ids = candidates
                 .iter()
-                .map(|(buff_id, _)| *buff_id)
+                .map(|candidate| candidate.buff_id)
                 .collect::<Vec<_>>();
             observed
                 .next()
@@ -58,16 +58,19 @@ pub(super) fn copy_status_ops(
                 .and_then(|buff_id| ids.iter().position(|candidate| *candidate == buff_id))
                 .or_else(|| context.determinism.lua_random_index(candidates.len()))?
         };
-        let (buff_id, amount) = candidates.remove(index);
+        let copied = candidates.remove(index);
         ops.push(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::GrantUsingChildUid(BuffGrant {
-                origin,
-                source_uid: context.source_uid,
-                target_uid: context.target_uid,
-                buff_id,
-                amount,
-                occurrences: 1,
-                child_uid_reservations: 0,
+            BuffCommand::CopyUsingChildUid(crate::engine::manager::buff::BuffCopyGrant {
+                grant: BuffGrant {
+                    origin,
+                    source_uid: context.source_uid,
+                    target_uid: context.target_uid,
+                    buff_id: copied.buff_id,
+                    amount: copied.amount,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                },
+                duration: copied.duration,
             }),
         )));
     }

@@ -37,7 +37,7 @@ pub use crate::engine::skill::rule::CommandOrigin;
 pub use command::{
     BuffAccrueAttackAttribute, BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount,
     BuffBankExPointOverflow, BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand,
-    BuffCommandError, BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance,
+    BuffCommandError, BuffConsume, BuffConvert, BuffCopyGrant, BuffDispel, BuffDurationAdvance,
     BuffDurationSelector, BuffEntryHaloFanout, BuffGrant, BuffGrantChild, BuffGrantRelation,
     BuffGrantUidReservation, BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration,
     BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,

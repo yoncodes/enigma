@@ -12,6 +12,13 @@ fn stack_layer(active: &super::super::ActiveBuff) -> i32 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CopiedStatusBuff {
+    pub buff_id: i32,
+    pub amount: Option<i32>,
+    pub duration: Option<i32>,
+}
+
 impl BuffManager {
     pub(crate) fn has_force_field(&self, owner_uid: i64) -> bool {
         self.buffs
@@ -47,7 +54,7 @@ impl BuffManager {
         &self,
         owner_uid: i64,
         status: BuffStatus,
-    ) -> Vec<(i32, Option<i32>)> {
+    ) -> Vec<CopiedStatusBuff> {
         self.buffs
             .iter()
             .filter(|active| active.effective)
@@ -69,7 +76,11 @@ impl BuffManager {
                         .filter(|count| *count > 0)
                         .or_else(|| active.buff.layer.filter(|layer| *layer > 0)),
                 };
-                Some((active.buff.buff_id?, amount))
+                Some(CopiedStatusBuff {
+                    buff_id: active.buff.buff_id?,
+                    amount,
+                    duration: active.buff.duration.filter(|duration| *duration > 0),
+                })
             })
             .collect()
     }

@@ -140,6 +140,26 @@ impl BuffManager {
                     inputs,
                 )?)),
             ),
+            BuffCommand::CopyUsingChildUid(copy) => (
+                copy.grant.origin,
+                BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
+                    hp,
+                    GrantRequest {
+                        source_uid: copy.grant.source_uid,
+                        target_uid: copy.grant.target_uid,
+                        buff_id: copy.grant.buff_id,
+                        input: GrantInput::CopiedChildUid {
+                            layer: copy.grant.amount.unwrap_or_default(),
+                            layer_specified: copy.grant.amount.is_some(),
+                            duration: copy.duration,
+                        },
+                        occurrences: copy.grant.occurrences,
+                        child_uid_reservations: copy.grant.child_uid_reservations,
+                        uid_mode: GrantUidMode::Configured,
+                    },
+                    inputs,
+                )?)),
+            ),
             BuffCommand::GrantUsingNormalUid(grant) => (
                 grant.origin,
                 BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
