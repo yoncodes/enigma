@@ -160,3 +160,51 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
     assert_eq!(choice.target_uid, -6);
     assert_eq!(choice.buff_ids, vec![31040005]);
 }
+
+#[test]
+fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_applier() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(370001020),
+            from_id: Some(-4),
+            act_effect: vec![
+                ActEffect {
+                    target_id: Some(-8),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(30030210),
+                        from_uid: Some(232267281),
+                        layer: Some(3),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-8),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(30030210),
+                        from_uid: Some(232267281),
+                        layer: Some(9),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs Buffupdate choice, got {seeded:?}");
+    };
+    assert_eq!(choice.rule.effect_id, 370001020);
+    assert_eq!(choice.rule.slot, 1);
+    assert_eq!(choice.source_uid, -4);
+    assert_eq!(choice.target_uid, -8);
+    assert_eq!(choice.buff_ids, vec![30030210]);
+}

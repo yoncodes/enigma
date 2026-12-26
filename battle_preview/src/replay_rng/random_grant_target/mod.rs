@@ -297,16 +297,20 @@ fn checked_status_copy(
 fn copied_buff_target(step: &FightStep, source_uid: i64) -> Option<i64> {
     let mut target = None;
     for effect in &step.act_effect {
-        let Ok(EffectType::Buffadd) = effect
+        let Ok(kind) = effect
             .effect_type
             .ok_or(())
             .and_then(|value| EffectType::try_from(value).map_err(|_| ()))
         else {
             continue;
         };
+        if !matches!(kind, EffectType::Buffadd | EffectType::Buffupdate) {
+            continue;
+        }
         if effect.buff_act_id.unwrap_or_default() != 0
             || effect.config_effect.unwrap_or_default() != 0
-            || effect.buff.as_ref()?.from_uid.unwrap_or_default() != source_uid
+            || (kind == EffectType::Buffadd
+                && effect.buff.as_ref()?.from_uid.unwrap_or_default() != source_uid)
         {
             return None;
         }
