@@ -165,24 +165,38 @@ fn update_wangqi_rule_ops(
     let Some(circle) = managers.catalog().magic_circle(current.definition.field_id) else {
         return Some(Vec::new());
     };
-    let Some(next) = managers
+    if let Some(next) = managers
         .catalog()
         .next_magic_circle_level(current.definition.field_id)
-    else {
-        return Some(Vec::new());
-    };
-    Some(vec![RuleOp::Command(BattleCommand::MagicCircleLevel(
-        MagicCircleLevelCommand {
+    {
+        return Some(vec![RuleOp::Command(BattleCommand::MagicCircleLevel(
+            MagicCircleLevelCommand {
+                origin: super::command_origin(behavior)?,
+                source_uid,
+                team,
+                expected_field_id: current.definition.field_id,
+                replacement: next.definition,
+                level: 0,
+                removed_buffs: circle.linked_buffs,
+                added_buffs: next.linked_buffs,
+            },
+        ))]);
+    }
+    if managers
+        .catalog()
+        .is_wangqi_magic_circle(current.definition.field_id)
+        && circle.duration > 0
+        && current.definition.duration < circle.duration
+    {
+        return Some(vec![RuleOp::Command(BattleCommand::Field(FieldCommand {
             origin: super::command_origin(behavior)?,
-            source_uid,
             team,
-            expected_field_id: current.definition.field_id,
-            replacement: next.definition,
-            level: 0,
-            removed_buffs: circle.linked_buffs,
-            added_buffs: next.linked_buffs,
-        },
-    ))])
+            operation: FieldOperation::ChangeDuration {
+                delta: circle.duration - current.definition.duration,
+            },
+        }))]);
+    }
+    Some(Vec::new())
 }
 
 pub(crate) fn field_thresholds(

@@ -51,9 +51,13 @@ impl BattleCatalog {
         })
     }
 
+    pub(crate) fn is_wangqi_magic_circle(self, circle_id: i32) -> bool {
+        self.game_data.magic_wqsz.get(circle_id).is_some()
+    }
+
     pub(crate) fn uses_array_duration(self, circle_id: i32) -> bool {
         !self.is_electric_field(circle_id)
-            && self.game_data.magic_wqsz.get(circle_id).is_none()
+            && !self.is_wangqi_magic_circle(circle_id)
             && self
                 .game_data
                 .magic_circle
