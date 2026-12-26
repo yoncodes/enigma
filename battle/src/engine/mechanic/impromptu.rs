@@ -422,11 +422,20 @@ fn action_queue_finalization_origin(
     emitter_uid: i64,
 ) -> Option<crate::engine::skill::rule::CommandOrigin> {
     let features = managers.buff.active_features(&managers.hp);
-    let tag = emitter_tags(&features)
-        .into_iter()
-        .find(|feature| feature.team_type == team)?;
+    let tag = retained_emitter_tag(&features, team)?;
     managers.gauge.get(inspiration_key(emitter_uid))?;
     buff_act::feature_command_origin(tag)
+}
+
+fn retained_emitter_tag(features: &[ActiveBuffFeature], team: i32) -> Option<&ActiveBuffFeature> {
+    let mut tags = features
+        .iter()
+        .filter(|feature| {
+            feature.team_type == team && buff_act::is_kind(feature, BuffActKind::EmitterTag)
+        })
+        .collect::<Vec<_>>();
+    tags.sort_by_key(|feature| (!feature.owner_alive, feature.owner_uid, feature.buff_uid));
+    tags.into_iter().next()
 }
 
 pub fn build_plan(managers: &BattleManagers, team: i32, emitter_uid: i64) -> Option<ImpromptuPlan> {
