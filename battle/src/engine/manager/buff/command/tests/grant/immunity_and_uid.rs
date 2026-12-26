@@ -152,11 +152,9 @@ fn status_immunity_rejects_the_grant_and_consumes_its_charge() {
         })
     );
     assert_eq!(changes.change.removed.len(), 1);
-    assert!(
-        changes
-            .immunity_charge_in_causing_action(manager.catalog())
-            .is_none()
-    );
+    assert!(changes
+        .immunity_charge_in_causing_action(manager.catalog())
+        .is_none());
     assert!(matches!(
         changes.events().as_slice(),
         [crate::engine::event::payload::BattleEvent::BuffRemoved(charge), crate::engine::event::payload::BattleEvent::BuffRejected(rejected)]
@@ -260,13 +258,11 @@ fn full_daze_resistance_resists_daze_like_immunity() {
     let resisted = manager.execute(&HpManager::default(), daze(-1)).unwrap();
     let applied = manager.execute(&HpManager::default(), daze(-2)).unwrap();
 
-    assert!(
-        resisted
-            .change
-            .rejected
-            .as_ref()
-            .is_some_and(|rejected| rejected.reason == BuffRejection::Resisted)
-    );
+    assert!(resisted
+        .change
+        .rejected
+        .as_ref()
+        .is_some_and(|rejected| rejected.reason == BuffRejection::Resisted));
     assert!(!manager.has_buff_id(-1, 4011));
     assert!(matches!(
         resisted.events().as_slice(),
@@ -580,6 +576,126 @@ fn grant_using_child_uid_advances_by_one_when_discarded_as_weaker() {
     assert_eq!(
         next.change.added.as_ref().and_then(|added| added.buff.uid),
         Some(1118)
+    );
+}
+
+#[test]
+fn grant_using_child_uid_refreshes_copied_count_once_with_child_uid() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1180),
+                        buff_id: Some(304),
+                        from_uid: Some(-1),
+                        count: Some(3),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    // Copying 304 (Weakness, count=2) onto a target already holding 304 (count=3) via
+    // GrantUsingChildUid must emit a single BUFFUPDATE (3 -> 5) and consume one +1 child UID
+    // (1181), leaving a subsequent GrantUsingChildUid add (4081 Rigidity) at 1182.
+    let refreshed = manager
+        .execute(
+            &hp,
+            BuffCommand::GrantUsingChildUid(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60117, "SelfRandomCopyBuffs"),
+                },
+                source_uid: -2,
+                target_uid: -3,
+                buff_id: 304,
+                amount: Some(2),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert_eq!(refreshed.change.refreshed.len(), 1);
+    assert_eq!(refreshed.change.refreshed[0].after.count, Some(5));
+
+    let copied_add = manager
+        .execute(
+            &hp,
+            BuffCommand::GrantUsingChildUid(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60117, "SelfRandomCopyBuffs"),
+                },
+                source_uid: -5,
+                target_uid: -3,
+                buff_id: 4081,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert_eq!(
+        copied_add
+            .change
+            .added
+            .as_ref()
+            .and_then(|added| added.buff.uid),
+        Some(1182)
+    );
+
+    let fresh_count_add = manager
+        .execute(
+            &hp,
+            BuffCommand::GrantUsingChildUid(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60117, "SelfRandomCopyBuffs"),
+                },
+                source_uid: -2,
+                target_uid: -4,
+                buff_id: 304,
+                amount: Some(2),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert_eq!(
+        fresh_count_add
+            .change
+            .added
+            .as_ref()
+            .and_then(|added| added.buff.count),
+        Some(2)
+    );
+    assert_eq!(
+        fresh_count_add
+            .change
+            .added
+            .as_ref()
+            .and_then(|added| added.buff.uid),
+        Some(1183)
     );
 }
 

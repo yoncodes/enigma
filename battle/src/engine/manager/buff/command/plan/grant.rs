@@ -85,6 +85,8 @@ impl BuffManager {
                         count: 0,
                         layer_specified,
                     }
+                } else if definition.uses_typed_count() && layer_specified {
+                    BuffAddArgs::count(layer)
                 } else {
                     BuffAddArgs::count(0)
                 }
@@ -197,6 +199,8 @@ impl BuffManager {
             ))?;
         let repeat = if force_instance {
             0
+        } else if matches!(request.input, GrantInput::ChildUid { .. }) && args.count > 0 {
+            1
         } else {
             typed_count_repeat(&definition, args.layer, args.layer_specified, args.count)
         };
@@ -431,6 +435,16 @@ impl BuffManager {
             })
             .collect::<Vec<_>>();
         let refresh_uids = match action {
+            GrantAction::RefreshCount
+                if matches!(
+                    request.input,
+                    GrantInput::ChildUid { .. }
+                        | GrantInput::ChildInstance { .. }
+                        | GrantInput::TriggeredChildInstance { .. }
+                ) =>
+            {
+                super::super::uid_policy::children(self, route.target_uid, repeat.max(1))
+            }
             GrantAction::RefreshCount if definition.reserves_normal_uid_on_count_refresh() => {
                 super::super::uid_policy::counted_refreshes(self, route.target_uid, repeat.max(1))
             }

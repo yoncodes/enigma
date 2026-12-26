@@ -68,15 +68,15 @@ fn status_copy_uses_the_event_owner_snapshot_and_registered_target() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-            BuffGrant {
+        [RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantUsingChildUid(BuffGrant {
                 source_uid: -3,
                 target_uid: -2,
                 buff_id: 304,
                 amount: Some(2),
                 ..
-            }
-        )))]
+            })
+        ))]
     ));
 }
 
@@ -141,15 +141,15 @@ fn status_copy_preserves_none_amount_for_non_layered_copy_stacking_buffs() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-            BuffGrant {
+        [RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantUsingChildUid(BuffGrant {
                 source_uid: -3,
                 target_uid: -6,
                 buff_id: 31040005,
                 amount: None,
                 ..
-            }
-        )))]
+            })
+        ))]
     ));
 }
 
@@ -235,14 +235,14 @@ fn status_copy_consumes_keyed_random_buff_pool_choice() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-            BuffGrant {
+        [RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantUsingChildUid(BuffGrant {
                 source_uid: -3,
                 target_uid: -6,
                 buff_id: 31040005,
                 amount: None,
                 ..
-            }
-        )))]
+            })
+        ))]
     ));
 }

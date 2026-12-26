@@ -59,8 +59,8 @@ pub(super) fn copy_status_ops(
                 .or_else(|| context.determinism.lua_random_index(candidates.len()))?
         };
         let (buff_id, amount) = candidates.remove(index);
-        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-            BuffGrant {
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantUsingChildUid(BuffGrant {
                 origin,
                 source_uid: context.source_uid,
                 target_uid: context.target_uid,
@@ -68,8 +68,8 @@ pub(super) fn copy_status_ops(
                 amount,
                 occurrences: 1,
                 child_uid_reservations: 0,
-            },
-        ))));
+            }),
+        )));
     }
     Some(ops)
 }

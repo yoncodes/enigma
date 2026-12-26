@@ -307,14 +307,27 @@ impl BuffManager {
                 result.rejected = Some(self.reject_grant(route, definition, args, reason, uid));
             }
             GrantAction::RefreshCount => {
-                result.refreshed = self.refresh_typed_count_using_uids(
-                    route.source_uid,
-                    route.target_uid,
-                    route.buff_id,
-                    definition,
-                    repeat,
-                    refresh_uids,
-                );
+                result.refreshed = if args.count > 0 && repeat == 1 {
+                    self.refresh_typed_count_once_using_uid(
+                        route.source_uid,
+                        route.target_uid,
+                        route.buff_id,
+                        definition,
+                        args.count,
+                        refresh_uids.first().copied(),
+                    )
+                    .into_iter()
+                    .collect()
+                } else {
+                    self.refresh_typed_count_using_uids(
+                        route.source_uid,
+                        route.target_uid,
+                        route.buff_id,
+                        definition,
+                        repeat,
+                        refresh_uids,
+                    )
+                };
             }
             GrantAction::RefreshLayer => {
                 result.refreshed = match layer_refresh {
@@ -620,6 +633,41 @@ impl BuffManager {
                 };
                 Some((reason, active.owner_uid, action))
             })
+        })
+    }
+
+    fn refresh_typed_count_once_using_uid(
+        &mut self,
+        source_uid: i64,
+        target_uid: i64,
+        buff_id: i32,
+        definition: &BuffDefinition,
+        intent_count: i32,
+        planned_uid: Option<uid_policy::UidAllocationPlan>,
+    ) -> Option<BuffUpdateResult> {
+        if !definition.uses_typed_count() {
+            return None;
+        }
+        let index = self.buffs.iter().position(|active| {
+            active.owner_uid == target_uid && active.buff.buff_id == Some(buff_id)
+        })?;
+        if let Some(plan) = planned_uid {
+            uid_policy::commit(self, target_uid, plan);
+        }
+        let delta = definition.count(intent_count);
+        let active = &mut self.buffs[index];
+        let before = active.buff.clone();
+        active.buff.count = Some(before.count.unwrap_or_default() + delta);
+        active.buff.duration =
+            Some(before.duration.unwrap_or_default().max(definition.duration));
+        let after = active.buff.clone();
+        let added_totals = self.record_added(target_uid, buff_id, delta);
+        Some(BuffUpdateResult {
+            source_uid,
+            target_uid,
+            before,
+            after,
+            added_totals,
         })
     }
 
