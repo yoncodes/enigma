@@ -94,11 +94,11 @@ pub fn run_attacker_round_end(
     );
     append(
         &mut result,
-        drain::run_group_event_lanes_with_cleanup(
+        drain::run_grouped_owner_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::RoundEnd),
+            &owners,
             &[drain::ReactionLane::BuffActs],
-            Some(&owners),
             cleanup,
         )?,
     );
@@ -263,11 +263,11 @@ pub fn run_finished_attacker_settlement(
     );
     append(
         &mut result,
-        drain::run_group_event_lanes_with_cleanup(
+        drain::run_grouped_owner_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::RoundEnd),
+            &owners,
             &[drain::ReactionLane::BuffActs],
-            Some(&owners),
             cleanup,
         )?,
     );
@@ -435,11 +435,12 @@ fn run_defender_settlement(
     }
     append(
         &mut result,
-        drain::run_group_event_lanes(
+        drain::run_grouped_owner_event_lanes_with_cleanup(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             BattleEvent::Kind(EventKind::RoundEnd),
+            &owners,
             &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
-            Some(&owners),
+            drain::DefenderCardCleanupOwner::DeathAction,
         )?,
     );
     if !small_first {

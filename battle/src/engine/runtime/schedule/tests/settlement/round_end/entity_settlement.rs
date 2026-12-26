@@ -679,3 +679,143 @@ fn small_round_end_life_less_purifies_burn_before_dot_and_grants_shield_after_se
         "above 40% HP throughout round end, neither 1301 nor 1304 triggers"
     );
 }
+
+#[test]
+fn seed_round_end_buffdel_runs_after_same_entity_dot_before_next_entity() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(50_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(50_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(1101),
+                            buff_id: Some(30030210),
+                            from_uid: Some(1),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(1104),
+                            buff_id: Some(4150001),
+                            from_uid: Some(1),
+                            layer: Some(4),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(50_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(50_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(1100),
+                            buff_id: Some(30030210),
+                            from_uid: Some(1),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(1102),
+                            buff_id: Some(4150001),
+                            from_uid: Some(1),
+                            layer: Some(4),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    let result = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let round_end_children = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .map(|step| {
+            let first = step.act_effect.first().unwrap();
+            (
+                step.to_id.unwrap_or_default(),
+                step.act_id.unwrap_or_default(),
+                first.effect_type.unwrap_or_default(),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        round_end_children,
+        vec![
+            (-2, 30030210, EffectType::Origindamage as i32),
+            (-2, 4150001, EffectType::Burn as i32),
+            (-2, 30030210, EffectType::Buffdel as i32),
+            (-3, 30030210, EffectType::Origindamage as i32),
+            (-3, 4150001, EffectType::Burn as i32),
+            (-3, 30030210, EffectType::Buffdel as i32),
+        ]
+    );
+    assert!(
+        !managers.buff.has_active_buff_id(-2, 30030210)
+            && !managers.buff.has_active_buff_id(-3, 30030210),
+        "Seed (Firebud 30030210) must be removed from both defenders after round end"
+    );
+    assert!(
+        managers.buff.has_active_buff_id(1, 30030211),
+        "Seed explosion must grant ally buff 30030211 to living attacker"
+    );
+    assert!(
+        managers.hp.current(-2) < 50_000 && managers.hp.current(-3) < 50_000,
+        "Seed explosion and Burn must reduce defender HP"
+    );
+}

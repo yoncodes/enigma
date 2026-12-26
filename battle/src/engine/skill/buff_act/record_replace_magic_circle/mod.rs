@@ -62,6 +62,7 @@ fn round_end_rule_ops(
         source: BuffActFrameSource::Owner,
         group_with_siblings: true,
         frame_owner: BuffActFrameOwner::Command,
+        timing: None,
     };
     if field.definition.duration > 1 {
         return Ok(vec![lifecycle(RuleOp::Command(BattleCommand::Field(

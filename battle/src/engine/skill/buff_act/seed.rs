@@ -57,7 +57,9 @@ pub fn scoped_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
     let managers = context.managers;
     let source_uid = subscriber.source_uid;
     let target_uid = subscriber.owner_uid;
-    let layers = managers.buff.instance_layers(target_uid, subscriber.buff_uid);
+    let layers = managers
+        .buff
+        .instance_layers(target_uid, subscriber.buff_uid);
     if !subscriber.owner_alive || managers.hp.current(target_uid) <= 0 || layers <= 0 {
         return Some(Vec::new());
     }
@@ -76,8 +78,8 @@ pub fn scoped_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         .iter()
         .map(|uid| i64::from(managers.origin_attribute(*uid, AttrId::Attack)))
         .sum();
-    let average_attack = (total_attack / living_allies.len() as i64).clamp(0, i64::from(i32::MAX))
-        as i32;
+    let average_attack =
+        (total_attack / living_allies.len() as i64).clamp(0, i64::from(i32::MAX)) as i32;
     let total_rate = spec.rate_permille.saturating_mul(layers);
     let formula = DamageFormulaInput::genesis(
         average_attack,
@@ -134,15 +136,16 @@ pub fn scoped_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         }
     }
 
-    ops.push(BuffActRuleOp::separate_subscriber_from_applier(
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
-            BuffRemove {
+    ops.push(
+        BuffActRuleOp::separate_subscriber_from_applier(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::RemoveAfterTrigger(BuffRemove {
                 origin,
                 target_uid,
                 selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-            },
-        ))),
-    ));
+            }),
+        )))
+        .after_settlement(),
+    );
     Some(ops)
 }
 
@@ -156,9 +159,7 @@ mod tests {
         manager::BattleManagers,
         runtime::determinism::RoundDeterminism,
         skill::{
-            effect::SkillEffectCatalog,
-            rule::DefinitionKey,
-            subscriber::BuffActSubscriber,
+            effect::SkillEffectCatalog, rule::DefinitionKey, subscriber::BuffActSubscriber,
             target::TargetPool,
         },
     };
@@ -305,6 +306,10 @@ mod tests {
                 if rem.target_uid == -2 && rem.selector == BuffRemoveSelector::Uid(1101)
         ));
         assert!(!ops[3].group_with_siblings);
+        assert_eq!(
+            ops[3].timing,
+            Some(crate::engine::event::subscription::ReactionTiming::AfterSettlement)
+        );
 
         // With ally_buff_id == 0, only damage + RemoveAfterTrigger are emitted.
         let no_buff = subscriber(vec![4000, 0], 1);

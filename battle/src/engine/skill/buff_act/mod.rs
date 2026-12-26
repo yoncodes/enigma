@@ -436,6 +436,7 @@ pub struct BuffActRuleOp {
     pub source: BuffActFrameSource,
     pub group_with_siblings: bool,
     pub frame_owner: BuffActFrameOwner,
+    pub timing: Option<crate::engine::event::subscription::ReactionTiming>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -475,6 +476,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -492,6 +494,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -502,6 +505,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -526,6 +530,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -536,6 +541,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Applier,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -546,7 +552,13 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Applier,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
+    }
+
+    pub fn after_settlement(mut self) -> Self {
+        self.timing = Some(crate::engine::event::subscription::ReactionTiming::AfterSettlement);
+        self
     }
 
     pub fn independent_event(op: RuleOp) -> Self {
@@ -556,6 +568,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -566,6 +579,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Subscriber,
+            timing: None,
         }
     }
 
@@ -576,6 +590,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Command,
+            timing: None,
         }
     }
 
@@ -595,6 +610,7 @@ impl BuffActRuleOp {
                 target_uid,
                 skill_id,
             },
+            timing: None,
         }
     }
 
@@ -605,6 +621,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::EventTarget,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Event,
+            timing: None,
         }
     }
 
@@ -615,6 +632,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::UntargetedEvent,
+            timing: None,
         }
     }
 
@@ -625,6 +643,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::EventTarget,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Event,
+            timing: None,
         }
     }
 }
