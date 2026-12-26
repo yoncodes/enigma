@@ -202,14 +202,14 @@ impl EntityManager {
                     .iter()
                     .map(|entity| (1, RosterLane::Main, entity.clone()))
                     .chain(
-                        team.sub_entitys
-                            .iter()
-                            .map(|entity| (1, RosterLane::Reserve, entity.clone())),
-                    )
-                    .chain(
                         team.sp_entitys
                             .iter()
                             .map(|entity| (1, RosterLane::Special, entity.clone())),
+                    )
+                    .chain(
+                        team.sub_entitys
+                            .iter()
+                            .map(|entity| (1, RosterLane::Reserve, entity.clone())),
                     )
             })
             .chain(fight.defender.iter().flat_map(|team| {
@@ -217,14 +217,14 @@ impl EntityManager {
                     .iter()
                     .map(|entity| (2, RosterLane::Main, entity.clone()))
                     .chain(
-                        team.sub_entitys
-                            .iter()
-                            .map(|entity| (2, RosterLane::Reserve, entity.clone())),
-                    )
-                    .chain(
                         team.sp_entitys
                             .iter()
                             .map(|entity| (2, RosterLane::Special, entity.clone())),
+                    )
+                    .chain(
+                        team.sub_entitys
+                            .iter()
+                            .map(|entity| (2, RosterLane::Reserve, entity.clone())),
                     )
             }))
             .collect::<Vec<_>>();

@@ -427,23 +427,43 @@ impl TargetResolver {
             TargetRule::AlliesWithStatus => allies_by_status(pool, source_uid, request, true),
             TargetRule::AlliesWithoutStatus => allies_by_status(pool, source_uid, request, false),
         };
-        if rule == TargetRule::EnemiesIncludingSpecial
-            && let Some(priority_uid) = if context.active_skill_is_attack
+        if rule == TargetRule::EnemiesIncludingSpecial {
+            let is_attack = context.active_skill_is_attack
                 && (context.causing_skill_target_uid != 0
-                    || managers.is_none_or(|managers| managers.catalog().skill_is_attack(skill_id)))
+                    || managers
+                        .is_none_or(|managers| managers.catalog().skill_is_attack(skill_id)));
+            if !is_attack
+                && context.card_selected_target_uid != 0
+                && let Some(managers) = managers
             {
+                let order = managers
+                    .entity
+                    .registration_ordered_uids()
+                    .enumerate()
+                    .map(|(index, uid)| (uid, index))
+                    .collect::<std::collections::HashMap<_, _>>();
+                targets.sort_by_key(|uid| order.get(uid).copied().unwrap_or(usize::MAX));
+            }
+            let priority_uid = if is_attack {
                 Some(if context.causing_skill_target_uid != 0 {
                     context.causing_skill_target_uid
                 } else {
                     context.runtime_target_uid
                 })
             } else {
-                (context.card_selected_target_uid != 0).then_some(context.card_selected_target_uid)
+                (context.card_selected_target_uid != 0
+                    && pool
+                        .enemies(source_uid, true)
+                        .iter()
+                        .any(|enemy| enemy.uid == context.card_selected_target_uid))
+                .then_some(context.card_selected_target_uid)
+            };
+            if let Some(priority_uid) = priority_uid
+                && let Some(index) = targets.iter().position(|uid| *uid == priority_uid)
+            {
+                let primary = targets.remove(index);
+                targets.insert(0, primary);
             }
-            && let Some(index) = targets.iter().position(|uid| *uid == priority_uid)
-        {
-            let primary = targets.remove(index);
-            targets.insert(0, primary);
         }
         targets
     }
@@ -572,8 +592,8 @@ pub use rule::is_mapped_target_code;
 pub use rule::is_supported_target;
 pub(crate) use rule::prefers_random_ai_target;
 use rule::target_rule;
-pub use rule::{targets_enemy, uses_explicit_target};
 pub(crate) use rule::{is_burn_priority_enemy, is_random_ally_by_rng, is_random_enemy_by_rng};
+pub use rule::{targets_enemy, uses_explicit_target};
 pub(crate) use rule::{
     targets_event_source, uses_active_attack_targets, uses_ally_aim_roll, uses_rng,
 };
