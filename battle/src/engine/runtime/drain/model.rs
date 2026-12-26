@@ -193,6 +193,9 @@ pub(super) fn queued_defeated_owner_card_cleanup(
         .team_type(death.target_uid)
         .or_else(|| managers.buff.team_type(death.target_uid))?;
     if !owner.queues_in_drain()
+        || pool.is_special(death.target_uid)
+        || managers.entity.roster_lane(death.target_uid)
+            == Some(crate::engine::manager::entity::RosterLane::Special)
         || crate::engine::mechanic::reserve_cycle::has_pending_promotion(
             managers,
             death.target_uid,

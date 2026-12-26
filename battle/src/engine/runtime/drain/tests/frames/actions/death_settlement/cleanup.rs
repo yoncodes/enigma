@@ -588,3 +588,61 @@ fn death_triggered_summon_cleans_up_same_team_pending_death_cards_before_summon_
     assert!(cleanup_positions[0] < entry_pos);
     assert!(entry_pos < dead_pos);
 }
+
+#[test]
+fn special_entity_defeat_skips_owner_card_cleanup() {
+    crate::test_support::init_config();
+    let entity = |uid, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(2),
+        current_hp: Some(100),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 150401)],
+            sp_entitys: vec![entity(-4, 150404)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+
+    let main_death = crate::engine::manager::hp::DeathTransition {
+        source_uid: 1,
+        target_uid: -1,
+    };
+    assert!(
+        crate::engine::runtime::drain::model::queued_defeated_owner_card_cleanup(
+            &pool,
+            &managers,
+            main_death,
+            &[],
+            crate::engine::runtime::drain::DefenderCardCleanupOwner::DeathAction,
+        )
+        .is_some(),
+        "main defender defeat queues REMOVEENTITYCARDS"
+    );
+
+    let special_death = crate::engine::manager::hp::DeathTransition {
+        source_uid: 1,
+        target_uid: -4,
+    };
+    assert!(
+        crate::engine::runtime::drain::model::queued_defeated_owner_card_cleanup(
+            &pool,
+            &managers,
+            special_death,
+            &[],
+            crate::engine::runtime::drain::DefenderCardCleanupOwner::DeathAction,
+        )
+        .is_none(),
+        "special entity (sp_entitys) defeat must skip REMOVEENTITYCARDS"
+    );
+}
