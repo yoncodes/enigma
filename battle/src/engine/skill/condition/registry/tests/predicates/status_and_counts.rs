@@ -128,6 +128,39 @@ fn distinct_status_type_count_keeps_its_exact_predicate_route() {
 }
 
 #[test]
+fn distinct_status_type_count_with_limit_keeps_its_exact_predicate_route() {
+    let definition = find_key(503203, "PerBuffTypeCountGroupByTypeIdLimit").unwrap();
+
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::BuffChanged]);
+    assert_eq!(
+        (definition.parse)(
+            503203,
+            "PerBuffTypeCountGroupByTypeIdLimit",
+            &["4".into(), "2,4,6".into()],
+        ),
+        Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+            status_ids: vec![2, 4, 6],
+            divisor: 1,
+            max_count: 4,
+        })
+    );
+    assert_eq!(
+        (definition.parse)(
+            503203,
+            "PerBuffTypeCountGroupByTypeIdLimit",
+            &["0".into(), "2,4,6".into()],
+        ),
+        None
+    );
+    assert_eq!(
+        (definition.parse)(503203, "PerBuffTypeCountGroupByTypeIdLimit", &["4".into()]),
+        None
+    );
+    assert!(find_key(503203, "PerBuffTypeCountGroupByTypeId").is_none());
+}
+
+#[test]
 fn status_type_count_with_limit_keeps_its_exact_predicate_route() {
     let definition = find_key(705203, "PerBuffTypeCountWithLimit").unwrap();
 

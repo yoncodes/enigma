@@ -638,6 +638,26 @@ pub fn per_distinct_status_type_count(
     })
 }
 
+pub fn per_distinct_status_type_count_with_limit(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [max_count, status_ids] = raw_args else {
+        return None;
+    };
+    let max_count = max_count.parse().ok()?;
+    let status_ids = parse_buff_ids(std::slice::from_ref(status_ids))?;
+    if max_count <= 0 || status_ids.iter().any(|status| *status <= 0) {
+        return None;
+    }
+    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        status_ids,
+        divisor: 1,
+        max_count,
+    })
+}
+
 pub fn per_status_type_count_with_limit(
     _: i32,
     _: &str,
