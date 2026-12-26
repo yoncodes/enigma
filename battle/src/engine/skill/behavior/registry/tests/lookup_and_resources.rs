@@ -213,6 +213,10 @@ fn lethal_lost_life_settles_death_immediately() {
         Some(DeathSettlement::Immediate)
     );
     assert_eq!(
+        find_key(30014, "OriginDamage").map(|definition| definition.death_settlement),
+        Some(DeathSettlement::Immediate)
+    );
+    assert_eq!(
         find_key(30005, "LostLife").map(|definition| definition.death_settlement),
         Some(DeathSettlement::ActionBoundary)
     );

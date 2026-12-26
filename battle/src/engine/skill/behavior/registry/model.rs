@@ -641,6 +641,7 @@ pub const fn settled_destination_definition<H: BehaviorHandler>(
     BehaviorDefinition {
         destination: true,
         target_emission_mode: TargetEmissionMode::EachSettled,
+        death_settlement: DeathSettlement::Immediate,
         ..definition::<H>(opcode, type_name, kind, phase)
     }
 }
