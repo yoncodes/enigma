@@ -376,11 +376,11 @@ buff_act_definitions! {
         supports: buff_act::add_self_skill3_card::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(947, "AddSelfSkill3Card"), &[EffectType::None as i32]));
     (948, "ColdSaturdayHurt") => ColdSaturdayHurt,
         events: [EventKind::EntityDied],
-        source: Applier, runtime_marker: BeforeChanges(Owner),
+        source: Applier,
         scoped_runtime: buff_act::cold_saturday_hurt::scoped_rule_ops,
         supports: buff_act::cold_saturday_hurt::supports_hurt,
         references: references_for_feature,
-        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(948, "ColdSaturdayHurt"), &[EffectType::None as i32]));
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(948, "ColdSaturdayHurt"), &[EffectType::None as i32]));
     (949, "ColdSaturdayPro") => ColdSaturdayPro,
         effect_time_subscription: false,
         supports: buff_act::cold_saturday_hurt::supports_pro,

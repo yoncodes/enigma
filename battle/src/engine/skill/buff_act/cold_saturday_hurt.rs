@@ -168,7 +168,14 @@ fn round_end_ops(context: &mut RuntimeContext<'_>, spec: HurtSpec) -> Option<Vec
     }
     let amount = calculate_genesis(formula).amount;
 
-    let mut ops = Vec::new();
+    let mut ops = vec![BuffActRuleOp::subscriber(RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            target_uid,
+            EffectType::None as i32,
+            subscriber.buff_id,
+            subscriber.key.definition.opcode,
+        ),
+    ))];
     if amount > 0 {
         let hurt_effect = if formula.is_crit {
             EffectType::Origincrit
@@ -284,35 +291,47 @@ fn death_transfer_ops(
     if let Some(pro) = active_pro(managers, dead_uid) {
         let source_uid = subscriber.source_uid;
         let mut ops = Vec::with_capacity(layers as usize * 2 + 2);
-        ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
-            BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(BuffRemove {
-                origin,
-                target_uid: dead_uid,
-                selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-            })),
-        )));
-        ops.push(BuffActRuleOp::causing_parent(RuleOp::EffectMarker(
-            EffectMarker::new(dead_uid, COLD_SATURDAY_HURT_EFFECT_TYPE, layers, 0)
-                .with_buff_act_id(subscriber.key.definition.opcode)
-                .with_reserve_str(source_uid.to_string()),
-        )));
+        ops.push(
+            BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Buff(
+                BuffCommand::RemoveAfterTrigger(BuffRemove {
+                    origin,
+                    target_uid: dead_uid,
+                    selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+                }),
+            )))
+            .after_settlement(),
+        );
+        ops.push(
+            BuffActRuleOp::causing_parent(RuleOp::EffectMarker(
+                EffectMarker::new(dead_uid, COLD_SATURDAY_HURT_EFFECT_TYPE, layers, 0)
+                    .with_buff_act_id(subscriber.key.definition.opcode)
+                    .with_reserve_str(source_uid.to_string()),
+            ))
+            .after_settlement(),
+        );
         if let (Some(hero_id), Some(source_team)) = (
             managers.entity.model_id(source_uid),
             context.pool.team_type(source_uid),
         ) {
             for _ in 0..layers {
-                ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
-                    BattleCommand::Card(CardCommand::AddSkill3(CardAddSkill3 {
-                        origin,
-                        target_uid: source_uid,
-                        skill_id: pro.hiss_skill_id,
-                        hero_id,
-                        team_type: source_team,
-                    })),
-                )));
-                ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
-                    BattleCommand::Card(CardCommand::ComposeAdjacent { origin }),
-                )));
+                ops.push(
+                    BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Card(
+                        CardCommand::AddSkill3(CardAddSkill3 {
+                            origin,
+                            target_uid: source_uid,
+                            skill_id: pro.hiss_skill_id,
+                            hero_id,
+                            team_type: source_team,
+                        }),
+                    )))
+                    .after_settlement(),
+                );
+                ops.push(
+                    BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Card(
+                        CardCommand::ComposeAdjacent { origin },
+                    )))
+                    .after_settlement(),
+                );
             }
         }
         return Some(ops);
@@ -327,17 +346,20 @@ fn death_transfer_ops(
     let Some(target_uid) = next_holder else {
         return Some(Vec::new());
     };
-    Some(vec![BuffActRuleOp::separate_independent_command(
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-            origin,
-            source_uid: subscriber.source_uid,
-            target_uid,
-            buff_id: subscriber.buff_id,
-            amount: Some(layers),
-            occurrences: 1,
-            child_uid_reservations: 0,
-        }))),
-    )])
+    Some(vec![
+        BuffActRuleOp::separate_independent_command(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: subscriber.source_uid,
+                target_uid,
+                buff_id: subscriber.buff_id,
+                amount: Some(layers),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )))
+        .after_settlement(),
+    ])
 }
 
 #[cfg(test)]
@@ -492,21 +514,29 @@ mod tests {
         .unwrap();
 
         // 500 + 4 * 200 = 1300 permille of 1000 ATK = 1300 Genesis DMG
-        assert_eq!(ops.len(), 3);
+        assert_eq!(ops.len(), 4);
         assert!(matches!(
             &ops[0].op,
+            RuleOp::BuffFeatureMarker(marker)
+                if marker.target_uid == -1
+                    && marker.effect_type == EffectType::None as i32
+                    && marker.effect_num == 31160100
+                    && marker.buff_act_id == 948
+        ));
+        assert!(matches!(
+            &ops[1].op,
             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(dmg)))
                 if dmg.amount == 1_300 && dmg.hurt.buff_act_id == 948
         ));
         assert!(matches!(
-            &ops[1].op,
+            &ops[2].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(consume)))
                 if consume.target_uid == -1
                     && consume.selector == BuffSelector::Uid(1299)
                     && consume.amount == 1
         ));
         assert!(matches!(
-            &ops[2].op,
+            &ops[3].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
                 if grant.target_uid == 1 && grant.buff_id == 31160099 && grant.amount == Some(1)
         ));
@@ -534,14 +564,22 @@ mod tests {
         .unwrap();
 
         // 500 + 2 * (200 + 500) = 1900 permille of 1000 ATK = 1900 Genesis DMG
-        assert_eq!(ops.len(), 1 + 1 + 4 + 1);
+        assert_eq!(ops.len(), 1 + 1 + 1 + 4 + 1);
         assert!(matches!(
             &ops[0].op,
+            RuleOp::BuffFeatureMarker(marker)
+                if marker.target_uid == -1
+                    && marker.effect_type == EffectType::None as i32
+                    && marker.effect_num == 31160100
+                    && marker.buff_act_id == 948
+        ));
+        assert!(matches!(
+            &ops[1].op,
             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(dmg)))
                 if dmg.amount == 1_900 && dmg.hurt.buff_act_id == 948
         ));
         assert!(matches!(
-            &ops[1].op,
+            &ops[2].op,
             RuleOp::EffectMarker(marker)
                 if marker.target_uid == -1
                     && marker.effect_type == COLD_SATURDAY_HURT_EFFECT_TYPE
@@ -550,16 +588,16 @@ mod tests {
                     && marker.reserve_str.as_deref() == Some("1")
         ));
         assert!(matches!(
-            &ops[2].op,
+            &ops[3].op,
             RuleOp::Command(BattleCommand::Card(CardCommand::AddSkill3(add)))
                 if add.target_uid == 1 && add.skill_id == 31160101 && add.hero_id == 3116
         ));
         assert!(matches!(
-            &ops[3].op,
+            &ops[4].op,
             RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent { .. }))
         ));
         assert!(matches!(
-            &ops[6].op,
+            &ops[7].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
                 if rem.target_uid == -1 && rem.selector == BuffRemoveSelector::Uid(1299)
         ));
@@ -625,6 +663,9 @@ mod tests {
         .unwrap();
 
         assert_eq!(ops.len(), 10);
+        assert!(ops.iter().all(|op| {
+            op.timing == Some(crate::engine::event::subscription::ReactionTiming::AfterSettlement)
+        }));
         assert!(matches!(
             &ops[0].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
