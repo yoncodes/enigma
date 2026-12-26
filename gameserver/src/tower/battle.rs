@@ -90,11 +90,17 @@ pub async fn reset_sub_episode(
     })
 }
 
+pub struct TowerVictorySettlement {
+    pub push: TowerBattleFinishPush,
+    pub rewards: crate::logic::reward::AppliedRewards,
+    pub first_bonus: Vec<sonettobuf::MaterialData>,
+}
+
 pub async fn settle_victory(
     db: &SqlitePool,
     player_id: i64,
     active: &ActiveBattle,
-) -> Result<Option<TowerBattleFinishPush>, AppError> {
+) -> Result<Option<TowerVictorySettlement>, AppError> {
     let Some(tower_type) = active.tower_type else {
         return Ok(None);
     };
@@ -106,14 +112,9 @@ pub async fn settle_victory(
         .as_ref()
         .and_then(|group| group.assist_boss_id)
         .unwrap_or_default();
-    let required_episodes = layer_episode_ids(
-        config::configs::get(),
-        tower_type,
-        tower_id,
-        layer_id,
-        difficulty,
-    );
-    let (layer, history_high_score) = tower_db::record_battle_victory(
+    let tables = config::configs::get();
+    let required_episodes = layer_episode_ids(tables, tower_type, tower_id, layer_id, difficulty);
+    let record = tower_db::record_battle_victory(
         db,
         player_id,
         tower_type,
@@ -126,18 +127,84 @@ pub async fn settle_victory(
     )
     .await?;
 
-    Ok(Some(TowerBattleFinishPush {
-        r#type: Some(tower_type),
-        tower_id: Some(tower_id),
-        layer_id: Some(layer_id),
-        difficulty: Some(difficulty),
-        score: Some(0),
-        boss_level: Some(active.assist_boss_level.unwrap_or_default()),
-        team_level: Some(active.team_level.unwrap_or_default()),
-        layer,
-        history_high_score: Some(history_high_score),
-        params: None,
+    let (rewards, first_bonus) = if record.first_clear
+        && let Some(reward_str) = first_clear_reward(
+            tables,
+            tower_type,
+            tower_id,
+            layer_id,
+            difficulty,
+            active.episode_id,
+        )
+        && !reward_str.is_empty()
+    {
+        let reward_set = crate::logic::reward::parse(reward_str);
+        let first_bonus = reward_set
+            .material_changes()
+            .into_iter()
+            .map(
+                |(material_type, material_id, quantity)| sonettobuf::MaterialData {
+                    materil_type: Some(material_type),
+                    materil_id: Some(material_id),
+                    quantity: Some(quantity),
+                },
+            )
+            .collect();
+        let applied = crate::logic::reward::RewardManager::new(player_id)
+            .apply(db, reward_set)
+            .await?;
+        (applied, first_bonus)
+    } else {
+        (crate::logic::reward::AppliedRewards::default(), Vec::new())
+    };
+
+    Ok(Some(TowerVictorySettlement {
+        push: TowerBattleFinishPush {
+            r#type: Some(tower_type),
+            tower_id: Some(tower_id),
+            layer_id: Some(layer_id),
+            difficulty: Some(difficulty),
+            score: Some(0),
+            boss_level: Some(active.assist_boss_level.unwrap_or_default()),
+            team_level: Some(active.team_level.unwrap_or_default()),
+            layer: record.layer,
+            history_high_score: Some(record.history_high_score),
+            params: None,
+        },
+        rewards,
+        first_bonus,
     }))
+}
+
+fn first_clear_reward(
+    tables: &config::GameDB,
+    tower_type: i32,
+    tower_id: i32,
+    layer_id: i32,
+    difficulty: i32,
+    episode_id: i32,
+) -> Option<&str> {
+    match tower_type {
+        value if value == TowerType::Normal.id() => tables
+            .tower_permanent_episode
+            .iter()
+            .find(|row| row.layer_id == layer_id)
+            .map(|row| row.first_reward.as_str()),
+        value if value == TowerType::Boss.id() && layer_id == 0 => tables
+            .tower_boss_teach
+            .iter()
+            .find(|row| {
+                row.tower_id == tower_id
+                    && (row.teach_id == difficulty || row.episode_id == episode_id)
+            })
+            .map(|row| row.first_bonus.as_str()),
+        value if value == TowerType::Boss.id() => tables
+            .tower_boss_episode
+            .iter()
+            .find(|row| row.tower_id == tower_id && row.layer_id == layer_id)
+            .map(|row| row.first_reward.as_str()),
+        _ => None,
+    }
 }
 
 fn layer_episode_ids(

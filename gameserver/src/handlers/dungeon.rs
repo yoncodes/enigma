@@ -701,8 +701,20 @@ pub async fn on_fight_end_fight(
         } else if !is_abort && won && active.weekwalk_v2_context.is_some() {
             weekwalk_v2_update = settle_weekwalk_v2_victory(ctx, active).await?;
         } else if !is_abort && won && active.tower_type.is_some() && !compose_handled {
-            tower_push = tower::settle_victory(ctx.state.db, player_id, active).await?;
+            let tower_victory_settlement =
+                tower::settle_victory(ctx.state.db, player_id, active).await?;
             let mut settlement = settle_dungeon_victory(ctx, player_id, active).await?;
+            if let Some(victory) = tower_victory_settlement {
+                tower_push = Some(victory.push);
+                settlement.rewards.extend(victory.rewards);
+                settlement
+                    .end_dungeon
+                    .first_bonus
+                    .extend(victory.first_bonus);
+                if !settlement.end_dungeon.first_bonus.is_empty() {
+                    settlement.end_dungeon.first_pass = Some(true);
+                }
+            }
             compose_push = settlement.compose_push.take();
             dungeon_settlement = Some((settlement, active.chapter_id, active.episode_id));
         } else if !is_abort && won && (compose_handled || active.tower_type.is_none()) {

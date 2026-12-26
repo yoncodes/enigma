@@ -181,23 +181,18 @@ async fn settle_victory_persists_first_layer_and_builds_finish_push() {
         .await
         .unwrap();
 
-    let push = settle_victory(
-        &pool,
-        19,
-        &ActiveBattle {
-            episode_id: 90000101,
-            tower_type: Some(1),
-            tower_id: Some(0),
-            layer_id: Some(1),
-            difficulty: Some(0),
-            team_level: Some(165),
-            assist_boss_level: Some(10),
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap()
-    .unwrap();
+    let battle = ActiveBattle {
+        episode_id: 90000101,
+        tower_type: Some(1),
+        tower_id: Some(0),
+        layer_id: Some(1),
+        difficulty: Some(0),
+        team_level: Some(165),
+        assist_boss_level: Some(10),
+        ..Default::default()
+    };
+    let victory = settle_victory(&pool, 19, &battle).await.unwrap().unwrap();
+    let push = victory.push;
 
     assert_eq!(push.r#type, Some(1));
     assert_eq!(push.tower_id, Some(0));
@@ -211,6 +206,57 @@ async fn settle_victory_persists_first_layer_and_builds_finish_push() {
         tower_db::tower_pass_layer(&pool, 19, 1, 0).await.unwrap(),
         Some(1)
     );
+    assert_eq!(victory.first_bonus.len(), 3);
+    assert_eq!(
+        victory
+            .first_bonus
+            .iter()
+            .map(|item| (item.materil_type, item.materil_id, item.quantity))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(1), Some(620102), Some(15)),
+            (Some(1), Some(620101), Some(200)),
+            (Some(1), Some(110103), Some(2)),
+        ]
+    );
+    let granted_620102: i32 =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = 19 AND item_id = 620102")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(granted_620102 >= 15);
+
+    let replay = settle_victory(&pool, 19, &battle).await.unwrap().unwrap();
+    assert!(replay.first_bonus.is_empty());
+    let after_replay_620102: i32 =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = 19 AND item_id = 620102")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(after_replay_620102, granted_620102);
+
+    let layer5 = settle_victory(
+        &pool,
+        19,
+        &ActiveBattle {
+            episode_id: 90000501,
+            tower_type: Some(1),
+            tower_id: Some(0),
+            layer_id: Some(5),
+            difficulty: Some(0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let clear_drop_entries: Vec<i32> = layer5
+        .first_bonus
+        .iter()
+        .filter(|item| item.materil_type == Some(2) && item.materil_id == Some(2))
+        .filter_map(|item| item.quantity)
+        .collect();
+    assert_eq!(clear_drop_entries, vec![120]);
 }
 
 #[tokio::test]

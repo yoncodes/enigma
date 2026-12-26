@@ -803,6 +803,12 @@ pub async fn update_tower_pass_layer(
     Ok(())
 }
 
+pub struct TowerVictoryRecord {
+    pub layer: Option<sonettobuf::LayerNo>,
+    pub history_high_score: i32,
+    pub first_clear: bool,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn record_battle_victory(
     pool: &SqlitePool,
@@ -814,7 +820,7 @@ pub async fn record_battle_victory(
     episode_id: i32,
     assist_boss_id: i32,
     required_episode_ids: &[i32],
-) -> Result<(Option<sonettobuf::LayerNo>, i32)> {
+) -> Result<TowerVictoryRecord> {
     let mut tx = pool.begin().await?;
 
     sqlx::query(
@@ -828,8 +834,8 @@ pub async fn record_battle_victory(
     .execute(&mut *tx)
     .await?;
 
-    if tower_type == TowerType::Boss.id() && layer_id == 0 && difficulty > 0 {
-        sqlx::query(
+    let first_clear = if tower_type == TowerType::Boss.id() && layer_id == 0 && difficulty > 0 {
+        let inserted = sqlx::query(
             "INSERT OR IGNORE INTO user_tower_pass_teaches
              (user_id, tower_type, tower_id, teach_id)
              VALUES (?, ?, ?, ?)",
@@ -840,7 +846,29 @@ pub async fn record_battle_victory(
         .bind(difficulty)
         .execute(&mut *tx)
         .await?;
+        inserted.rows_affected() > 0
     } else {
+        let previous_pass_layer_id: i32 = sqlx::query_scalar(
+            "SELECT pass_layer_id FROM user_towers
+             WHERE user_id = ? AND tower_type = ? AND tower_id = ?",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let previously_cleared: Vec<i32> = sqlx::query_scalar(
+            "SELECT episode_id FROM user_tower_episodes
+             WHERE user_id = ? AND tower_type = ? AND tower_id = ? AND layer_id = ? AND status = 1",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
         sqlx::query(
             "INSERT OR IGNORE INTO user_tower_layers
              (user_id, tower_type, tower_id, layer_id, curr_high_score, history_high_score)
@@ -887,6 +915,11 @@ pub async fn record_battle_victory(
                 .iter()
                 .all(|required| cleared.contains(required))
         };
+        let was_completed = previous_pass_layer_id >= layer_id
+            || (!required_episode_ids.is_empty()
+                && required_episode_ids
+                    .iter()
+                    .all(|required| previously_cleared.contains(required)));
         if layer_completed && layer_id > 0 {
             sqlx::query(
                 "UPDATE user_towers
@@ -900,7 +933,8 @@ pub async fn record_battle_victory(
             .execute(&mut *tx)
             .await?;
         }
-    }
+        layer_completed && layer_id > 0 && !was_completed
+    };
 
     tx.commit().await?;
 
@@ -912,5 +946,9 @@ pub async fn record_battle_victory(
     let history_high_score = tower_history_high_score(pool, user_id, tower_type, tower_id)
         .await?
         .unwrap_or_default();
-    Ok((layer, history_high_score))
+    Ok(TowerVictoryRecord {
+        layer,
+        history_high_score,
+        first_clear,
+    })
 }
