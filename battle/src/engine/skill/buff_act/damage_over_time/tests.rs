@@ -1118,3 +1118,77 @@ fn layered_poison_emits_one_marker_and_damage_op_per_stack() {
         ));
     }
 }
+
+#[test]
+fn burn_emits_zero_damage_tick_when_holder_attack_truncates_to_zero() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-6),
+                team_type: Some(2),
+                current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(100),
+                    attack: Some(1),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1102),
+                    buff_id: Some(4150001),
+                    from_uid: Some(10),
+                    layer: Some(5),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let subscriber = BuffActSubscriber {
+        owner_uid: -6,
+        source_uid: 10,
+        buff_uid: 1102,
+        buff_id: 4150001,
+        team_type: 2,
+        owner_alive: true,
+        amount: 5,
+        key: SubscriptionKey::new(
+            EventKind::RoundEnd,
+            crate::engine::skill::rule::DefinitionKey::new(726, "Burn"),
+        ),
+        act_type: "Burn".to_owned(),
+        effect_time: 302,
+        effect_condition: 0,
+        args: vec![150, 102, 40],
+        raw: "726#150#102#40".to_owned(),
+    };
+
+    let op = damage_rule_op(
+        &managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        &subscriber,
+        false,
+    )
+    .expect("non-immune Burn must emit even when truncated damage is 0");
+    let RuleOp::Command(BattleCommand::Hp(command)) = op else {
+        panic!("expected Hp command");
+    };
+    assert!(matches!(
+        &command,
+        HpCommand::Damage(HpDamage {
+            target_uid: -6,
+            amount: 0,
+            ..
+        })
+    ));
+    let changes = managers.execute_hp(command).unwrap();
+    assert_eq!(changes.damage.unwrap().amount, 0);
+    assert_eq!(managers.hp.current(-6), 100);
+}

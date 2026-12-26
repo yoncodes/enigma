@@ -424,8 +424,8 @@ fn build_damage_rule_op(
             subscriber.owner_uid,
         );
     }
-    (amount > 0).then_some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
-        HpDamage {
+    (amount > 0 || matches!(kind, DamageOverTimeKind::Burn)).then_some(RuleOp::Command(
+        BattleCommand::Hp(HpCommand::Damage(HpDamage {
             origin,
             source_uid,
             target_uid: subscriber.owner_uid,
@@ -453,8 +453,8 @@ fn build_damage_rule_op(
                 display_amount: None,
             },
             leech: None,
-        },
-    ))))
+        })),
+    ))
 }
 
 pub(super) fn poison_damage_multiplier(
