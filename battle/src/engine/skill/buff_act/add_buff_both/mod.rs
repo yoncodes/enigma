@@ -66,15 +66,12 @@ pub fn scoped_rule_ops(
         Some(managers),
         Default::default(),
     );
+    let field_enemies = pool.field_enemies(subscriber.owner_uid);
     let targets = action
         .attacked_target_uids
         .iter()
         .copied()
-        .filter(|uid| {
-            pool.enemies(subscriber.owner_uid, true)
-                .iter()
-                .any(|enemy| enemy.uid == *uid)
-        })
+        .filter(|uid| field_enemies.iter().any(|enemy| enemy.uid == *uid))
         .map(|uid| (uid, *enemy_buff_id))
         .chain(ally_targets.into_iter().map(|uid| (uid, *ally_buff_id)))
         .collect::<Vec<_>>();
