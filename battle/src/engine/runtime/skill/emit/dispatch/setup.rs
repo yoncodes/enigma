@@ -554,43 +554,48 @@ pub(super) fn prepare<'a>(
                 .iter()
                 .any(|hit| managers.hp.current(hit.target_uid) > 0);
             if !hits.is_empty() {
-                outputs.push(SkillEmissionOp {
-                    op: RuleOp::Command(BattleCommand::LinkedDamage(hits)),
-                    owner: behavior::registry::OutputOwner::Skill,
-                    consequence: ConsequencePolicy::Default,
-                    frame_owner: None,
-                    frame_group: None,
-                });
-            }
-            if batch_executed && let Some(buff_id) = batch.remove_buff_id {
-                let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
-                    managers.catalog(),
-                    buff_id,
-                    invocation.plan.source_uid,
-                    invocation.plan.source_uid,
-                )
-                .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
-                let origin = crate::engine::skill::buff_act::feature_command_origin(&feature)
+                if batch_executed && let Some(buff_id) = batch.remove_buff_id {
+                    let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
+                        managers.catalog(),
+                        buff_id,
+                        invocation.plan.source_uid,
+                        invocation.plan.source_uid,
+                    )
                     .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
-                outputs.push(SkillEmissionOp {
-                    op: RuleOp::Command(BattleCommand::Buff(
-                        BuffCommand::DeactivateCastLocalDamage(BuffRemove {
-                            origin,
-                            target_uid: invocation.plan.source_uid,
-                            selector: BuffRemoveSelector::ExactId(buff_id),
-                        }),
-                    )),
-                    owner: behavior::registry::OutputOwner::Skill,
-                    consequence: ConsequencePolicy::Default,
-                    frame_owner: Some(crate::engine::runtime::record::FrameOwner::BuffAct {
-                        owner_uid: feature.owner_uid,
-                        source_uid: feature.source_uid,
-                        buff_uid: feature.buff_uid,
-                        buff_id: feature.buff_id,
-                        key: origin.key,
-                    }),
-                    frame_group: None,
-                });
+                    let origin = crate::engine::skill::buff_act::feature_command_origin(&feature)
+                        .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
+                    outputs.push(SkillEmissionOp {
+                        op: RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(
+                            crate::engine::skill::rule::output::LinkedDamageWithDeactivation {
+                                hits,
+                                deactivate:
+                                    crate::engine::skill::rule::output::CastLocalDamageDeactivation {
+                                        remove: BuffRemove {
+                                            origin,
+                                            target_uid: invocation.plan.source_uid,
+                                            selector: BuffRemoveSelector::ExactId(buff_id),
+                                        },
+                                        owner_uid: feature.owner_uid,
+                                        source_uid: feature.source_uid,
+                                        buff_uid: feature.buff_uid,
+                                        buff_id: feature.buff_id,
+                                    },
+                            },
+                        )),
+                        owner: behavior::registry::OutputOwner::Skill,
+                        consequence: ConsequencePolicy::Default,
+                        frame_owner: None,
+                        frame_group: None,
+                    });
+                } else {
+                    outputs.push(SkillEmissionOp {
+                        op: RuleOp::Command(BattleCommand::LinkedDamage(hits)),
+                        owner: behavior::registry::OutputOwner::Skill,
+                        consequence: ConsequencePolicy::Default,
+                        frame_owner: None,
+                        frame_group: None,
+                    });
+                }
             }
         }
     }

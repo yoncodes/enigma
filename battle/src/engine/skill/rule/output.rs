@@ -108,6 +108,21 @@ impl EffectMarker {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct CastLocalDamageDeactivation {
+    pub remove: crate::engine::manager::buff::BuffRemove,
+    pub owner_uid: i64,
+    pub source_uid: i64,
+    pub buff_uid: i64,
+    pub buff_id: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkedDamageWithDeactivation {
+    pub hits: Vec<LinkedHit>,
+    pub deactivate: CastLocalDamageDeactivation,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum BattleCommand {
     Buff(BuffCommand),
     BuffBatch(Vec<BuffCommand>),
@@ -120,6 +135,7 @@ pub enum BattleCommand {
     HpBatch(Vec<HpCommand>),
     ReboundDamage(crate::engine::skill::buff_act::rebound::ReflectedDamage),
     LinkedDamage(Vec<LinkedHit>),
+    LinkedDamageWithDeactivation(LinkedDamageWithDeactivation),
     ImmediateReservePromotion(
         crate::engine::manager::battle_rule::ImmediateReservePromotionCommand,
     ),

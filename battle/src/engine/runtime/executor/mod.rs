@@ -225,7 +225,10 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::HpBatch(batch))
         }
-        RuleOp::Command(BattleCommand::LinkedDamage(hits)) => {
+        RuleOp::Command(BattleCommand::LinkedDamage(hits))
+        | RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(
+            crate::engine::skill::rule::output::LinkedDamageWithDeactivation { hits, .. },
+        )) => {
             let batch = managers.execute_linked_damage(hits)?;
             for execution in &batch {
                 for event in execution.events() {

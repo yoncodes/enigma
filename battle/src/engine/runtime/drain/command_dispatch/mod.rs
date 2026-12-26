@@ -183,6 +183,12 @@ pub(super) fn drain_command(
     }
     let paying_attack = payment_critical::payer(&command, catalog);
     let direct_attack_batch = defeat_order::is_direct_attack_batch(&command);
+    let paired_cast_local_deactivation = match &command {
+        RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => {
+            Some(batch.deactivate.clone())
+        }
+        _ => None,
+    };
     let delegated_payment = delegated_payment::Payment::from_op(&command);
     let converted_buff = matches!(
         command,
@@ -622,17 +628,29 @@ pub(super) fn drain_command(
             crate::engine::runtime::change::BattleChange::BuffFeatureMarker(marker),
         );
     }
-    if !pending_deaths.is_empty()
-        && queue.front().is_some_and(|queued| {
-            matches!(
-                queued.op,
-                RuleOp::Command(BattleCommand::Buff(
-                    crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(_)
-                ))
-            ) && queued.parent_path.as_ref() == Some(&frame_path)
-        })
-        && let Some(deactivate) = queue.pop_front()
-    {
+    if let Some(deactivation) = paired_cast_local_deactivation {
+        let remove = deactivation.remove;
+        let key = remove.origin.key;
+        let deactivate = QueuedOp {
+            op: RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(remove),
+            )),
+            trigger: trigger.clone(),
+            skill_execution: None,
+            frame_path: None,
+            parent_path: Some(frame_path.clone()),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::BuffAct {
+                owner_uid: deactivation.owner_uid,
+                source_uid: deactivation.source_uid,
+                buff_uid: deactivation.buff_uid,
+                buff_id: deactivation.buff_id,
+                key,
+            }),
+            subscriber: None,
+            caster_frame: None,
+        };
         drain_nested_queue(
             managers,
             pool,

@@ -492,12 +492,14 @@ fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
     assert_eq!(burn_buff.count, Some(1));
     assert_eq!(burn_buff.layer, Some(0));
 
-    // Extract the cast-local cleanup command without matching a specific variant.
+    // Extract the paired cast-local cleanup command from LinkedDamageWithDeactivation.
     let mut commands: Vec<_> = emission
         .ops
         .into_iter()
         .filter_map(|emission| match emission.op {
-            RuleOp::Command(BattleCommand::Buff(cmd)) => Some(cmd),
+            RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => {
+                Some(BuffCommand::DeactivateCastLocalDamage(batch.deactivate.remove))
+            }
             _ => None,
         })
         .collect();
@@ -1134,21 +1136,29 @@ fn cast_local_additional_damage_deactivates_before_subsequent_producer_batch() {
     let kinds = emission
         .ops
         .iter()
-        .filter_map(|op| match &op.op {
-            RuleOp::Command(BattleCommand::LinkedDamage(hits)) => Some((
+        .flat_map(|op| match &op.op {
+            RuleOp::Command(BattleCommand::LinkedDamage(hits)) => vec![(
                 "linked",
                 hits.iter().map(|hit| hit.target_uid).collect::<Vec<_>>(),
-            )),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
-                remove,
-            ))) => Some((
-                "deactivate",
-                vec![i64::from(match remove.selector {
-                    BuffRemoveSelector::ExactId(id) => id,
-                    _ => 0,
-                })],
-            )),
-            _ => None,
+            )],
+            RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => vec![
+                (
+                    "linked",
+                    batch
+                        .hits
+                        .iter()
+                        .map(|hit| hit.target_uid)
+                        .collect::<Vec<_>>(),
+                ),
+                (
+                    "deactivate",
+                    vec![i64::from(match batch.deactivate.remove.selector {
+                        BuffRemoveSelector::ExactId(id) => id,
+                        _ => 0,
+                    })],
+                ),
+            ],
+            _ => Vec::new(),
         })
         .collect::<Vec<_>>();
     assert_eq!(

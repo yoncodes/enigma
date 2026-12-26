@@ -931,7 +931,7 @@ fn hit_leech_bloodlust_is_recorded_after_after_each_hit_reactions() {
 
 #[test]
 fn lethal_linked_damage_deactivates_cast_local_buff_before_death_settlement() {
-    use crate::engine::manager::buff::{BuffCommand, BuffRemove, BuffRemoveSelector};
+    use crate::engine::manager::buff::{BuffRemove, BuffRemoveSelector};
     use crate::engine::manager::hp::{
         DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData, LinkedHit,
     };
@@ -1023,44 +1023,33 @@ fn lethal_linked_damage_deactivates_cast_local_buff_before_death_settlement() {
         domain: RuleDomain::BuffAct,
         key: DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"),
     };
-    let mut queue = VecDeque::from([
-        QueuedOp {
-            op: RuleOp::Command(BattleCommand::LinkedDamage(vec![linked])),
-            trigger: SkillOpTrigger::Active,
-            skill_execution: None,
-            frame_path: Some(root.clone()),
-            parent_path: None,
-            frame_group: None,
-            independent_parent_group: None,
-            frame_owner: None,
-            subscriber: None,
-            caster_frame: None,
-        },
-        QueuedOp {
-            op: RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
-                BuffRemove {
-                    origin: deactivate_origin,
-                    target_uid: 10,
-                    selector: BuffRemoveSelector::ExactId(31200113),
+    let mut queue = VecDeque::from([QueuedOp {
+        op: RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(
+            crate::engine::skill::rule::output::LinkedDamageWithDeactivation {
+                hits: vec![linked],
+                deactivate: crate::engine::skill::rule::output::CastLocalDamageDeactivation {
+                    remove: BuffRemove {
+                        origin: deactivate_origin,
+                        target_uid: 10,
+                        selector: BuffRemoveSelector::ExactId(31200113),
+                    },
+                    owner_uid: 10,
+                    source_uid: 10,
+                    buff_uid: 90,
+                    buff_id: 31200113,
                 },
-            ))),
-            trigger: SkillOpTrigger::Active,
-            skill_execution: None,
-            frame_path: None,
-            parent_path: Some(root),
-            frame_group: None,
-            independent_parent_group: None,
-            frame_owner: Some(FrameOwner::BuffAct {
-                owner_uid: 10,
-                source_uid: 10,
-                buff_uid: 90,
-                buff_id: 31200113,
-                key: deactivate_origin.key,
-            }),
-            subscriber: None,
-            caster_frame: None,
-        },
-    ]);
+            },
+        )),
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: Some(root),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]);
 
     let result = drain_queue(
         BattleAccess::new(

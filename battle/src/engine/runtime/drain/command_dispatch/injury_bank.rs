@@ -42,6 +42,10 @@ pub(super) fn try_commit(
             BatchShape::Batch,
             HpBatchStepper::from_linked(hits.clone(), managers),
         ),
+        RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => (
+            BatchShape::Batch,
+            HpBatchStepper::from_linked(batch.hits.clone(), managers),
+        ),
         _ => return Ok(Err(command)),
     };
     let has_heals = stepper
