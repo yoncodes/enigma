@@ -56,6 +56,7 @@ behavior_definitions! {
     [60117] "SelfRandomCopyBuffs" => crate::engine::skill::behavior::buff::Handler, SelfRandomCopyBuffs, Immediate, destination, crate::engine::skill::behavior::buff::supports_status_copy;
     [60241] "BuffSortByHp" => crate::engine::skill::behavior::buff::Handler, BuffSortByHp, Immediate, destination, arguments::at_least_one;
     [60248] "BuffSpread" => crate::engine::skill::behavior::buff::Handler, BuffSpread, AfterDamage, destination, arguments::exactly_two;
+    [60157] "BuffFocus" => crate::engine::skill::behavior::buff_focus::Handler, BuffFocus, Immediate, destination, crate::engine::skill::behavior::buff_focus::supports;
     [60022] "BuffCountMulti" => crate::engine::skill::behavior::buff::Handler, BuffCountMulti, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_count_multiplier;
     [50032] "ReplaceBuff" => crate::engine::skill::behavior::buff::Handler, ReplaceBuff, Immediate, destination, arguments::exactly_four;
     [60176] "ReplaceBuff2" => crate::engine::skill::behavior::buff::Handler, ReplaceBuff2, Immediate, destination, crate::engine::skill::behavior::buff::supports_layer_reward;

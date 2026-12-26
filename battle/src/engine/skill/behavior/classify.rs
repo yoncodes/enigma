@@ -147,6 +147,7 @@ pub enum BehaviorKind {
     SelfRandomCopyBuffs,
     BuffSortByHp,
     BuffSpread,
+    BuffFocus,
     BuffCountMulti,
     ReplaceBuff,
     ReplaceBuff2,

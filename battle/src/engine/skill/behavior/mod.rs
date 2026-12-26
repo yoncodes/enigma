@@ -5,6 +5,7 @@ pub mod attr_fix_by_burn_layer;
 pub mod attr_fix_by_lost_hp;
 mod attr_fix_by_moxie;
 pub mod buff;
+pub(crate) mod buff_focus;
 pub mod card;
 pub mod card_copy;
 pub mod card_limit;

@@ -551,4 +551,55 @@ impl BuffManager {
         }
         type_ids
     }
+
+    pub(crate) fn status_category_instances(
+        &self,
+        owner_uid: i64,
+        status: BuffStatus,
+    ) -> Vec<StatusCategoryBuffInstance> {
+        self.buffs
+            .iter()
+            .filter_map(|active| {
+                let definition = active.definition.as_ref()?;
+                let buff_uid = active.buff.uid?;
+                let buff_id = active.buff.buff_id?;
+                if !active.effective
+                    || active.owner_uid != owner_uid
+                    || definition.cannot_remove
+                    || definition.status != status
+                {
+                    return None;
+                }
+                let amount = if definition.stacks_as_copies() {
+                    None
+                } else if definition.uses_stack_layer() {
+                    active.buff.layer
+                } else if definition.uses_typed_count() {
+                    active.buff.count
+                } else {
+                    active
+                        .buff
+                        .count
+                        .filter(|count| *count > 0)
+                        .or_else(|| active.buff.layer.filter(|layer| *layer > 0))
+                };
+                Some(StatusCategoryBuffInstance {
+                    buff_uid,
+                    buff_id,
+                    source_uid: active.buff.from_uid.filter(|uid| *uid != 0),
+                    amount,
+                    duration: active.buff.duration.filter(|duration| *duration > 0),
+                })
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StatusCategoryBuffInstance {
+    pub buff_uid: i64,
+    pub buff_id: i32,
+    pub source_uid: Option<i64>,
+    pub amount: Option<i32>,
+    pub duration: Option<i32>,
 }
