@@ -377,6 +377,7 @@ buff_act_definitions! {
     (948, "ColdSaturdayHurt") => ColdSaturdayHurt,
         events: [EventKind::EntityDied],
         source: Applier,
+        timings: [EventKind::EntityDied => AfterSettlement],
         scoped_runtime: buff_act::cold_saturday_hurt::scoped_rule_ops,
         supports: buff_act::cold_saturday_hurt::supports_hurt,
         references: references_for_feature,
@@ -389,6 +390,7 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(949, "ColdSaturdayPro"), &[EffectType::None as i32]));
     (1035, "Seed") => Seed,
         scoped_runtime: buff_act::seed::scoped_rule_ops,
+        after_settlement_runtime: buff_act::seed::after_settlement_ops,
         supports: buff_act::seed::supports,
         references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1035, "Seed"), &[EffectType::None as i32]));

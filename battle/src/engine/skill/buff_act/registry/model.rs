@@ -293,6 +293,7 @@ pub struct RuntimeFrameSpec {
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeExecutionSpec {
     pub handler: RuntimeHandlerSpec,
+    pub after_settlement_handler: Option<ScopedRuntimeHandler>,
     pub(super) defeating_hit_receipt: Option<DefeatingHitReceipt>,
     pub owns_duration: Option<fn(i32) -> bool>,
     pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,

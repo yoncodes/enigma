@@ -356,7 +356,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     if runs_after {
-        let (mut selected, after_settlement) = queued_selected_timing_and_after_settlement(
+        let mut selected = queued_selected_timing(
             pool,
             managers,
             catalog,
@@ -371,7 +371,6 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             None
         };
         reactions.after_publish.extend(selected);
-        reactions.after_settlement.extend(after_settlement);
         if lane.is_none()
             && let BattleEvent::SkillAction(action) = event
             && action.phase == crate::engine::skill::action::SkillPhase::HitPassives
@@ -494,65 +493,6 @@ fn queued_selected_timing(
     (publication, timing): (PublicationPhase, ReactionTiming),
     multiplicity: Option<&mut crate::engine::event::dispatcher::DispatchMultiplicity<'_>>,
 ) -> Result<Vec<QueuedOp>, DrainError> {
-    let (mut primary, after_settlement) = queued_selected_timing_and_after_settlement(
-        pool,
-        managers,
-        catalog,
-        determinism,
-        plan,
-        (publication, timing),
-        multiplicity,
-    )?;
-    primary.extend(after_settlement);
-    Ok(primary)
-}
-
-fn split_after_settlement_buff_acts(
-    dispatched: &mut dispatcher::DispatchBatch,
-) -> dispatcher::DispatchBatch {
-    let mut deferred = dispatcher::DispatchBatch::default();
-    for (subscriber, ops) in &mut dispatched.buff_acts {
-        let Ok(Some(list)) = ops else {
-            continue;
-        };
-        if !list
-            .iter()
-            .any(|op| op.timing == Some(ReactionTiming::AfterSettlement))
-        {
-            continue;
-        }
-        let mut primary = Vec::with_capacity(list.len());
-        let mut delayed = Vec::new();
-        for op in list.drain(..) {
-            if op.timing == Some(ReactionTiming::AfterSettlement) {
-                delayed.push(op);
-            } else {
-                primary.push(op);
-            }
-        }
-        *list = primary;
-        deferred
-            .buff_acts
-            .push((subscriber.clone(), Ok(Some(delayed))));
-    }
-    for next in &mut dispatched.following {
-        let next_deferred = split_after_settlement_buff_acts(next);
-        if !next_deferred.buff_acts.is_empty() || !next_deferred.following.is_empty() {
-            deferred.following.push(next_deferred);
-        }
-    }
-    deferred
-}
-
-fn queued_selected_timing_and_after_settlement(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    plan: &ReactionPlan<'_>,
-    (publication, timing): (PublicationPhase, ReactionTiming),
-    multiplicity: Option<&mut crate::engine::event::dispatcher::DispatchMultiplicity<'_>>,
-) -> Result<(Vec<QueuedOp>, Vec<QueuedOp>), DrainError> {
     let frame = plan.dispatch.frame;
     let ReactionFrame {
         event,
@@ -620,7 +560,6 @@ fn queued_selected_timing_and_after_settlement(
             }
         }
     }
-    let deferred_batch = split_after_settlement_buff_acts(&mut dispatched);
     let reaction_frame = ReactionFrame {
         reentry_skill: reentry_skill.filter(|_| !matches!(event, BattleEvent::AllyAction(_))),
         ..frame
@@ -632,17 +571,6 @@ fn queued_selected_timing_and_after_settlement(
         reaction_frame,
         reaction_scope.clone(),
     )?;
-    let deferred = if deferred_batch.buff_acts.is_empty() && deferred_batch.following.is_empty() {
-        Vec::new()
-    } else {
-        queued_reactions(
-            pool,
-            catalog,
-            deferred_batch,
-            reaction_frame,
-            reaction_scope.clone(),
-        )?
-    };
     if matches!(lane, None | Some(ReactionLane::Skills))
         && publication == PublicationPhase::BeforePublish
         && timing == ReactionTiming::Immediate
@@ -662,7 +590,7 @@ fn queued_selected_timing_and_after_settlement(
         )?;
         queued.extend(queued_reactions(pool, catalog, selected, frame, None)?);
     }
-    Ok((queued, deferred))
+    Ok(queued)
 }
 
 pub(in crate::engine::runtime::drain) fn dispatch_owner_reactions(

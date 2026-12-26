@@ -436,7 +436,6 @@ pub struct BuffActRuleOp {
     pub source: BuffActFrameSource,
     pub group_with_siblings: bool,
     pub frame_owner: BuffActFrameOwner,
-    pub timing: Option<crate::engine::event::subscription::ReactionTiming>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -476,7 +475,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -494,7 +492,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -505,7 +502,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -530,7 +526,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -541,7 +536,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Applier,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -552,13 +546,7 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Applier,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
-    }
-
-    pub fn after_settlement(mut self) -> Self {
-        self.timing = Some(crate::engine::event::subscription::ReactionTiming::AfterSettlement);
-        self
     }
 
     pub fn independent_event(op: RuleOp) -> Self {
@@ -568,7 +556,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -579,7 +566,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Subscriber,
-            timing: None,
         }
     }
 
@@ -590,7 +576,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Command,
-            timing: None,
         }
     }
 
@@ -610,7 +595,6 @@ impl BuffActRuleOp {
                 target_uid,
                 skill_id,
             },
-            timing: None,
         }
     }
 
@@ -621,7 +605,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::EventTarget,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Event,
-            timing: None,
         }
     }
 
@@ -632,7 +615,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Owner,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::UntargetedEvent,
-            timing: None,
         }
     }
 
@@ -643,7 +625,6 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::EventTarget,
             group_with_siblings: true,
             frame_owner: BuffActFrameOwner::Event,
-            timing: None,
         }
     }
 }
@@ -679,38 +660,48 @@ pub fn try_rule_ops(
     else {
         return Ok(None);
     };
-    let ops = match definition.runtime.execution.handler {
-        registry::RuntimeHandlerSpec::Simple(handler) => {
-            let Some(ops) = handler(&mut context) else {
-                return Ok(None);
-            };
-            scoped_rule_ops(
-                definition.runtime.frame.frame_scope,
-                definition.runtime.frame.frame_source,
-                ops,
-            )
-        }
-        registry::RuntimeHandlerSpec::Scoped(handler) => {
-            let Some(ops) = handler(&mut context) else {
-                return Ok(None);
-            };
-            ops
-        }
-        registry::RuntimeHandlerSpec::FallibleScoped(handler) => handler(&mut context)?,
-        registry::RuntimeHandlerSpec::None => {
-            let Some(ops) = registry::linked_rule_ops(
-                subscriber.owner_uid,
-                subscriber.key.definition.opcode,
-                &subscriber.act_type,
-                &subscriber.args,
-            ) else {
-                return Ok(None);
-            };
-            scoped_rule_ops(
-                definition.runtime.frame.frame_scope,
-                definition.runtime.frame.frame_source,
-                ops,
-            )
+    let ops = if subscriber.key.timing
+        == crate::engine::event::subscription::ReactionTiming::AfterSettlement
+        && let Some(handler) = definition.runtime.execution.after_settlement_handler
+    {
+        let Some(ops) = handler(&mut context) else {
+            return Ok(None);
+        };
+        ops
+    } else {
+        match definition.runtime.execution.handler {
+            registry::RuntimeHandlerSpec::Simple(handler) => {
+                let Some(ops) = handler(&mut context) else {
+                    return Ok(None);
+                };
+                scoped_rule_ops(
+                    definition.runtime.frame.frame_scope,
+                    definition.runtime.frame.frame_source,
+                    ops,
+                )
+            }
+            registry::RuntimeHandlerSpec::Scoped(handler) => {
+                let Some(ops) = handler(&mut context) else {
+                    return Ok(None);
+                };
+                ops
+            }
+            registry::RuntimeHandlerSpec::FallibleScoped(handler) => handler(&mut context)?,
+            registry::RuntimeHandlerSpec::None => {
+                let Some(ops) = registry::linked_rule_ops(
+                    subscriber.owner_uid,
+                    subscriber.key.definition.opcode,
+                    &subscriber.act_type,
+                    &subscriber.args,
+                ) else {
+                    return Ok(None);
+                };
+                scoped_rule_ops(
+                    definition.runtime.frame.frame_scope,
+                    definition.runtime.frame.frame_source,
+                    ops,
+                )
+            }
         }
     };
     Ok(Some(with_runtime_marker(

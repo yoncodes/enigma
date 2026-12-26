@@ -160,7 +160,7 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
             })
         })
         .into_iter()
-        .filter_map(|feature| {
+        .flat_map(|feature| {
             let (&act_id, args) = feature.values.split_first()?;
             let definition = buff_act::registry::find(act_id, &feature.act_type)?;
             let phase = buff_act::registry::runtime_phase(
@@ -169,7 +169,13 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                 feature.effect_time,
                 event,
             );
-            Some(BuffActSubscriber {
+            let timing = definition.runtime.schedule.timing_for(
+                managers.catalog(),
+                feature.buff_id,
+                args,
+                event,
+            );
+            let primary = BuffActSubscriber {
                 owner_uid: feature.owner_uid,
                 source_uid: feature.source_uid,
                 buff_uid: feature.buff_uid,
@@ -183,19 +189,29 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                     phase,
                     buff_act::registry::runtime_publication(act_id, &feature.act_type, event),
                 )
-                .with_timing(definition.runtime.schedule.timing_for(
-                    managers.catalog(),
-                    feature.buff_id,
-                    args,
-                    event,
-                )),
+                .with_timing(timing),
                 act_type: feature.act_type,
                 effect_time: feature.effect_time,
                 effect_condition: feature.effect_condition,
                 args: args.to_vec(),
                 raw: feature.raw,
-            })
+            };
+            let secondary = (definition
+                .runtime
+                .execution
+                .after_settlement_handler
+                .is_some()
+                && timing != crate::engine::event::subscription::ReactionTiming::AfterSettlement)
+                .then(|| {
+                    let mut subscriber = primary.clone();
+                    subscriber.key = subscriber.key.with_timing(
+                        crate::engine::event::subscription::ReactionTiming::AfterSettlement,
+                    );
+                    subscriber
+                });
+            Some(std::iter::once(primary).chain(secondary))
         })
+        .flatten()
         .collect::<Vec<_>>();
     let owners = managers
         .entity

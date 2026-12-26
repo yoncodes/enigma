@@ -136,17 +136,44 @@ pub fn scoped_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         }
     }
 
-    ops.push(
-        BuffActRuleOp::separate_subscriber_from_applier(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::RemoveAfterTrigger(BuffRemove {
+    Some(ops)
+}
+
+pub fn after_settlement_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
+    let subscriber = context.subscriber;
+    if !super::subscriber_is_kind(subscriber, BuffActKind::Seed)
+        || !matches!(context.event?, BattleEvent::Kind(EventKind::RoundEnd))
+    {
+        return None;
+    }
+    let _spec = parse(&subscriber.args)?;
+    let managers = context.managers;
+    let source_uid = subscriber.source_uid;
+    let target_uid = subscriber.owner_uid;
+    let layers = managers
+        .buff
+        .instance_layers(target_uid, subscriber.buff_uid);
+    if !subscriber.owner_alive || managers.hp.current(target_uid) <= 0 || layers <= 0 {
+        return Some(Vec::new());
+    }
+    let has_living_ally = context
+        .pool
+        .field_allies(source_uid)
+        .into_iter()
+        .any(|entity| managers.hp.current(entity.uid) > 0);
+    if !has_living_ally {
+        return Some(Vec::new());
+    }
+    let origin = super::command_origin(subscriber)?;
+    Some(vec![BuffActRuleOp::separate_subscriber_from_applier(
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+            BuffRemove {
                 origin,
                 target_uid,
                 selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-            }),
-        )))
-        .after_settlement(),
-    );
-    Some(ops)
+            },
+        ))),
+    )])
 }
 
 #[cfg(test)]
@@ -280,7 +307,7 @@ mod tests {
 
         // Living allies: uid 1 (1000 ATK) & uid 2 (2000 ATK) -> avg 1500 ATK; dead uid 3 ignored.
         // 1500 * 4000 * 3 / 1000 = 18000 Genesis DMG.
-        assert_eq!(ops.len(), 4);
+        assert_eq!(ops.len(), 3);
         assert!(matches!(
             &ops[0].op,
             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(dmg)))
@@ -300,18 +327,26 @@ mod tests {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantUsingChildUid(grant)))
                 if grant.source_uid == -2 && grant.target_uid == 2 && grant.buff_id == 30030211
         ));
+
+        let cleanup_ops = after_settlement_ops(&mut RuntimeContext {
+            managers: &managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            subscriber: &sub,
+            event: Some(&event),
+            paid_assist_grants: &[],
+        })
+        .unwrap();
+        assert_eq!(cleanup_ops.len(), 1);
         assert!(matches!(
-            &ops[3].op,
+            &cleanup_ops[0].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
                 if rem.target_uid == -2 && rem.selector == BuffRemoveSelector::Uid(1101)
         ));
-        assert!(!ops[3].group_with_siblings);
-        assert_eq!(
-            ops[3].timing,
-            Some(crate::engine::event::subscription::ReactionTiming::AfterSettlement)
-        );
+        assert!(!cleanup_ops[0].group_with_siblings);
 
-        // With ally_buff_id == 0, only damage + RemoveAfterTrigger are emitted.
+        // With ally_buff_id == 0, only damage is emitted in Immediate; removal stays in AfterSettlement.
         let no_buff = subscriber(vec![4000, 0], 1);
         let ops = scoped_rule_ops(&mut RuntimeContext {
             managers: &managers,
@@ -323,7 +358,7 @@ mod tests {
             paid_assist_grants: &[],
         })
         .unwrap();
-        assert_eq!(ops.len(), 2);
+        assert_eq!(ops.len(), 1);
     }
 
     #[test]

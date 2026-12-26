@@ -289,47 +289,35 @@ fn death_transfer_ops(
     if let Some(pro) = active_pro(managers, dead_uid) {
         let source_uid = subscriber.source_uid;
         let mut ops = Vec::with_capacity(layers as usize * 2 + 2);
-        ops.push(
-            BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Buff(
-                BuffCommand::Deactivate(BuffRemove {
-                    origin,
-                    target_uid: dead_uid,
-                    selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-                }),
-            )))
-            .after_settlement(),
-        );
-        ops.push(
-            BuffActRuleOp::causing_parent(RuleOp::EffectMarker(
-                EffectMarker::new(dead_uid, COLD_SATURDAY_HURT_EFFECT_TYPE, layers, 0)
-                    .with_buff_act_id(subscriber.key.definition.opcode)
-                    .with_reserve_str(source_uid.to_string()),
-            ))
-            .after_settlement(),
-        );
+        ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+            BattleCommand::Buff(BuffCommand::Deactivate(BuffRemove {
+                origin,
+                target_uid: dead_uid,
+                selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+            })),
+        )));
+        ops.push(BuffActRuleOp::causing_parent(RuleOp::EffectMarker(
+            EffectMarker::new(dead_uid, COLD_SATURDAY_HURT_EFFECT_TYPE, layers, 0)
+                .with_buff_act_id(subscriber.key.definition.opcode)
+                .with_reserve_str(source_uid.to_string()),
+        )));
         if let (Some(hero_id), Some(source_team)) = (
             managers.entity.model_id(source_uid),
             context.pool.team_type(source_uid),
         ) {
             for _ in 0..layers {
-                ops.push(
-                    BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Card(
-                        CardCommand::AddSkill3(CardAddSkill3 {
-                            origin,
-                            target_uid: source_uid,
-                            skill_id: pro.hiss_skill_id,
-                            hero_id,
-                            team_type: source_team,
-                        }),
-                    )))
-                    .after_settlement(),
-                );
-                ops.push(
-                    BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Card(
-                        CardCommand::ComposeAdjacent { origin },
-                    )))
-                    .after_settlement(),
-                );
+                ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+                    BattleCommand::Card(CardCommand::AddSkill3(CardAddSkill3 {
+                        origin,
+                        target_uid: source_uid,
+                        skill_id: pro.hiss_skill_id,
+                        hero_id,
+                        team_type: source_team,
+                    })),
+                )));
+                ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+                    BattleCommand::Card(CardCommand::ComposeAdjacent { origin }),
+                )));
             }
         }
         return Some(ops);
@@ -344,20 +332,17 @@ fn death_transfer_ops(
     let Some(target_uid) = next_holder else {
         return Some(Vec::new());
     };
-    Some(vec![
-        BuffActRuleOp::separate_independent_command(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::Grant(BuffGrant {
-                origin,
-                source_uid: subscriber.source_uid,
-                target_uid,
-                buff_id: subscriber.buff_id,
-                amount: Some(layers),
-                occurrences: 1,
-                child_uid_reservations: 0,
-            }),
-        )))
-        .after_settlement(),
-    ])
+    Some(vec![BuffActRuleOp::separate_independent_command(
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: subscriber.source_uid,
+            target_uid,
+            buff_id: subscriber.buff_id,
+            amount: Some(layers),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))),
+    )])
 }
 
 #[cfg(test)]
@@ -665,9 +650,14 @@ mod tests {
         .unwrap();
 
         assert_eq!(ops.len(), 10);
-        assert!(ops.iter().all(|op| {
-            op.timing == Some(crate::engine::event::subscription::ReactionTiming::AfterSettlement)
-        }));
+        assert_eq!(
+            crate::engine::skill::buff_act::registry::find(948, "ColdSaturdayHurt")
+                .unwrap()
+                .runtime
+                .schedule
+                .timing_for(managers.catalog(), 31160100, &[], EventKind::EntityDied),
+            crate::engine::event::subscription::ReactionTiming::AfterSettlement
+        );
         assert!(matches!(
             &ops[0].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Deactivate(rem)))

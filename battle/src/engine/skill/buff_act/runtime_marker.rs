@@ -29,7 +29,6 @@ pub(super) fn with_runtime_marker(
         source: template.source,
         group_with_siblings: true,
         frame_owner: template.frame_owner,
-        timing: template.timing,
     };
     let index = match position {
         registry::RuntimeMarkerPosition::BeforeChanges => 0,
