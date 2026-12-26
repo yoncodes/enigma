@@ -35,7 +35,7 @@ condition_definitions! {
     [742209] "PerBloodPoolAddOrDec" => bloodtithe_progress::parse, bloodtithe_gain(after_settlement(event_target_observes(event_trigger(EventKind::TargetAttacked, None))));
     [742210] "PerBloodPoolAddOrDec" => bloodtithe_progress::parse, bloodtithe_gain(reaction_targets_causing_frame(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))));
     [552106] "Random" => parse::random, setup_route(SetupStage::CardSetup, 0, &[]);
-    [107] "None" => none::before_ap_resolve, companion_setup(event_trigger(EventKind::ActionQueueCommitted, None), &[(SetupStage::GeneratedCard, 0)]);
+    [107] "None" => none::before_ap_resolve, in_shared_independent_frame(companion_setup(event_trigger(EventKind::ActionQueueCommitted, None), &[(SetupStage::GeneratedCard, 0)]));
     [203 as SKILL_ACTION_START_KEY] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [201 as SOURCE_OPENING_KEY] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
     [205] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));

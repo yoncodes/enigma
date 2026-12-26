@@ -358,6 +358,23 @@ fn queue_battle_tag_reaction_shows_its_cast_under_a_shared_root() {
 }
 
 #[test]
+fn action_queue_committed_none_runs_under_a_shared_independent_root() {
+    let definition = find_key(107, "None").unwrap();
+
+    assert_eq!(
+        definition.reaction_frame_scope,
+        ReactionFrameScope::SharedIndependent
+    );
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::ActionQueueCommitted,
+            phase: None,
+        }
+    );
+}
+
+#[test]
 fn received_hit_battle_tag_gate_checks_the_attacker_after_the_shared_hit() {
     let definition = find_key(1021209, "BattleTagCheck").unwrap();
 

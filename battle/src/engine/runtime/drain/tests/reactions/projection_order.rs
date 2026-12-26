@@ -397,3 +397,97 @@ fn bendith_buff_drain_projects_add_remove_and_recast_in_capture_order() {
         vec![converted, converted, upgraded, deleted]
     );
 }
+
+#[test]
+fn action_queue_committed_107_skills_share_one_caster_wrapper_under_shared_root() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![31160111, 31160112, 31160113],
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![370001003, 370002180],
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(4),
+                    num: Some(50),
+                    max: Some(100),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let played_card = CardInfo {
+        uid: Some(10),
+        hero_id: Some(3116),
+        skill_id: Some(31160112),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![played_card.clone()],
+            draw_pile: Vec::new(),
+            deck_num: 1,
+        }))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::Play(crate::engine::manager::card::CardPlay {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "TestPlay"),
+            },
+            hand_index: 0,
+            target_uid: Some(-2),
+            chosen_skill_id: None,
+            choice: None,
+            recorded_skill: None,
+        }))
+        .unwrap();
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    let drained = run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::ActionQueueCommitted {
+            team: 1,
+            emitter_uid: 0,
+            cards: vec![played_card],
+            action_count: 1,
+        },
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&drained.frames, FightVersion::V7)
+            .unwrap();
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].act_effect.len(), 1);
+    let wrapper = steps[0].act_effect[0]
+        .fight_step
+        .as_ref()
+        .expect("shared root wraps caster EventRule step");
+    assert_eq!(wrapper.act_effect.len(), 2);
+    let child_skills = wrapper
+        .act_effect
+        .iter()
+        .map(|effect| effect.fight_step.as_ref().and_then(|step| step.act_id))
+        .collect::<Vec<_>>();
+    assert_eq!(child_skills, vec![Some(370001003), Some(370002180)]);
+}

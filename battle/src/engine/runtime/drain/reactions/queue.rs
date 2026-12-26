@@ -63,6 +63,7 @@ fn queued_reaction_pass(
     } = frame;
     let mut skill_groups = HashMap::<(i64, i32, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
+    let mut shared_independent_wrappers = HashMap::<i64, Rc<RefCell<Option<FramePath>>>>::new();
     let shared_independent_root = Rc::new(RefCell::new(None));
     let skills = dispatched
         .skills
@@ -228,8 +229,8 @@ fn queued_reaction_pass(
                     )),
                     crate::engine::skill::condition::registry::ReactionFrameScope::SharedIndependent => Some(IndependentParent::SharedRoot {
                         root: shared_independent_root.clone(),
-                        wrapper: independent_skill_groups
-                            .entry((subscriber.owner_uid, subscriber.skill_id))
+                        wrapper: shared_independent_wrappers
+                            .entry(subscriber.owner_uid)
                             .or_default()
                             .clone(),
                     }),
