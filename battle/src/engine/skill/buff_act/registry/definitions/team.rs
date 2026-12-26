@@ -133,6 +133,12 @@ buff_act_definitions! {
         runtime: |context| buff_act::be_attacked_from_use_skill::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::be_attacked_from_use_skill::supports, references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10010, "BeAttackedFromUseSkill"), &[EffectType::None as i32]));
+    (900, "RandomBuffByCasterDamage") => RandomBuffByCasterDamage, source: Applier,
+        runtime: |context| buff_act::random_buff_by_caster_damage::rule_ops(context.managers, context.determinism, context.subscriber, context.event?),
+        supports: buff_act::random_buff_by_caster_damage::supports,
+        parser: buff_act::random_buff_by_caster_damage::parse,
+        references: buff_act::random_buff_by_caster_damage::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(900, "RandomBuffByCasterDamage"), &[EffectType::None as i32]));
     (891, "AddSplitEmitterNum") => AddSplitEmitterNum,
         supports: buff_act::emitter_num_change::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(891, "AddSplitEmitterNum"), &[EffectType::Addsplitemitternum as i32]));

@@ -155,6 +155,7 @@ pub mod qte_cost_modify;
 pub mod qte_origin_damage;
 pub mod qte_tag;
 pub mod radiance_settle_count_add_buff;
+pub mod random_buff_by_caster_damage;
 pub(crate) mod rank_judgment;
 pub mod raspberry;
 pub mod real_damage_kill;

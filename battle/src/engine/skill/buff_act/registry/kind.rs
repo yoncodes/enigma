@@ -63,6 +63,7 @@ pub enum BuffActKind {
     BeAttackByEmitterDamage,
     BeAttackedAssassinate,
     BeAttackedFromUseSkill,
+    RandomBuffByCasterDamage,
     BeatBack,
     BeatBackByCounter,
     BeatBackDependOnAttackMe,
