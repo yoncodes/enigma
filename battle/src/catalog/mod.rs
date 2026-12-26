@@ -67,6 +67,20 @@ pub(crate) struct EntityExAttributes {
     pub drop_dmg: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConfiguredWinTarget {
+    Immediate(i32),
+    RoundEnd(i32),
+}
+
+impl ConfiguredWinTarget {
+    pub(crate) const fn model_id(self) -> i32 {
+        match self {
+            Self::Immediate(model_id) | Self::RoundEnd(model_id) => model_id,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct MonsterResistances {
     pub dizzy: i32,
@@ -317,20 +331,25 @@ impl BattleCatalog {
             .map(|battle| battle.max_round)
     }
 
-    pub(crate) fn battle_win_target_model(self, battle_id: i32) -> Option<i32> {
+    pub(crate) fn battle_win_target(self, battle_id: i32) -> Option<ConfiguredWinTarget> {
         let mut parts = self
             .game_data
             .battle
             .get(battle_id)?
             .win_condition
             .split('#');
-        if !matches!(
-            parts.next().and_then(|value| value.parse::<i32>().ok()),
-            Some(3 | 9)
-        ) {
-            return None;
+        let kind = parts.next().and_then(|value| value.parse::<i32>().ok())?;
+        let model_id = parts.next().and_then(|value| value.parse::<i32>().ok())?;
+        match kind {
+            3 => Some(ConfiguredWinTarget::Immediate(model_id)),
+            9 => Some(ConfiguredWinTarget::RoundEnd(model_id)),
+            _ => None,
         }
-        parts.next().and_then(|value| value.parse::<i32>().ok())
+    }
+
+    pub(crate) fn battle_win_target_model(self, battle_id: i32) -> Option<i32> {
+        self.battle_win_target(battle_id)
+            .map(ConfiguredWinTarget::model_id)
     }
 
     pub(crate) fn battle_win_survival_round(self, battle_id: i32) -> Option<i32> {

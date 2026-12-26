@@ -90,7 +90,7 @@ pub(crate) fn terminal_outcome_for_battle_id(
     pool: &TargetPool,
     managers: &BattleManagers,
 ) -> Option<BattleOutcome> {
-    if configured_win_target_defeated(battle_id, managers)
+    if immediate_win_target_defeated(battle_id, managers)
         .unwrap_or_else(|| defenders_defeated(pool, managers) && !managers.wave.has_next_wave())
     {
         return Some(BattleOutcome::Victory);
@@ -103,13 +103,17 @@ pub(crate) fn battle_outcome(
     pool: &TargetPool,
     managers: &BattleManagers,
 ) -> BattleOutcome {
-    if configured_win_target_defeated(fight.battle_id.unwrap_or_default(), managers)
+    let battle_id = fight.battle_id.unwrap_or_default();
+    if immediate_win_target_defeated(battle_id, managers)
         .unwrap_or_else(|| defenders_defeated(pool, managers) && !managers.wave.has_next_wave())
     {
         return BattleOutcome::Victory;
     }
     if attackers_defeated(pool, managers) {
         return BattleOutcome::Defeat;
+    }
+    if round_end_win_target_defeated(fight, managers) {
+        return BattleOutcome::Victory;
     }
     if survival_round_reached(fight, managers) {
         return BattleOutcome::Victory;
@@ -128,6 +132,7 @@ pub(crate) fn finish_if_battle_ended(
     managers: &BattleManagers,
 ) -> bool {
     if battle_ended(fight, pool, managers)
+        || round_end_win_target_defeated(fight, managers)
         || survival_round_reached(fight, managers)
         || round_limit_reached(fight, managers)
     {
@@ -135,6 +140,18 @@ pub(crate) fn finish_if_battle_ended(
         return true;
     }
     false
+}
+
+pub(crate) fn round_end_win_target_defeated(fight: &Fight, managers: &BattleManagers) -> bool {
+    match managers
+        .catalog()
+        .battle_win_target(fight.battle_id.unwrap_or_default())
+    {
+        Some(crate::catalog::ConfiguredWinTarget::RoundEnd(model_id)) => {
+            target_model_defeated(model_id, managers)
+        }
+        _ => false,
+    }
 }
 
 pub(crate) fn survival_round_reached(fight: &Fight, managers: &BattleManagers) -> bool {
@@ -169,11 +186,22 @@ pub(crate) fn round_limit_reached_at(round: i32, managers: &BattleManagers) -> b
         .is_some_and(|max_round| max_round > 0 && round > max_round)
 }
 
-fn configured_win_target_defeated(battle_id: i32, managers: &BattleManagers) -> Option<bool> {
-    let model_id = managers.catalog().battle_win_target_model(battle_id)?;
-    Some(managers.entity.ordered_uids().any(|uid| {
-        managers.entity.model_id(uid) == Some(model_id) && managers.hp.current(uid) <= 0
-    }))
+fn target_model_defeated(model_id: i32, managers: &BattleManagers) -> bool {
+    managers
+        .entity
+        .ordered_uids()
+        .any(|uid| managers.entity.model_id(uid) == Some(model_id) && managers.hp.current(uid) <= 0)
+}
+
+fn immediate_win_target_defeated(battle_id: i32, managers: &BattleManagers) -> Option<bool> {
+    match managers.catalog().battle_win_target(battle_id)? {
+        crate::catalog::ConfiguredWinTarget::Immediate(model_id) => {
+            Some(target_model_defeated(model_id, managers))
+        }
+        // Round-end special target battles (winCondition 9#) still supersede normal
+        // defenders_defeated mid-round, but commit victory only at round end.
+        crate::catalog::ConfiguredWinTarget::RoundEnd(_) => Some(false),
+    }
 }
 
 #[cfg(test)]

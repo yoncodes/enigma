@@ -456,3 +456,86 @@ fn terminal_round_keeps_the_unplayed_enemy_ai_queue() {
 fn terminal_round_end_reaction_keeps_the_unplayed_enemy_ai_queue() {
     check_terminal_enemy_ai_queue(true);
 }
+
+#[test]
+fn round_end_special_target_victory_clears_living_defenders_without_change_round() {
+    use crate::engine::round::outcome::BattleOutcome;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let mut runtime = runtime(Fight {
+        battle_id: Some(1504), // winCondition = "9#150404"
+        cur_round: Some(1),
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3023),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(150401),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(500),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(500),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            sp_entitys: vec![FightEntityInfo {
+                uid: Some(-4),
+                model_id: Some(150404),
+                team_type: Some(2),
+                position: Some(2),
+                current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    runtime.managers.hp.lose(-4, 100, 0, None);
+
+    let round = runtime
+        .build_begin_round_from_schedule(&BeginRoundRequest::default())
+        .unwrap();
+
+    assert_eq!(runtime.outcome(), BattleOutcome::Victory);
+    assert_eq!(round.is_finish, Some(true));
+    assert_eq!(round.cur_round, Some(1));
+    assert_eq!(runtime.managers.hp.current(-1), 0);
+    let effects: Vec<_> = round
+        .fight_step
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .collect();
+    assert!(
+        effects
+            .iter()
+            .all(|effect| effect.effect_type != Some(EffectType::Changeround as i32)),
+        "V7 round-end special target victory must not emit CHANGEROUND"
+    );
+    assert!(
+        effects.iter().any(|effect| {
+            effect.effect_type == Some(EffectType::Dead as i32) && effect.target_id == Some(-1)
+        }),
+        "round-end special target victory must emit DEAD for surviving main defenders"
+    );
+}

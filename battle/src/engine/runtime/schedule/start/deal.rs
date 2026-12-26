@@ -231,15 +231,22 @@ pub(crate) fn deal_round_start(
     ))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundEndVictoryKind {
+    None,
+    Survival,
+    RoundEndTarget,
+}
+
 pub fn run_finished_round_transition(
     managers: &mut BattleManagers,
     outcome: BattleOutcome,
     round: i32,
-    survival_victory: bool,
+    round_end_victory: RoundEndVictoryKind,
 ) -> (DrainResult, DrainResult) {
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut fight_steps = DrainResult::default();
-    let advance = if survival_victory {
+    let advance = if round_end_victory == RoundEndVictoryKind::Survival {
         Some(round)
     } else {
         policy.finished_round_advance.change_round(outcome, round)
@@ -247,7 +254,10 @@ pub fn run_finished_round_transition(
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
     }
-    if survival_victory {
+    if matches!(
+        round_end_victory,
+        RoundEndVictoryKind::Survival | RoundEndVictoryKind::RoundEndTarget
+    ) {
         let defeated = managers
             .entity
             .ordered_uids()

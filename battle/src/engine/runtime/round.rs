@@ -9,8 +9,8 @@ use crate::engine::{
         command::{RoundCommand, commands_from_opers},
         outcome::{
             BattleOutcome, battle_ended, battle_outcome, finish_if_battle_ended,
-            round_limit_reached, round_limit_reached_at, should_advance_wave,
-            survival_round_reached, survival_round_reached_at,
+            round_end_win_target_defeated, round_limit_reached, round_limit_reached_at,
+            should_advance_wave, survival_round_reached, survival_round_reached_at,
         },
         state::{
             RoundCardSnapshotPolicy, continuation_round_shell, next_action_points, next_round_shell,
@@ -681,6 +681,8 @@ impl BattleRuntime {
 
         let mut survival_victory = !battle_ended(&self.fight, &pool, &self.managers)
             && survival_round_reached(&self.fight, &self.managers);
+        let round_end_target_victory = !battle_ended(&self.fight, &pool, &self.managers)
+            && round_end_win_target_defeated(&self.fight, &self.managers);
         if finish_if_battle_ended(&mut self.round_state, &self.fight, &pool, &self.managers) {
             self.round_state.act_point = 0;
         }
@@ -692,11 +694,18 @@ impl BattleRuntime {
             next_round_prepared,
         ) = if self.round_state.is_finish {
             let outcome = battle_outcome(&self.fight, &pool, &self.managers);
+            let round_end_victory = if round_end_target_victory {
+                schedule::RoundEndVictoryKind::RoundEndTarget
+            } else if survival_victory {
+                schedule::RoundEndVictoryKind::Survival
+            } else {
+                schedule::RoundEndVictoryKind::None
+            };
             let (round_start, next_round) = schedule::run_finished_round_transition(
                 &mut self.managers,
                 outcome,
                 self.round_state.cur_round,
-                survival_victory,
+                round_end_victory,
             );
             (round_start, next_round, Vec::new(), Vec::new(), false)
         } else {
