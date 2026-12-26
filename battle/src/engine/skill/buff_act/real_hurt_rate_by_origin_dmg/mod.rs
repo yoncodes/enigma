@@ -15,7 +15,8 @@ use crate::engine::{
 pub struct ConsumedEnlightenment {
     pub frame_owner: FrameOwner,
     pub share_frame: bool,
-    pub ops: Vec<RuleOp>,
+    pub marker: RuleOp,
+    pub consume: RuleOp,
 }
 
 pub fn collect_and_consume(
@@ -47,25 +48,24 @@ pub fn collect_and_consume(
             buff_id: feature.buff_id,
             key: origin.key,
         };
-        let ops = vec![
-            RuleOp::BuffFeatureMarker(BuffMarkerResult::new(
-                source_uid,
-                EffectType::None as i32,
-                feature.buff_id,
-                act_id,
-            )),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
-                origin,
-                target_uid: source_uid,
-                selector: BuffSelector::Uid(feature.buff_uid),
-                amount: 1,
-                depleted: DepletedBuff::Remove,
-            }))),
-        ];
+        let marker = RuleOp::BuffFeatureMarker(BuffMarkerResult::new(
+            source_uid,
+            EffectType::None as i32,
+            feature.buff_id,
+            act_id,
+        ));
+        let consume = RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
+            origin,
+            target_uid: source_uid,
+            selector: BuffSelector::Uid(feature.buff_uid),
+            amount: 1,
+            depleted: DepletedBuff::Remove,
+        })));
         frames.push(ConsumedEnlightenment {
             frame_owner,
             share_frame: feature.amount > 1,
-            ops,
+            marker,
+            consume,
         });
     }
     (total_bonus, frames)

@@ -480,6 +480,7 @@ pub(super) fn prepare<'a>(
                     | behavior::classify::BehaviorKind::OriginDamageCanCrit
             )
         });
+        let mut deferred_enlightenment_depletions = Vec::new();
         if has_origin_damage {
             let (bonus, frames) =
                 crate::engine::skill::buff_act::real_hurt_rate_by_origin_dmg::collect_and_consume(
@@ -494,13 +495,25 @@ pub(super) fn prepare<'a>(
                 let frame_group = bonus
                     .share_frame
                     .then(|| std::rc::Rc::new(std::cell::RefCell::new(None)));
-                outputs.extend(bonus.ops.into_iter().map(|op| SkillEmissionOp {
-                    op,
+                outputs.push(SkillEmissionOp {
+                    op: bonus.marker,
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: Some(bonus.frame_owner.clone()),
                     frame_group: frame_group.clone(),
-                }));
+                });
+                let consume_op = SkillEmissionOp {
+                    op: bonus.consume,
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: Some(bonus.frame_owner),
+                    frame_group,
+                };
+                if bonus.share_frame {
+                    outputs.push(consume_op);
+                } else {
+                    deferred_enlightenment_depletions.push(consume_op);
+                }
             }
         }
         for activation in plan::LinkedDamagePlan::activations(invocation, managers, execution) {
@@ -510,6 +523,7 @@ pub(super) fn prepare<'a>(
                 ));
             }
         }
+        outputs.extend(deferred_enlightenment_depletions);
         if has_row_damage && plan::forces_critical(invocation, managers, execution) {
             let mut marker = crate::engine::skill::rule::output::EffectMarker::new(
                 invocation.plan.source_uid,
@@ -555,13 +569,14 @@ pub(super) fn prepare<'a>(
                 .any(|hit| managers.hp.current(hit.target_uid) > 0);
             if !hits.is_empty() {
                 if batch_executed && let Some(buff_id) = batch.remove_buff_id {
-                    let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
-                        managers.catalog(),
-                        buff_id,
-                        invocation.plan.source_uid,
-                        invocation.plan.source_uid,
-                    )
-                    .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
+                    let (feature, _) =
+                        crate::engine::skill::buff_act::additional_damage::configured(
+                            managers.catalog(),
+                            buff_id,
+                            invocation.plan.source_uid,
+                            invocation.plan.source_uid,
+                        )
+                        .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
                     let origin = crate::engine::skill::buff_act::feature_command_origin(&feature)
                         .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
                     outputs.push(SkillEmissionOp {

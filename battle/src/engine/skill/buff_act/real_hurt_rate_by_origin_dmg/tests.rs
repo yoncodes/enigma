@@ -194,3 +194,76 @@ fn enlightenment_groups_marker_and_update_only_when_remaining() {
         vec![EffectType::Buffdel as i32]
     );
 }
+
+#[test]
+fn enlightenment_depletion_follows_extra_action_additional_damage_activation() {
+    crate::test_support::init_config();
+    let entity = |uid, model_id, team_type| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(team_type),
+        current_hp: Some(10_000),
+        level: Some(180),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            defense: Some(500),
+            mdefense: Some(500),
+            technic: Some(0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut flutterpage = entity(11, 3105, 1);
+    flutterpage.power_infos = vec![sonettobuf::PowerInfo {
+        power_id: Some(1),
+        num: Some(5),
+        max: Some(5),
+        ..Default::default()
+    }];
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 3066, 1), flutterpage],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.buff.add(&managers.hp, 10, 10, 306601312, 1);
+    managers.buff.add(&managers.hp, 11, 10, 31050145, 1);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [306601841], std::iter::empty());
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: 10,
+        skill_id: 306601841,
+    });
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.extra_skill_kind =
+        Some(crate::engine::skill::condition::extra::ExtraSkillKind::FollowUp);
+
+    let result = run_skill(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        invocation,
+        SkillModifiers::default(),
+    )
+    .unwrap();
+    let steps = project_test(&result.frames).unwrap();
+    let opening_acts: Vec<i32> = steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter_map(|step| step.act_id)
+        .take(3)
+        .collect();
+    assert_eq!(opening_acts, vec![306601312, 31050145, 306601312]);
+}
