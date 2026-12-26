@@ -237,7 +237,7 @@ fn round_end_ops(context: &mut RuntimeContext<'_>, spec: HurtSpec) -> Option<Vec
             }
         }
         ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
-            BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(BuffRemove {
+            BattleCommand::Buff(BuffCommand::Deactivate(BuffRemove {
                 origin,
                 target_uid,
                 selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
@@ -291,7 +291,7 @@ fn death_transfer_ops(
         let mut ops = Vec::with_capacity(layers as usize * 2 + 2);
         ops.push(
             BuffActRuleOp::causing_parent(RuleOp::Command(BattleCommand::Buff(
-                BuffCommand::RemoveAfterTrigger(BuffRemove {
+                BuffCommand::Deactivate(BuffRemove {
                     origin,
                     target_uid: dead_uid,
                     selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
@@ -600,7 +600,7 @@ mod tests {
         );
         assert!(matches!(
             &ops[7].op,
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Deactivate(rem)))
                 if rem.target_uid == -1 && rem.selector == BuffRemoveSelector::Uid(1299)
         ));
     }
@@ -670,7 +670,7 @@ mod tests {
         }));
         assert!(matches!(
             &ops[0].op,
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Deactivate(rem)))
                 if rem.target_uid == -1 && rem.selector == BuffRemoveSelector::Uid(1299)
         ));
         assert!(matches!(
