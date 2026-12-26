@@ -494,6 +494,96 @@ fn child_uid_grant_replaces_an_existing_replace_existing_buff() {
 }
 
 #[test]
+fn grant_using_child_uid_advances_by_one_when_discarded_as_weaker() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(1115),
+                    buff_id: Some(600701),
+                    from_uid: Some(10),
+                    duration: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(1101),
+                    buff_id: Some(30030210),
+                    from_uid: Some(10),
+                    layer: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    // 30030211 (+6% DMG Bonus from 1 Firebud stack) is weaker than held 600701 (+15% DMG Bonus),
+    // so GrantUsingChildUid discards it while consuming a +1 child UID (1116), leaving the next
+    // normal grant at 1118 (1116 + 2) rather than 1119 (1117 + 2).
+    let discarded = manager
+        .execute(
+            &hp,
+            BuffCommand::GrantUsingChildUid(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1035, "Seed"),
+                },
+                source_uid: -2,
+                target_uid: 10,
+                buff_id: 30030211,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert!(discarded.change.added.is_none());
+    assert!(discarded.change.removed.is_empty());
+
+    let next = manager
+        .execute(
+            &hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 30399,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert_eq!(
+        next.change.added.as_ref().and_then(|added| added.buff.uid),
+        Some(1118)
+    );
+}
+
+#[test]
 fn grant_snapshots_attribute_from_current_injury_bank() {
     crate::test_support::init_config();
     let fight = Fight {

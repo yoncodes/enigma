@@ -121,7 +121,7 @@ pub fn scoped_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
     if spec.ally_buff_id > 0 {
         for ally_uid in living_allies {
             ops.push(BuffActRuleOp::subscriber_from_applier(RuleOp::Command(
-                BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                BattleCommand::Buff(BuffCommand::GrantUsingChildUid(BuffGrant {
                     origin,
                     source_uid: target_uid,
                     target_uid: ally_uid,
@@ -291,12 +291,12 @@ mod tests {
         ));
         assert!(matches!(
             &ops[1].op,
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantUsingChildUid(grant)))
                 if grant.source_uid == -2 && grant.target_uid == 1 && grant.buff_id == 30030211
         ));
         assert!(matches!(
             &ops[2].op,
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantUsingChildUid(grant)))
                 if grant.source_uid == -2 && grant.target_uid == 2 && grant.buff_id == 30030211
         ));
         assert!(matches!(

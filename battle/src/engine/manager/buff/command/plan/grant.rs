@@ -355,7 +355,12 @@ impl BuffManager {
                 self,
                 route,
                 &definition,
-                policy.uid.allocation.uses_child_for_apply(args),
+                matches!(
+                    request.input,
+                    GrantInput::ChildUid { .. }
+                        | GrantInput::ChildInstance { .. }
+                        | GrantInput::TriggeredChildInstance { .. }
+                ) || policy.uid.allocation.uses_child_for_apply(args),
                 0,
                 0,
             )),
