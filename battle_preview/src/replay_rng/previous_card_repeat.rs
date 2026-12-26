@@ -76,10 +76,12 @@ fn observed_choice(
     let (skill_id, opcode) = rules.next().filter(|_| rules.next().is_none())?;
     let repeated = observed_repeat(cast, skill_id)?;
     if !repeated
-        && round
-            .fight_step
-            .iter()
-            .any(|step| contains_reaction(step, action.source_uid, skill_id))
+        && round.fight_step.iter().any(|step| {
+            let is_other_active_incantation = !std::ptr::eq(step, cast)
+                && active_incantation(runtime, step)
+                    .is_some_and(|(other, _)| other.source_uid == action.source_uid);
+            !is_other_active_incantation && contains_reaction(step, action.source_uid, skill_id)
+        })
     {
         return None;
     }
