@@ -82,6 +82,18 @@ pub fn rule_ops(
     {
         return Some(Vec::new());
     }
+    trigger_once(determinism, subscriber)
+}
+
+pub(crate) fn trigger_once(
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+) -> Option<Vec<RuleOp>> {
+    if !subscriber_is_kind(subscriber, BuffActKind::RandomBuffByCasterDamage)
+        || !supports(&subscriber.args)
+    {
+        return None;
+    }
     let candidate_ids: Vec<i32> = subscriber
         .args
         .chunks_exact(2)

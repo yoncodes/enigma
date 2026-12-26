@@ -37,6 +37,7 @@ behavior_definitions! {
     [50016] "ConsumeBuffByTypeId2" => crate::engine::skill::behavior::buff::Handler, ConsumeBuffByTypeId2, AfterDamage, destination, arguments::exactly_two;
     [60260] "ConsumeBuffLayerAndOtherAddBuff" => crate::engine::skill::behavior::buff::Handler, ConsumeBuffLayerAndOtherAddBuff, AfterDamage, destination, arguments::exactly_four;
     [60336] "ConsumeBuffAddBuffLimit" => crate::engine::skill::behavior::buff::Handler, ConsumeBuffAddBuffLimit, Immediate, destination, crate::engine::skill::behavior::buff::supports_consume_buff_add_buff_limit;
+    [60155] "TriggerBuffEffect" => crate::engine::skill::behavior::trigger_buff_effect::Handler, TriggerBuffEffect, AfterDamage, destination, crate::engine::skill::behavior::trigger_buff_effect::supports;
     [30003] "Disperse1" => crate::engine::skill::behavior::buff::Handler, Disperse1, Immediate, destination, crate::engine::skill::behavior::buff::supports_status_dispel;
     [30008] "Disperse1" => crate::engine::skill::behavior::buff::Handler, Disperse1, Immediate, destination;
     [30016] "Disperse3" => crate::engine::skill::behavior::buff::Handler, OrderedStatusDispel, Immediate, destination, crate::engine::skill::behavior::buff::supports_ordered_status_dispel;
