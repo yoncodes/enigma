@@ -154,6 +154,18 @@ pub(super) fn run_prelude_stages(
                     1,
                 )?,
             );
+            append(
+                result,
+                run_round_start_triggers(
+                    battle_catalog,
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    1,
+                )?,
+            );
         }
     }
     append(

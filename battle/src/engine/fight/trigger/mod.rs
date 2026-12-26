@@ -29,6 +29,13 @@ pub struct WaveStartAction {
     pub kind: TriggerActionKind,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RoundStartAction {
+    pub trigger_id: i32,
+    pub action_id: i32,
+    pub kind: TriggerActionKind,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GetBuffTrigger {
     pub trigger_id: i32,
@@ -43,6 +50,7 @@ pub struct GetBuffTrigger {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BattleTriggerError {
     InvalidWave { trigger_id: i32, value: String },
+    InvalidRound { trigger_id: i32, value: String },
     InvalidTargetModel { trigger_id: i32, value: String },
     InvalidBuffId { trigger_id: i32, value: String },
     InvalidRequiredLayers { trigger_id: i32, value: String },
@@ -72,6 +80,18 @@ impl WaveStartAction {
     }
 }
 
+impl RoundStartAction {
+    pub fn rule_op(self) -> RuleOp {
+        RuleOp::EffectMarker(
+            TriggerAction {
+                action_id: self.action_id,
+                kind: self.kind,
+            }
+            .effect_marker(),
+        )
+    }
+}
+
 #[cfg(test)]
 pub fn wave_start_actions(
     db: &config::configs::GameDB,
@@ -79,6 +99,15 @@ pub fn wave_start_actions(
     wave: i32,
 ) -> Result<Vec<WaveStartAction>, BattleTriggerError> {
     crate::catalog::configured_wave_start_actions(db, battle_id, wave)
+}
+
+#[cfg(test)]
+pub fn round_start_actions(
+    db: &config::configs::GameDB,
+    battle_id: i32,
+    round: i32,
+) -> Result<Vec<RoundStartAction>, BattleTriggerError> {
+    crate::catalog::configured_round_start_actions(db, battle_id, round)
 }
 
 #[cfg(test)]

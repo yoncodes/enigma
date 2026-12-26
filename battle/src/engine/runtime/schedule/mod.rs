@@ -221,6 +221,49 @@ pub fn run_wave_start_triggers(
     Ok(result)
 }
 
+pub fn run_round_start_triggers(
+    battle_catalog: crate::catalog::BattleCatalog,
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    round: i32,
+) -> Result<DrainResult, DrainError> {
+    let actions = battle_catalog.round_start_actions(context.battle_id, round)?;
+    if actions.is_empty() {
+        return Ok(DrainResult::default());
+    }
+
+    let mut emitted = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        actions.into_iter().map(|action| action.rule_op()),
+    )?;
+    let mut result = DrainResult::default();
+    let root = crate::engine::runtime::record::push_root(
+        &mut result.frames,
+        FrameOwner::StageWave { wave: round },
+        FrameTrigger::Active,
+    );
+    let root = result
+        .frames
+        .get_mut(root[0])
+        .expect("round-start trigger has a stage owner");
+    root.items.extend(
+        emitted
+            .frames
+            .drain(..)
+            .map(|frame| FrameItem::Child(Box::new(frame))),
+    );
+    result.outcomes = emitted.outcomes;
+    result.events = emitted.events;
+    Ok(result)
+}
+
 #[cfg(test)]
 pub fn run_round_end_settlement(
     managers: &mut BattleManagers,

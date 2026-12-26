@@ -379,6 +379,17 @@ impl BattleCatalog {
         configured_wave_start_actions(self.game_data, battle_id, wave)
     }
 
+    pub(crate) fn round_start_actions(
+        self,
+        battle_id: i32,
+        round: i32,
+    ) -> Result<
+        Vec<crate::engine::fight::trigger::RoundStartAction>,
+        crate::engine::fight::trigger::BattleTriggerError,
+    > {
+        configured_round_start_actions(self.game_data, battle_id, round)
+    }
+
     pub(crate) fn get_buff_triggers(
         self,
         battle_id: i32,
@@ -688,6 +699,7 @@ pub(crate) use entity::configured_hero_ex_point;
 pub(crate) use entity::configured_monster_toughness;
 use load::configured_fight_version;
 pub(crate) use load::configured_get_buff_triggers;
+pub(crate) use load::configured_round_start_actions;
 pub(crate) use load::configured_teaching_cards;
 pub(crate) use load::configured_wave_start_actions;
 pub(crate) use load::impromptu_definition;

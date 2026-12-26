@@ -199,6 +199,44 @@ pub(crate) fn configured_wave_start_actions(
     Ok(actions)
 }
 
+pub(crate) fn configured_round_start_actions(
+    game_data: &config::GameDB,
+    battle_id: i32,
+    round: i32,
+) -> Result<
+    Vec<crate::engine::fight::trigger::RoundStartAction>,
+    crate::engine::fight::trigger::BattleTriggerError,
+> {
+    use crate::engine::fight::trigger::{BattleTriggerError, RoundStartAction};
+
+    let mut actions = Vec::new();
+    for trigger in game_data
+        .trigger
+        .iter()
+        .filter(|trigger| trigger.battle_id == battle_id && trigger.trigger_type == "RoundStart")
+    {
+        let configured_round =
+            trigger
+                .param1
+                .parse::<i32>()
+                .map_err(|_| BattleTriggerError::InvalidRound {
+                    trigger_id: trigger.id,
+                    value: trigger.param1.clone(),
+                })?;
+        if configured_round != round {
+            continue;
+        }
+        for action in resolve_trigger_actions(game_data, battle_id, trigger)? {
+            actions.push(RoundStartAction {
+                trigger_id: trigger.id,
+                action_id: action.action_id,
+                kind: action.kind,
+            });
+        }
+    }
+    Ok(actions)
+}
+
 pub(crate) fn configured_get_buff_triggers(
     game_data: &config::GameDB,
     battle_id: i32,
