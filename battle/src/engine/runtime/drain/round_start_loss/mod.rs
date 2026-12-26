@@ -15,12 +15,18 @@ pub(super) fn hold(state: &mut DrainState, mut queued: QueuedOp) -> Option<Queue
     }
 }
 
-pub(super) fn run(
+#[derive(Default)]
+pub struct SplitRoundStartLoss {
+    pub losses: DrainResult,
+    pub loss_reactions: DrainResult,
+}
+
+pub(super) fn run_split(
     battle: BattleAccess<'_>,
     queue: &mut VecDeque<QueuedOp>,
     frames: Vec<SemanticFrame>,
     cleanup_owner: DefenderCardCleanupOwner,
-) -> Result<DrainResult, DrainError> {
+) -> Result<SplitRoundStartLoss, DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -30,7 +36,7 @@ pub(super) fn run(
     } = battle;
     let mut state = DrainState::new(context).with_defender_card_cleanup_owner(cleanup_owner);
     state.round_start_loss_casts = Some(VecDeque::new());
-    let mut result = drain_state_queue(
+    let losses = drain_state_queue(
         managers,
         pool,
         catalog,
@@ -40,8 +46,10 @@ pub(super) fn run(
         &mut state,
     )?;
     let mut casts = state.round_start_loss_casts.take().unwrap_or_default();
-    if !casts.is_empty() {
-        let cast_result = drain_state_queue(
+    let loss_reactions = if casts.is_empty() {
+        DrainResult::default()
+    } else {
+        drain_state_queue(
             managers,
             pool,
             catalog,
@@ -49,23 +57,39 @@ pub(super) fn run(
             &mut casts,
             Vec::new(),
             &mut state,
-        )?;
-        result.outcomes.extend(cast_result.outcomes);
-        result.events.extend(cast_result.events);
-        if !cast_result.frames.is_empty() {
-            let phase = SemanticFrame {
-                owner: FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions),
-                trigger: FrameTrigger::Active,
-                items: cast_result
-                    .frames
-                    .into_iter()
-                    .map(|frame| FrameItem::Child(Box::new(frame)))
-                    .collect(),
-            };
-            result.frames.push(phase);
-        }
+        )?
+    };
+    Ok(SplitRoundStartLoss {
+        losses,
+        loss_reactions,
+    })
+}
+
+pub(super) fn run(
+    battle: BattleAccess<'_>,
+    queue: &mut VecDeque<QueuedOp>,
+    frames: Vec<SemanticFrame>,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
+    let SplitRoundStartLoss {
+        mut losses,
+        loss_reactions,
+    } = run_split(battle, queue, frames, cleanup_owner)?;
+    losses.outcomes.extend(loss_reactions.outcomes);
+    losses.events.extend(loss_reactions.events);
+    if !loss_reactions.frames.is_empty() {
+        let phase = SemanticFrame {
+            owner: FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions),
+            trigger: FrameTrigger::Active,
+            items: loss_reactions
+                .frames
+                .into_iter()
+                .map(|frame| FrameItem::Child(Box::new(frame)))
+                .collect(),
+        };
+        losses.frames.push(phase);
     }
-    Ok(result)
+    Ok(losses)
 }
 
 #[cfg(test)]

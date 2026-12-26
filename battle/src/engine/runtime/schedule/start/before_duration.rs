@@ -10,7 +10,14 @@ pub(super) fn run_round_start_before_duration(
     wave_entry_condition_uids: &[i64],
     action_phase_team: Option<i32>,
     opposing_round_start_owner_uids: &[i64],
-) -> Result<(RoundStartConditions, RoundStartSettlementPlan, DrainResult), DrainError> {
+) -> Result<
+    (
+        RoundStartConditions,
+        RoundStartSettlementPlan,
+        drain::SplitRoundStartLoss,
+    ),
+    DrainError,
+> {
     let BattleAccess {
         managers,
         pool,
@@ -156,12 +163,12 @@ pub(super) fn run_round_start_before_duration(
     let periodic_defender_settlement = Side::Defender.is(team)
         && Side::Defender.is(action_phase_team)
         && only_periodic_cure(managers, owner_uids, lane);
-    let (losses, settlement_plan) = run_round_start_loss_mechanics(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        lane,
-        Some(owner_uids),
-    )?;
     if split_settlement {
+        let (losses, settlement_plan) = run_round_start_loss_mechanics_split(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            lane,
+            Some(owner_uids),
+        )?;
         return Ok((
             RoundStartConditions {
                 result,
@@ -171,6 +178,11 @@ pub(super) fn run_round_start_before_duration(
             losses,
         ));
     }
+    let (losses, settlement_plan) = run_round_start_loss_mechanics(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        lane,
+        Some(owner_uids),
+    )?;
     let mut round_start_event = begin_round_start_event();
     if periodic_defender_settlement {
         append(&mut result, losses);
@@ -221,7 +233,7 @@ pub(super) fn run_round_start_before_duration(
             granted_timers: condition_timers,
         },
         RoundStartSettlementPlan::default(),
-        DrainResult::default(),
+        drain::SplitRoundStartLoss::default(),
     ))
 }
 
@@ -255,37 +267,31 @@ fn only_periodic_cure(
     pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)
 }
 
-pub(super) fn run_round_start_loss_mechanics(
-    battle: BattleAccess<'_>,
+fn round_start_loss_cleanup_owner(
+    managers: &BattleManagers,
     lane: drain::ReactionLane,
-    buff_owner_uids: Option<&[i64]>,
-) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
-    let BattleAccess {
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-    } = battle;
-    let mut active_features = managers.buff.active_features(&managers.hp);
-    let cleanup_owner = if RoundStartVersionPolicy::for_version(managers.fight_version())
+) -> drain::DefenderCardCleanupOwner {
+    if RoundStartVersionPolicy::for_version(managers.fight_version())
         .track_scheduled_death_card_cleanup
         && matches!(
             lane,
             drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
-        ) {
+        )
+    {
         drain::DefenderCardCleanupOwner::ScheduledRoundPhase
     } else {
         drain::DefenderCardCleanupOwner::DeathAction
-    };
-    let result = drain::run_group_event_lanes_with_cleanup(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        BattleEvent::RoundStart,
-        &[lane],
-        buff_owner_uids,
-        cleanup_owner,
-    )?;
-    let loss_by_instance = raspberry_losses(&result);
+    }
+}
+
+fn build_round_start_settlement_plan(
+    managers: &BattleManagers,
+    lane: drain::ReactionLane,
+    buff_owner_uids: Option<&[i64]>,
+    mut active_features: Vec<crate::engine::manager::buff::ActiveBuffFeature>,
+    loss_result: &DrainResult,
+) -> Result<RoundStartSettlementPlan, DrainError> {
+    let loss_by_instance = raspberry_losses(loss_result);
     let buff_owner_uids = buff_owner_uids.map_or_else(
         || {
             active_features
@@ -323,10 +329,71 @@ pub(super) fn run_round_start_loss_mechanics(
         &active_features,
         &loss_by_instance,
     )?;
-    Ok((
-        result,
-        RoundStartSettlementPlan::new(capacity_groups, buff_owner_uids),
+    Ok(RoundStartSettlementPlan::new(
+        capacity_groups,
+        buff_owner_uids,
     ))
+}
+
+pub(super) fn run_round_start_loss_mechanics_split(
+    battle: BattleAccess<'_>,
+    lane: drain::ReactionLane,
+    buff_owner_uids: Option<&[i64]>,
+) -> Result<(drain::SplitRoundStartLoss, RoundStartSettlementPlan), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let active_features = managers.buff.active_features(&managers.hp);
+    let cleanup_owner = round_start_loss_cleanup_owner(managers, lane);
+    let split = drain::run_round_start_loss_split(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        lane,
+        buff_owner_uids,
+        cleanup_owner,
+    )?;
+    let plan = build_round_start_settlement_plan(
+        managers,
+        lane,
+        buff_owner_uids,
+        active_features,
+        &split.losses,
+    )?;
+    Ok((split, plan))
+}
+
+pub(super) fn run_round_start_loss_mechanics(
+    battle: BattleAccess<'_>,
+    lane: drain::ReactionLane,
+    buff_owner_uids: Option<&[i64]>,
+) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let active_features = managers.buff.active_features(&managers.hp);
+    let cleanup_owner = round_start_loss_cleanup_owner(managers, lane);
+    let result = drain::run_group_event_lanes_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::RoundStart,
+        &[lane],
+        buff_owner_uids,
+        cleanup_owner,
+    )?;
+    let plan = build_round_start_settlement_plan(
+        managers,
+        lane,
+        buff_owner_uids,
+        active_features,
+        &result,
+    )?;
+    Ok((result, plan))
 }
 
 pub(in super::super) fn raspberry_losses(

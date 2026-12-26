@@ -117,7 +117,9 @@ fn run_before_ai_round_start_body(
     )?;
     append(&mut result, conditions.result);
     debug_assert!(pending_settlement.capacity_groups.is_empty());
-    debug_assert!(split_losses.frames.is_empty());
+    debug_assert!(
+        split_losses.losses.frames.is_empty() && split_losses.loss_reactions.frames.is_empty()
+    );
     if let Some(team) = action_phase_team {
         let damage_heal_settlement = run_round_start_damage_heal_settlement(
             managers,
@@ -392,7 +394,8 @@ fn settle_round_start_with_cues(
     )?;
     let mut granted_timers = conditions.granted_timers;
     if policy.track_granted_settlement_timers {
-        granted_timers.extend(timer_grants(&split_losses));
+        granted_timers.extend(timer_grants(&split_losses.losses));
+        granted_timers.extend(timer_grants(&split_losses.loss_reactions));
     }
     if policy.settle_round_start_reaction_cycles {
         promotion::settle_reaction_cycles(
@@ -401,12 +404,23 @@ fn settle_round_start_with_cues(
             catalog,
             determinism,
             context,
-            &mut split_losses,
+            &mut split_losses.losses,
         )?;
+        if !split_losses.loss_reactions.frames.is_empty() {
+            promotion::settle_reaction_cycles(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &mut split_losses.loss_reactions,
+            )?;
+        }
     }
     let mut pre_sync_defeated = Vec::new();
     if policy.track_scheduled_death_card_cleanup {
-        pre_sync_defeated.extend(settled_death_uids(&split_losses));
+        pre_sync_defeated.extend(settled_death_uids(&split_losses.losses));
+        pre_sync_defeated.extend(settled_death_uids(&split_losses.loss_reactions));
     }
     let damage_heal_settlement = run_round_start_damage_heal_settlement(
         managers,
@@ -416,29 +430,23 @@ fn settle_round_start_with_cues(
         context,
         Side::Attacker.team_type(),
     )?;
-    let leading_loss_reactions = if damage_heal_settlement.outcomes.is_empty()
-        && damage_heal_settlement
+    let has_damage_heal_settlement = !damage_heal_settlement.outcomes.is_empty()
+        || damage_heal_settlement
             .frames
             .iter()
-            .all(|frame| frame.items.is_empty())
-        && split_losses.frames.last().is_some_and(|frame| {
-            frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
-        }) {
-        split_losses.frames.pop()
-    } else {
-        None
-    };
+            .any(|frame| !frame.items.is_empty());
     append(&mut fight_steps, conditions.result);
-    append(&mut fight_steps, split_losses);
-    append(&mut fight_steps, damage_heal_settlement);
+    append(&mut fight_steps, split_losses.losses);
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-    if let Some(loss_reactions) = leading_loss_reactions {
-        settlement
-            .frames
-            .first_mut()
-            .expect("round-start settlement phase has a root")
-            .items
-            .extend(loss_reactions.items);
+    if has_damage_heal_settlement {
+        if !split_losses.loss_reactions.frames.is_empty() {
+            let mut loss_phase = begin_round_phase(RoundPhase::RoundStartLossReactions);
+            append_round_phase(&mut loss_phase, split_losses.loss_reactions);
+            append(&mut fight_steps, loss_phase);
+        }
+        append(&mut fight_steps, damage_heal_settlement);
+    } else if !split_losses.loss_reactions.frames.is_empty() {
+        append_round_phase(&mut settlement, split_losses.loss_reactions);
     }
     let buff_setup = drain::run_buff_act_setup_stage_for_owners(
         BattleAccess::new(managers, pool, catalog, determinism, context),
