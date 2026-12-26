@@ -330,7 +330,7 @@ pub fn run_round_sync_setup_in_owner_order(
                 false,
                 skill_filter,
                 true,
-                SetupFrameContainer::RoundPhase,
+                SetupFrameContainer::RoundStartSync,
                 DefenderCardCleanupOwner::ScheduledRoundPhase,
             )?;
             result.outcomes.extend(owner_result.outcomes);
@@ -368,7 +368,7 @@ pub fn run_round_sync_setup_in_owner_order(
             stage == SetupStage::RoundStartLate,
             skill_filter,
             true,
-            SetupFrameContainer::RoundPhase,
+            SetupFrameContainer::RoundStartSync,
             DefenderCardCleanupOwner::ScheduledRoundPhase,
         )?;
         result.outcomes.extend(remaining.outcomes);

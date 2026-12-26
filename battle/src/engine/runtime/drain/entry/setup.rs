@@ -24,6 +24,7 @@ pub(in crate::engine::runtime) enum SetupFrameContainer {
     RoundPhase,
     OpeningRoundPhase,
     RoundStartSettlement,
+    RoundStartSync,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,8 +75,10 @@ impl SetupFrameContainer {
         registered_scope: Option<crate::engine::skill::condition::registry::SetupFrameScope>,
         owner_uid: i64,
     ) -> bool {
-        matches!(self, Self::RoundPhase | Self::RoundStartSettlement)
-            || is_side_uid(owner_uid)
+        matches!(
+            self,
+            Self::RoundPhase | Self::RoundStartSettlement | Self::RoundStartSync
+        ) || is_side_uid(owner_uid)
             || registered_scope
                 == Some(crate::engine::skill::condition::registry::SetupFrameScope::Side)
     }
@@ -784,16 +787,18 @@ fn append_skill_setup_stages(
             subscriber.key.type_name,
         )
         .map(|definition| definition.setup_frame_scope);
-        let direct_grant = frame_container == SetupFrameContainer::RoundStartSettlement
-            && subscriber.stage == SetupStage::RoundStart
-            && is_side_uid(subscriber.owner_uid)
+        let direct_battle_rule = is_side_uid(subscriber.owner_uid)
             && managers
                 .battle_rule
                 .owns_skill(subscriber.owner_uid, subscriber.skill_id)
-            && catalog
-                .get(subscriber.skill_id)
-                .is_some_and(|effect| effect.slots.iter().all(is_round_start_grant));
-        let owner_path = if direct_grant {
+            && ((frame_container == SetupFrameContainer::RoundStartSettlement
+                && subscriber.stage == SetupStage::RoundStart
+                && catalog
+                    .get(subscriber.skill_id)
+                    .is_some_and(|effect| effect.slots.iter().all(is_round_start_grant)))
+                || (frame_container == SetupFrameContainer::RoundStartSync
+                    && subscriber.stage == SetupStage::RoundStartLate));
+        let owner_path = if direct_battle_rule {
             None
         } else if frame_container.roots_entity_scope(registered_scope, subscriber.owner_uid) {
             Some(
@@ -860,7 +865,7 @@ fn append_skill_setup_stages(
         };
         let frame_group =
             Rc::clone(skill_frame_groups.entry(skill_instance).or_insert_with(|| {
-                let path = direct_grant.then(|| {
+                let path = direct_battle_rule.then(|| {
                     side_paths.clear();
                     push_root(&mut frames, owner.clone(), trigger.clone())
                 });
