@@ -273,8 +273,49 @@ fn death_transfer_ops(
 ) -> Option<Vec<BuffActRuleOp>> {
     let subscriber = context.subscriber;
     let managers = context.managers;
-    if dead_uid != subscriber.owner_uid || subscriber.amount <= 0 {
+    let layers = managers
+        .buff
+        .instance_layers(dead_uid, subscriber.buff_uid)
+        .max(subscriber.amount);
+    if dead_uid != subscriber.owner_uid || layers <= 0 {
         return Some(Vec::new());
+    }
+    let origin = super::command_origin(subscriber)?;
+    if let Some(pro) = active_pro(managers, dead_uid) {
+        let source_uid = subscriber.source_uid;
+        let mut ops = Vec::with_capacity(layers as usize * 2 + 2);
+        ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+            BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(BuffRemove {
+                origin,
+                target_uid: dead_uid,
+                selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+            })),
+        )));
+        ops.push(BuffActRuleOp::causing_parent(RuleOp::EffectMarker(
+            EffectMarker::new(dead_uid, COLD_SATURDAY_HURT_EFFECT_TYPE, layers, 0)
+                .with_buff_act_id(subscriber.key.definition.opcode)
+                .with_reserve_str(source_uid.to_string()),
+        )));
+        if let (Some(hero_id), Some(source_team)) = (
+            managers.entity.model_id(source_uid),
+            context.pool.team_type(source_uid),
+        ) {
+            for _ in 0..layers {
+                ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+                    BattleCommand::Card(CardCommand::AddSkill3(CardAddSkill3 {
+                        origin,
+                        target_uid: source_uid,
+                        skill_id: pro.hiss_skill_id,
+                        hero_id,
+                        team_type: source_team,
+                    })),
+                )));
+                ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+                    BattleCommand::Card(CardCommand::ComposeAdjacent { origin }),
+                )));
+            }
+        }
+        return Some(ops);
     }
     let next_holder = context
         .pool
@@ -286,14 +327,13 @@ fn death_transfer_ops(
     let Some(target_uid) = next_holder else {
         return Some(Vec::new());
     };
-    let origin = super::command_origin(subscriber)?;
     Some(vec![BuffActRuleOp::separate_independent_command(
         RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
             origin,
             source_uid: subscriber.source_uid,
             target_uid,
             buff_id: subscriber.buff_id,
-            amount: Some(subscriber.amount),
+            amount: Some(layers),
             occurrences: 1,
             child_uid_reservations: 0,
         }))),
@@ -309,9 +349,7 @@ mod tests {
         event::{payload::EntityDiedEvent, subscription::SubscriptionKey},
         runtime::determinism::RoundDeterminism,
         skill::{
-            effect::SkillEffectCatalog,
-            rule::DefinitionKey,
-            subscriber::BuffActSubscriber,
+            effect::SkillEffectCatalog, rule::DefinitionKey, subscriber::BuffActSubscriber,
             target::TargetPool,
         },
     };
@@ -421,7 +459,10 @@ mod tests {
         assert!(supports_hurt(&[500, 200, 1, 31160099]));
         assert!(!supports_hurt(&[500, 200, 1]));
         assert!(!supports_hurt(&[0, 200, 1, 31160099]));
-        assert_eq!(referenced_return_buff(&[500, 200, 1, 31160099]), Some(31160099));
+        assert_eq!(
+            referenced_return_buff(&[500, 200, 1, 31160099]),
+            Some(31160099)
+        );
 
         assert!(supports_pro(&[500, 31160101]));
         assert!(!supports_pro(&[500]));
@@ -556,6 +597,56 @@ mod tests {
                     && grant.target_uid == -3
                     && grant.buff_id == 31160100
                     && grant.amount == Some(4)
+        ));
+    }
+
+    #[test]
+    fn holder_death_with_pro_converts_stacks_to_hiss_cards() {
+        crate::test_support::init_config();
+        let fight = fight_with(true);
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::default();
+        let mut determinism = RoundDeterminism::default();
+        let subscriber = hurt_subscriber(4);
+        let event = BattleEvent::EntityDied(EntityDiedEvent {
+            source_uid: 1,
+            target_uid: -1,
+        });
+        let ops = scoped_rule_ops(&mut RuntimeContext {
+            managers: &managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            subscriber: &subscriber,
+            event: Some(&event),
+            paid_assist_grants: &[],
+        })
+        .unwrap();
+
+        assert_eq!(ops.len(), 10);
+        assert!(matches!(
+            &ops[0].op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
+                if rem.target_uid == -1 && rem.selector == BuffRemoveSelector::Uid(1299)
+        ));
+        assert!(matches!(
+            &ops[1].op,
+            RuleOp::EffectMarker(marker)
+                if marker.target_uid == -1
+                    && marker.effect_type == COLD_SATURDAY_HURT_EFFECT_TYPE
+                    && marker.effect_num == 4
+                    && marker.buff_act_id == Some(948)
+                    && marker.reserve_str.as_deref() == Some("1")
+        ));
+        assert!(matches!(
+            &ops[2].op,
+            RuleOp::Command(BattleCommand::Card(CardCommand::AddSkill3(add)))
+                if add.target_uid == 1 && add.skill_id == 31160101 && add.hero_id == 3116
+        ));
+        assert!(matches!(
+            &ops[3].op,
+            RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent { .. }))
         ));
     }
 }
