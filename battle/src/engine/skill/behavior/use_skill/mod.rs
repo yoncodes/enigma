@@ -31,6 +31,7 @@ pub(super) struct Handler;
 mod defeat_counter;
 pub(super) mod delegated_ultimate;
 mod direct;
+pub(crate) mod direct_by_buff;
 mod free_ultimate;
 pub(super) mod no_action;
 mod paid_ultimate;

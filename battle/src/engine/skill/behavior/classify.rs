@@ -245,6 +245,7 @@ pub enum BehaviorKind {
     CreateAdditionalDamageAddBuff,
     NuoDiKaDamage,
     DirectUseSkill,
+    DirectUseSkillByBuff,
     DirectUseSkill2,
     DirectUseSkillPrev,
     DirectUseSkillCard,
