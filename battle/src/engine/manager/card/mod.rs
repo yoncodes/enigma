@@ -33,10 +33,10 @@ pub(crate) use ai_hand::DEFENDER_HAND_SIZE;
 pub use change::CardChange;
 pub use command::{
     CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
-    CardAddMissingPrecast, CardAddPrecast, CardAddSkill3, CardAddTemporary, CardAddUniversal, CardChangeKind,
-    CardChanges, CardCommand, CardCommandError, CardCommitAiQueueSlots, CardConsumeAiQueueHead,
-    CardConsumeForEffect, CardConsumptionKind, CardConvertRefilled, CardDealAiHand,
-    CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation, CardEnergyChange,
+    CardAddMissingPrecast, CardAddPrecast, CardAddSkill3, CardAddTemporary, CardAddUniversal,
+    CardChangeKind, CardChanges, CardCommand, CardCommandError, CardCommitAiQueueSlots,
+    CardConsumeAiQueueHead, CardConsumeForEffect, CardConsumptionKind, CardConvertRefilled,
+    CardDealAiHand, CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation, CardEnergyChange,
     CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign, CardInvalidateAiOwner,
     CardInvalidatePlayed, CardMarkTemporary, CardOpeningDraw, CardPersistTemporary, CardPlay,
     CardQueueUse, CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast,
@@ -820,8 +820,11 @@ fn is_redealable(card: &CardInfo, catalog: Option<crate::catalog::BattleCatalog>
     };
     !card.temp_card.unwrap_or_default()
         && card.uid.unwrap_or_default() != 0
+        && card.card_type.unwrap_or_default() == sonettobuf::card_info::CardType::None as i32
         && !crate::engine::skill::effect::catalog::configured_is_big_skill(skill_id)
-        && catalog.is_some_and(|catalog| !catalog.is_special_power_card(skill_id))
+        && catalog.is_some_and(|catalog| {
+            !catalog.is_special_power_card(skill_id) && !catalog.is_energy_card(skill_id)
+        })
 }
 
 #[cfg(test)]

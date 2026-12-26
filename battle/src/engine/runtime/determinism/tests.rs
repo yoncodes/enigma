@@ -329,6 +329,62 @@ fn a_deal_with_room_for_every_basic_shows_each_one() {
 }
 
 #[test]
+fn redeal_cards_draws_unique_non_adjacent_cycles_and_honors_queued_draws() {
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    // Simulate a realistic deck with multiple copies of each basic card.
+    let unique = vec![
+        card(1, 101),
+        card(1, 102),
+        card(2, 201),
+        card(2, 202),
+        card(3, 301),
+        card(3, 302),
+    ];
+    let mut candidates = Vec::new();
+    for _ in 0..8 {
+        candidates.extend(unique.iter().cloned());
+    }
+
+    // When count <= unique candidates, every redealt card is strictly unique across seeds.
+    for seed in 1..=20 {
+        let mut determinism = RoundDeterminism::with_seed(seed);
+        let redealt = determinism.redeal_cards(&candidates, &unique, 6);
+        assert_eq!(redealt.len(), 6);
+        let mut seen = std::collections::HashSet::new();
+        for c in &redealt {
+            assert!(
+                seen.insert((c.uid, c.skill_id)),
+                "duplicate card in redeal for seed {seed}: {redealt:?}"
+            );
+        }
+    }
+
+    // When count > unique candidates, wraps cleanly without adjacent duplicates.
+    for seed in 1..=20 {
+        let mut determinism = RoundDeterminism::with_seed(seed);
+        let redealt = determinism.redeal_cards(&candidates, &unique, 8);
+        assert_eq!(redealt.len(), 8);
+        for pair in redealt.windows(2) {
+            assert_ne!(
+                (pair[0].uid, pair[0].skill_id),
+                (pair[1].uid, pair[1].skill_id),
+                "adjacent duplicate in redeal for seed {seed}: {redealt:?}"
+            );
+        }
+    }
+
+    // Replay-queued draws are still honored verbatim.
+    let mut replay = RoundDeterminism::with_seed(7);
+    let expected = vec![card(2, 202), card(1, 101), card(3, 301)];
+    replay.enqueue_card_draws(expected.clone());
+    assert_eq!(replay.redeal_cards(&candidates, &unique, 3), expected);
+}
+
+#[test]
 fn refill_conversion_uses_the_roll_only_for_the_observed_source_card() {
     use super::RefillConversionChoice;
     use crate::engine::manager::card::RefilledCardSource;

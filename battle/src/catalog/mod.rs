@@ -188,6 +188,10 @@ impl BattleCatalog {
         })
     }
 
+    pub(crate) fn is_energy_card(self, skill_id: i32) -> bool {
+        self.game_data.skill_energy.get(skill_id).is_some()
+    }
+
     pub(crate) fn target_count(self, code: i32) -> i32 {
         target_count(self.game_data, code)
     }

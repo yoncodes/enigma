@@ -243,6 +243,59 @@ impl RoundDeterminism {
         cards
     }
 
+    pub fn redeal_cards(
+        &mut self,
+        candidates: &[CardInfo],
+        basics: &[CardInfo],
+        count: usize,
+    ) -> Vec<CardInfo> {
+        use crate::engine::manager::card::draw::same_card;
+
+        if candidates.is_empty() || count == 0 {
+            return Vec::new();
+        }
+        let mut unique_pool = Vec::new();
+        for candidate in candidates {
+            if !unique_pool
+                .iter()
+                .any(|existing| same_card(existing, candidate))
+            {
+                unique_pool.push(candidate.clone());
+            }
+        }
+        let mut cycle: Vec<CardInfo> = Vec::new();
+        let mut cards = Vec::with_capacity(count);
+        for _ in 0..count {
+            if let Some(queued) = self.take_card_draw(candidates) {
+                if let Some(index) = cycle.iter().position(|entry| same_card(entry, &queued)) {
+                    cycle.remove(index);
+                }
+                cards.push(queued);
+                continue;
+            }
+            if cycle.is_empty() {
+                cycle = unique_pool.clone();
+            }
+            let previous = cards.last();
+            let eligible: Vec<usize> = (0..cycle.len())
+                .filter(|&index| previous.is_none_or(|prev| !same_card(prev, &cycle[index])))
+                .collect();
+            let pick_pool = if eligible.is_empty() {
+                (0..cycle.len()).collect()
+            } else {
+                eligible
+            };
+            let Some(choice) =
+                random_index(self.card_seed, &mut self.card_roll_index, pick_pool.len())
+            else {
+                break;
+            };
+            cards.push(cycle.remove(pick_pool[choice]));
+        }
+        crate::engine::manager::card::draw::cover_basics(basics, &mut cards);
+        cards
+    }
+
     pub(crate) fn take_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
         let queued = self.card_draws.pop_front()?;
         candidates

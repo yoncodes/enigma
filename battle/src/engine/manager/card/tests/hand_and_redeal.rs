@@ -362,3 +362,33 @@ fn redeal_keep_ranks_preserves_slot_energy() {
     assert_eq!(redealt.after[1].skill_id, Some(306601121));
     assert_eq!(redealt.after[1].energy, Some(2));
 }
+
+#[test]
+fn is_redealable_excludes_precast_and_energy_cards() {
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let normal = card(10, 31340111);
+    let precast_non_temp = CardInfo {
+        card_type: Some(sonettobuf::card_info::CardType::Skill3 as i32),
+        temp_card: Some(false),
+        ..card(20, 31340111)
+    };
+    let device_card = CardInfo {
+        card_type: Some(sonettobuf::card_info::CardType::Device as i32),
+        temp_card: Some(false),
+        ..card(21, 31340111)
+    };
+    let conduit_energy = card(30, 31446062);
+    let hedone_energy = card(40, 31560181);
+    let mut manager = CardManager::new(vec![
+        normal.clone(),
+        precast_non_temp,
+        device_card,
+        conduit_energy,
+        hedone_energy,
+    ]);
+    manager.set_catalog(catalog);
+
+    let redealable: Vec<_> = manager.redealable_cards().cloned().collect();
+    assert_eq!(redealable, vec![normal]);
+}
