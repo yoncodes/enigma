@@ -440,7 +440,16 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     if lane.is_none() {
-        let duration_advances = crate::engine::manager::buff::BuffDurationAdvance::for_event(event);
+        let duration_advances = match event {
+            BattleEvent::AllyAction(action) => {
+                let owner_uids = pool
+                    .team_type(action.source_uid)
+                    .map(|team| pool.team_uids(team))
+                    .unwrap_or_else(|| vec![action.source_uid]);
+                crate::engine::manager::buff::BuffDurationAdvance::for_ally_action(owner_uids)
+            }
+            _ => crate::engine::manager::buff::BuffDurationAdvance::for_event(event),
+        };
         reactions
             .after_publish
             .extend(duration_advances.into_iter().map(|advance| QueuedOp {

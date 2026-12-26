@@ -435,35 +435,30 @@ impl BuffDurationAdvance {
     }
 
     pub fn for_event(event: &BattleEvent) -> Vec<Self> {
-        if let BattleEvent::SkillAction(action) = event {
-            let late = (!action.is_attack && action.phase == SkillPhase::AfterHit)
-                .then_some(effect_time::AFTER_HIT_DURATION);
-            return effect_time::duration_stage_after_skill_phase(action.phase)
-                .or(late)
-                .and_then(|take_stage| {
-                    let mut advance = Self::new(take_stage, vec![action.source_uid], None)?;
-                    if !action.is_attack && take_stage == effect_time::AFTER_HIT_DURATION {
-                        advance.non_attack_phase = Some(action.phase);
-                    }
-                    Some(advance)
-                })
-                .into_iter()
-                .collect();
-        }
-        let (take_stages, owner_uid) = match event {
-            BattleEvent::AllyAction(action) => (
-                crate::engine::skill::buff_act::effect_time::duration_stages_for_event(
-                    crate::engine::event::kind::EventKind::AllyAction,
-                )
-                .collect::<Vec<_>>(),
-                action.source_uid,
-            ),
-            _ => return Vec::new(),
+        let BattleEvent::SkillAction(action) = event else {
+            return Vec::new();
         };
-        take_stages
+        let late = (!action.is_attack && action.phase == SkillPhase::AfterHit)
+            .then_some(effect_time::AFTER_HIT_DURATION);
+        effect_time::duration_stage_after_skill_phase(action.phase)
+            .or(late)
+            .and_then(|take_stage| {
+                let mut advance = Self::new(take_stage, vec![action.source_uid], None)?;
+                if !action.is_attack && take_stage == effect_time::AFTER_HIT_DURATION {
+                    advance.non_attack_phase = Some(action.phase);
+                }
+                Some(advance)
+            })
             .into_iter()
-            .filter_map(|take_stage| Self::new(take_stage, vec![owner_uid], None))
             .collect()
+    }
+
+    pub fn for_ally_action(owner_uids: Vec<i64>) -> Vec<Self> {
+        crate::engine::skill::buff_act::effect_time::duration_stages_for_event(
+            crate::engine::event::kind::EventKind::AllyAction,
+        )
+        .filter_map(|take_stage| Self::new(take_stage, owner_uids.clone(), None))
+        .collect()
     }
 }
 
