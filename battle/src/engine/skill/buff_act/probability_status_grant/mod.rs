@@ -18,9 +18,9 @@ use crate::engine::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Application {
-    source_uid: i64,
-    target_uid: i64,
-    status: BuffStatus,
+    pub(crate) source_uid: i64,
+    pub(crate) target_uid: i64,
+    pub(crate) status: BuffStatus,
 }
 
 #[derive(Default)]

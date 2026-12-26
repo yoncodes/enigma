@@ -222,6 +222,17 @@ buff_act_definitions! {
             &[EffectType::None as i32],
         )
         .with_untagged_grant_marker());
+    (904, "AddBuffToSelf") => AddBuffToSelf,
+        event: EventKind::AllyAction, source: Owner, team: Same,
+        scoped_runtime: buff_act::add_buff_to_self::rule_ops,
+        supports: buff_act::add_buff_to_self::supports,
+        references: buff_act::add_buff_to_self::references,
+        effect_route: (212, 0), description_required: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(904, "AddBuffToSelf"),
+            &[EffectType::None as i32],
+        )
+        .with_untagged_grant_marker());
     (812, "PoisonSettleCanCrit") => PoisonSettleCanCrit,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(812, "PoisonSettleCanCrit"), &[EffectType::Poisonsettlecancrit as i32]));
     (846, "DuduBoneContinueChannel") => DuduBoneContinueChannel,

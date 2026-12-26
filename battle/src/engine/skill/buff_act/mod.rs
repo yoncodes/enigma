@@ -8,6 +8,7 @@ pub mod add_buff_both;
 pub mod add_buff_by_charging_times;
 pub mod add_buff_by_other_ex_skill;
 pub mod add_buff_to_enter;
+pub mod add_buff_to_self;
 pub mod add_card_by_no_card;
 pub mod add_card_cast_channel;
 pub mod add_self_skill3_card;

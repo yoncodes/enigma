@@ -11,6 +11,7 @@ pub enum BuffActKind {
     AddBuffBoth,
     AddBuffByOtherExSkill,
     AddBuffToEnter,
+    AddBuffToSelf,
     AddCardByNoCard,
     AddCardCastChannel,
     AddCardRecordByRound,
