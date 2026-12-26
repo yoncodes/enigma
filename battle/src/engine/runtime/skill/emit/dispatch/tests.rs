@@ -226,3 +226,120 @@ fn active_attack_after_damage_action_target_slot_skips_dead_targets() {
         .collect();
     assert_eq!(grant_targets, vec![-4]);
 }
+
+#[test]
+fn reactive_after_damage_attack_skill_slot_skips_dead_targets() {
+    use crate::engine::{
+        event::payload::BattleEvent,
+        skill::action::SkillActionEvent,
+    };
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![370002160],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-5),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    current_hp: Some(5_000),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        crate::test_support::game_data(),
+        [370001002, 370002160],
+        [],
+    );
+    let event = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
+        source_uid: -1,
+        card_index: 1,
+        skill_id: 370001002,
+        target_uid: -5,
+        target_uids: vec![-5, -4],
+        attacked_target_uids: vec![-5, -4],
+        phase: SkillPhase::AfterDamage,
+        skill_slot: 1,
+        is_attack: true,
+        rank: 3,
+        skill_type: 1,
+        effect_tag: 2,
+        assassinate: false,
+        ignore_riposte: false,
+        damage_amount: 4506,
+        kill_count: 1,
+        crit_count: 0,
+        guard_break_count: 0,
+        additional_moxie: 0,
+        extra_skill_kind: 0,
+        mode: SkillExecutionMode::Active,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
+        team_injury_count_round: 0,
+        card_enchants: Vec::new(),
+        buff_additions: Box::default(),
+    });
+    let mut invocation: SkillInvocation = crate::engine::skill::action::SkillRequest {
+        source_uid: -1,
+        skill_id: 370002160,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Nested;
+    invocation.target = SkillTarget::LogicRule(0);
+    invocation.phase = Some(SkillPhase::AfterDamage);
+    invocation.condition_key = Some(crate::engine::skill::rule::DefinitionKey::new(
+        662208,
+        "ActiveUseSkillId",
+    ));
+    let mut execution = SkillExecution::new(crate::engine::skill::target::TargetContext::default());
+
+    let emission = emit_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Event(event),
+    )
+    .expect("emit 370002160 reactive AfterDamage");
+
+    let grant_targets: Vec<i64> = emission
+        .ops
+        .iter()
+        .filter_map(|op| match &op.op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+                if grant.buff_id == 304 =>
+            {
+                Some(grant.target_uid)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(grant_targets, vec![-4]);
+}

@@ -471,14 +471,23 @@ pub(super) fn emit(
         } else {
             None
         };
+        let reactive_after_damage_attack_targets = condition_uses_active_skill_targets
+            && event_targets.is_some()
+            && selected_event.is_some_and(|event| {
+                event
+                    .skill_action_event()
+                    .is_some_and(|action| action.is_attack && action.phase == SkillPhase::AfterDamage)
+            });
         let targets_are_hits = definition.target_emission_mode
             != behavior::registry::TargetEmissionMode::Owner
             && ((condition_uses_hit_targets && (event_targets.is_some() || uses_committed_hits))
                 || (active_phase == Some(SkillPhase::AfterDamage)
                     && has_row_damage
                     && uses_action_targets));
-        let uses_living_hits =
-            targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
+        let uses_living_hits = (targets_are_hits
+            && invocation.phase == Some(SkillPhase::AfterDamage))
+            || (definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
+                && reactive_after_damage_attack_targets);
         let settles_each_target =
             definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
         let targets = if slot_index == resume_slot
