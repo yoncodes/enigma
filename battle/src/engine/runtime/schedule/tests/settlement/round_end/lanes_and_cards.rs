@@ -878,3 +878,122 @@ fn after_ai_round_end_summary_excludes_defenders_defeated_before_small_round_end
     assert_eq!(managers.hp.current(-2), 1_000);
     assert_eq!(managers.card.next_round_defender_action_floor(), 1);
 }
+
+#[test]
+fn v7_stage_307_entity_buff_expiry_runs_before_final_settlement_skills_in_same_frame() {
+    init_config();
+    let power_id = crate::engine::manager::eureka::PowerType::AssistBoss.id();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1077),
+                    buff_id: Some(31160122),
+                    duration: Some(1),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![370002030],
+                power_infos: vec![PowerInfo {
+                    power_id: Some(power_id),
+                    num: Some(0),
+                    max: Some(100),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1328),
+                    buff_id: Some(31160131),
+                    duration: Some(1),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        Vec::new(),
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    assert_eq!(
+        steps.len(),
+        2,
+        "attacker 31160122 + 370002030 must project into step 0 and defender 31160131 into step 1: {steps:?}"
+    );
+    let effects = &steps[0].act_effect;
+    assert_eq!(
+        effects[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+    );
+    assert_eq!(
+        effects[0].buff.as_ref().and_then(|buff| buff.buff_id),
+        Some(31160122)
+    );
+    assert!(
+        contains_skill(&steps[0], 370002030),
+        "370002030 must fire in step 0 after attacker 31160122 BUFFDEL"
+    );
+    assert_eq!(
+        steps[1].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+    );
+    assert_eq!(
+        steps[1].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(31160131)
+    );
+    assert!(
+        !managers.buff.has_active_buff_id(10, 31160122)
+            && !managers.buff.has_active_buff_id(-2, 31160131),
+        "both 31160122 and 31160131 must be removed from committed manager state"
+    );
+    assert_eq!(
+        managers.eureka.get(-1, power_id).current,
+        7,
+        "370002030 must grant +7 power (id=4) for the enemy that took no action"
+    );
+}

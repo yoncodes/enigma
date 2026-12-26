@@ -832,13 +832,43 @@ pub fn run_round_end_final_settlement(
             }
         }
     }
+    let take_stage = effect_time::ROUND_END_FINAL_SETTLEMENT;
+    let side_owners = [
+        crate::engine::fight::rules::ATTACKER_SIDE_UID,
+        crate::engine::manager::emitter::UID,
+        crate::engine::fight::rules::DEFENDER_SIDE_UID,
+    ];
+    let mut result = begin_round_phase(RoundPhase::RoundEndFinalSettlement);
+    if managers.fight_version() == FightVersion::V7 {
+        let attacker_entity_expiring = managers
+            .buff
+            .duration_targets(take_stage, &owner_uids)
+            .into_iter()
+            .filter(|target| {
+                target.remaining == 1
+                    && !side_owners.contains(&target.owner_uid)
+                    && pool.source_is_attacker(target.owner_uid)
+            })
+            .collect::<Vec<_>>();
+        append_round_phase(
+            &mut result,
+            run_owned_duration_advances(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                take_stage,
+                attacker_entity_expiring,
+            )?,
+        );
+    }
     let initial = drain::run_grouped_owner_event_lanes(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::BuffsSettled(settled_buffs.clone()),
         &initial_owners,
         &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
     )?;
-    let mut result = begin_round_phase(RoundPhase::RoundEndFinalSettlement);
     append_round_phase(&mut result, initial);
     for team in [1, 2] {
         if let Some(advance) = crate::engine::mechanic::array_lifetime::advance(managers, team) {
@@ -869,21 +899,11 @@ pub fn run_round_end_final_settlement(
             }
         }
     }
-    let take_stage = effect_time::ROUND_END_FINAL_SETTLEMENT;
-    let expiring = managers
+    let side_expiring = managers
         .buff
         .duration_targets(take_stage, &owner_uids)
         .into_iter()
-        .filter(|target| target.remaining == 1)
-        .collect::<Vec<_>>();
-    let side_owners = [
-        crate::engine::fight::rules::ATTACKER_SIDE_UID,
-        crate::engine::manager::emitter::UID,
-        crate::engine::fight::rules::DEFENDER_SIDE_UID,
-    ];
-    let side_expiring = expiring
-        .into_iter()
-        .filter(|target| side_owners.contains(&target.owner_uid))
+        .filter(|target| target.remaining == 1 && side_owners.contains(&target.owner_uid))
         .collect::<Vec<_>>();
     append_round_phase(
         &mut result,
