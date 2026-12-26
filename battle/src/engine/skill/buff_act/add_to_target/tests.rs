@@ -270,15 +270,6 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
                 ..
             },
             super::super::BuffActRuleOp {
-                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-                    target_uid: -1,
-                    selector: BuffRemoveSelector::ExactId(500112),
-                    ..
-                }))),
-                source: super::super::BuffActFrameSource::Owner,
-                ..
-            },
-            super::super::BuffActRuleOp {
                 op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                     source_uid: 10,
                     target_uid: -1,
@@ -305,12 +296,14 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             .collect::<Vec<_>>()
     };
     let first = apply();
-    let first_uid = first[1].change.added.as_ref().unwrap().buff.uid.unwrap();
+    let first_uid = first[0].change.added.as_ref().unwrap().buff.uid.unwrap();
     let second = apply();
-    let second_added = second[1].change.added.as_ref().unwrap();
+    let second_added = second[0].change.added.as_ref().unwrap();
 
     assert_eq!(second[0].change.removed.len(), 1);
     assert_eq!(second[0].change.removed[0].buff.uid, Some(first_uid));
+    assert_eq!(second[0].change.removed[0].buff.duration, Some(0));
+    assert_eq!(second[0].change.removed[0].config_effect, 0);
     assert_ne!(second_added.buff.uid, Some(first_uid));
     assert_eq!(second_added.source_uid, 10);
     assert_eq!(second_added.buff.from_uid, Some(10));

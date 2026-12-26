@@ -3,10 +3,7 @@ use std::collections::BTreeMap;
 use crate::engine::{
     event::payload::{BattleEvent, HitEvent},
     manager::{
-        buff::{
-            BuffCommand, BuffConsume, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSelector,
-            DepletedBuff,
-        },
+        buff::{BuffCommand, BuffConsume, BuffGrant, BuffSelector, DepletedBuff},
         hp::HurtDamageFromType,
     },
     skill::{
@@ -135,15 +132,6 @@ fn grants(
                     ),
                 ));
                 emitted_marker = true;
-            }
-            if kind == BuffActKind::AddToAttacker {
-                ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
-                    BuffRemove {
-                        origin: super::command_origin(subscriber)?,
-                        target_uid,
-                        selector: BuffRemoveSelector::ExactId(buff_id),
-                    },
-                ))));
             }
             ops.push(RuleOp::Command(BattleCommand::Buff(command)));
         }
