@@ -623,6 +623,7 @@ pub(super) struct AdditionalDamageBatch {
 pub(super) struct DamageOps {
     pub(super) buff_act_frame_owner: Option<crate::engine::runtime::record::FrameOwner>,
     pub(super) before_damage: Vec<RuleOp>,
+    pub(super) forced_critical_markers: Vec<RuleOp>,
     pub(super) damage: Vec<HpCommand>,
     pub(super) additional_damage: Vec<AdditionalDamageBatch>,
     pub(super) after_damage: Vec<RuleOp>,

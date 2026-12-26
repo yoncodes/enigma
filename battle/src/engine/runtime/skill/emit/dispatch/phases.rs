@@ -229,9 +229,18 @@ pub(super) fn finish(
             frame_owner: damage_buff_act_frame_owner.clone(),
             frame_group: None,
         }));
-        if execution.modifiers.force_critical {
-            outputs.extend(authored_critical_markers(&damage.damage));
-        }
+        outputs.extend(
+            damage
+                .forced_critical_markers
+                .into_iter()
+                .map(|op| SkillEmissionOp {
+                    op,
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: None,
+                    frame_group: None,
+                }),
+        );
         if !damage.damage.is_empty() {
             outputs.push(SkillEmissionOp {
                 op: RuleOp::Command(BattleCommand::HpBatch(damage.damage)),
@@ -526,32 +535,5 @@ pub(super) fn finish(
         fired_rules,
         continuation,
         target_uid: execution.primary_target_uid,
-    })
-}
-
-fn authored_critical_markers(
-    commands: &[crate::engine::manager::hp::HpCommand],
-) -> impl Iterator<Item = SkillEmissionOp> + '_ {
-    use crate::engine::manager::hp::{DamageEffectKind, HpCommand};
-
-    commands.iter().filter_map(|command| match command {
-        HpCommand::Damage(hit) if hit.effect_kind == DamageEffectKind::Critical => {
-            Some(SkillEmissionOp {
-                op: RuleOp::EffectMarker(
-                    crate::engine::skill::rule::output::EffectMarker::new(
-                        hit.source_uid,
-                        sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
-                        0,
-                        0,
-                    )
-                    .with_reserve_id(hit.target_uid),
-                ),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: None,
-                frame_group: None,
-            })
-        }
-        _ => None,
     })
 }

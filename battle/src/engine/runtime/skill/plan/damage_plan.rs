@@ -149,6 +149,8 @@ pub(in super::super) fn damage_ops(
     let is_big_skill = catalog.is_big_skill(skill_id);
     let is_ultimate = is_big_skill || pool.skill_slot(managers, source_uid, skill_id) == 3;
     let mut damage_commands = Vec::new();
+    let mut forced_critical_markers = Vec::new();
+    let mut extra_forced_crits = 0_i32;
     let mut riposte_additional_damage = Vec::new();
     let mut additional_damage_by_producer: Vec<Vec<PendingAdditionalHit>> =
         (0..additional.len()).map(|_| Vec::new()).collect();
@@ -384,15 +386,18 @@ pub(in super::super) fn damage_ops(
             .chain(active_rate_terms.iter().copied())
             .chain(rend.as_ref().and_then(|rend| rend.rate_term(target_uid)))
             .collect::<Vec<_>>();
-        let is_crit = execution
-            .planned_crits
-            .as_ref()
-            .and_then(|planned| {
-                planned
-                    .iter()
-                    .find_map(|(uid, crit)| (*uid == target_uid).then_some(*crit))
-            })
-            .unwrap_or_else(|| {
+        let planned_crit = execution.planned_crits.as_ref().and_then(|planned| {
+            planned
+                .iter()
+                .find_map(|(uid, crit)| (*uid == target_uid).then_some(*crit))
+        });
+        let is_crit = if target_modifiers.force_critical {
+            if planned_crit == Some(false) {
+                extra_forced_crits += 1;
+            }
+            true
+        } else {
+            planned_crit.unwrap_or_else(|| {
                 determinism.roll_hidden_crit(
                     skill_id,
                     source_uid,
@@ -407,7 +412,8 @@ pub(in super::super) fn damage_ops(
                         &attack_attributes,
                     ),
                 )
-            });
+            })
+        };
         let main_target = main_target == Some(target_uid);
         let attack_plan = AttackPlan {
             source_uid,
@@ -488,6 +494,20 @@ pub(in super::super) fn damage_ops(
                     damage.amount,
                 ))
                 .filter(|leech| leech.rate > 0 && leech.efficacy > 0);
+            }
+            if target_modifiers.force_critical
+                && let HpCommand::Damage(hit) = &resolved.command
+                && hit.effect_kind == crate::engine::manager::hp::DamageEffectKind::Critical
+            {
+                forced_critical_markers.push(RuleOp::EffectMarker(
+                    crate::engine::skill::rule::output::EffectMarker::new(
+                        hit.source_uid,
+                        sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
+                        0,
+                        0,
+                    )
+                    .with_reserve_id(hit.target_uid),
+                ));
             }
             damage_commands.push(resolved.command);
         }
@@ -699,6 +719,8 @@ pub(in super::super) fn damage_ops(
     }
     if execution.planned_crits.is_none() {
         execution.record_crits(crit_count);
+    } else if extra_forced_crits > 0 {
+        execution.record_crits(extra_forced_crits);
     }
     let after_damage = rend
         .as_ref()
@@ -710,6 +732,7 @@ pub(in super::super) fn damage_ops(
             .as_ref()
             .map(|rend| rend.before_damage_rule_ops())
             .unwrap_or_default(),
+        forced_critical_markers,
         damage: damage_commands,
         additional_damage: ordered_additional_damage,
         after_damage,
