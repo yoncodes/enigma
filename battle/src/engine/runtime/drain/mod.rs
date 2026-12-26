@@ -339,6 +339,15 @@ fn drain_state_queue(
             | (RuleOp::Skill(invocation), SkillOpTrigger::Active, Some(_)) => {
                 Some(invocation.plan.source_uid)
             }
+            (
+                RuleOp::SkillLifecycle(
+                    crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event),
+                ),
+                _,
+                _,
+            ) if event.phase == crate::engine::skill::action::SkillPhase::AfterHit => {
+                Some(event.source_uid)
+            }
             _ => None,
         };
         let current_pool = base_pool.runtime_view_including(managers, continuing_source);
