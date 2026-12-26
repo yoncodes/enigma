@@ -292,3 +292,144 @@ fn death_event_group_does_not_cleanup_a_revived_target() {
             | crate::engine::runtime::executor::RuleOutcome::Card(_)
     )));
 }
+
+#[test]
+fn v7_active_defender_death_groups_remove_cards_before_next_teammate_dead_reaction() {
+    crate::test_support::init_config();
+
+    let defender = |uid, position, hp, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        position: Some(position),
+        current_hp: Some(hp),
+        passive_skill,
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                defender(-1, 1, 100_000, vec![6302141]),
+                defender(-2, 2, 100, Vec::new()),
+                defender(-3, 3, 100, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut frames = Vec::new();
+    let action = push_root(
+        &mut frames,
+        FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 30941171,
+            card_index: 0,
+            target_uid: Some(-2),
+        },
+        FrameTrigger::Active,
+    );
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "TestV7DefenderBatchKill"),
+    };
+    let mut queue = [QueuedOp {
+        op: RuleOp::Command(BattleCommand::HpBatch(vec![
+            crate::engine::manager::hp::HpCommand::Kill(crate::engine::manager::hp::HpKill {
+                origin,
+                source_uid: 10,
+                target_uid: -2,
+                config_effect: 1,
+            }),
+            crate::engine::manager::hp::HpCommand::Kill(crate::engine::manager::hp::HpKill {
+                origin,
+                source_uid: 10,
+                target_uid: -3,
+                config_effect: 1,
+            }),
+        ])),
+        trigger: SkillOpTrigger::Active,
+        skill_execution: None,
+        frame_path: Some(action),
+        parent_path: None,
+        frame_group: None,
+        independent_parent_group: None,
+        frame_owner: None,
+        subscriber: None,
+        caster_frame: None,
+    }]
+    .into();
+
+    let result = drain_queue(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        &mut queue,
+        frames,
+        DefenderCardCleanupOwner::DeathAction,
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let mut sequence = Vec::new();
+    for effect in &steps[0].act_effect {
+        match effect.effect_type {
+            Some(kind) if kind == sonettobuf::effect_type_enum::EffectType::Dead as i32 => {
+                sequence.push(format!("DEAD@{}", effect.target_id.unwrap_or_default()));
+            }
+            Some(kind) if kind == sonettobuf::effect_type_enum::EffectType::Fightstep as i32 => {
+                if let Some(child) = effect.fight_step.as_ref() {
+                    if child.act_id == Some(6302141) {
+                        sequence.push("SKILL@6302141".to_owned());
+                    }
+                    for nested in &child.act_effect {
+                        if nested.effect_type
+                            == Some(
+                                sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32,
+                            )
+                        {
+                            sequence
+                                .push(format!("REMOVE@{}", nested.target_id.unwrap_or_default()));
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(
+        sequence,
+        vec![
+            "SKILL@6302141",
+            "DEAD@-2",
+            "REMOVE@-2",
+            "SKILL@6302141",
+            "DEAD@-3",
+            "REMOVE@-3",
+        ]
+    );
+}

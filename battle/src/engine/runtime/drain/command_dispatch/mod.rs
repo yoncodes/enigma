@@ -570,11 +570,16 @@ pub(super) fn drain_command(
     let pending_deaths = outcome.take_deaths();
     let mut pending_deaths = direct_defeats.unwrap_or(pending_deaths);
     state.defeats.absorb_redefeats(&mut pending_deaths);
+    let v7_active = matches!(trigger, SkillOpTrigger::Active)
+        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7;
     let death_groups = active_action_scope.is_some().then(|| {
         pending_deaths
             .iter()
             .map(|&death| {
-                if shared_hit_defeats.contains(&death) {
+                let defender_death = v7_active
+                    && crate::engine::fight::rules::Side::Defender
+                        .is(managers.entity.team_type(death.transition().target_uid));
+                if shared_hit_defeats.contains(&death) || defender_death {
                     DeathEventGroup::SharedHitCards(death)
                 } else {
                     DeathEventGroup::BatchCards(death)
