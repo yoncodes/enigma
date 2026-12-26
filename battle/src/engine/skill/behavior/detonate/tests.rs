@@ -383,3 +383,111 @@ fn detonate2_consuming_poison_merges_and_latches_crit_via_scheduled_dot_rolls() 
     // All three queued scheduled-DoT crit rolls were consumed.
     assert!(determinism.roll_scheduled_dot_crit(skill_id, 10, -10, 1000));
 }
+
+#[test]
+fn detonate2_consuming_poison_emits_zero_damage_poison_instance_in_same_merge_group() {
+    use crate::engine::{
+        manager::buff::BuffGrant,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    attr: Some(HeroAttribute {
+                        attack: Some(0),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-10),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    for source_uid in [10, -1] {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid,
+                target_uid: -10,
+                buff_id: 30980145,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+    }
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 30980152,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 30980152,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, 1, 1000])
+        },
+    )
+    .unwrap();
+
+    let hits: Vec<(u64, i64, i32)> = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+                damage,
+                merge_group,
+            })) => Some((*merge_group, damage.source_uid, damage.amount)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].0, hits[1].0);
+    assert_eq!(hits[0].1, 10);
+    assert!(hits[0].2 > 0);
+    assert_eq!(hits[1].1, -1);
+    assert_eq!(hits[1].2, 0);
+}

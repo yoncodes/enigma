@@ -162,9 +162,13 @@ fn emit_with_catalog(
         } else {
             1
         };
-        let Some(command) =
-            command.and_then(|command| scaled(command, origin, rate.saturating_mul(duration)))
-        else {
+        let Some(command) = command.and_then(|command| {
+            if consuming_poison && matches!(kind, BuffActKind::Poison) {
+                scaled_detonated_poison(command, origin, rate.saturating_mul(duration))
+            } else {
+                scaled(command, origin, rate.saturating_mul(duration))
+            }
+        }) else {
             continue;
         };
         let command = if consuming_poison {
@@ -226,6 +230,25 @@ fn emit_with_catalog(
         }));
     }
     Some(effects)
+}
+
+fn scaled_detonated_poison(
+    command: HpCommand,
+    origin: crate::engine::skill::rule::CommandOrigin,
+    rate: i32,
+) -> Option<HpCommand> {
+    let HpCommand::Damage(mut damage) = command else {
+        return scaled(command, origin, rate);
+    };
+    damage.amount = damage.amount.saturating_mul(rate) / 1000;
+    damage.config_effect = origin.key.opcode;
+    damage.origin = origin;
+    damage.hurt.hurt_effect_type = if damage.hurt.is_crit {
+        EffectType::Origincrit
+    } else {
+        EffectType::Origindamage
+    } as i32;
+    Some(HpCommand::Damage(damage))
 }
 
 fn scaled(

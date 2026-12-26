@@ -251,13 +251,22 @@ pub(crate) fn detonated_damage_rule_op(
     subscriber: &BuffActSubscriber,
     cast_skill_id: i32,
 ) -> Option<RuleOp> {
-    damage_rule_op_with_crit(
+    let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
+    if !subscriber.owner_alive || !matches!(kind, DamageOverTimeKind::Poison) {
+        return None;
+    }
+    let amount = managers.buff.dot_remaining_damage_for_owner(
+        subscriber.owner_uid,
+        subscriber.key.definition.opcode,
+        subscriber.buff_uid,
+    )?;
+    build_detonated_poison_rule_op(
         managers,
         pool,
         catalog,
         determinism,
         subscriber,
-        true,
+        amount,
         |determinism, source_uid, chance| {
             determinism.roll_scheduled_dot_crit(
                 cast_skill_id,
@@ -455,6 +464,87 @@ fn build_damage_rule_op(
             leech: None,
         })),
     ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_detonated_poison_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    base_amount: i32,
+    roll_crit: impl FnOnce(&mut RoundDeterminism, i64, i32) -> bool,
+) -> Option<RuleOp> {
+    let origin = super::command_origin(subscriber)?;
+    let source_uid = if subscriber.source_uid != 0 {
+        subscriber.source_uid
+    } else {
+        subscriber.owner_uid
+    };
+    let is_crit = poison_can_crit(managers, pool, source_uid)
+        && roll_crit(
+            determinism,
+            source_uid,
+            damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers, &[]),
+        );
+    let crit_multiplier = if is_crit {
+        damage::crit_damage_multiplier(source_uid, subscriber.owner_uid, pool, managers)
+    } else {
+        1000
+    };
+    let mut formula = DamageFormulaInput::genesis(
+        base_amount,
+        1_000,
+        crate::engine::damage::modifiers::genesis_multiplier(
+            managers,
+            source_uid,
+            subscriber.owner_uid,
+            crate::engine::damage::modifiers::GenesisSource::Periodic,
+        ),
+    );
+    formula.poison_multiplier = Some(poison_damage_multiplier(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        source_uid,
+        subscriber.owner_uid,
+    ));
+    formula.crit_multiplier = crit_multiplier;
+    formula.is_crit = is_crit;
+    let amount = calculate_genesis(formula).amount;
+    Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+        HpDamage {
+            origin,
+            source_uid,
+            target_uid: subscriber.owner_uid,
+            amount,
+            config_effect: 0,
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: source_uid,
+                is_crit,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: subscriber.key.definition.opcode,
+                buff_uid: subscriber.buff_uid,
+                hurt_effect_type: if is_crit {
+                    EffectType::Origincrit as i32
+                } else {
+                    EffectType::Origindamage as i32
+                },
+                display_amount: None,
+            },
+            leech: None,
+        },
+    ))))
 }
 
 pub(super) fn poison_damage_multiplier(
