@@ -15,9 +15,9 @@ use crate::engine::{
         executor::{RuleExecutionError, RuleOutcome, execute_rule_op},
         record::{
             FrameOwner, FramePath, FrameTrigger, RoundPhase, SemanticFrame, SetupSide,
-            active_skill_scope_path, active_skill_target_uid, entity_entry_halo_scope_path,
-            event_scope_path, owner_at_path, push_change, push_child, push_frame_child, push_root,
-            set_skill_target,
+            active_skill_id, active_skill_scope_path, active_skill_target_uid,
+            entity_entry_halo_scope_path, event_scope_path, owner_at_path, push_change, push_child,
+            push_frame_child, push_root, set_skill_target,
         },
         skill::{self, SkillExecution, SkillOpError, SkillOpTrigger},
     },

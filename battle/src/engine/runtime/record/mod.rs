@@ -423,6 +423,16 @@ pub(crate) fn active_skill_target_uid(frames: &[SemanticFrame], path: &[usize]) 
     }
 }
 
+pub(crate) fn active_skill_id(frames: &[SemanticFrame], path: &[usize]) -> Option<i32> {
+    let action = active_skill_scope_path(frames, path)?;
+    match owner_at_path(frames, &action) {
+        FrameOwner::Skill { skill_id, .. } | FrameOwner::ConduitSkill { skill_id, .. } => {
+            Some(*skill_id)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn set_skill_target(
     frames: &mut [SemanticFrame],
     path: &[usize],

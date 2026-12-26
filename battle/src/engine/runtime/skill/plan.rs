@@ -79,6 +79,10 @@ impl SkillExecution {
         self.context.causing_skill_target_uid = target_uid;
     }
 
+    pub(in crate::engine::runtime) fn mark_causing_skill_attack(&mut self) {
+        self.context.causing_skill_is_attack = true;
+    }
+
     pub(in crate::engine::runtime) fn active_skill_mode(
         &self,
     ) -> crate::engine::skill::action::SkillExecutionMode {
@@ -273,7 +277,11 @@ impl SkillExecution {
         delta: i32,
     ) {
         let key = (owner_skill_id, args);
-        if !self.modifiers.applied_action_start_missing_hp.contains(&key) {
+        if !self
+            .modifiers
+            .applied_action_start_missing_hp
+            .contains(&key)
+        {
             self.modifiers.applied_action_start_missing_hp.push(key);
         }
         if delta != 0 {

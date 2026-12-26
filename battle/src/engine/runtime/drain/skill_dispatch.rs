@@ -367,6 +367,11 @@ pub(super) fn drain_skill(
         execution.set_causing_skill_target(
             active_skill_target_uid(&result.frames, &frame_path).unwrap_or_default(),
         );
+        if let Some(causing_skill_id) = active_skill_id(&result.frames, &frame_path)
+            && managers.catalog().skill_is_attack(causing_skill_id)
+        {
+            execution.mark_causing_skill_attack();
+        }
     }
     if matches!(trigger, SkillOpTrigger::Active)
         && let Some(additional_count) = state.take_target_modifier(&frame_path)

@@ -428,7 +428,7 @@ impl TargetResolver {
             TargetRule::AlliesWithoutStatus => allies_by_status(pool, source_uid, request, false),
         };
         if rule == TargetRule::EnemiesIncludingSpecial {
-            let is_attack = context.active_skill_is_attack
+            let is_attack = (context.active_skill_is_attack || context.causing_skill_is_attack)
                 && (context.causing_skill_target_uid != 0
                     || managers
                         .is_none_or(|managers| managers.catalog().skill_is_attack(skill_id)));
