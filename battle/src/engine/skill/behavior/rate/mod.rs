@@ -27,6 +27,7 @@ use crate::engine::{
 pub(super) struct Handler;
 
 mod opening_might;
+pub(crate) mod target_buff_type;
 
 impl BehaviorHandler for Handler {
     fn emit_ops(

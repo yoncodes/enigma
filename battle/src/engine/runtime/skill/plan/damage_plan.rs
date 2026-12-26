@@ -269,6 +269,9 @@ pub(in super::super) fn damage_ops(
             );
         let base_attack_attr_len = execution.modifiers.attack_attributes.len();
         let mut attack_attributes = target_modifiers.primary_attack_attributes();
+        if let Some(target_attrs) = target_modifiers.target_attack_attributes.get(&target_uid) {
+            attack_attributes.extend_from_slice(target_attrs);
+        }
         if execution.payment_critical_damage != 0 {
             attack_attributes.push((
                 crate::engine::entity::attr::AttrId::CriticalDmg,
