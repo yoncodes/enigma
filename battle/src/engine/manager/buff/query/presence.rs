@@ -412,6 +412,27 @@ impl BuffManager {
         })
     }
 
+    pub fn status_category_layer_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
+        self.buffs
+            .iter()
+            .filter_map(|active| {
+                let definition = active.definition.as_ref()?;
+                (active.effective
+                    && uids.contains(&active.owner_uid)
+                    && status_ids
+                        .iter()
+                        .any(|status_id| definition.matches_type_category(*status_id)))
+                .then(|| {
+                    if definition.uses_stack_layer() {
+                        stack_layer(active).max(0)
+                    } else {
+                        1
+                    }
+                })
+            })
+            .sum()
+    }
+
     pub(crate) fn status_category_type_count(&self, uids: &[i64], statuses: &[BuffStatus]) -> i32 {
         self.distinct_buff_types(uids, |definition| statuses.contains(&definition.status))
     }

@@ -643,6 +643,28 @@ pub fn per_status_type_count_with_limit(
     _: &str,
     raw_args: &[String],
 ) -> Option<ParsedConditionKind> {
+    let (status_ids, divisor, max_count) = status_count_with_limit_args(raw_args)?;
+    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        status_ids,
+        divisor,
+        max_count,
+    })
+}
+
+pub fn per_status_layer_count_with_limit(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let (status_ids, divisor, max_count) = status_count_with_limit_args(raw_args)?;
+    Some(ParsedConditionKind::PerBuffStatusLayerCount {
+        status_ids,
+        divisor,
+        max_count,
+    })
+}
+
+fn status_count_with_limit_args(raw_args: &[String]) -> Option<(Vec<i32>, i32, i32)> {
     let [status_ids, divisor, max_count] = raw_args else {
         return None;
     };
@@ -652,11 +674,7 @@ pub fn per_status_type_count_with_limit(
     if divisor <= 0 || max_count <= 0 || status_ids.iter().any(|status| *status <= 0) {
         return None;
     }
-    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
-        status_ids,
-        divisor,
-        max_count,
-    })
+    Some((status_ids, divisor, max_count))
 }
 
 pub fn enemy_highest_buff_type_at_least(

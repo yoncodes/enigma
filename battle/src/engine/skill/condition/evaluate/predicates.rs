@@ -227,6 +227,17 @@ pub(super) fn condition_kind_matches(
         } => {
             buff::per_team_buff_status_type_count(status_ids, divisor, condition_targets, managers)
         }
+        ParsedConditionKind::PerBuffStatusLayerCount {
+            status_ids,
+            divisor,
+            ..
+        } => managers.is_some_and(|managers| {
+            *divisor > 0
+                && managers
+                    .buff
+                    .status_category_layer_count(condition_targets, status_ids)
+                    >= *divisor
+        }),
         ParsedConditionKind::PerFieldAllyStatusTypeCount {
             statuses, divisor, ..
         } => buff::field_ally_status_type_count(source_uid, statuses, pool, managers)

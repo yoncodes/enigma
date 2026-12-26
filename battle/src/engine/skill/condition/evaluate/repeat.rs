@@ -93,6 +93,17 @@ pub(super) fn condition_repeat_count(
                 / (*divisor).max(1))
             .clamp(0, *max_count)
         }),
+        ParsedConditionKind::PerBuffStatusLayerCount {
+            status_ids,
+            divisor,
+            max_count,
+        } => managers.map(|managers| {
+            (managers
+                .buff
+                .status_category_layer_count(condition_targets, status_ids)
+                / (*divisor).max(1))
+            .clamp(0, *max_count)
+        }),
         ParsedConditionKind::PerFieldAllyStatusTypeCount {
             statuses,
             divisor,

@@ -177,6 +177,43 @@ fn status_type_count_with_limit_keeps_its_exact_predicate_route() {
 }
 
 #[test]
+fn status_layer_count_with_limit_keeps_its_exact_predicate_route() {
+    let definition = find_key(706203, "PerBuffLayerCountWithLimit").unwrap();
+
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::BuffChanged]);
+    assert_eq!(
+        (definition.parse)(
+            706203,
+            "PerBuffLayerCountWithLimit",
+            &["6".into(), "1".into(), "10".into()],
+        ),
+        Some(ParsedConditionKind::PerBuffStatusLayerCount {
+            status_ids: vec![6],
+            divisor: 1,
+            max_count: 10,
+        })
+    );
+    assert_eq!(
+        (definition.parse)(
+            706203,
+            "PerBuffLayerCountWithLimit",
+            &["6".into(), "0".into(), "10".into()],
+        ),
+        None
+    );
+    assert_eq!(
+        (definition.parse)(
+            706203,
+            "PerBuffLayerCountWithLimit",
+            &["6".into(), "1".into()],
+        ),
+        None
+    );
+    assert!(find_key(706203, "PerBuffTypeCountWithLimit").is_none());
+}
+
+#[test]
 fn static_status_predicate_keeps_its_exact_source_side_route() {
     let definition = find_key(18201, "HasBuff").unwrap();
     assert_eq!(definition.role, ConditionRole::Predicate);

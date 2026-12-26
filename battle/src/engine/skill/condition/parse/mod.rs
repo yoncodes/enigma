@@ -156,6 +156,11 @@ pub enum ParsedConditionKind {
         divisor: i32,
         max_count: i32,
     },
+    PerBuffStatusLayerCount {
+        status_ids: Vec<i32>,
+        divisor: i32,
+        max_count: i32,
+    },
     PerFieldAllyStatusTypeCount {
         statuses: Vec<crate::engine::manager::buff::BuffStatus>,
         divisor: i32,

@@ -213,6 +213,7 @@ condition_definitions! {
     [85201] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85203] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, predicate(&[EventKind::BuffChanged]);
     [705203] "PerBuffTypeCountWithLimit" => buff::per_status_type_count_with_limit, predicate(&[EventKind::BuffChanged]);
+    [706203] "PerBuffLayerCountWithLimit" => buff::per_status_layer_count_with_limit, predicate(&[EventKind::BuffChanged]);
     [669203] "PerBuffGroupCount" => buff::per_buff_group_count, uses_active_skill_target_group(predicate(&[EventKind::BuffChanged]));
     [651103] "PerBullet" => buff::per_bullet, setup_route(SetupStage::RoundStart, 1, &[]);
     [651203] "PerBullet" => buff::per_bullet, uses_active_skill_targets(predicate(&[EventKind::BuffChanged]));

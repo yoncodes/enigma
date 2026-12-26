@@ -206,6 +206,114 @@ fn target_status_type_count_repeats_once_per_distinct_type() {
 }
 
 #[test]
+fn status_layer_count_with_limit_sums_neg_status_layers_and_clamps_to_max() {
+    init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(4150001),
+                            uid: Some(1),
+                            layer: Some(6),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(4081),
+                            uid: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(4081),
+                            uid: Some(3),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31110143),
+                            uid: Some(4),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(4021),
+                            uid: Some(5),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(4150001),
+                        uid: Some(6),
+                        layer: Some(14),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = ParsedCondition {
+        opcode: 706203,
+        type_name: "PerBuffLayerCountWithLimit".into(),
+        kind: ParsedConditionKind::PerBuffStatusLayerCount {
+            status_ids: vec![6],
+            divisor: 1,
+            max_count: 10,
+        },
+        raw_args: vec!["6".into(), "1".into(), "10".into()],
+    };
+
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[-1],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        9
+    );
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[-2],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        10
+    );
+    assert_eq!(
+        conditions_fire_count(
+            &[condition],
+            10,
+            &[-3],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+}
+
+#[test]
 fn visible_status_thresholds_evaluate_targets_without_team_aggregation() {
     init_config();
     let buffs = |ids: &[i32], uid_offset| {
