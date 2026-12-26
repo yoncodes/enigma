@@ -46,7 +46,7 @@ pub use metadata::{
     initial_critical_follow_up, late_ally_action, latest_holder_grant,
     matching_buff_act_owns_behavior, once_per_action, once_per_event_batch,
     opening_buff_maintenance, opening_owner_both_sides, opposing_array_setup,
-    opposing_team_observes, predicate, psychube_after_action,
+    opposing_team_observes, orders_behavior_targets, predicate, psychube_after_action,
     psychube_requires_synchronization_damage, reaction_targets_causing_frame,
     reaction_targets_event, reaction_targets_event_source, reaction_targets_owner,
     reaction_targets_owner_on_side, reactivates_on, reads_action_start,
@@ -564,10 +564,19 @@ pub fn definitions() -> impl Iterator<Item = &'static ConditionDefinition> {
     DEFINITIONS.iter()
 }
 
-pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorTargetOrder> {
+pub fn conditions_filter_behavior_targets(conditions: &[ParsedCondition]) -> bool {
     super::query::find(conditions, &|condition| {
         find_key(condition.opcode, &condition.type_name)
             .is_some_and(|definition| definition.filters_behavior_targets)
+    })
+    .is_some()
+}
+
+pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorTargetOrder> {
+    super::query::find(conditions, &|condition| {
+        find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
+            definition.behavior_target_order != BehaviorTargetOrder::Resolved
+        })
     })
     .and_then(|condition| find_key(condition.opcode, &condition.type_name))
     .map(|definition| definition.behavior_target_order)

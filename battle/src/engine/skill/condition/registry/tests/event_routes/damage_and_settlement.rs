@@ -777,6 +777,25 @@ fn post_damage_and_buff_id_conditions_keep_exact_route_roles() {
         Some(BehaviorTargetSource::HitTargets)
     );
     assert_eq!(
+        find_key(208, "None").map(|definition| definition.behavior_target_order),
+        Some(BehaviorTargetOrder::EntityIdentityMap)
+    );
+    assert_eq!(
+        find_key(208, "None").map(|definition| definition.filters_behavior_targets),
+        Some(false)
+    );
+    let after_damage = ParsedCondition {
+        opcode: 208,
+        type_name: "None".into(),
+        kind: ParsedConditionKind::None(NoneMode::SkillActionAfterDamage),
+        raw_args: Vec::new(),
+    };
+    assert_eq!(
+        behavior_target_order(std::slice::from_ref(&after_damage)),
+        Some(BehaviorTargetOrder::EntityIdentityMap)
+    );
+    assert!(!conditions_filter_behavior_targets(&[after_damage]));
+    assert_eq!(
         find_key(210, "None").map(|definition| definition.role),
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,

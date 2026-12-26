@@ -453,6 +453,11 @@ pub const fn filters_behavior_targets(mut metadata: ConditionMetadata) -> Condit
     metadata
 }
 
+pub const fn orders_behavior_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.behavior_target_order = BehaviorTargetOrder::EntityIdentityMap;
+    metadata
+}
+
 pub const fn uses_active_skill_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.behavior_target_source = BehaviorTargetSource::ActiveSkillTargets;
     metadata

@@ -242,11 +242,14 @@ pub(super) fn emit(
             invocation.plan.source_uid,
         );
         let behavior_target_order = if slot.target_from_condition {
-            crate::engine::skill::condition::registry::behavior_target_order(&conditions)
+            crate::engine::skill::condition::registry::behavior_target_order(&slot.conditions)
         } else {
             None
         };
-        let per_target_conditions = behavior_target_order.is_some();
+        let per_target_conditions = slot.target_from_condition
+            && crate::engine::skill::condition::registry::conditions_filter_behavior_targets(
+                &conditions,
+            );
         let repeats_per_behavior_target =
             crate::engine::skill::condition::recipient_buff_count::applies(
                 &slot.condition_target,
@@ -474,9 +477,9 @@ pub(super) fn emit(
         let reactive_after_damage_attack_targets = condition_uses_active_skill_targets
             && event_targets.is_some()
             && selected_event.is_some_and(|event| {
-                event
-                    .skill_action_event()
-                    .is_some_and(|action| action.is_attack && action.phase == SkillPhase::AfterDamage)
+                event.skill_action_event().is_some_and(|action| {
+                    action.is_attack && action.phase == SkillPhase::AfterDamage
+                })
             });
         let targets_are_hits = definition.target_emission_mode
             != behavior::registry::TargetEmissionMode::Owner
@@ -556,6 +559,8 @@ pub(super) fn emit(
             }
             if let Some(target_order) = behavior_target_order {
                 TargetResolver::order_behavior_candidates(&mut targets, target_order, managers);
+            }
+            if per_target_conditions {
                 targets.retain(|target_uid| {
                     conditions.iter().all(|condition| {
                         conditions_match(
