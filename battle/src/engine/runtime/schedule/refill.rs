@@ -5,8 +5,8 @@ mod opening;
 mod post_action;
 
 pub(super) use opening::{OPENING_DRAW_ORIGIN, settle_opening_deal};
-pub(crate) use post_action::{RefillSlots, runs_post_action_refill};
 pub use post_action::run_post_action_refill;
+pub(crate) use post_action::{RefillSlots, runs_post_action_refill};
 
 pub(super) struct OpeningRefillSeed {
     pub(super) draws: Vec<sonettobuf::CardInfo>,
@@ -601,6 +601,7 @@ pub(super) fn append_entity_card_cleanup(
         determinism,
         context,
     } = battle;
+    let mut composed_owners = Vec::new();
     for owner_uid in owner_uids {
         if managers.hp.current(owner_uid) > 0 {
             continue;
@@ -628,16 +629,17 @@ pub(super) fn append_entity_card_cleanup(
                 },
             )))],
         )?;
-        let composed_owners = cleanup
-            .outcomes
-            .iter()
-            .filter_map(|outcome| match outcome {
-                RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
-                _ => None,
-            })
-            .flatten()
-            .copied()
-            .collect::<Vec<_>>();
+        composed_owners.extend(
+            cleanup
+                .outcomes
+                .iter()
+                .filter_map(|outcome| match outcome {
+                    RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
+                    _ => None,
+                })
+                .flatten()
+                .copied(),
+        );
         result.outcomes.extend(cleanup.outcomes);
         result.events.extend(cleanup.events);
         result
@@ -651,9 +653,8 @@ pub(super) fn append_entity_card_cleanup(
                     .into_iter()
                     .map(|frame| FrameItem::Child(Box::new(frame))),
             );
-        if composed_owners.is_empty() {
-            continue;
-        }
+    }
+    if !composed_owners.is_empty() {
         let reward_owners = composed_owners
             .into_iter()
             .filter(|uid| managers.ex_point.gains_composition_ex_point(*uid))

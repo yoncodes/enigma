@@ -668,3 +668,90 @@ fn version_seven_round_start_loss_death_cleans_cards_after_settlement_and_before
     )));
     assert!(!managers.card.has_uncleaned_ai_cards(-1));
 }
+
+#[test]
+fn entity_card_cleanup_emits_composition_ex_point_after_all_removals() {
+    init_config();
+    let entity = |uid, team_type, hp, skills: Vec<i32>| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(hp),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        skill_group1: skills,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 100, vec![30010111, 30010112])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, 100, vec![109400109, 109400110]),
+                entity(-2, 2, 0, Vec::new()),
+                entity(-3, 2, 0, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "TestCleanupComposeOrder"),
+    };
+    let card = |uid, skill_id| sonettobuf::CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin,
+                cards: vec![
+                    card(-1, 109400109),
+                    card(-2, 109400109),
+                    card(-1, 109400109),
+                    card(-3, 109400109),
+                ],
+            },
+        ))
+        .unwrap();
+
+    let cleanup = run_entity_card_cleanup(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [-2, -3],
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&cleanup.frames).unwrap();
+    let mut sequence = Vec::new();
+    for effect in &steps[0].act_effect {
+        if effect.effect_type
+            == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+        {
+            sequence.push(format!("EX@{}", effect.target_id.unwrap_or_default()));
+        } else if let Some(child) = effect.fight_step.as_ref() {
+            for nested in &child.act_effect {
+                if nested.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32)
+                {
+                    sequence.push(format!("REMOVE@{}", nested.target_id.unwrap_or_default()));
+                }
+            }
+        }
+    }
+    assert_eq!(sequence, vec!["REMOVE@-2", "REMOVE@-3", "EX@-1"]);
+}
