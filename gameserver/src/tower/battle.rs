@@ -90,6 +90,93 @@ pub async fn reset_sub_episode(
     })
 }
 
+pub async fn settle_victory(
+    db: &SqlitePool,
+    player_id: i64,
+    active: &ActiveBattle,
+) -> Result<Option<TowerBattleFinishPush>, AppError> {
+    let Some(tower_type) = active.tower_type else {
+        return Ok(None);
+    };
+    let tower_id = active.tower_id.unwrap_or_default();
+    let layer_id = active.layer_id.unwrap_or_default();
+    let difficulty = active.difficulty.unwrap_or_default();
+    let assist_boss_id = active
+        .fight_group
+        .as_ref()
+        .and_then(|group| group.assist_boss_id)
+        .unwrap_or_default();
+    let required_episodes = layer_episode_ids(
+        config::configs::get(),
+        tower_type,
+        tower_id,
+        layer_id,
+        difficulty,
+    );
+    let (layer, history_high_score) = tower_db::record_battle_victory(
+        db,
+        player_id,
+        tower_type,
+        tower_id,
+        layer_id,
+        difficulty,
+        active.episode_id,
+        assist_boss_id,
+        &required_episodes,
+    )
+    .await?;
+
+    Ok(Some(TowerBattleFinishPush {
+        r#type: Some(tower_type),
+        tower_id: Some(tower_id),
+        layer_id: Some(layer_id),
+        difficulty: Some(difficulty),
+        score: Some(0),
+        boss_level: Some(active.assist_boss_level.unwrap_or_default()),
+        team_level: Some(active.team_level.unwrap_or_default()),
+        layer,
+        history_high_score: Some(history_high_score),
+        params: None,
+    }))
+}
+
+fn layer_episode_ids(
+    tables: &config::GameDB,
+    tower_type: i32,
+    tower_id: i32,
+    layer_id: i32,
+    difficulty: i32,
+) -> Vec<i32> {
+    match tower_type {
+        value if value == TowerType::Normal.id() => tables
+            .tower_permanent_episode
+            .iter()
+            .find(|row| row.layer_id == layer_id)
+            .map(|row| {
+                row.episode_ids
+                    .split('|')
+                    .filter_map(|id| id.parse::<i32>().ok())
+                    .collect()
+            })
+            .unwrap_or_default(),
+        value if value == TowerType::Boss.id() => tables
+            .tower_boss_episode
+            .iter()
+            .filter(|row| row.tower_id == tower_id && row.layer_id == layer_id)
+            .map(|row| row.episode_id)
+            .collect(),
+        value if value == TowerType::Limited.id() => tables
+            .tower_limited_episode
+            .iter()
+            .filter(|row| {
+                row.season == tower_id && row.layer_id == layer_id && row.difficulty == difficulty
+            })
+            .map(|row| row.episode_id)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 pub async fn abort_finish_push(
     db: &SqlitePool,
     player_id: i64,

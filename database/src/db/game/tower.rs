@@ -802,3 +802,115 @@ pub async fn update_tower_pass_layer(
 
     Ok(())
 }
+
+#[allow(clippy::too_many_arguments)]
+pub async fn record_battle_victory(
+    pool: &SqlitePool,
+    user_id: i64,
+    tower_type: i32,
+    tower_id: i32,
+    layer_id: i32,
+    difficulty: i32,
+    episode_id: i32,
+    assist_boss_id: i32,
+    required_episode_ids: &[i32],
+) -> Result<(Option<sonettobuf::LayerNo>, i32)> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        "INSERT OR IGNORE INTO user_towers
+         (user_id, tower_type, tower_id, pass_layer_id, history_high_score, params)
+         VALUES (?, ?, ?, 0, 0, '')",
+    )
+    .bind(user_id)
+    .bind(tower_type)
+    .bind(tower_id)
+    .execute(&mut *tx)
+    .await?;
+
+    if tower_type == TowerType::Boss.id() && layer_id == 0 && difficulty > 0 {
+        sqlx::query(
+            "INSERT OR IGNORE INTO user_tower_pass_teaches
+             (user_id, tower_type, tower_id, teach_id)
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(difficulty)
+        .execute(&mut *tx)
+        .await?;
+    } else {
+        sqlx::query(
+            "INSERT OR IGNORE INTO user_tower_layers
+             (user_id, tower_type, tower_id, layer_id, curr_high_score, history_high_score)
+             VALUES (?, ?, ?, ?, 0, 0)",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO user_tower_episodes
+             (user_id, tower_type, tower_id, layer_id, episode_id, status, assist_boss_id)
+             VALUES (?, ?, ?, ?, ?, 1, ?)
+             ON CONFLICT(user_id, tower_type, tower_id, layer_id, episode_id)
+             DO UPDATE SET status = 1, assist_boss_id = excluded.assist_boss_id",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .bind(episode_id)
+        .bind(assist_boss_id)
+        .execute(&mut *tx)
+        .await?;
+
+        let cleared: Vec<i32> = sqlx::query_scalar(
+            "SELECT episode_id FROM user_tower_episodes
+             WHERE user_id = ? AND tower_type = ? AND tower_id = ? AND layer_id = ? AND status = 1",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let layer_completed = if required_episode_ids.is_empty() {
+            layer_id > 0
+        } else {
+            required_episode_ids
+                .iter()
+                .all(|required| cleared.contains(required))
+        };
+        if layer_completed && layer_id > 0 {
+            sqlx::query(
+                "UPDATE user_towers
+                 SET pass_layer_id = MAX(pass_layer_id, ?)
+                 WHERE user_id = ? AND tower_type = ? AND tower_id = ?",
+            )
+            .bind(layer_id)
+            .bind(user_id)
+            .bind(tower_type)
+            .bind(tower_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
+    tx.commit().await?;
+
+    let layer = if layer_id > 0 {
+        layer_info(pool, user_id, tower_type, tower_id, layer_id).await?
+    } else {
+        None
+    };
+    let history_high_score = tower_history_high_score(pool, user_id, tower_type, tower_id)
+        .await?
+        .unwrap_or_default();
+    Ok((layer, history_high_score))
+}

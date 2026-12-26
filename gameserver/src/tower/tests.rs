@@ -162,6 +162,58 @@ async fn abort_finish_reports_the_saved_layer_and_battle_levels() {
 }
 
 #[tokio::test]
+async fn settle_victory_persists_first_layer_and_builds_finish_push() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (19, 'tower-win', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    database::db::starter_data::load_all_starter_data(&pool, 19)
+        .await
+        .unwrap();
+
+    let push = settle_victory(
+        &pool,
+        19,
+        &ActiveBattle {
+            episode_id: 90000101,
+            tower_type: Some(1),
+            tower_id: Some(0),
+            layer_id: Some(1),
+            difficulty: Some(0),
+            team_level: Some(165),
+            assist_boss_level: Some(10),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(push.r#type, Some(1));
+    assert_eq!(push.tower_id, Some(0));
+    assert_eq!(push.layer_id, Some(1));
+    let layer = push.layer.expect("cleared layer must be returned");
+    assert_eq!(layer.layer_id, Some(1));
+    assert_eq!(layer.episode_n_os.len(), 1);
+    assert_eq!(layer.episode_n_os[0].episode_id, Some(90000101));
+    assert_eq!(layer.episode_n_os[0].status, Some(1));
+    assert_eq!(
+        tower_db::tower_pass_layer(&pool, 19, 1, 0).await.unwrap(),
+        Some(1)
+    );
+}
+
+#[tokio::test]
 async fn tower_info_backfills_missing_permanent_tower_for_existing_accounts() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);

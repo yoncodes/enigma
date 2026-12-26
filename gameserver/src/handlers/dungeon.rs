@@ -676,6 +676,7 @@ pub async fn on_fight_end_fight(
     });
 
     let mut compose_push = None;
+    let mut tower_push = None;
     let mut dungeon_settlement = None;
     let mut refund_settlement = None;
     let mut act128_score_updates = None;
@@ -699,11 +700,19 @@ pub async fn on_fight_end_fight(
             weekwalk_update = settle_weekwalk_victory(ctx, active).await?;
         } else if !is_abort && won && active.weekwalk_v2_context.is_some() {
             weekwalk_v2_update = settle_weekwalk_v2_victory(ctx, active).await?;
+        } else if !is_abort && won && active.tower_type.is_some() && !compose_handled {
+            tower_push = tower::settle_victory(ctx.state.db, player_id, active).await?;
+            let mut settlement = settle_dungeon_victory(ctx, player_id, active).await?;
+            compose_push = settlement.compose_push.take();
+            dungeon_settlement = Some((settlement, active.chapter_id, active.episode_id));
         } else if !is_abort && won && (compose_handled || active.tower_type.is_none()) {
             let mut settlement = settle_dungeon_victory(ctx, player_id, active).await?;
             compose_push = settlement.compose_push.take();
             dungeon_settlement = Some((settlement, active.chapter_id, active.episode_id));
         } else if is_abort || !won {
+            if active.tower_type.is_some() && !compose_handled {
+                tower_push = tower::abort_finish_push(ctx.state.db, player_id, active).await?;
+            }
             if !is_abort && let Some(context) = active.weekwalk_v2_context.as_ref() {
                 weekwalk_v2_fail_settle = Some(sonettobuf::WeekwalkVer2FightSettlePush {
                     layer_id: Some(context.layer_id),
@@ -755,6 +764,10 @@ pub async fn on_fight_end_fight(
     }
     if let Some(settle) = compose_push {
         ctx.notify(CmdId::TowerComposeFightSettlePushCmd, settle)
+            .await?;
+    }
+    if let Some(tower_push) = tower_push {
+        ctx.notify(CmdId::TowerBattleFinishPushCmd, tower_push)
             .await?;
     }
     if let Some((settlement, chapter_id, episode_id)) = dungeon_settlement {
