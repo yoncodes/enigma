@@ -147,3 +147,82 @@ fn mass_attack_target_204_emits_buff_grants_for_all_attacked_targets() {
         .collect();
     assert_eq!(grant_targets, vec![10, 11]);
 }
+
+#[test]
+fn active_attack_after_damage_action_target_slot_skips_dead_targets() {
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-5),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    current_hp: Some(5_000),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(crate::test_support::game_data(), [370001002], []);
+    let mut invocation: SkillInvocation = crate::engine::skill::action::SkillRequest {
+        source_uid: -1,
+        skill_id: 370001002,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-5);
+    invocation.phase = Some(SkillPhase::AfterDamage);
+    let mut execution = SkillExecution::new(crate::engine::skill::target::TargetContext {
+        runtime_target_uid: -5,
+        ..Default::default()
+    });
+    execution.configured_targets = Some(vec![-5, -4]);
+    execution.record_attacks([-5, -4]);
+
+    let emission = emit_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .expect("emit 370001002 AfterDamage");
+
+    let grant_targets: Vec<i64> = emission
+        .ops
+        .iter()
+        .filter_map(|op| match &op.op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+                if grant.buff_id == 304 =>
+            {
+                Some(grant.target_uid)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(grant_targets, vec![-4]);
+}

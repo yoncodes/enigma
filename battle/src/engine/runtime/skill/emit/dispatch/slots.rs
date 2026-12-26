@@ -471,9 +471,12 @@ pub(super) fn emit(
         } else {
             None
         };
-        let targets_are_hits = condition_uses_hit_targets
-            && definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
-            && (event_targets.is_some() || uses_committed_hits);
+        let targets_are_hits = definition.target_emission_mode
+            != behavior::registry::TargetEmissionMode::Owner
+            && ((condition_uses_hit_targets && (event_targets.is_some() || uses_committed_hits))
+                || (active_phase == Some(SkillPhase::AfterDamage)
+                    && has_row_damage
+                    && uses_action_targets));
         let uses_living_hits =
             targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
         let settles_each_target =
