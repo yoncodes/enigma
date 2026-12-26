@@ -767,8 +767,21 @@ pub(in super::super) fn run_card_composition_rewards(
     origin: CommandOrigin,
     rewards: impl IntoIterator<Item = (i64, i32)>,
 ) -> Result<DrainResult, DrainError> {
-    let ops = super::super::card_rewards::changes(origin, rewards)
-        .into_iter()
-        .map(|change| RuleOp::Command(BattleCommand::ExPoint(ExPointCommand::Change(change))));
-    drain::run_command_group(managers, pool, catalog, determinism, context, ops)
+    let mut result = DrainResult::default();
+    for change in super::super::card_rewards::changes(origin, rewards) {
+        append(
+            &mut result,
+            drain::run_command_group(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [RuleOp::Command(BattleCommand::ExPoint(
+                    ExPointCommand::Change(change),
+                ))],
+            )?,
+        );
+    }
+    Ok(result)
 }

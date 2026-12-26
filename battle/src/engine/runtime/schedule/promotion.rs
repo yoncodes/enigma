@@ -372,14 +372,7 @@ fn remove_cards(
         .first_mut()
         .expect("a promotion command group owns one root frame")
         .items
-        .extend(
-            rewards
-                .frames
-                .pop()
-                .expect("composition rewards own one root frame")
-                .items,
-        );
-    debug_assert!(rewards.frames.is_empty());
+        .extend(rewards.frames.into_iter().flat_map(|frame| frame.items));
     Ok(promoted)
 }
 
