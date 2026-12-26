@@ -253,7 +253,10 @@ fn active_skill_rate_modifier_reads_state_before_its_own_buff_grants() {
         let Some(continuation) = emission.continuation else {
             break;
         };
-        if continuation.phase != Some(SkillPhase::Immediate) {
+        if !matches!(
+            continuation.phase,
+            Some(SkillPhase::Immediate | SkillPhase::Damage)
+        ) {
             break;
         }
         invocation = continuation;

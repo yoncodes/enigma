@@ -38,7 +38,7 @@ condition_definitions! {
     [107] "None" => none::before_ap_resolve, in_shared_independent_frame(companion_setup(event_trigger(EventKind::ActionQueueCommitted, None), &[(SetupStage::GeneratedCard, 0)]));
     [203 as SKILL_ACTION_START_KEY] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [201 as SOURCE_OPENING_KEY] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::SourceOpening));
-    [205] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [205] "None" => none::skill_action_start, event_trigger(EventKind::SkillAction, Some(SkillPhase::Damage));
     [208 as AFTER_DAMAGE_KEY] "None" => none::skill_action_after_damage, reaction_targets_delegated_anchor(actions_only(uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)))));
     [210 as AFTER_HIT_KEY] "None" => none::skill_action_after_hit, actions_only(uses_inherited_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))));
     [202, 206, 207, 2011, 2082, 900, 901, 905, 908, 910, 930, 1041] "None" => none::skill_action, event_trigger(EventKind::SkillAction, None);

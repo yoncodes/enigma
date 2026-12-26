@@ -107,6 +107,7 @@ pub(super) fn finish(
             }
         }
     }
+    let mut has_damage_slots = false;
     let mut has_additional_damage = false;
     let mut has_after_damage = false;
     let mut has_after_hit = false;
@@ -127,6 +128,7 @@ pub(super) fn finish(
                 routed_phases.contains(&phase)
             }
         };
+        has_damage_slots |= runs_in(SkillPhase::Damage);
         has_additional_damage |= runs_in(SkillPhase::AdditionalDamage);
         has_after_damage |= runs_in(SkillPhase::AfterDamage);
         has_after_hit |= runs_in(SkillPhase::AfterHit);
@@ -144,6 +146,14 @@ pub(super) fn finish(
             &[invocation.plan.source_uid],
         )
         .map_err(SkillOpError::from)?;
+        has_damage_slots |= subscribers
+            .skills
+            .iter()
+            .any(|subscriber| subscriber.key.phase == Some(SkillPhase::Damage))
+            || subscribers
+                .buff_acts
+                .iter()
+                .any(|subscriber| subscriber.key.phase == Some(SkillPhase::Damage));
         has_after_damage |= subscribers
             .skills
             .into_iter()
@@ -263,7 +273,9 @@ pub(super) fn finish(
         Some(crate::engine::skill::action::SkillPhase::SourceOpening) => {
             Some(crate::engine::skill::action::SkillPhase::Immediate)
         }
-        Some(crate::engine::skill::action::SkillPhase::Immediate) if has_row_damage => {
+        Some(crate::engine::skill::action::SkillPhase::Immediate)
+            if has_row_damage || has_damage_slots =>
+        {
             Some(crate::engine::skill::action::SkillPhase::Damage)
         }
         Some(crate::engine::skill::action::SkillPhase::Immediate) if has_additional_damage => {
@@ -336,6 +348,15 @@ pub(super) fn finish(
             pool,
             execution,
             SkillPhase::SourceOpening,
+        ));
+    } else if publishes_lifecycle && active_phase == Some(SkillPhase::Damage) {
+        outputs.push(phase_completed_op(
+            invocation,
+            managers,
+            catalog,
+            pool,
+            execution,
+            SkillPhase::Damage,
         ));
     } else if publishes_lifecycle
         && active_phase == Some(SkillPhase::AdditionalDamage)

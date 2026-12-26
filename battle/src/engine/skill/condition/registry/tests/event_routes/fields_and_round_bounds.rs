@@ -164,7 +164,7 @@ fn conduit_group_selection_conditions_run_when_the_action_queue_is_committed() {
 }
 
 #[test]
-fn lethal_injury_add_buff_condition_owns_the_immediate_skill_phase() {
+fn lethal_injury_add_buff_condition_owns_the_pre_damage_skill_phase() {
     assert_eq!(
         parse(205, "None", &[]),
         Some(ParsedConditionKind::None(NoneMode::SkillActionStart))
@@ -173,7 +173,7 @@ fn lethal_injury_add_buff_condition_owns_the_immediate_skill_phase() {
         find_key(205, "None").map(|definition| definition.role),
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,
-            phase: Some(SkillPhase::Immediate),
+            phase: Some(SkillPhase::Damage),
         })
     );
     assert!(find_key(205, "HasBuffId").is_none());
