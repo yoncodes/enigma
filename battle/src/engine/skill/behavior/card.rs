@@ -456,14 +456,17 @@ fn card_level_change_ops(
     }
     if mode == 3 {
         let hand_index = *candidates.first()?;
-        return Some(vec![RuleOp::Command(BattleCommand::Card(
-            CardCommand::RankUpHand(HandCardRankUp {
-                origin,
-                owner_uid: context.target_uid,
-                hand_index,
-                target_rank: None,
-            }),
-        ))]);
+        return Some(vec![
+            RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(
+                HandCardRankUp {
+                    origin,
+                    owner_uid: context.target_uid,
+                    hand_index,
+                    target_rank: None,
+                },
+            ))),
+            RuleOp::ActionHandSettlement { origin },
+        ]);
     }
     let mut ops = Vec::new();
     for _ in 0..usize::try_from(count).ok()? {
@@ -491,6 +494,9 @@ fn card_level_change_ops(
         if candidates.is_empty() {
             break;
         }
+    }
+    if !ops.is_empty() {
+        ops.push(RuleOp::ActionHandSettlement { origin });
     }
     Some(ops)
 }

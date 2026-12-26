@@ -600,13 +600,16 @@ fn card_level_change_mode_three_selects_visual_rightmost_owned_card() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Card(
-            CardCommand::RankUpHand(HandCardRankUp {
-                owner_uid: 10,
-                hand_index: 0,
-                ..
-            })
-        ))]
+        [
+            RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(
+                HandCardRankUp {
+                    owner_uid: 10,
+                    hand_index: 0,
+                    ..
+                }
+            ))),
+            RuleOp::ActionHandSettlement { .. }
+        ]
     ));
     assert_eq!(determinism.take_hand_rank_choice(50011, 10, &[0]), Some(0));
     let mut expected = RoundDeterminism::default();
@@ -645,14 +648,92 @@ fn card_level_change_mode_three_selects_visual_rightmost_owned_card() {
 
     assert!(matches!(
         ops.as_slice(),
-        [RuleOp::Command(BattleCommand::Card(
-            CardCommand::RankUpHand(HandCardRankUp {
-                owner_uid: 10,
-                hand_index: 4,
-                ..
-            })
-        ))]
+        [
+            RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(
+                HandCardRankUp {
+                    owner_uid: 10,
+                    hand_index: 4,
+                    ..
+                }
+            ))),
+            RuleOp::ActionHandSettlement { .. }
+        ]
     ));
+}
+
+#[test]
+fn card_level_change_composes_adjacent_matching_cards_and_awards_moxie() {
+    use crate::engine::event::bus::EventBus;
+    use crate::engine::runtime::determinism::{HandRankChoice, RoundDeterminism};
+    use crate::engine::runtime::executor::execute_rule_op;
+    use sonettobuf::{CardInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                ex_point_type: Some(0),
+                skill_group1: vec![300901211, 300901221, 300901231],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    managers.card.add_to_hand(CardInfo {
+        uid: Some(10),
+        skill_id: Some(300901211),
+        temp_card: Some(false),
+        ..Default::default()
+    });
+    managers.card.add_to_hand(CardInfo {
+        uid: Some(10),
+        skill_id: Some(300901221),
+        temp_card: Some(false),
+        ..Default::default()
+    });
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let behavior = ParsedBehavior::new(50011, "CardLevelChange", vec![1, 1, 1]);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hand_rank_choices([HandRankChoice {
+        opcode: 50011,
+        owner_uid: 10,
+        hand_index: 0,
+    }]);
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    let mut events = EventBus::default();
+    for op in ops {
+        execute_rule_op(&mut managers, &mut events, &mut determinism, op).unwrap();
+    }
+
+    assert_eq!(managers.card.hand().len(), 1);
+    assert_eq!(managers.card.hand()[0].skill_id, Some(300901231));
+    assert_eq!(managers.ex_point.get(10), 1);
 }
 
 #[test]
