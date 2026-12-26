@@ -158,7 +158,7 @@ buff_act_definitions! {
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(402, "Petrified"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(402, "Petrified"), &[EffectType::Pertrified as i32]));
     (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(855, "RetainPetrified"), &[EffectType::Retainpertrified as i32])
