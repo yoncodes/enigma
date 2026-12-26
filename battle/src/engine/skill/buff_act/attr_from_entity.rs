@@ -30,10 +30,7 @@ fn delta_from_values(
         AttrId::Hp => hp.max(owner_uid),
         AttrId::CurrentHp => hp.current(owner_uid),
         AttrId::Attack | AttrId::RealityDef | AttrId::MentalDef | AttrId::CriticalTechnique => {
-            let rate = 1000
-                + attributes.get(owner_uid, source_attr)
-                + buffs.attribute_delta(owner_uid, source_attr);
-            attributes.base(owner_uid, source_attr) * rate.max(0) / 1000
+            attributes.base(owner_uid, source_attr)
         }
         _ => attributes.get(owner_uid, source_attr) + buffs.attribute_delta(owner_uid, source_attr),
     };
@@ -184,5 +181,42 @@ mod tests {
             configured_delta(30510212, 1, &managers),
             Some((AttrId::Attack, 780))
         );
+    }
+
+    #[test]
+    fn attack_derivation_uses_base_attack_without_buff_percentage() {
+        crate::test_support::init_config();
+        let managers = BattleManagers::seeded(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(1),
+                    current_hp: Some(12_605),
+                    attr: Some(HeroAttribute {
+                        hp: Some(12_605),
+                        attack: Some(1_848),
+                        ..Default::default()
+                    }),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(2),
+                            buff_id: Some(30091119),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(3),
+                            buff_id: Some(370002300),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        // 30091119 (820#102#301#200) must derive 369 from base Attack 1848 rather than
+        // 388 from 1848 * 1050 / 1000 = 1940 when 370002300 (+5% Attack) is present.
+        assert_eq!(active_delta(&managers, 1, AttrId::PoisonDmgBonus), 369);
     }
 }
