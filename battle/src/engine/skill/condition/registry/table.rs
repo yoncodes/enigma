@@ -380,7 +380,7 @@ condition_definitions! {
     [86] "EnemyDead" => entity_count::enemy_dead, reaction_targets_owner(event_trigger(EventKind::EntityDied, None));
     [11210 as SKILL_KILL_COUNT] "SingleKillNum" => entity_count::single_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [99210] "PerKillNum" => entity_count::per_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
-    [992101] "PerKillNum" => entity_count::per_kill, event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives));
+    [992101] "PerKillNum" => entity_count::per_kill, after_settlement(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)));
     [8 as ENTITY_DEAD_KEY] "Dead" => lifecycle::entity_dead, condition_target_observes(side_reaction_frame(reaction_targets_event(event_trigger(EventKind::EntityDied, None))));
     [812 as OWNER_DEATH_EVENT_KEY] "Dead" => lifecycle::entity_dead, uses_event_subject(condition_target_observes(reaction_targets_owner(event_trigger(EventKind::EntityDied, None))));
     [648003, 648009] "SelfExit" => lifecycle::entity_dead, event_target_observes(reaction_targets_owner(event_trigger(EventKind::EntityDied, None)));

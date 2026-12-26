@@ -207,12 +207,17 @@ fn hopscotch_kill_count_uses_the_captured_hit_passives_route() {
         parse(992101, "PerKillNum", &["1".into()]),
         Some(ParsedConditionKind::PerKillCount { divisor: 1 })
     );
+    let definition = find_key(992101, "PerKillNum").expect("992101 PerKillNum registered");
     assert_eq!(
-        find_key(992101, "PerKillNum").map(|definition| definition.role),
-        Some(ConditionRole::Trigger {
+        definition.role,
+        ConditionRole::Trigger {
             event: EventKind::SkillAction,
             phase: Some(SkillPhase::HitPassives),
-        })
+        }
+    );
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::AfterSettlement)
     );
 }
 
