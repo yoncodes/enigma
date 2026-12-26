@@ -952,3 +952,131 @@ fn apply_event_context_sets_and_clears_judged_skill_rank_for_use_big_skill_like_
     );
     assert_eq!(context.judged_skill_rank, None);
 }
+
+#[test]
+fn active_dispatch_setup_propagates_use_big_skill_like_3_rank_to_attack_modifiers() {
+    use crate::engine::skill::action::SkillModifiers;
+    use crate::engine::skill::behavior::rate::{
+        PassiveHitScope, RateRuntime, emit_passive_hit_attributes,
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ex_skill: Some(31160131),
+                skill_group1: vec![31160111, 31160112, 31160113],
+                passive_skill: vec![370002080],
+                buffs: vec![BuffInfo {
+                    uid: Some(1),
+                    buff_id: Some(30870303),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31160131, 31160111, 370002080],
+        [30870303],
+    );
+    let mut determinism = RoundDeterminism::default();
+
+    let mut ultimate: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31160131,
+    }
+    .into();
+    ultimate.card_index = 1;
+    ultimate.mode = SkillExecutionMode::Active;
+    ultimate.target = SkillTarget::Explicit(-1);
+    let mut execution = SkillExecution::new(TargetContext::default());
+
+    emit_ops(
+        ultimate,
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(execution.context.active_skill_rank, 0);
+    assert_eq!(execution.context.judged_skill_rank, Some(3));
+
+    let mut modifiers = SkillModifiers::default();
+    let mut hit_context = execution.context;
+    hit_context.hit_source_uid = 10;
+    hit_context.hit_target_uid = -1;
+    hit_context.runtime_target_uid = -1;
+    emit_passive_hit_attributes(
+        &mut modifiers,
+        10,
+        31160131,
+        &[370002080],
+        RateRuntime {
+            effects: &catalog,
+            managers: &managers,
+            pool: &pool,
+            context: hit_context,
+        },
+        &mut determinism,
+        PassiveHitScope::default(),
+    );
+    assert_eq!(
+        modifiers.caster_penetration, 80,
+        "expected 370002080 Penetration +80 on rank-3-judged ultimate, got caster_penetration={} attack_attributes={:?}",
+        modifiers.caster_penetration, modifiers.attack_attributes
+    );
+
+    // A subsequent ranked cast must clear judged_skill_rank rather than leaking Some(3).
+    let mut rank_1: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31160111,
+    }
+    .into();
+    rank_1.card_index = 2;
+    rank_1.mode = SkillExecutionMode::Active;
+    rank_1.target = SkillTarget::Explicit(-1);
+    emit_ops(
+        rank_1,
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(execution.context.active_skill_rank, 1);
+    assert_eq!(execution.context.judged_skill_rank, None);
+}

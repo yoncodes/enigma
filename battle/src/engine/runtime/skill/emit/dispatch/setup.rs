@@ -134,6 +134,15 @@ pub(super) fn prepare<'a>(
             );
             execution.context.active_skill_rank =
                 managers.catalog().skill_rank(invocation.plan.skill_id);
+            execution.context.judged_skill_rank = (execution.context.active_skill_rank == 0)
+                .then(|| {
+                    crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                        managers,
+                        invocation.plan.source_uid,
+                        invocation.plan.skill_id,
+                    )
+                })
+                .flatten();
             // "SkillType" conditions read the skill's target kind: 1-target (1) or mass (2).
             execution.context.active_skill_type = execution.context.damage_target_count_kind;
             execution.context.active_skill_effect_tag = catalog.effect_tag(effect_skill_id);
