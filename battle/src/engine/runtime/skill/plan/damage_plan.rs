@@ -379,7 +379,7 @@ pub(in super::super) fn damage_ops(
             .filter(|modifier| modifier.target_uid == 0 || modifier.target_uid == target_uid)
             .map(|modifier| DamageRateTerm {
                 opcode: modifier.opcode,
-                rate: modifier.amount.resolve(&managers.gauge),
+                rate: modifier.amount.resolve_for_damage(managers),
                 career_scaled: modifier.career_scaled,
                 composition: modifier.composition,
             })

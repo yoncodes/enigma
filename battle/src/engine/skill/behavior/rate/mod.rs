@@ -172,6 +172,32 @@ impl BehaviorHandler for Handler {
             }
             return Some(Vec::new());
         }
+        if behavior.spec.kind == BehaviorKind::SkillRateUpBySelfBuffType
+            && behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY)
+        {
+            let [buff_type, rate] = behavior.args.as_slice() else {
+                return None;
+            };
+            if context.active_skill_id != 0 && *buff_type > 0 && *rate > 0 {
+                context.modifiers.rates.push(SkillRateModifier::new(
+                    if context.target_uid == context.source_uid {
+                        0
+                    } else {
+                        context.target_uid
+                    },
+                    behavior.spec.key.opcode,
+                    crate::engine::skill::action::SkillRateAmount::self_buff_type_amount(
+                        context.source_uid,
+                        *buff_type,
+                        *rate,
+                    ),
+                    true,
+                ));
+            }
+            return Some(Vec::new());
+        }
         if behavior.spec.kind == BehaviorKind::AddSkillRateByTargetCount {
             let rate = behavior.arg(0)?;
             let enemy_count = i32::try_from(
@@ -476,19 +502,6 @@ pub fn emit(
         {
             behavior.arg(0).unwrap_or_default()
         }
-        BehaviorKind::SkillRateUpBySelfBuffType
-            if behavior.spec.is(
-                crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY,
-            ) =>
-        {
-            let [buff_type, rate] = behavior.args.as_slice() else {
-                return true;
-            };
-            let count = managers
-                .map(|managers| managers.buff.buff_type_amount(source_uid, *buff_type))
-                .unwrap_or_default();
-            rate * count
-        }
         BehaviorKind::SkillRateUpByQteActionCount
             if behavior.spec.is(
                 crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_QTE_ACTION_COUNT_KEY,
@@ -762,9 +775,9 @@ mod round_start;
 
 pub(crate) use attack_modifier::active_modifiers;
 use attack_modifier::collect_attack_modifier_slot;
+pub(crate) use attack_modifier::collect_incoming_target_attack_modifiers;
 pub use attack_modifier::emit_active_target_attack_attributes;
 pub use attack_modifier::emit_passive_attack_attributes;
-pub(crate) use attack_modifier::collect_incoming_target_attack_modifiers;
 pub(crate) use attack_modifier::incoming_target_attack_modifiers;
 use conduit::conduit_power_up_ops;
 pub(super) use conduit::supports_conduit_power_up;

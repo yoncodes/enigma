@@ -410,6 +410,11 @@ pub enum SkillRateAmount {
         rate: i32,
         divisor: i32,
     },
+    SelfBuffTypeAmount {
+        owner_uid: i64,
+        buff_type: i32,
+        rate: i32,
+    },
 }
 
 impl SkillRateAmount {
@@ -441,10 +446,20 @@ impl SkillRateAmount {
         }
     }
 
+    pub const fn self_buff_type_amount(owner_uid: i64, buff_type: i32, rate: i32) -> Self {
+        Self::SelfBuffTypeAmount {
+            owner_uid,
+            buff_type,
+            rate,
+        }
+    }
+
     pub const fn fixed_value(self) -> Option<i32> {
         match self {
             Self::Fixed(value) => Some(value),
-            Self::GaugeCurrent { .. } | Self::GaugeScaled { .. } => None,
+            Self::GaugeCurrent { .. }
+            | Self::GaugeScaled { .. }
+            | Self::SelfBuffTypeAmount { .. } => None,
         }
     }
 
@@ -489,7 +504,20 @@ impl SkillRateAmount {
                     .try_into()
                     .unwrap_or(i32::MAX)
             }
-            Self::GaugeCurrent { .. } | Self::GaugeScaled { .. } => 0,
+            Self::GaugeCurrent { .. }
+            | Self::GaugeScaled { .. }
+            | Self::SelfBuffTypeAmount { .. } => 0,
+        }
+    }
+
+    pub fn resolve_for_damage(self, managers: &crate::engine::manager::BattleManagers) -> i32 {
+        match self {
+            Self::SelfBuffTypeAmount {
+                owner_uid,
+                buff_type,
+                rate,
+            } => rate.saturating_mul(managers.buff.buff_type_amount(owner_uid, buff_type)),
+            other => other.resolve(&managers.gauge),
         }
     }
 }
