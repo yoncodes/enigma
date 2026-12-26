@@ -228,7 +228,11 @@ pub fn seed_action_determinism(
     runtime.seed_crits(hidden, additional, indirect_heals);
     runtime
         .seed_periodic_origin_crits(periodic_origin_crit::choices(config::configs::get(), round));
-    runtime.seed_scheduled_dot_crits(scheduled_dot_crit::choices(round));
+    runtime.seed_scheduled_dot_crits(scheduled_dot_crit::choices(
+        runtime,
+        config::configs::get(),
+        round,
+    ));
 }
 
 fn confused_target_choices(round: &FightRound) -> Vec<ConfusedTargetChoice> {
