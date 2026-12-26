@@ -54,13 +54,13 @@ pub fn scoped_rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         return None;
     }
     let spec = parse(&subscriber.args)?;
-    let layers = subscriber.amount;
-    if !subscriber.owner_alive || layers <= 0 {
-        return Some(Vec::new());
-    }
     let managers = context.managers;
     let source_uid = subscriber.source_uid;
     let target_uid = subscriber.owner_uid;
+    let layers = managers.buff.instance_layers(target_uid, subscriber.buff_uid);
+    if !subscriber.owner_alive || managers.hp.current(target_uid) <= 0 || layers <= 0 {
+        return Some(Vec::new());
+    }
     let living_allies: Vec<i64> = context
         .pool
         .field_allies(source_uid)
@@ -319,5 +319,54 @@ mod tests {
         })
         .unwrap();
         assert_eq!(ops.len(), 2);
+    }
+
+    #[test]
+    fn reads_live_buff_layers_and_skips_dead_or_removed_targets() {
+        let mut fight = fight();
+        // Live buff has 9 layers (e.g. after a mid-RoundEnd transfer), while the pre-RoundEnd
+        // subscriber snapshot still reports 3.
+        fight.defender.as_mut().unwrap().entitys[0].buffs[0].layer = Some(9);
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::default();
+        let mut determinism = RoundDeterminism::default();
+        let stale_sub = subscriber(vec![4000, 30030211], 3);
+        let event = BattleEvent::Kind(EventKind::RoundEnd);
+
+        let ops = scoped_rule_ops(&mut RuntimeContext {
+            managers: &managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            subscriber: &stale_sub,
+            event: Some(&event),
+            paid_assist_grants: &[],
+        })
+        .unwrap();
+
+        // 1500 avg ATK * 4000 * 9 / 1000 = 54000 Genesis DMG (using live 9 layers, not stale 3).
+        assert!(matches!(
+            &ops[0].op,
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(dmg)))
+                if dmg.amount == 54_000 && dmg.target_uid == -2 && dmg.hurt.buff_act_id == 1035
+        ));
+
+        // Dead target emits no detonation ops even if subscriber.owner_alive was true before RoundEnd.
+        let mut dead_fight = fight.clone();
+        dead_fight.defender.as_mut().unwrap().entitys[0].current_hp = Some(0);
+        let dead_managers = BattleManagers::seeded(&dead_fight);
+        let dead_pool = TargetPool::from_fight(&dead_fight);
+        let dead_ops = scoped_rule_ops(&mut RuntimeContext {
+            managers: &dead_managers,
+            pool: &dead_pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            subscriber: &stale_sub,
+            event: Some(&event),
+            paid_assist_grants: &[],
+        })
+        .unwrap();
+        assert!(dead_ops.is_empty());
     }
 }
