@@ -250,6 +250,32 @@ fn have_trigger_buff_keeps_its_exact_round_start_and_prepared_routes() {
 }
 
 #[test]
+fn after_hit_per_buff_id_count_61402_keeps_its_exact_route() {
+    let definition = find_key(61402, "PerBuffIdCount").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        (definition.parse)(61402, "PerBuffIdCount", &["31110201".into()]),
+        Some(ParsedConditionKind::BuffIdCount {
+            buff_ids: vec![31110201],
+            compare: ConditionCompare::GreaterThanOrEqual,
+            threshold: 1,
+        })
+    );
+    assert_eq!((definition.parse)(61402, "PerBuffIdCount", &[]), None);
+    assert_eq!(
+        (definition.parse)(61402, "PerBuffIdCount", &["31110201".into(), "2".into()]),
+        None
+    );
+    assert!(find_key(61402, "HasBuffId").is_none());
+}
+
+#[test]
 fn static_status_predicate_keeps_its_exact_source_side_route() {
     let definition = find_key(18201, "HasBuff").unwrap();
     assert_eq!(definition.role, ConditionRole::Predicate);

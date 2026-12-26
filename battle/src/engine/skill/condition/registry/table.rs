@@ -211,6 +211,7 @@ condition_definitions! {
     [59302] "PerBuffId" => buff::per_buff_id, event_trigger(EventKind::RoundEnd, None);
     [61208] "PerBuffIdCount" => buff::per_buff_id_count, uses_active_skill_targets(matching_buff_act_owns_behavior(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage))));
     [61210 as AFTER_HIT_BUFF_ID_COUNT_KEY] "PerBuffIdCount" => buff::per_buff_id_count, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
+    [61402] "PerBuffIdCount" => buff::each_buff_id_layer, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [85102 as ROUND_START_STATUS_CATEGORY_TYPE_COUNT_KEY] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(setup_route(SetupStage::RoundStartCondition, 102, &[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85201] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85203] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, predicate(&[EventKind::BuffChanged]);
