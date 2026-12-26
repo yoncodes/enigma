@@ -236,15 +236,13 @@ fn round_end_ops(context: &mut RuntimeContext<'_>, spec: HurtSpec) -> Option<Vec
                 )));
             }
         }
-        ops.push(BuffActRuleOp::separate_independent_command(
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
-                BuffRemove {
-                    origin,
-                    target_uid,
-                    selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-                },
-            ))),
-        ));
+        ops.push(BuffActRuleOp::causing_parent(RuleOp::Command(
+            BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(BuffRemove {
+                origin,
+                target_uid,
+                selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+            })),
+        )));
     } else {
         let converted = spec.consume_stacks.min(layers);
         ops.push(BuffActRuleOp::subscriber(RuleOp::Command(
@@ -596,6 +594,10 @@ mod tests {
             &ops[4].op,
             RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent { .. }))
         ));
+        assert_eq!(
+            ops[7].scope,
+            crate::engine::skill::buff_act::BuffActFrameScope::ParentFrame
+        );
         assert!(matches!(
             &ops[7].op,
             RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(rem)))
