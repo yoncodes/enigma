@@ -226,23 +226,26 @@ pub(in super::super) fn damage_ops(
         // source lane, but do not leak modifiers that the target applies to that action's actor.
         let linked_modifiers = target_modifiers.clone();
         let mut linked_attack_attributes = linked_modifiers.attack_attributes.clone();
-        let incoming = rate::collect_incoming_target_attack_modifiers(
-            source_uid,
-            target_uid,
-            skill_id,
-            rate::RateRuntime {
-                effects: catalog,
-                managers,
-                pool,
-                context: execution.context,
-            },
-            determinism,
-        );
+        let incoming = if index < base_count || index >= base_count + behavior_extra_count {
+            rate::collect_incoming_target_attack_modifiers(
+                source_uid,
+                target_uid,
+                skill_id,
+                rate::RateRuntime {
+                    effects: catalog,
+                    managers,
+                    pool,
+                    context: execution.context,
+                },
+                determinism,
+            )
+        } else {
+            Default::default()
+        };
         // Target-owned incoming attributes describe the triggering attack. They constrain every
         // hit in that attack, including damage credited to a linked producer.
         let mut shared_linked_attack_attributes = incoming_attacker_attributes.clone();
-        shared_linked_attack_attributes
-            .extend_from_slice(&incoming.modifiers.attack_attributes);
+        shared_linked_attack_attributes.extend_from_slice(&incoming.modifiers.attack_attributes);
         target_modifiers
             .attack_attributes
             .extend_from_slice(&incoming_attacker_attributes);

@@ -1014,3 +1014,86 @@ fn main_target_condition_205_stays_pinned_to_primary_target_unlike_attack_target
     assert_eq!(run(&[-1]), vec![(-1, 1_300), (-2, 1_300)]);
     assert_eq!(run(&[-2]), vec![(-1, 1_000), (-2, 1_000)]);
 }
+
+#[test]
+fn expanded_60036_target_skips_pre_expansion_incoming_attack_modifiers() {
+    crate::test_support::init_config();
+    let enemy = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        career: Some(2),
+        current_hp: Some(50_000),
+        attr: Some(HeroAttribute {
+            hp: Some(50_000),
+            defense: Some(0),
+            mdefense: Some(0),
+            ..Default::default()
+        }),
+        passive_skill: vec![370003002],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1),
+                team_type: Some(1),
+                career: Some(3),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-2), enemy(-3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [370001002, 370003002], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 370001002,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-2);
+    let mut execution = SkillExecution::new(TargetContext {
+        runtime_target_uid: -2,
+        active_skill_id: 370001002,
+        active_skill_source_uid: -1,
+        active_skill_is_attack: true,
+        additional_skill_target_count: 1,
+        ..Default::default()
+    });
+    let damage = plan::damage_ops(
+        &invocation,
+        &managers,
+        &pool,
+        &catalog,
+        370001002,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+    )
+    .unwrap();
+    let hits = damage
+        .damage
+        .into_iter()
+        .filter_map(|command| match command {
+            HpCommand::Damage(hit) => Some((hit.target_uid, hit.amount)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    // Plant (3) vs Star (2) stronger afflatus: 1000 * 1.5 * 1.6 = 2400 on primary (-2) with
+    // 370003002's 33204 (+300 CareerRatioFix), vs 1000 * 1.5 * 1.3 = 1950 on 60036-expanded (-3).
+    assert_eq!(hits, vec![(-2, 2_400), (-3, 1_950)]);
+}
