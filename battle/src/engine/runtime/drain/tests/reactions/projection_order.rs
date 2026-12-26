@@ -694,3 +694,102 @@ fn condition_205_on_non_attack_skill_enters_damage_phase_and_publishes_for_passi
         "passive 6230807 (condition 205 -> 30015 OriginDamageCanCrit) must fire on SkillPhase::Damage"
     );
 }
+
+#[test]
+fn condition_6622032_emits_separate_buff_consume_frame_before_damage() {
+    crate::test_support::init_config();
+    let enemy = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![370002190],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-2), enemy(-3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [370001002, 370002190], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 370001002,
+    }
+    .into();
+    invocation.card_index = 1;
+    invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-2);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_condition_random_choices(vec![
+        crate::engine::runtime::determinism::ConditionRandomChoice {
+            skill_id: 370002190,
+            source_uid: -1,
+            opcode: 552203,
+            roll: 0,
+        },
+    ]);
+    let drained = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&drained.frames, FightVersion::V7)
+            .unwrap();
+    let reaction_frames = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|step| step.act_id == Some(370002190))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reaction_frames.len(),
+        2,
+        "expected separate 662203 (BUFFADD) and 6622032 (BUFFDEL) frames for 370002190"
+    );
+    assert_eq!(
+        reaction_frames[0].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32)
+    );
+    assert_eq!(
+        reaction_frames[1].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+    );
+    assert!(managers.hp.current(-2) < 10_000);
+    assert!(managers.hp.current(-3) < 10_000);
+}

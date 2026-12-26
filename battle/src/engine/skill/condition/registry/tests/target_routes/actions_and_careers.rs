@@ -434,6 +434,18 @@ fn target_model_reacts_to_the_owners_attack_before_damage() {
 }
 
 #[test]
+fn condition_6622032_active_use_skill_id_runs_on_skill_effects_prepared() {
+    let definition = find_key(6622032, "ActiveUseSkillId").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillEffectsPrepared,
+            phase: Some(SkillPhase::Immediate),
+        }
+    );
+}
+
+#[test]
 fn round_start_target_career_keeps_its_exact_key_without_filtering_targets() {
     assert_eq!(
         parse(
