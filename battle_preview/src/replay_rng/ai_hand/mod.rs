@@ -207,7 +207,12 @@ pub fn solve(
         });
         prev_ai = next_ai;
     }
-    solve_wave(&spec, &opening_merges, &round_targets)
+    for len in (1..=round_targets.len()).rev() {
+        if let Some(plan) = solve_wave(&spec, &opening_merges, &round_targets[..len]) {
+            return Some(plan);
+        }
+    }
+    None
 }
 
 fn observe_opening_merges(steps: &[FightStep], def_uids: &HashSet<i64>) -> Vec<i64> {

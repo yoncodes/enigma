@@ -460,7 +460,9 @@ fn unsolvable_multi_round_wave_fails_within_wave_visit_budget() {
         round_with_merges(&[], &[], &[], vec![], &[-1, -2], true),
     ];
 
-    assert!(solve(&fight, &start, &rounds).is_none());
+    let plan = solve(&fight, &start, &rounds)
+        .expect("solver should finish within visit budget and return solvable 2-round prefix");
+    assert_eq!(plan.rounds.len(), 2);
 }
 
 #[test]
@@ -778,5 +780,58 @@ fn excludes_unentered_reserve_sub_entities_from_refill_until_change_hero() {
             .any(|c| c.uid == Some(-4) && c.skill_id == Some(116400141)),
         "R2 refill after Changehero must be able to draw cards for promoted reserve -4: {:?}",
         plan.rounds[1].draws
+    );
+}
+
+#[test]
+fn solve_falls_back_to_longest_solvable_prefix_when_later_round_fails() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    model_id: Some(900026102),
+                    team_type: Some(2),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ex_skill: Some(40110331),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-4),
+                    model_id: Some(900026102),
+                    team_type: Some(2),
+                    skill_group1: vec![40110311, 40110312],
+                    skill_group2: vec![40110321, 40110322],
+                    ex_skill: Some(40110331),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-2, 40110311), card(-2, 40110321)],
+        ..Default::default()
+    };
+    let r1 = round_with_merges(
+        &[],
+        &[],
+        &[-4],
+        vec![card(-4, 40110312), card(-2, 40110321)],
+        &[-2, -4],
+        false,
+    );
+    // R2 requires an impossible 8 sre1 merges for -2 in one round.
+    let r2 = round_with_merges(&[], &[-2; 8], &[], vec![], &[-2, -4], true);
+
+    let plan = solve(&fight, &start, &[r1, r2])
+        .expect("solver should fall back to solvable R1 prefix when R2 is unsatisfiable");
+    assert_eq!(plan.rounds.len(), 1);
+    assert!(
+        plan.rounds[0].draws.iter().any(|c| c.uid == Some(-4)),
+        "R1 prefix plan must still solve the -4 deck merge: {:?}",
+        plan.rounds[0].draws
     );
 }
