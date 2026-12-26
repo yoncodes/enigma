@@ -50,8 +50,7 @@ pub fn take_settlement_rule_ops(
                 .saturating_add(passive_delta)
                 .max(0);
             let base = damage.saturating_mul(rate) / 1000;
-            let amount =
-                super::handler::heal::modified(base, target_uid, target_uid, managers, &[]);
+            let amount = super::handler::heal::modified(base, 0, target_uid, managers, &[]);
             (managers.hp.current(target_uid) > 0 && amount > 0).then_some(RuleOp::Command(
                 BattleCommand::Hp(HpCommand::Heal(HpHeal {
                     origin: ORIGIN,
@@ -315,5 +314,54 @@ mod tests {
         // 2 distinct debuff types (-30% -> 0%) and 3 distinct types (-45% clamped to 0%) heal nothing.
         assert_eq!(run(&[710801, 4081]), 0);
         assert_eq!(run(&[710801, 4081, 4021]), 0);
+    }
+
+    #[test]
+    fn damage_heal_settlement_ignores_holder_healing_done() {
+        crate::test_support::init_config();
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(11_035),
+                    attr: Some(HeroAttribute {
+                        hp: Some(11_373),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1067),
+                        buff_id: Some(30870302),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_sp(
+            10,
+            &HeroSpAttribute {
+                revive: Some(100),
+                heal: Some(380),
+                ..Default::default()
+            },
+        );
+        assert_eq!(managers.hp.lose(10, 338, 0, None).unwrap().delta, -338);
+
+        let ops = take_ops(&mut managers, &fight, 1);
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
+                HpHeal {
+                    target_uid: 10,
+                    amount: 33,
+                    ..
+                }
+            )))]
+        ));
     }
 }
