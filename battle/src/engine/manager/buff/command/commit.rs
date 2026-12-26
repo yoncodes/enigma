@@ -419,6 +419,11 @@ impl BuffManager {
         {
             self.attach_array_owner(added, owner);
         }
+        if let Some(added) = changes.change.added.as_ref()
+            && let Some(buff_id) = added.buff.buff_id
+        {
+            self.record_triggered_buff_addition(added.target_uid, buff_id);
+        }
         self.reconcile_transition_progress();
         changes
             .with_depletion(plan.depletion)

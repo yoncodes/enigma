@@ -110,6 +110,7 @@ impl BattleManagers {
         self.buff_act_fires.clear();
         self.battle_trigger.begin_round();
         self.buff.clear_act_values(DEADLY_POISON_KEY);
+        self.buff.clear_triggered_buff_additions();
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();
         self.hp.begin_round();
@@ -122,6 +123,7 @@ impl BattleManagers {
         self.gauge.begin_combat_round();
         self.field.begin_round();
         self.conduit.begin_round();
+        self.buff.clear_triggered_buff_additions();
     }
 
     pub(crate) fn begin_cloth_sequence(&mut self) {

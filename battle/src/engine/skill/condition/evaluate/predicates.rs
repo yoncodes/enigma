@@ -238,6 +238,11 @@ pub(super) fn condition_kind_matches(
                     .status_category_layer_count(condition_targets, status_ids)
                     >= *divisor
         }),
+        ParsedConditionKind::HaveTriggerBuff(buff_id) => managers.is_some_and(|managers| {
+            condition_targets
+                .iter()
+                .any(|uid| managers.buff.has_triggered_buff_on_other(*uid, *buff_id))
+        }),
         ParsedConditionKind::PerFieldAllyStatusTypeCount {
             statuses, divisor, ..
         } => buff::field_ally_status_type_count(source_uid, statuses, pool, managers)

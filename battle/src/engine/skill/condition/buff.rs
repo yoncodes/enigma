@@ -664,6 +664,14 @@ pub fn per_status_layer_count_with_limit(
     })
 }
 
+pub fn have_trigger_buff(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [raw_buff_id] = raw_args else {
+        return None;
+    };
+    let buff_id = raw_buff_id.parse().ok()?;
+    (buff_id > 0).then_some(ParsedConditionKind::HaveTriggerBuff(buff_id))
+}
+
 fn status_count_with_limit_args(raw_args: &[String]) -> Option<(Vec<i32>, i32, i32)> {
     let [status_ids, divisor, max_count] = raw_args else {
         return None;

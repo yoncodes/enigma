@@ -214,6 +214,42 @@ fn status_layer_count_with_limit_keeps_its_exact_predicate_route() {
 }
 
 #[test]
+fn have_trigger_buff_keeps_its_exact_round_start_and_prepared_routes() {
+    let round_start = find_key(704100, "HaveTriggerBuff").unwrap();
+    assert_eq!(
+        round_start.role,
+        ConditionRole::Setup {
+            stage: crate::engine::skill::rule::SetupStage::RoundStartCondition,
+            priority: 100,
+        }
+    );
+    assert_eq!(
+        (round_start.parse)(704100, "HaveTriggerBuff", &["31110141".into()]),
+        Some(ParsedConditionKind::HaveTriggerBuff(31110141))
+    );
+    assert_eq!(
+        (round_start.parse)(704100, "HaveTriggerBuff", &["0".into()]),
+        None
+    );
+    assert_eq!((round_start.parse)(704100, "HaveTriggerBuff", &[]), None);
+
+    let prepared = find_key(7042032, "HaveTriggerBuff").unwrap();
+    assert_eq!(
+        prepared.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillEffectsPrepared,
+            phase: Some(SkillPhase::Immediate),
+        }
+    );
+    assert_eq!(
+        (prepared.parse)(7042032, "HaveTriggerBuff", &["31110141".into()]),
+        Some(ParsedConditionKind::HaveTriggerBuff(31110141))
+    );
+    assert!(find_key(704100, "HasBuffId").is_none());
+    assert!(find_key(7042032, "HasBuffId").is_none());
+}
+
+#[test]
 fn static_status_predicate_keeps_its_exact_source_side_route() {
     let definition = find_key(18201, "HasBuff").unwrap();
     assert_eq!(definition.role, ConditionRole::Predicate);

@@ -161,6 +161,7 @@ pub enum ParsedConditionKind {
         divisor: i32,
         max_count: i32,
     },
+    HaveTriggerBuff(i32),
     PerFieldAllyStatusTypeCount {
         statuses: Vec<crate::engine::manager::buff::BuffStatus>,
         divisor: i32,

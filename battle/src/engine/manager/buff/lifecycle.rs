@@ -338,6 +338,7 @@ impl BuffManager {
         self.added_by_owner_type.clear();
         self.added_by_team.clear();
         self.added_history.clear();
+        self.triggered_buff_additions.clear();
         self.act_states.clear();
         self.act_values.clear();
         self.grant_values.clear();

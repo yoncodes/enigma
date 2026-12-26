@@ -76,6 +76,8 @@ condition_definitions! {
     [19004] "HasBuffId" => buff::direct_buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [19012] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
     [19100] "HasBuffId" => buff::buff_present, opening_buff_maintenance(filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 100, &[])));
+    [704100] "HaveTriggerBuff" => buff::have_trigger_buff, setup_route(SetupStage::RoundStartCondition, 100, &[]);
+    [7042032] "HaveTriggerBuff" => buff::have_trigger_buff, event_trigger(EventKind::SkillEffectsPrepared, Some(SkillPhase::Immediate));
     [19101] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [19102] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [18101] "HasBuff" => buff::primary_status_present, strict_arguments(setup_route(SetupStage::RoundStartCondition, 101, &[]));

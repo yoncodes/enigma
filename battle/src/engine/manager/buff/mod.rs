@@ -90,6 +90,7 @@ pub struct BuffManager {
     added_by_owner_type: HashMap<(i64, i32), i32>,
     added_by_team: HashMap<(i32, i32), i32>,
     added_history: HashMap<i64, Vec<i32>>,
+    triggered_buff_additions: Vec<(i64, i32)>,
     layer_settlement: layer_settlement::Ledger,
     act_states: HashMap<(i64, i32), state::DotState>,
     act_values: HashMap<(i64, i32), i32>,
@@ -120,6 +121,7 @@ impl Default for BuffManager {
             added_by_owner_type: HashMap::new(),
             added_by_team: HashMap::new(),
             added_history: HashMap::new(),
+            triggered_buff_additions: Vec::new(),
             layer_settlement: layer_settlement::Ledger::default(),
             act_states: HashMap::new(),
             act_values: HashMap::new(),
@@ -478,6 +480,25 @@ impl BuffManager {
             .entry(owner_uid)
             .or_default()
             .push(buff_id);
+    }
+
+    pub(crate) fn clear_triggered_buff_additions(&mut self) {
+        self.triggered_buff_additions.clear();
+    }
+
+    pub(crate) fn record_triggered_buff_addition(&mut self, target_uid: i64, buff_id: i32) {
+        if target_uid != 0 && buff_id > 0 {
+            self.triggered_buff_additions.push((target_uid, buff_id));
+        }
+    }
+
+    pub fn has_triggered_buff_on_other(&self, owner_uid: i64, buff_id: i32) -> bool {
+        self.triggered_buff_additions
+            .iter()
+            .any(|&(target_uid, added_id)| {
+                target_uid != owner_uid
+                    && (added_id == buff_id || self.catalog().buff_type_id(added_id) == buff_id)
+            })
     }
 
     pub fn added_history_for_owner(&self, owner_uid: i64) -> &[i32] {
