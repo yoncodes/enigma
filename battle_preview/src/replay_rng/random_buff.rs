@@ -162,8 +162,11 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     let Some(definition) = behavior::registry::find(rule) else {
                         continue;
                     };
-                    if definition.kind != behavior::classify::BehaviorKind::AddBuffRanTypeId
-                        || !behavior::is_supported(rule)
+                    if !matches!(
+                        definition.kind,
+                        behavior::classify::BehaviorKind::AddBuffRanTypeId
+                            | behavior::classify::BehaviorKind::AddBuffRanTypeGroup
+                    ) || !behavior::is_supported(rule)
                         || behavior::random_arsenal_pool(rule).is_some()
                     {
                         continue;

@@ -160,10 +160,12 @@ fn random_pool(
         {
             RandomPool::Ordinary(entries)
         }
-        BehaviorKind::AddBuffRanTypeId => match super::arsenal::select(catalog, &entries).ok()? {
-            Some(bullets) => RandomPool::Arsenal(bullets),
-            None => RandomPool::Ordinary(entries),
-        },
+        BehaviorKind::AddBuffRanTypeId | BehaviorKind::AddBuffRanTypeGroup => {
+            match super::arsenal::select(catalog, &entries).ok()? {
+                Some(bullets) => RandomPool::Arsenal(bullets),
+                None => RandomPool::Ordinary(entries),
+            }
+        }
         _ => return None,
     };
     Some((count_from_pool, pool))

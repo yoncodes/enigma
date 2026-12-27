@@ -128,6 +128,45 @@ fn multi_slot_random_type_buffs_seed_each_slot_in_observed_order() {
 }
 
 #[test]
+fn random_type_group_extracts_observed_pool_choice() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [7253508], []);
+    let expected = [725032006, 725032007, 725032010, 725032011];
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(7253508),
+            from_id: Some(-1),
+            act_effect: expected
+                .map(|buff_id| ActEffect {
+                    target_id: Some(-1),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(buff_id),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one AddBuffRanTypeGroup choice, got {seeded:?}");
+    };
+    assert_eq!(choice.rule.effect_id, 7253508);
+    assert_eq!(choice.rule.slot, 1);
+    assert_eq!(choice.rule.definition.opcode, 20023);
+    assert_eq!(choice.rule.definition.type_name, "AddBuffRanTypeGroup");
+    assert_eq!(choice.source_uid, -1);
+    assert_eq!(choice.target_uid, -1);
+    assert_eq!(choice.buff_ids, expected);
+}
+
+#[test]
 fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
     crate::init_test_config();
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
