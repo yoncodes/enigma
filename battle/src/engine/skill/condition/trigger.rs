@@ -104,6 +104,20 @@ mod tests {
             Some(ParsedConditionKind::TargetGuardBroken)
         );
         assert_eq!(
+            parse_target_guard_broken(791402, "ToBrokenEnemy", &[]),
+            Some(ParsedConditionKind::TargetGuardBroken)
+        );
+        let registered =
+            crate::engine::skill::condition::registry::find_key(791402, "ToBrokenEnemy")
+                .expect("791402 ToBrokenEnemy should be registered");
+        assert_eq!(
+            registered.role,
+            crate::engine::skill::condition::registry::ConditionRole::Trigger {
+                event: crate::engine::event::kind::EventKind::SkillAction,
+                phase: Some(crate::engine::skill::action::SkillPhase::AfterHit),
+            }
+        );
+        assert_eq!(
             parse_guard_broken(2092, "None", &[]),
             Some(ParsedConditionKind::GuardBroken)
         );
