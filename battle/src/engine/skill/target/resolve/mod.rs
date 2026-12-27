@@ -14,6 +14,7 @@ use crate::engine::{
 mod battle_tag;
 mod burn_priority;
 mod highest_moxie;
+mod lowest_moxie;
 mod mass_enemies;
 mod self_anchor;
 
@@ -329,7 +330,12 @@ impl TargetResolver {
                 }
                 highest_attack(&allies, managers)
             }
-            TargetRule::LowestExPointAlly => lowest_ex_point(&pool.field_allies(source_uid)),
+            TargetRule::LowestExPointAlly => lowest_moxie::select(
+                &request.raw,
+                &pool.field_allies(source_uid),
+                source_uid,
+                managers,
+            ),
             TargetRule::HighestExPointAlly if !action && !request.raw.is_empty() => Vec::new(),
             TargetRule::HighestExPointAlly => highest_moxie::select(
                 &request.raw,
@@ -585,7 +591,6 @@ use pickers::event_source;
 use pickers::highest_attack;
 use pickers::highest_hp;
 use pickers::logic_target;
-use pickers::lowest_ex_point;
 use pickers::lowest_hp_percentage;
 use pickers::other_allies;
 use pickers::priority_enemy_with_buff_type;

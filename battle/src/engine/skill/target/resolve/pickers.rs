@@ -264,16 +264,6 @@ pub(super) fn enemy_with_most_shell(
         .unwrap_or_default()
 }
 
-pub(super) fn lowest_ex_point(entities: &[TargetEntity]) -> Vec<i64> {
-    entities
-        .iter()
-        .filter(|entity| entity.current_hp > 0)
-        .min_by_key(|entity| (entity.ex_point, entity.position, entity.uid))
-        .map(|entity| entity.uid)
-        .into_iter()
-        .collect()
-}
-
 pub(super) fn highest_hp(
     source_uid: i64,
     pool: &TargetPool,

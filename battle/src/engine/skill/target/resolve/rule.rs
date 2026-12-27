@@ -177,6 +177,7 @@ pub fn is_supported_target(request: &TargetRequest) -> bool {
             matches!(request.raw.as_slice(), [buff] if *buff > 0)
         }
         TargetRule::HighestExPointAlly => request.raw.is_empty(),
+        TargetRule::LowestExPointAlly => super::lowest_moxie::supports(&request.raw),
         _ => true,
     })
 }
