@@ -62,6 +62,32 @@ pub(super) fn add_temporary(
     })
 }
 
+pub(super) fn add_enchanted_temporary(
+    manager: &mut CardManager,
+    add: CardAddEnchantedTemporary,
+) -> Result<CardChanges, CardCommandError> {
+    if add.skill_id <= 0 || add.hero_id <= 0 || add.team_type == 0 || add.duration <= 0 {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    manager.add_hero_temp_card(add.target_uid, add.hero_id, add.skill_id);
+    let index = manager.hand().len().saturating_sub(1);
+    let card = manager
+        .enchant_hand(&[index], add.enchant, add.duration)
+        .and_then(|cards| cards.into_iter().next())
+        .ok_or(CardCommandError::InvalidCommand)?;
+    let operation = Some(CardChange::SpCardAdd {
+        target_uid: add.target_uid,
+        skill_id: add.skill_id,
+        reserve_id: add.reserve_id,
+        team_type: add.team_type,
+    });
+    Ok(CardChanges {
+        operation,
+        added: Some(card),
+        ..CardChanges::new(Some(add.origin), CardChangeKind::EnchantedTemporaryAdded)
+    })
+}
+
 pub(super) fn add_crystal(
     manager: &mut CardManager,
     add: CardAddCrystal,

@@ -86,6 +86,9 @@ pub(in crate::engine::manager::card) fn execute(
             draw::apply_redeal_keep_ranks(manager, redeal)?
         }
         CardCommand::AddTemporary(add) => temporary::add_temporary(manager, add)?,
+        CardCommand::AddEnchantedTemporary(add) => {
+            temporary::add_enchanted_temporary(manager, add)?
+        }
         CardCommand::AddCrystal(add) => temporary::add_crystal(manager, add)?,
         CardCommand::AddPrecast(add) => temporary::add_precast(manager, add)?,
         CardCommand::AddTuningPrecast {

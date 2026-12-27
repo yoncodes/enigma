@@ -25,6 +25,7 @@ pub enum BuffActKind {
     AddPassiveSkillByLayer,
     AddSplitEmitterNum,
     AddSpTempCard,
+    AddTempEnchantCard,
     AddToBuffEntity,
     AddToBuffEntity2,
     AddBuffAfterAttack,

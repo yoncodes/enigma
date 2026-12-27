@@ -13,6 +13,7 @@ pub mod add_card_by_no_card;
 pub mod add_card_cast_channel;
 pub mod add_self_skill3_card;
 pub mod add_sp_temp_card;
+pub mod add_temp_enchant_card;
 pub mod add_to_buff_entity;
 pub mod add_to_buff_entity_2;
 pub mod add_to_target;

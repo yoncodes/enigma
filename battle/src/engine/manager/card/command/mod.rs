@@ -54,6 +54,18 @@ pub struct CardAddTemporary {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAddEnchantedTemporary {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+    pub skill_id: i32,
+    pub hero_id: i32,
+    pub reserve_id: i64,
+    pub enchant: EnchantedType,
+    pub duration: i32,
+    pub team_type: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardAddGenerated {
     pub origin: CommandOrigin,
     pub target_uid: i64,
@@ -569,6 +581,7 @@ pub enum CardCommand {
     },
     ApplyRedealKeepRanks(CardRedealKeepRanks),
     AddTemporary(CardAddTemporary),
+    AddEnchantedTemporary(CardAddEnchantedTemporary),
     AddCrystal(CardAddCrystal),
     AddPrecast(CardAddPrecast),
     AddTuningPrecast {
@@ -712,6 +725,7 @@ pub enum CardChangeKind {
     PrecastTemporaryAdded,
     ConfiguredSkill3Added,
     HeroTemporaryAdded,
+    EnchantedTemporaryAdded,
     CrystalAdded,
     PrecastAdded,
     TemporaryChanged,

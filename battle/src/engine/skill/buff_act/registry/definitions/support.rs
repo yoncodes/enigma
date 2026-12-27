@@ -108,6 +108,10 @@ buff_act_definitions! {
         effect_time_subscription: false,
         supports: buff_act::emitter_damage_type::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1092, "EmitterChangeDmgType"), &[EffectType::None as i32]));
+    (1106, "AddTempEnchantCard") => AddTempEnchantCard,
+        scoped_runtime: |context| buff_act::add_temp_enchant_card::rule_ops(context.pool, context.subscriber, context.event?),
+        supports: buff_act::add_temp_enchant_card::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1106, "AddTempEnchantCard"), &[EffectType::None as i32]));
     (1107, "EnemyExitNumAddBuff") => EnemyExitNumAddBuff,
         opening_round_start: OpeningRoundStart::LaterRoundsOnly,
         recurring_round_start: RecurringRoundStart::OutsideRoundStartFrame,
