@@ -267,6 +267,7 @@ pub enum BuffActKind {
     RealHurtFix,
     RealHurtRateByOriginDmg,
     RealDamageKill,
+    ReDealCardExclude,
     RecordReplaceWqMagicCircle,
     Rebound,
     ReboundBasedOnDamage,

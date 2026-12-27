@@ -348,12 +348,14 @@ impl BattleRuntime {
                 .expect("battle runtime was not constructed with a catalog"),
             &self.fight,
         );
+        let candidates =
+            crate::engine::mechanic::card::CardMechanic.redeal_candidates(&self.managers);
         let basics =
             crate::engine::mechanic::card::CardMechanic.redeal_basics(&self.managers, &pool);
         let draws = self
             .managers
             .card
-            .observed_redeal_draws(hand, &basics)
+            .observed_redeal_draws_from(hand, &candidates, &basics)
             .map_err(|reason| format!("captured redeal is not reachable: {reason}"))?;
         self.seed_card_draws(draws);
         Ok(())

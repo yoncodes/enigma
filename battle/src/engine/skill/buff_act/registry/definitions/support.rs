@@ -46,6 +46,8 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(811, "Dream"), &[]));
     (1075, "CardLimitAdd") => CardLimitAdd, effect_time_subscription: false,
         supports: |args| matches!(args, [delta] if *delta != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1075, "CardLimitAdd"), &[EffectType::None as i32]));
+    (1089, "ReDealCardExclude") => ReDealCardExclude, effect_time_subscription: false,
+        supports: <[i32]>::is_empty, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1089, "ReDealCardExclude"), &[EffectType::None as i32]));
     (1076, "PerElectricAddBuff") => PerElectricAddBuff, effect_time_subscription: false,
         events: [EventKind::FieldTransferred], frame: CausingFrame,
         runtime: |context| buff_act::per_electric_add_buff::rule_ops(context.managers, context.subscriber, context.event?),

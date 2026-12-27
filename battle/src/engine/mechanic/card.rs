@@ -307,16 +307,45 @@ impl CardMechanic {
             ))
     }
 
+    pub(crate) fn redeal_candidates(&self, managers: &BattleManagers) -> Vec<CardInfo> {
+        let pool = managers.card.redeal_pool();
+        let filtered = pool
+            .iter()
+            .filter(|card| {
+                !card.uid.is_some_and(|uid| {
+                    managers
+                        .buff
+                        .has_buff_act_kind(uid, BuffActKind::ReDealCardExclude)
+                })
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if filtered.is_empty() { pool } else { filtered }
+    }
+
     pub(crate) fn redeal_basics(
         &self,
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> Vec<CardInfo> {
         let current_pool = pool.runtime_view(managers);
-        let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(
-            &current_pool.attacker_main,
-        );
-        if basics.len() == current_pool.attacker_main.len().saturating_mul(2) {
+        let eligible = current_pool
+            .attacker_main
+            .iter()
+            .filter(|entity| {
+                !managers
+                    .buff
+                    .has_buff_act_kind(entity.uid, BuffActKind::ReDealCardExclude)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let source = if eligible.is_empty() {
+            &current_pool.attacker_main
+        } else {
+            &eligible
+        };
+        let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(source);
+        if basics.len() == source.len().saturating_mul(2) {
             basics
         } else {
             Vec::new()

@@ -12,7 +12,7 @@ pub(super) fn prepare_command(
         )) => origin,
         command => return command,
     };
-    let candidates = managers.card.redeal_pool();
+    let candidates = crate::engine::mechanic::card::CardMechanic.redeal_candidates(managers);
     let basics = crate::engine::mechanic::card::CardMechanic.redeal_basics(managers, pool);
     let replacements = determinism.redeal_cards(
         &candidates,

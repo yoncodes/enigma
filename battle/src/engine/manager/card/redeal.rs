@@ -5,9 +5,19 @@ use super::{CardInfo, CardManager, is_redealable, redeal_skill};
 mod coverage;
 
 impl CardManager {
+    #[cfg(test)]
     pub(crate) fn observed_redeal_draws(
         &self,
         observed: &[CardInfo],
+        basics: &[CardInfo],
+    ) -> Result<Vec<CardInfo>, String> {
+        self.observed_redeal_draws_from(observed, &self.redeal_pool(), basics)
+    }
+
+    pub(crate) fn observed_redeal_draws_from(
+        &self,
+        observed: &[CardInfo],
+        candidates: &[CardInfo],
         basics: &[CardInfo],
     ) -> Result<Vec<CardInfo>, String> {
         let ordinary_count = self.hand().len();
@@ -53,11 +63,8 @@ impl CardManager {
         };
 
         let mut seen = HashSet::new();
-        let pile = self
-            .deck
-            .draw_pile()
+        let pile = candidates
             .iter()
-            .chain(self.deck.discard_pile().iter())
             .filter(|card| seen.insert((card.uid, card.skill_id)))
             .collect::<Vec<_>>();
         let coverage = !basics.is_empty() && basics.len() <= slots.len();
