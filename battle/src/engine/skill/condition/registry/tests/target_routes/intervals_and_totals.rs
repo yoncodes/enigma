@@ -74,6 +74,33 @@ fn round_end_interval_keeps_period_then_start_order() {
 }
 
 #[test]
+fn round_end_after_settlement_interval_45304_keeps_exact_route() {
+    for (period, start) in [(2, 1), (2, 2), (3, 3)] {
+        assert_eq!(
+            parse(
+                45304,
+                "HeroRoundInterval",
+                &[period.to_string(), start.to_string()],
+            ),
+            Some(ParsedConditionKind::RoundStartInterval {
+                start_round: start,
+                period,
+            })
+        );
+    }
+    assert_eq!(parse(45304, "HeroRoundInterval", &["2".into()]), None);
+    let definition = find_key(45304, "HeroRoundInterval").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
+}
+
+#[test]
 fn round_start_broken_checks_keep_their_exact_priorities() {
     for (opcode, priority) in [(783101, 101), (783102, 102)] {
         assert_eq!(

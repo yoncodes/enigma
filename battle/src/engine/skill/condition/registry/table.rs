@@ -28,6 +28,7 @@ condition_definitions! {
     [45106] "HeroRoundInterval" => lifecycle::period_then_start, setup_route(SetupStage::CardSetup, 0, &[]);
     [45302] "HeroRoundInterval" => lifecycle::period_then_start, event_trigger(EventKind::RoundEnd, None);
     [45303] "HeroRoundInterval" => lifecycle::round_start_interval, reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None));
+    [45304] "HeroRoundInterval" => lifecycle::round_start_interval, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [10411] "None" => none::round_start, setup_route(SetupStage::RoundStart, 3, &[]);
     [105] "None" => none::after_round_start, setup_route(SetupStage::AfterRoundStart, 0, &[]);
     [106] "None" => none::card_setup, setup_route(SetupStage::CardSetup, 0, &[]);
