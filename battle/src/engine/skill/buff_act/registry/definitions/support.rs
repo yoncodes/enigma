@@ -119,7 +119,11 @@ buff_act_definitions! {
         supports: buff_act::enemy_exit_num_add_buff::supports,
         references: buff_act::enemy_exit_num_add_buff::references,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1107, "EnemyExitNumAddBuff"), &[EffectType::None as i32]));
-    (1114, "HeatScaleBurnAddFix") => HeatScaleBurnAddFix;
+    (1114, "HeatScaleBurnAddFix") => HeatScaleBurnAddFix,
+        effect_time_subscription: false,
+        supports: |args| matches!(args, [value] if *value != 0),
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1114, "HeatScaleBurnAddFix"), &[EffectType::None as i32]));
     (1125, "TeamShareShield") => TeamShareShield, effect_time_subscription: false,
         supports: buff_act::team_share_shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1125, "TeamShareShield"), &[]));
     (1126, "TeamImmunityTimes") => TeamImmunityTimes,

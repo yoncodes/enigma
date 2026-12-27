@@ -508,3 +508,93 @@ fn vision_reduces_threshold_and_green_crystal_selects_doom_rank_variant() {
     assert_eq!(cast.current, 53);
     assert_eq!(cast.consume_buff_id, Some(31340002));
 }
+
+#[test]
+fn heat_scale_burn_add_fix_boosts_burn_only_and_is_supported_in_registry() {
+    let definition = crate::engine::skill::buff_act::registry::find(1114, "HeatScaleBurnAddFix")
+        .expect("1114 HeatScaleBurnAddFix registered");
+    assert!(!definition.runtime.subscription.effect_time_subscription);
+    assert!(definition.state.consumer);
+    let wire = definition.wire.expect("1114 wire definition");
+    assert_eq!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Static)
+            .is_empty()
+    );
+    assert!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Refresh)
+            .is_empty()
+    );
+    let supports = definition.supports.expect("1114 supports handler");
+    assert!(supports(&[1000]));
+    assert!(!supports(&[0]));
+    assert!(!supports(&[]));
+
+    let burn = ActiveBuffFeature {
+        owner_uid: -1,
+        source_uid: 10,
+        buff_uid: 90,
+        buff_id: 4150001,
+        amount: 6,
+        team_type: 2,
+        owner_alive: true,
+        act_type: "Burn".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "726#150#102#40".to_owned(),
+        values: vec![726, 150, 102, 40],
+    };
+    let halo = ActiveBuffFeature {
+        owner_uid: -1,
+        source_uid: 10,
+        buff_uid: 91,
+        buff_id: 31340001,
+        amount: 1,
+        team_type: 2,
+        owner_alive: true,
+        act_type: "MasterHalo".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "771#31340001".to_owned(),
+        values: vec![771, 31340001],
+    };
+    let fix = ActiveBuffFeature {
+        owner_uid: 10,
+        source_uid: 10,
+        buff_uid: 1004,
+        buff_id: 30730201,
+        amount: 1,
+        team_type: 1,
+        owner_alive: true,
+        act_type: "HeatScaleBurnAddFix".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "1114#1000".to_owned(),
+        values: vec![1114, 1000],
+    };
+
+    let burn_event = BurnOrHaloAdded {
+        source_team: 1,
+        target_uid: -1,
+        buff_uid: 90,
+        added_layers: 6,
+        alive_enemy_count: 2,
+    };
+    let base_burn = burn_or_halo_gain(std::slice::from_ref(&burn), burn_event).unwrap();
+    let boosted_burn = burn_or_halo_gain(&[burn, fix.clone()], burn_event).unwrap();
+    assert_eq!(boosted_burn.raw_amount, base_burn.raw_amount * 2);
+
+    let halo_event = BurnOrHaloAdded {
+        source_team: 1,
+        target_uid: -1,
+        buff_uid: 91,
+        added_layers: 1,
+        alive_enemy_count: 2,
+    };
+    let base_halo = burn_or_halo_gain(std::slice::from_ref(&halo), halo_event).unwrap();
+    let with_fix_halo = burn_or_halo_gain(&[halo, fix], halo_event).unwrap();
+    assert_eq!(with_fix_halo.raw_amount, base_halo.raw_amount);
+}
