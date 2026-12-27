@@ -64,6 +64,25 @@ fn merged_damage_op(damage: HpDamage, merge_group: u64) -> RuleOp {
     }))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PoisonDotKind {
+    Poison,
+    PowerfulPoison,
+}
+
+impl PoisonDotKind {
+    fn from_subscriber(dot: &subscriber::BuffActSubscriber) -> Option<Self> {
+        let kind = buff_act::subscriber_kind(dot)?;
+        if kind == BuffActKind::Poison {
+            Some(Self::Poison)
+        } else if kind == BuffActKind::PowerfulPoison {
+            Some(Self::PowerfulPoison)
+        } else {
+            None
+        }
+    }
+}
+
 fn poison_damages(
     mut context: BehaviorOpContext<'_>,
     catalog: &SkillEffectCatalog,
@@ -82,11 +101,17 @@ fn poison_damages(
         &[context.target_uid],
     )
     .into_iter()
-    .filter(|dot| buff_act::subscriber_kind(dot) == Some(BuffActKind::Poison))
+    .filter_map(|dot| PoisonDotKind::from_subscriber(&dot).map(|kind| (kind, dot)))
     .collect::<Vec<_>>();
     for _ in 0..rounds {
-        for dot in &dots {
-            let Some(mut damage) = poison_damage(&mut context, catalog, dot, rate) else {
+        for (kind, dot) in &dots {
+            let damage = match kind {
+                PoisonDotKind::Poison => poison_damage(&mut context, catalog, dot, rate),
+                PoisonDotKind::PowerfulPoison => {
+                    powerful_poison_damage(&mut context, catalog, dot, rate)
+                }
+            };
+            let Some(mut damage) = damage else {
                 continue;
             };
             crit_latched |= damage.hurt.is_crit;
@@ -118,6 +143,27 @@ fn poison_damage(
             context.determinism,
             dot,
             false,
+        )?
+    else {
+        return None;
+    };
+    damage.amount = damage.amount.saturating_mul(rate) / 1000;
+    (damage.amount > 0).then_some(damage)
+}
+
+fn powerful_poison_damage(
+    context: &mut BehaviorOpContext<'_>,
+    catalog: &SkillEffectCatalog,
+    dot: &subscriber::BuffActSubscriber,
+    rate: i32,
+) -> Option<HpDamage> {
+    let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage))) =
+        buff_act::powerful_poison::repeat_damage_op(
+            context.managers,
+            context.pool,
+            catalog,
+            context.determinism,
+            dot,
         )?
     else {
         return None;
