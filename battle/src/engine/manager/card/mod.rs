@@ -649,6 +649,7 @@ impl CardManager {
             let skill_id = replacement.skill_id.unwrap_or_default();
             replacement.skill_id = Some(redeal_skill(&self.rank_up, owner_uid, skill_id, rank));
             replacement.energy = card.energy;
+            replacement.enchants = std::mem::take(&mut card.enchants);
             *card = replacement;
         }
     }

@@ -364,6 +364,41 @@ fn redeal_keep_ranks_preserves_slot_energy() {
 }
 
 #[test]
+fn redeal_keep_ranks_preserves_slot_enchants() {
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+    use sonettobuf::CardEnchant;
+
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let enchanted = vec![CardEnchant {
+        enchant_id: Some(10011),
+        duration: Some(1),
+        ..Default::default()
+    }];
+    let slot_one = CardInfo {
+        enchants: enchanted.clone(),
+        ..card(10, 31170111)
+    };
+    let slot_two = card(20, 30530168);
+    let mut manager = CardManager::new(vec![slot_one, slot_two]);
+    manager.set_catalog(catalog);
+
+    let redealt = manager
+        .execute_command(CardCommand::ApplyRedealKeepRanks(CardRedealKeepRanks {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60012, "RedealCardKeepStar2"),
+            },
+            replacements: vec![card(10, 30530167), card(20, 306601111)],
+        }))
+        .unwrap();
+
+    assert_eq!(redealt.kind, CardChangeKind::RedealtKeepRanks);
+    assert_eq!(redealt.after[0].enchants, enchanted);
+    assert!(redealt.after[1].enchants.is_empty());
+}
+
+#[test]
 fn is_redealable_excludes_precast_and_energy_cards() {
     crate::test_support::init_config();
     let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
