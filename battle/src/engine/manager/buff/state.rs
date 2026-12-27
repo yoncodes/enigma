@@ -74,32 +74,6 @@ impl BuffManager {
             .retain(|(_, act_id), _| *act_id != key.opcode);
     }
 
-    pub(crate) fn advance_active_act_values(
-        &mut self,
-        key: crate::engine::skill::rule::DefinitionKey,
-    ) {
-        let active_uids: Vec<i64> = self
-            .buffs
-            .iter()
-            .filter_map(|active| {
-                let buff_uid = active.buff.uid?;
-                active
-                    .definition
-                    .as_ref()?
-                    .features()
-                    .iter()
-                    .any(|feature| {
-                        feature.values.first().copied() == Some(key.opcode)
-                            && feature.act_type == key.type_name
-                    })
-                    .then_some(buff_uid)
-            })
-            .collect();
-        for buff_uid in active_uids {
-            *self.act_values.entry((buff_uid, key.opcode)).or_default() += 1;
-        }
-    }
-
     pub(super) fn plan_grant_values(
         &self,
         definition: &BuffDefinition,

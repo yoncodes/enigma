@@ -83,15 +83,26 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
         Some(&BattleEvent::Kind(EventKind::RoundEnd)),
     )
     .unwrap();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].source, BuffActFrameSource::Applier);
+    let RuleOp::RepeatPoison(scheduled) = &ops[0].op else {
+        panic!("expected RuleOp::RepeatPoison");
+    };
+    let expanded = super::expand_ops(
+        &managers,
+        &TargetPool::from_fight(&fight),
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        scheduled,
+    );
 
     let mut hits = Vec::new();
     let mut merge_flags = Vec::new();
-    for op in ops {
-        assert_eq!(op.source, BuffActFrameSource::Applier);
+    for op in expanded {
         let RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
             damage,
             merge_group,
-        })) = op.op
+        })) = op
         else {
             panic!("expected merged Poison HP settlement");
         };

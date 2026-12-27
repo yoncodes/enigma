@@ -967,6 +967,7 @@ pub(crate) fn execute_rule_op(
         | RuleOp::ApplyActionStartAttackAttribute { .. }
         | RuleOp::ConvertAndUse { .. }
         | RuleOp::ScheduledDot(_)
+        | RuleOp::RepeatPoison(_)
         | RuleOp::HeatScaleUseSkill(_) => Err(RuleExecutionError::UnexpectedSkill),
     }
 }

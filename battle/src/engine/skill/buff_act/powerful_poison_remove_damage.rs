@@ -53,7 +53,7 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
         {
             continue;
         }
-        let rounds_lasted = change.act_value.saturating_add(1);
+        let rounds_lasted = change.act_value;
         if let Some(op) = expiration_damage_op(
             context.managers,
             context.pool,
@@ -315,13 +315,13 @@ mod tests {
         let mut determinism = RoundDeterminism::default();
 
         // Seeded +500 flat ATK (Kakania Solace 30800111 767#500) on Ramona -> effective ATK = 2_500.
-        // act_value = 1 -> rounds_lasted = 2; 2_500 * 350% * 2 = 17_500.
+        // act_value = 2 (committed after 2 round-end settlements) -> 2_500 * 350% * 2 = 17_500.
         let event = BattleEvent::BuffsSettled(vec![
-            settled_powerful_poison(-5, 1105, 1, BuffExpiry::Duration(303)),
+            settled_powerful_poison(-5, 1105, 2, BuffExpiry::Duration(303)),
             // Ignored: wrong target, wrong act_id, non-duration removal.
-            settled_powerful_poison(-4, 1105, 1, BuffExpiry::Duration(303)),
-            settled_powerful_poison(-5, 803, 1, BuffExpiry::Duration(303)),
-            settled_powerful_poison(-5, 1105, 1, BuffExpiry::None),
+            settled_powerful_poison(-4, 1105, 2, BuffExpiry::Duration(303)),
+            settled_powerful_poison(-5, 803, 2, BuffExpiry::Duration(303)),
+            settled_powerful_poison(-5, 1105, 2, BuffExpiry::None),
         ]);
         let sub = subscriber(3_500, true);
         let mut paid_assist_grants = Vec::new();

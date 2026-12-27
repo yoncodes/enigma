@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::skill::buff_act::registry::{DEADLY_POISON_KEY, POWERFUL_POISON_KEY};
+use crate::engine::skill::buff_act::registry::DEADLY_POISON_KEY;
 use crate::engine::skill::rule::{ConfiguredRuleKey, DefinitionKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,7 +110,6 @@ impl BattleManagers {
         self.buff_act_fires.clear();
         self.battle_trigger.begin_round();
         self.buff.clear_act_values(DEADLY_POISON_KEY);
-        self.buff.advance_active_act_values(POWERFUL_POISON_KEY);
         self.buff.clear_triggered_buff_additions();
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();

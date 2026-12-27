@@ -46,6 +46,7 @@ pub fn run_command_group_as(
                 | RuleOp::SkillLifecycle(_)
                 | RuleOp::ConvertAndUse { .. }
                 | RuleOp::ScheduledDot(_)
+                | RuleOp::RepeatPoison(_)
                 | RuleOp::HeatScaleUseSkill(_)
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion

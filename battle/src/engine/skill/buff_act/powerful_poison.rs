@@ -9,6 +9,7 @@ use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     manager::{
         BattleManagers,
+        buff::{BuffAccumulateActValue, BuffCommand},
         hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
     },
     runtime::determinism::RoundDeterminism,
@@ -42,16 +43,32 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
     if !subscriber.owner_alive || context.managers.hp.current(subscriber.owner_uid) <= 0 {
         return Some(Vec::new());
     }
+    let origin = buff_act::command_origin(subscriber)?;
+    let rounds_lasted = context
+        .managers
+        .buff
+        .act_value(subscriber.buff_uid, subscriber.key.definition.opcode)
+        .saturating_add(1);
     let Some(damage_op) = settlement_damage_op(
         context.managers,
         context.pool,
         context.catalog,
         context.determinism,
         subscriber,
+        rounds_lasted,
     ) else {
         return Some(Vec::new());
     };
-    Some(vec![damage_op])
+    let increment_op = RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(
+        BuffAccumulateActValue {
+            origin,
+            target_uid: subscriber.owner_uid,
+            buff_uid: subscriber.buff_uid,
+            act_id: subscriber.key.definition.opcode,
+            delta: 1,
+        },
+    )));
+    Some(vec![increment_op, damage_op])
 }
 
 pub(crate) fn repeat_damage_op(
@@ -68,7 +85,17 @@ pub(crate) fn repeat_damage_op(
     {
         return None;
     }
-    settlement_damage_op(managers, pool, catalog, determinism, subscriber)
+    let rounds_lasted = managers
+        .buff
+        .act_value(subscriber.buff_uid, subscriber.key.definition.opcode);
+    settlement_damage_op(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        rounds_lasted,
+    )
 }
 
 fn settlement_damage_op(
@@ -77,6 +104,7 @@ fn settlement_damage_op(
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
+    rounds_lasted: i32,
 ) -> Option<RuleOp> {
     let [base_permille, bonus_permille] = subscriber.args.as_slice() else {
         return None;
@@ -101,10 +129,6 @@ fn settlement_damage_op(
     if base_amount <= 0 {
         return None;
     }
-    let rounds_lasted = managers
-        .buff
-        .act_value(subscriber.buff_uid, subscriber.key.definition.opcode)
-        .saturating_add(1);
     let resolve_rate = 1_000_i32.saturating_add(rounds_lasted.saturating_mul(*bonus_permille));
     let is_crit = poison_can_crit(managers, pool, source_uid)
         && determinism.roll_hidden_crit(
@@ -302,7 +326,21 @@ mod tests {
         let mut paid_assist_grants = Vec::new();
         let event = BattleEvent::Kind(EventKind::RoundEnd);
 
-        // Round 1 end: 1105 then 1110 both use rounds_lasted = 1 (1450 permille -> 8700).
+        // Round 1 end: 1110 BEFORE 1105 uses rounds_lasted = 0 (1000 permille -> 6000).
+        let repeat_r1_before = repeat_damage_op(
+            &managers,
+            &pool,
+            &effect_catalog,
+            &mut determinism,
+            &subscriber,
+        )
+        .unwrap();
+        assert!(matches!(
+            repeat_r1_before,
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 6_000
+        ));
+
+        // Round 1 end: 1105 increments act_value (0 -> 1) and resolves with rounds_lasted = 1 (1450 permille -> 8700).
         let ops_r1 = {
             let mut context = RuntimeContext {
                 managers: &managers,
@@ -315,15 +353,24 @@ mod tests {
             };
             rule_ops(&mut context).unwrap()
         };
-        assert_eq!(ops_r1.len(), 1);
+        assert_eq!(ops_r1.len(), 2);
+        let RuleOp::Command(BattleCommand::Buff(increment_r1)) = &ops_r1[0] else {
+            panic!(
+                "expected BuffCommand::AccumulateActValue, got {:?}",
+                ops_r1[0]
+            );
+        };
+        managers.execute_buff(increment_r1.clone()).unwrap();
+        assert_eq!(managers.buff.act_value(buff_uid, 1105), 1);
         assert!(matches!(
-            &ops_r1[0],
+            &ops_r1[1],
             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
                 if damage.amount == 8_700
                     && damage.hurt.buff_act_id == 1105
                     && damage.hurt.buff_uid == buff_uid
         ));
-        let repeat_r1 = repeat_damage_op(
+        // Round 1 end: 1110 AFTER 1105 uses committed rounds_lasted = 1 (1450 permille -> 8700).
+        let repeat_r1_after = repeat_damage_op(
             &managers,
             &pool,
             &effect_catalog,
@@ -332,15 +379,15 @@ mod tests {
         )
         .unwrap();
         assert!(matches!(
-            repeat_r1,
+            repeat_r1_after,
             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 8_700
         ));
 
-        // Advancing to Round 2 increments elapsed rounds for active PowerfulPoison buffs.
+        // Advancing to Round 2 does not pre-increment elapsed rounds before 1105 settles.
         managers.begin_reaction_round();
         assert_eq!(managers.buff.act_value(buff_uid, 1105), 1);
 
-        // Round 2 end: 1110 running BEFORE 1105 still gets rounds_lasted = 2 (1900 permille -> 11400).
+        // Round 2 end: 1110 running BEFORE 1105 still uses rounds_lasted = 1 (1450 permille -> 8700).
         let repeat_r2_before = repeat_damage_op(
             &managers,
             &pool,
@@ -351,7 +398,7 @@ mod tests {
         .unwrap();
         assert!(matches!(
             repeat_r2_before,
-            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 11_400
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 8_700
         ));
         let ops_r2 = {
             let mut context = RuntimeContext {
@@ -365,8 +412,17 @@ mod tests {
             };
             rule_ops(&mut context).unwrap()
         };
+        assert_eq!(ops_r2.len(), 2);
+        let RuleOp::Command(BattleCommand::Buff(increment_r2)) = &ops_r2[0] else {
+            panic!(
+                "expected BuffCommand::AccumulateActValue, got {:?}",
+                ops_r2[0]
+            );
+        };
+        managers.execute_buff(increment_r2.clone()).unwrap();
+        assert_eq!(managers.buff.act_value(buff_uid, 1105), 2);
         assert!(matches!(
-            &ops_r2[0],
+            &ops_r2[1],
             RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 11_400
         ));
     }
@@ -483,10 +539,10 @@ mod tests {
             rule_ops(&mut context).unwrap()
         };
 
-        let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(crit_dmg))) = &crit_ops[0] else {
+        let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(crit_dmg))) = &crit_ops[1] else {
             panic!("expected crit damage");
         };
-        let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(non_crit_dmg))) = &non_crit_ops[0]
+        let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(non_crit_dmg))) = &non_crit_ops[1]
         else {
             panic!("expected non-crit damage");
         };
