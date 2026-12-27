@@ -227,6 +227,15 @@ impl TargetResolver {
                     .collect(),
                 _ => pool.field_enemies(source_uid),
             };
+            let mut targets = targets;
+            if matches!(
+                rule,
+                TargetRule::RandomAllyByRng
+                    | TargetRule::RandomOtherAllyByRng
+                    | TargetRule::RandomEnemyByRng
+            ) {
+                targets.truncate(1);
+            }
             if !targets.is_empty()
                 && targets
                     .iter()

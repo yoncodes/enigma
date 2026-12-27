@@ -292,6 +292,17 @@ fn unselected_active_attack_draws_a_random_enemy_while_explicit_selection_stays_
     };
 
     assert_eq!(action(&mut recorded(), unselected), vec![-3]);
+    let mut expanded_capture = RoundDeterminism::default();
+    expanded_capture.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 370001002,
+        source_uid: 10,
+        target_code: 1,
+        targets: vec![-2, -3],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }]);
+    assert_eq!(action(&mut expanded_capture, unselected), vec![-2]);
     let mut unrecorded = RoundDeterminism::default();
     let mut expected_rng = RoundDeterminism::default();
     let expected_target = resolve_code(206, 10, &pool, &mut expected_rng);
