@@ -655,3 +655,57 @@ fn round_start_has_buff_18101_routes_at_priority_101_and_compiles_119401131() {
     assert!(catalog.issues(119401131).is_empty());
     assert_eq!(catalog.get(119401131).unwrap().slots.len(), 1);
 }
+
+#[test]
+fn round_start_ex_skill_level_expoint_and_buff_type_cap_routes_are_exact() {
+    for (opcode, type_name) in [
+        (751103, "ExSkillLevel"),
+        (89103, "ExpointMoreThan"),
+        (536103, "TypeIdBuffCountLessThan"),
+    ] {
+        let definition = find_key(opcode, type_name).unwrap();
+        assert_eq!(
+            definition.role,
+            ConditionRole::Setup {
+                stage: SetupStage::RoundStart,
+                priority: 1,
+            },
+            "opcode {opcode}"
+        );
+    }
+
+    assert_eq!(
+        parse(751103, "ExSkillLevel", &["0".into()]),
+        Some(ParsedConditionKind::ExSkillLevels(vec![0]))
+    );
+    assert_eq!(
+        parse(751103, "ExSkillLevel", &["3,4,5".into()]),
+        Some(ParsedConditionKind::ExSkillLevels(vec![3, 4, 5]))
+    );
+    assert_eq!(parse(751103, "ExSkillLevel", &["6".into()]), None);
+    assert!(parse(89103, "ExpointMoreThan", &["5".into()]).is_some());
+    assert_eq!(
+        parse(89103, "ExpointMoreThan", &["5".into()]),
+        parse(89210, "ExpointMoreThan", &["5".into()])
+    );
+    assert!(
+        parse(
+            536103,
+            "TypeIdBuffCountLessThan",
+            &["31110201".into(), "3".into()]
+        )
+        .is_some()
+    );
+    assert_eq!(
+        parse(
+            536103,
+            "TypeIdBuffCountLessThan",
+            &["31110201".into(), "3".into()]
+        ),
+        parse(
+            536208,
+            "TypeIdBuffCountLessThan",
+            &["31110201".into(), "3".into()]
+        )
+    );
+}

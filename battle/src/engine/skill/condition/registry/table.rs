@@ -185,6 +185,7 @@ condition_definitions! {
     [504102] "HasTypeIdBuffEqual" => buff::buff_type_equal, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [504208] "HasTypeIdBuffEqual" => buff::buff_type_equal, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [504301] "HasTypeIdBuffEqual" => buff::buff_type_equal, event_trigger(EventKind::SmallRoundEnd, None);
+    [536103] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, setup_route(SetupStage::RoundStart, 1, &[]);
     [536208] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [536201] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [536210] "TypeIdBuffCountLessThan" => buff::buff_type_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
@@ -462,6 +463,7 @@ condition_definitions! {
     [180102] "PowerCompare" => resource::power_compare, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [180104] "PowerCompare" => resource::power_compare, setup_route(SetupStage::RoundStart, 1, &[]);
     [180106] "PowerCompare" => resource::power_compare, setup_route(SetupStage::CardSetup, 0, &[]);
+    [89103] "ExpointMoreThan" => resource::ex_point_at_least, setup_route(SetupStage::RoundStart, 1, &[]);
     [89210] "ExpointMoreThan" => resource::ex_point_at_least, predicate(&[EventKind::ExPointChanged]);
     [89301] "ExpointMoreThan" => resource::ex_point_at_least, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [89304] "ExpointMoreThan" => resource::ex_point_at_least, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
@@ -561,6 +563,7 @@ condition_definitions! {
     [740203] "BloodPoolMax" => resource::blood_pool_max, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [751002] "ExSkillLevel" => target_identity::enter_fight_ex_skill_levels, setup_route(SetupStage::EnterFight, 0, &[]);
     [751101] "ExSkillLevel" => target_identity::ex_skill_level, predicate(&[]);
+    [751103] "ExSkillLevel" => target_identity::enter_fight_ex_skill_levels, setup_route(SetupStage::RoundStart, 1, &[]);
     [751104] "ExSkillLevel" => target_identity::ex_skill_level, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [751210] "ExSkillLevel" => target_identity::ex_skill_levels, predicate(&[]);
     [718212] "ActOrderRange" => act_order::range, event_trigger(EventKind::AllyAction, None);
