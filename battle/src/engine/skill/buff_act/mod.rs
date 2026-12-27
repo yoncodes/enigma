@@ -49,6 +49,7 @@ pub mod buff_round_add;
 pub mod bullet;
 pub mod burn_real_hurt_fix;
 pub mod butterfly_record_skill;
+pub mod card_area_red_or_blue;
 pub mod card_level_add;
 pub mod card_record;
 pub mod career_ratio_fix;

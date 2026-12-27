@@ -658,6 +658,10 @@ pub enum CardCommand {
         origin: CommandOrigin,
         upgrades: Vec<QueuedCardRankUp>,
     },
+    StampAreaRedOrBlue {
+        origin: CommandOrigin,
+        colors: Vec<(i32, i32)>,
+    },
     ChangeQueuedRanks {
         origin: CommandOrigin,
         changes: Vec<QueuedCardRankChange>,
@@ -762,6 +766,7 @@ pub enum CardChangeKind {
     HandLimitChanged,
     HandLimitCleared,
     QueuedRanksChanged,
+    AreaRedOrBlueStamped,
     HandRankChanged,
     DeckTopRanksChanged,
     ActionPhaseCompleted,
@@ -788,6 +793,7 @@ pub struct CardChanges {
     pub queued_use_card: Option<QueuedUseCard>,
     pub assist_action: Option<QueuedAssistAction>,
     pub rank_results: Vec<CardRankResult>,
+    pub area_cards: Vec<CardInfo>,
     pub consumed_indices: Vec<usize>,
     pub expired_indices: Vec<usize>,
     pub consumed_owner_uid: Option<i64>,

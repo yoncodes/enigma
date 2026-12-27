@@ -585,6 +585,21 @@ impl CardPacket {
         }
     }
 
+    pub fn to_card_area_red_or_blue(cards: Vec<CardInfo>) -> ActEffect {
+        ActEffect {
+            target_id: Some(0),
+            effect_type: Some(EffectType::Tocardarearedorblue as i32),
+            effect_num: Some(0),
+            config_effect: Some(0),
+            buff_act_id: Some(0),
+            reserve_id: Some(0),
+            card_info_list: cards.into_iter().map(wire_card).collect(),
+            team_type: Some(0),
+            effect_num1: Some(0),
+            ..Default::default()
+        }
+    }
+
     pub fn play_around_rank_change(
         change: &crate::engine::manager::card::CardRankChange,
     ) -> ActEffect {

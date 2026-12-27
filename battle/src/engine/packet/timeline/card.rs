@@ -207,6 +207,11 @@ pub(super) fn project_card(
                 })
                 .collect()
         }
+        CardChangeKind::AreaRedOrBlueStamped => {
+            vec![CardPacket::to_card_area_red_or_blue(
+                changes.area_cards.clone(),
+            )]
+        }
         CardChangeKind::QueuedRanksChanged => changes
             .rank_results
             .iter()

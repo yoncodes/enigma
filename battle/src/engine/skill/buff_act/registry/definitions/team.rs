@@ -103,6 +103,18 @@ buff_act_definitions! {
     (879, "EmitterCardAllocateChange") => EmitterCardAllocateChange, effect_time_subscription: false,
         supports: buff_act::emitter_card_allocate_change::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(879, "EmitterCardAllocateChange"), &[EffectType::None as i32]));
     (880, "EmitterDamageUp") => EmitterDamageUp, effect_time_subscription: false, state_consumer: true;
+    (896, "CardAreaRedOrBlue") => CardAreaRedOrBlue,
+        event: EventKind::ActionQueueSubmitted,
+        frame: IndependentEvent,
+        runtime: |context| buff_act::card_area_red_or_blue::rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::card_area_red_or_blue::supports,
+        parser: buff_act::card_area_red_or_blue::parse,
+        wire: (buff_act::wire::BuffActWireDefinition::new(
+            DefinitionKey::new(896, "CardAreaRedOrBlue"),
+            &[],
+            &[],
+            &[],
+        ));
     (897, "RedOrBlueCount") => RedOrBlueCount, source: Owner, actor: Team,
         runtime: |context| buff_act::red_or_blue_count::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::red_or_blue_count::supports,

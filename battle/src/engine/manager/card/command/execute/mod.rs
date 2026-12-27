@@ -158,6 +158,9 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::RewriteQueuedRanks { origin, upgrades } => {
             queue::rewrite_queued_ranks(manager, origin, upgrades)?
         }
+        CardCommand::StampAreaRedOrBlue { origin, colors } => {
+            queue::stamp_area_red_or_blue(manager, origin, colors)?
+        }
         CardCommand::ChangeQueuedRanks { origin, changes } => {
             queue::change_queued_ranks(manager, origin, changes)?
         }
@@ -229,6 +232,7 @@ impl CardChanges {
             queued_use_card: None,
             assist_action: None,
             rank_results: Vec::new(),
+            area_cards: Vec::new(),
             consumed_indices: Vec::new(),
             expired_indices: Vec::new(),
             consumed_owner_uid: None,

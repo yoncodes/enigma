@@ -264,6 +264,7 @@ pub enum BuffActKind {
     Rouge2AttrToRole,
     Rouge2RelicMight,
     Rouge2RevivalCoin,
+    CardAreaRedOrBlue,
     RedOrBlueCount,
     RealHarmFix,
     RealHarmSkillEffectFix,

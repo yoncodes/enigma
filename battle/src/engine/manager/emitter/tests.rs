@@ -99,6 +99,7 @@ fn queues_only_when_played_cards_produce_inspiration() {
         card_index: 1,
         history_index: 0,
         hand_index: None,
+        play_hand_position: None,
         hand_anchor: None,
         skill_id: 1,
         judged_rank: None,
