@@ -215,7 +215,7 @@ buff_act_definitions! {
     (1110, "SettleDotAndCostDotDuration") => RepeatPoison, event: EventKind::RoundEnd,
         scoped_runtime: buff_act::repeat_poison::rule_ops,
         supports: |args| matches!(args, [1, 1]), effect_route: (302, 0), description_required: true,
-        wire: (buff_act::wire::BuffActWireDefinition::add(
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(
             DefinitionKey::new(1110, "SettleDotAndCostDotDuration"),
             &[EffectType::None as i32],
         )
