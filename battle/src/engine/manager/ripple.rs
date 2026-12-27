@@ -25,7 +25,7 @@ pub(super) fn prepare(
     command: &mut hp::HpCommand,
 ) -> Result<Preparation, hp::HpCommandError> {
     let (target_uid, amount, has_other_mitigation, is_buff_loss) = match command {
-        hp::HpCommand::Damage(hit)
+        hp::HpCommand::Damage(hit) | hp::HpCommand::PreCappedMultiHitDamage(hit)
             if hit.hurt.damage_from == hp::HurtDamageFromType::Skill
                 && matches!(
                     hit.effect_kind,
@@ -40,12 +40,16 @@ pub(super) fn prepare(
                 false,
             )
         }
-        hp::HpCommand::Damage(hit) if is_proven_buff_genesis_dot(&hit.origin, hit.hurt) => (
-            hit.target_uid,
-            hit.amount,
-            other_mitigation(managers, hp, hit, target_count, shared_values, share_spent),
-            true,
-        ),
+        hp::HpCommand::Damage(hit) | hp::HpCommand::PreCappedMultiHitDamage(hit)
+            if is_proven_buff_genesis_dot(&hit.origin, hit.hurt) =>
+        {
+            (
+                hit.target_uid,
+                hit.amount,
+                other_mitigation(managers, hp, hit, target_count, shared_values, share_spent),
+                true,
+            )
+        }
         hp::HpCommand::Lose(loss) if is_proven_buff_genesis_dot_loss(loss) => (
             loss.target_uid,
             loss.amount,
@@ -73,7 +77,7 @@ pub(super) fn prepare(
         return Err(hp::HpCommandError::UnsupportedRippleInteraction(target_uid));
     }
     match command {
-        hp::HpCommand::Damage(hit) => {
+        hp::HpCommand::Damage(hit) | hp::HpCommand::PreCappedMultiHitDamage(hit) => {
             hit.amount = mitigation.damage;
             if hit.hurt.display_amount.is_some() {
                 hit.hurt.display_amount = Some(mitigation.damage);

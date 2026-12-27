@@ -158,7 +158,8 @@ impl BattleManagers {
         let split = match &mut command {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
-            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage) => {
                 let split = crate::engine::skill::buff_act::share_hurt::plan(
                     &self.buff,
                     hp,
@@ -214,7 +215,9 @@ impl BattleManagers {
             None
         };
         let mut leech = match command {
-            hp::HpCommand::Damage(damage) => damage.leech.map(|leech| (leech, damage)),
+            hp::HpCommand::Damage(damage) | hp::HpCommand::PreCappedMultiHitDamage(damage) => {
+                damage.leech.map(|leech| (leech, damage))
+            }
             _ => None,
         }
         .map(|(leech, damage)| {
@@ -270,7 +273,8 @@ impl BattleManagers {
             }
         }
         let mut foundation_counter = None;
-        if let hp::HpCommand::Damage(damage) = &mut command
+        if let hp::HpCommand::Damage(damage) | hp::HpCommand::PreCappedMultiHitDamage(damage) =
+            &mut command
             && matches!(
                 damage.effect_kind,
                 hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
@@ -284,6 +288,7 @@ impl BattleManagers {
         {
             let unsupported = share.is_some()
                 || damage_cap.is_some()
+                || self.damage_cap(hp, damage.target_uid).is_some()
                 || crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -320,7 +325,8 @@ impl BattleManagers {
         match &mut command {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
-            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -349,6 +355,7 @@ impl BattleManagers {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
             | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage)
                 if damage.amount > 0 =>
             {
                 self.team_shared_shield_for_hit(hp, damage.target_uid, target_count, shared_values)
@@ -362,6 +369,7 @@ impl BattleManagers {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
             | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage)
                 if damage.amount > 0 && damage.effect_kind != hp::DamageEffectKind::Avoided =>
             {
                 crate::engine::skill::buff_act::lost_hp_to_fake_hp::plan_damage(
@@ -375,7 +383,8 @@ impl BattleManagers {
         };
         let team_shared_buff = if let hp::HpCommand::Damage(damage)
         | hp::HpCommand::MergedDotDamage { damage, .. }
-        | hp::HpCommand::SettleAccumulatedDamage(damage) = command
+        | hp::HpCommand::SettleAccumulatedDamage(damage)
+        | hp::HpCommand::PreCappedMultiHitDamage(damage) = command
             && let Some(absorption) = team_shared.and_then(|plan| plan.absorption(damage.amount))
         {
             let plan = self.plan_team_shared_shield_absorption(absorption, damage.origin)?;
@@ -456,7 +465,9 @@ impl BattleManagers {
         if changes.shield_absorbed.is_none()
             && matches!(
                 command,
-                hp::HpCommand::Damage(_) | hp::HpCommand::MergedDotDamage { .. }
+                hp::HpCommand::Damage(_)
+                    | hp::HpCommand::MergedDotDamage { .. }
+                    | hp::HpCommand::PreCappedMultiHitDamage(_)
             )
             && let Some(buff_uid) = self.buff.shield_carrier_uid(changes.target_uid)
         {
@@ -562,6 +573,7 @@ impl BattleManagers {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
             | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage)
                 if matches!(
                     damage.effect_kind,
                     hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
@@ -678,7 +690,7 @@ impl BattleManagers {
         }
     }
 
-    pub(super) fn damage_cap(&self, hp: &HpManager, target_uid: i64) -> Option<i32> {
+    pub(crate) fn damage_cap(&self, hp: &HpManager, target_uid: i64) -> Option<i32> {
         self.buff
             .active_features(hp)
             .iter()

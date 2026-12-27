@@ -10,7 +10,7 @@ use crate::engine::{
 };
 
 pub(crate) fn route(managers: &BattleManagers, command: &mut HpCommand) -> Option<HpCommand> {
-    let HpCommand::Damage(damage) = command else {
+    let (HpCommand::Damage(damage) | HpCommand::PreCappedMultiHitDamage(damage)) = command else {
         return None;
     };
     if damage.amount <= 0

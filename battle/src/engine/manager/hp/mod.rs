@@ -305,6 +305,7 @@ pub enum HpCommand {
         merge_group: u64,
     },
     SettleAccumulatedDamage(HpDamage),
+    PreCappedMultiHitDamage(HpDamage),
     Lose(HpLoss),
     MergedDotLoss {
         loss: HpLoss,

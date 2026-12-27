@@ -140,7 +140,8 @@ impl HpBatchStepper {
                 let target_count = match command {
                     HpCommand::Damage(damage)
                     | HpCommand::MergedDotDamage { damage, .. }
-                    | HpCommand::SettleAccumulatedDamage(damage) => managers
+                    | HpCommand::SettleAccumulatedDamage(damage)
+                    | HpCommand::PreCappedMultiHitDamage(damage) => managers
                         .entity
                         .team_type(damage.target_uid)
                         .and_then(|team| self.targets_by_team.get(&team))
@@ -174,11 +175,14 @@ fn collect_targets_by_team(
     for command in parts.iter().flat_map(BatchPart::commands) {
         if let HpCommand::Damage(damage)
         | HpCommand::MergedDotDamage { damage, .. }
-        | HpCommand::SettleAccumulatedDamage(damage) = command
+        | HpCommand::SettleAccumulatedDamage(damage)
+        | HpCommand::PreCappedMultiHitDamage(damage) = command
             && damage.amount > 0
             && (!matches!(
                 command,
-                HpCommand::Damage(_) | HpCommand::MergedDotDamage { .. }
+                HpCommand::Damage(_)
+                    | HpCommand::MergedDotDamage { .. }
+                    | HpCommand::PreCappedMultiHitDamage(_)
             ) || crate::engine::skill::buff_act::fixed_hurt::amount(
                 &managers.buff,
                 &managers.hp,
@@ -268,7 +272,8 @@ impl BattleManagers {
                 let target_count = match command {
                     HpCommand::Damage(damage)
                     | HpCommand::MergedDotDamage { damage, .. }
-                    | HpCommand::SettleAccumulatedDamage(damage) => self
+                    | HpCommand::SettleAccumulatedDamage(damage)
+                    | HpCommand::PreCappedMultiHitDamage(damage) => self
                         .entity
                         .team_type(damage.target_uid)
                         .and_then(|team| targets_by_team.get(&team))
@@ -299,7 +304,8 @@ fn target(command: HpCommand) -> i64 {
     match command {
         HpCommand::Damage(value)
         | HpCommand::MergedDotDamage { damage: value, .. }
-        | HpCommand::SettleAccumulatedDamage(value) => value.target_uid,
+        | HpCommand::SettleAccumulatedDamage(value)
+        | HpCommand::PreCappedMultiHitDamage(value) => value.target_uid,
         HpCommand::Lose(value)
         | HpCommand::MergedDotLoss { loss: value, .. }
         | HpCommand::DeadlyPoisonLoss { loss: value, .. }

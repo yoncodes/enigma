@@ -19,7 +19,9 @@ pub fn supports(args: &[i32]) -> bool {
 
 pub fn resolve_command(buffs: &BuffManager, hp: &HpManager, mut command: HpCommand) -> HpCommand {
     let damage = match &mut command {
-        HpCommand::Damage(damage) | HpCommand::MergedDotDamage { damage, .. } => {
+        HpCommand::Damage(damage)
+        | HpCommand::MergedDotDamage { damage, .. }
+        | HpCommand::PreCappedMultiHitDamage(damage) => {
             Some((damage.target_uid, &mut damage.amount, damage.leech.as_mut()))
         }
         HpCommand::Lose(loss)

@@ -76,7 +76,8 @@ impl HpManager {
         match command {
             HpCommand::Damage(value)
             | HpCommand::MergedDotDamage { damage: value, .. }
-            | HpCommand::SettleAccumulatedDamage(value) => {
+            | HpCommand::SettleAccumulatedDamage(value)
+            | HpCommand::PreCappedMultiHitDamage(value) => {
                 let hurt_merge_flag = match command {
                     HpCommand::MergedDotDamage { merge_group, .. } => {
                         self.hurt_merge_flag_for_group(merge_group)
@@ -237,7 +238,9 @@ impl HpManager {
         let after = self.current(target_uid);
         if before > 0 && after == 0 {
             let damage = match command {
-                HpCommand::Damage(hit) => hit.hurt.damage_from == HurtDamageFromType::Skill,
+                HpCommand::Damage(hit) | HpCommand::PreCappedMultiHitDamage(hit) => {
+                    hit.hurt.damage_from == HurtDamageFromType::Skill
+                }
                 HpCommand::OriginDamage(_) => true,
                 _ => false,
             };
@@ -268,7 +271,9 @@ impl HpManager {
                 && (changes.damage.is_some() || changes.hp.and_then(|change| change.hurt).is_some())
             {
                 let credited_damage = match command {
-                    HpCommand::Damage(hit) | HpCommand::MergedDotDamage { damage: hit, .. }
+                    HpCommand::Damage(hit)
+                    | HpCommand::MergedDotDamage { damage: hit, .. }
+                    | HpCommand::PreCappedMultiHitDamage(hit)
                         if !split && loss_limit.is_none() && changes.caused_death() =>
                     {
                         i64::from(hit.amount)
@@ -290,7 +295,8 @@ impl HpManager {
         match command {
             HpCommand::Damage(value)
             | HpCommand::MergedDotDamage { damage: value, .. }
-            | HpCommand::SettleAccumulatedDamage(value) => (
+            | HpCommand::SettleAccumulatedDamage(value)
+            | HpCommand::PreCappedMultiHitDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,

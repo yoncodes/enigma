@@ -113,7 +113,7 @@ fn configured_channel_points_drive_random_mass_damage_and_heal() {
         commands
             .iter()
             .map(|command| match command {
-                HpCommand::Damage(damage) => damage.amount,
+                HpCommand::PreCappedMultiHitDamage(damage) => damage.amount,
                 _ => 0,
             })
             .sum::<i32>(),
@@ -219,4 +219,114 @@ fn seeded_skill_target_choice_drives_random_hit_sequence() {
         })
         .collect::<Vec<_>>();
     assert_eq!(random_targets, vec![-2, -1, -2]);
+}
+
+#[test]
+fn damage_not_more_than_caps_each_nuo_di_ka_hit_not_the_aggregate() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    defense: Some(0),
+                    mdefense: Some(0),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(30_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(30_000),
+                    defense: Some(0),
+                    mdefense: Some(0),
+                    ..Default::default()
+                }),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(5230193),
+                    from_uid: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .nuo_di_ka
+        .execute(NuoDiKaCommand::Set {
+            owner_uid: 10,
+            points: 4,
+            bloodtithe_consumed: 8,
+            max_points: 30,
+        })
+        .unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60209, "NuoDiKaDamage"),
+        vec![31200135, 1000, 31200132, 1000, 100],
+        Vec::new(),
+    );
+    let ops = emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31200173,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+        Some(crate::engine::skill::effect::catalog::global()),
+    )
+    .unwrap();
+
+    // 5230193 caps each single damage instance at 10% of 30,000 = 3,000.
+    // Raw hits are 3,500 (random x4) and 5,000 (mass x1), each clamped to 3,000 -> 15,000 total.
+    let per_hit_amounts: Vec<i32> = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::NuoDiKaHit(hit) => Some(hit.amount),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(per_hit_amounts, vec![3_000, 3_000, 3_000, 3_000, 3_000]);
+
+    let batch = ops
+        .into_iter()
+        .find_map(|op| match op {
+            RuleOp::Command(BattleCommand::HpBatch(commands)) => Some(commands),
+            _ => None,
+        })
+        .expect("expected aggregated HP batch");
+    assert_eq!(batch.len(), 1);
+    assert!(matches!(
+        batch[0],
+        HpCommand::PreCappedMultiHitDamage(HpDamage { amount: 15_000, .. })
+    ));
+    let changes = managers.execute_hp_batch(batch).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].hp.map(|hp| hp.delta), Some(-15_000));
+    assert_eq!(managers.hp.current(-1), 15_000);
 }
