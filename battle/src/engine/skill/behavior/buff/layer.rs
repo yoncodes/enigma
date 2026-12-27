@@ -146,21 +146,22 @@ pub(super) fn add_buff_by_layer_range_ops(
                 .buff
                 .has_buff_id_or_type(context.target_uid, **buff_id)
         })
-        .map(|buff_id| BuffSelector::IdOrType(*buff_id))
+        .map(|buff_id| BuffRemoveSelector::IdOrType(*buff_id))
         .collect::<Vec<_>>();
-    if !active.is_empty() {
-        return Some(vec![RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::Replace(BuffReplace {
-                origin,
-                source_uid: context.source_uid,
-                target_uid: context.target_uid,
-                sources: active,
-                replacement_id_or_type: selected,
-            }),
-        ))]);
-    }
-    Some(vec![RuleOp::Command(BattleCommand::Buff(
-        BuffCommand::Grant(BuffGrant {
+    let mut ops = active
+        .into_iter()
+        .map(|selector| {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+                BuffRemove {
+                    origin,
+                    target_uid: context.target_uid,
+                    selector,
+                },
+            )))
+        })
+        .collect::<Vec<_>>();
+    ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+        BuffGrant {
             origin,
             source_uid: context.source_uid,
             target_uid: context.target_uid,
@@ -168,8 +169,9 @@ pub(super) fn add_buff_by_layer_range_ops(
             amount: None,
             occurrences: 1,
             child_uid_reservations: 0,
-        }),
-    ))])
+        },
+    ))));
+    Some(ops)
 }
 
 pub(super) fn consume_buff_layer_and_team_grant_ops(
@@ -227,6 +229,67 @@ pub(super) fn consume_buff_layer_and_team_grant_ops(
         })))
     }));
     Some(ops)
+}
+
+pub(in crate::engine::skill::behavior) fn supports_consume_buff_add_buff_limit(
+    behavior: &ParsedBehavior,
+) -> bool {
+    let exact_shape =
+        behavior.raw_args.is_empty() && behavior.args.len() == 5 || behavior.raw_args.len() == 5;
+    exact_shape && behavior.args.len() == 5 && behavior.args.iter().all(|value| *value > 0)
+}
+
+pub(super) fn consume_buff_add_buff_limit_ops(
+    context: &BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+) -> Option<Vec<RuleOp>> {
+    let [
+        consume_buff_id,
+        consume_cost,
+        grant_buff_id,
+        grant_layers,
+        max_times,
+    ] = behavior.args.as_slice()
+    else {
+        return None;
+    };
+    if *consume_buff_id <= 0
+        || *consume_cost <= 0
+        || *grant_buff_id <= 0
+        || *grant_layers <= 0
+        || *max_times <= 0
+    {
+        return None;
+    }
+    let available = context
+        .managers
+        .buff
+        .buff_id_or_type_amount(context.target_uid, *consume_buff_id);
+    let times = (available / *consume_cost).min(*max_times);
+    if times <= 0 {
+        return Some(Vec::new());
+    }
+    let consumed = times.checked_mul(*consume_cost)?;
+    let granted = times.checked_mul(*grant_layers)?;
+    let origin = super::command_origin(behavior)?;
+    Some(vec![
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
+            origin,
+            target_uid: context.target_uid,
+            selector: BuffSelector::IdOrType(*consume_buff_id),
+            amount: consumed,
+            depleted: DepletedBuff::RemoveWithZeroLayer,
+        }))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: context.source_uid,
+            target_uid: context.target_uid,
+            buff_id: *grant_buff_id,
+            amount: Some(granted),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))),
+    ])
 }
 
 pub(super) fn add_buff_from_enemy_burn_ops(

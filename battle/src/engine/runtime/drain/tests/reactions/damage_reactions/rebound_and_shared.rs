@@ -51,6 +51,7 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
         amount: 1_000,
         resolved_damage: 1_000,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         typed_attack: None,
@@ -80,7 +81,6 @@ fn damage_based_rebound_routes_once_and_removes_the_counter() {
             ancestor_reactive_skills: &[],
         },
         ReactionSelection {
-            include_attack_consumption: false,
             execute_unscoped_after_action: true,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
             owner_uids: None,
@@ -174,6 +174,7 @@ fn hurt_skill_reactions_are_once_per_attacked_owner_per_action() {
             amount: 100,
             resolved_damage: 100,
             shield_absorbed: 0,
+            is_crit: false,
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
             typed_attack: None,
@@ -205,7 +206,6 @@ fn hurt_skill_reactions_are_once_per_attacked_owner_per_action() {
             ancestor_reactive_skills: &[],
         },
         ReactionSelection {
-            include_attack_consumption: false,
             execute_unscoped_after_action: true,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
             owner_uids: None,
@@ -297,6 +297,7 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
                 amount: 100,
                 resolved_damage: 100,
                 shield_absorbed: 0,
+                is_crit: false,
                 career_restraint: false,
                 damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
                 typed_attack: None,
@@ -342,7 +343,6 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
             ancestor_reactive_skills: &[],
         },
         ReactionSelection {
-            include_attack_consumption: true,
             execute_unscoped_after_action: true,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
             owner_uids: None,
@@ -370,7 +370,6 @@ fn shared_damage_subscription_carries_event_batch_ownership() {
             ancestor_reactive_skills: &[],
         },
         ReactionSelection {
-            include_attack_consumption: true,
             execute_unscoped_after_action: true,
             publication_phase: crate::engine::event::subscription::PublicationPhase::AfterPublish,
             owner_uids: None,

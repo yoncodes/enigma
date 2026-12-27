@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn forbid_discards_support_cards_but_preserves_locked_cards() {
+fn forbid_queues_and_invalidates_support_cards_but_preserves_locked_cards() {
     init_config();
     assert!(buff_act::registry::has_destination(406, "Forbid", &[]));
     assert_eq!(
@@ -154,13 +154,22 @@ fn forbid_discards_support_cards_but_preserves_locked_cards() {
             .iter()
             .all(|card| card.skill_id == Some(200))
     );
-    assert_eq!(managers.ex_point.get(10), 0);
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
-    assert_eq!(steps.len(), 1);
     assert_eq!(
         steps[0].act_effect[0].effect_type,
-        Some(sonettobuf::effect_type_enum::EffectType::Cardspush as i32)
+        Some(sonettobuf::effect_type_enum::EffectType::Usecards as i32)
     );
+    assert!(steps.iter().any(|step| {
+        step.from_id == Some(10)
+            && step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
+                    && effect.effect_num == Some(1)
+                    && effect.config_effect == Some(0)
+                    && effect.team_type == Some(1)
+            })
+    }));
+    assert!(!steps.iter().any(|step| step.act_id == Some(100)));
 
     run_player_commands(
         BattleAccess::new(
@@ -423,4 +432,273 @@ fn sleep_blocks_every_active_card_action() {
         10,
         100,
     ));
+}
+
+#[test]
+fn control_blocked_player_cards_queue_in_usecards_and_emit_card_invalid() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ex_point: Some(5),
+                    ex_skill: Some(308801322),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(4072),
+                        from_uid: Some(-1),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ex_point_type: Some(1),
+                    buffs: vec![BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(4031),
+                        from_uid: Some(-1),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(12),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![
+                CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(308801322),
+                    ..Default::default()
+                },
+                CardInfo {
+                    uid: Some(11),
+                    skill_id: Some(31200231),
+                    ..Default::default()
+                },
+                CardInfo {
+                    uid: Some(12),
+                    skill_id: Some(31260121),
+                    ..Default::default()
+                },
+            ],
+            draw_pile: Vec::new(),
+            deck_num: 16,
+        }))
+        .unwrap();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [308801322, 31200231, 31260121], []);
+
+    let result = run_player_commands(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(-1),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(11),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(-1),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+        ],
+        1,
+        crate::engine::manager::emitter::UID,
+    )
+    .unwrap();
+
+    // Sealed ultimate (10) is NOT restored to hand and keeps its 5 Moxie;
+    // sleeping card (11) is consumed without Moxie gain.
+    assert!(managers.card.hand().is_empty());
+    assert_eq!(managers.ex_point.get(10), 5);
+    assert_eq!(managers.ex_point.get(11), 0);
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let use_cards = steps[0]
+        .act_effect
+        .iter()
+        .find(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Usecards as i32)
+        })
+        .expect("all three submitted cards must be queued in USECARDS");
+    let queued_skills: Vec<Option<i32>> = use_cards
+        .card_info_list
+        .iter()
+        .map(|card| card.skill_id)
+        .collect();
+    assert_eq!(
+        queued_skills,
+        vec![Some(308801322), Some(31200231), Some(31260121)]
+    );
+    assert!(!steps.iter().any(|step| {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32)
+        })
+    }));
+    let invalids: Vec<(Option<i64>, Option<i32>, Option<i32>)> = steps
+        .iter()
+        .flat_map(|step| {
+            step.act_effect.iter().filter_map(move |effect| {
+                (effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32))
+                .then_some((step.from_id, effect.effect_num, effect.config_effect))
+            })
+        })
+        .collect();
+    assert_eq!(
+        invalids,
+        vec![(Some(10), Some(1), Some(0)), (Some(11), Some(2), Some(0))]
+    );
+    let cast_step = steps
+        .iter()
+        .find(|step| step.act_id == Some(31260121))
+        .expect("third card executes normally after earlier blocked cards");
+    assert_eq!(cast_step.card_index, Some(3));
+}
+
+#[test]
+fn cleansing_control_buff_before_execution_unblocks_later_queued_card() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(4031),
+                        from_uid: Some(-1),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![
+                CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(30010101),
+                    ..Default::default()
+                },
+                CardInfo {
+                    uid: Some(11),
+                    skill_id: Some(31260121),
+                    ..Default::default()
+                },
+            ],
+            draw_pile: Vec::new(),
+            deck_num: 16,
+        }))
+        .unwrap();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30010101, 31260121], []);
+
+    let result = run_player_commands(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(11),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(-1),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+        ],
+        1,
+        crate::engine::manager::emitter::UID,
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_active_buff_id(11, 4031));
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert!(!steps.iter().any(|step| {
+        step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
+        })
+    }));
+    let cast_step = steps
+        .iter()
+        .find(|step| step.act_id == Some(31260121))
+        .expect("cleansed ally's queued card must execute normally");
+    assert_eq!(cast_step.card_index, Some(2));
 }

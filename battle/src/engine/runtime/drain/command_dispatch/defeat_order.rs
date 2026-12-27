@@ -11,8 +11,7 @@ use crate::engine::{
 pub(super) fn is_direct_attack_batch(op: &RuleOp) -> bool {
     matches!(op, RuleOp::Command(BattleCommand::HpBatch(commands))
     if commands.len() > 1 && commands.iter().all(|command| {
-        matches!(command, HpCommand::Damage(hit) if hit.hurt.damage_from == HurtDamageFromType::Skill
-            && hit.leech.is_none_or(|leech| leech.amount(leech.hit_amount) == 0))
+        matches!(command, HpCommand::Damage(hit) if hit.hurt.damage_from == HurtDamageFromType::Skill)
     }))
 }
 
@@ -24,7 +23,12 @@ pub(super) fn direct_batch(
     let RuleOutcome::HpBatch(hits) = outcome else {
         return None;
     };
-    if hits.iter().any(|hit| hit.changes.shared_hurt.is_some()) {
+    if hits.iter().any(|hit| {
+        hit.changes
+            .shared_hurt
+            .as_ref()
+            .is_some_and(|shared| !shared.shares.is_empty())
+    }) {
         return None;
     }
     let deaths = hits

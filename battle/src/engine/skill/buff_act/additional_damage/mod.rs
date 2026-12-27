@@ -149,7 +149,11 @@ pub fn active_features(
         .buff
         .active_features(&managers.hp)
         .into_iter()
-        .filter(|feature| feature.owner_uid == source_uid)
+        .filter(|feature| {
+            feature.owner_uid == source_uid
+                && super::feature_kind(feature)
+                    != Some(super::registry::BuffActKind::AttrOnlyCalDamageReplaceAttrAdCreator)
+        })
         .filter_map(|feature| resolve(&feature).map(|spec| (feature, spec)))
         .collect::<Vec<_>>();
 

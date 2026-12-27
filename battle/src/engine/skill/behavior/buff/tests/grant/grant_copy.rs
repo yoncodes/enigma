@@ -470,12 +470,15 @@ fn layer_range_replaces_the_selected_buff_too() {
     )
     .unwrap();
 
-    let [RuleOp::Command(BattleCommand::Buff(BuffCommand::Replace(replace)))] = ops.as_slice()
+    let [
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))),
+    ] = ops.as_slice()
     else {
-        panic!("expected one atomic replacement");
+        panic!("expected remove-then-grant sequence");
     };
-    assert_eq!(replace.sources, vec![BuffSelector::IdOrType(31050142)]);
-    assert_eq!(replace.replacement_id_or_type, 31050142);
+    assert_eq!(remove.selector, BuffRemoveSelector::IdOrType(31050142));
+    assert_eq!(grant.buff_id, 31050142);
 }
 
 #[test]

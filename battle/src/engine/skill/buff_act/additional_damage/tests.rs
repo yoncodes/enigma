@@ -93,3 +93,32 @@ fn additional_damage_uses_its_exact_replacement_buff() {
         })
     );
 }
+
+#[test]
+fn active_features_excludes_cast_local_attack_replacement_buffs() {
+    crate::test_support::init_config();
+    let managers = BattleManagers::seeded(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(15_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(15_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(1),
+                    buff_id: Some(308801711),
+                    from_uid: Some(1),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    assert!(active_features(&managers, 1).is_empty());
+}

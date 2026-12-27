@@ -41,7 +41,10 @@ fn tutorial_without_scripted_cards_uses_the_normal_opening() {
 
     let round = runtime.start_round(Some(determinism)).unwrap();
 
-    assert!(!runtime.determinism.has_queued_card_draw());
+    // Opening-deal seeds are cleared after opening setup, then episode 10002's
+    // configured refill_cards ("100102#1|100101#1|100101#1|100102#2") are queued
+    // for round 1's refill.
+    assert!(runtime.determinism.has_queued_card_draw());
     let push = runtime.card_info_push();
     // Captured episode 10002 deals 7 and composes to a 5-card hand.
     assert_eq!(round.team_a_cards1.len(), 7);

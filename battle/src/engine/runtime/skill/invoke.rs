@@ -18,7 +18,10 @@ pub enum SkillOpTrigger {
     Setup { stage: SetupStage, priority: i32 },
 }
 
-pub(super) fn resource_event(event: &BattleEvent) -> Option<ResourceEvent> {
+pub(super) fn resource_event(
+    event: &BattleEvent,
+    managers: &crate::engine::manager::BattleManagers,
+) -> Option<ResourceEvent> {
     match event {
         BattleEvent::ExPointChanged(change) => Some(ResourceEvent::ExPoint {
             target_uid: change.target_uid,
@@ -37,6 +40,32 @@ pub(super) fn resource_event(event: &BattleEvent) -> Option<ResourceEvent> {
             activation_cost: change.activation_cost,
             spent: change.spent,
         }),
+        BattleEvent::SkillAction(action)
+            if action.mode == crate::engine::skill::action::SkillExecutionMode::Device =>
+        {
+            let activation = managers
+                .conduit
+                .active_activation(action.source_uid, action.skill_id)?;
+            Some(ResourceEvent::Conduit {
+                target_uid: activation.source_uid,
+                power_id: activation.power_id,
+                activation_cost: activation.activation_cost,
+                spent: activation.spent,
+            })
+        }
+        BattleEvent::AllyAction(action)
+            if action.mode == crate::engine::skill::action::SkillExecutionMode::Device =>
+        {
+            let activation = managers
+                .conduit
+                .active_activation(action.source_uid, action.skill_id)?;
+            Some(ResourceEvent::Conduit {
+                target_uid: activation.source_uid,
+                power_id: activation.power_id,
+                activation_cost: activation.activation_cost,
+                spent: activation.spent,
+            })
+        }
         _ => None,
     }
 }
@@ -103,6 +132,7 @@ pub(super) fn apply_event_context(
     context.action_hit_target_count =
         active_skill_hit_targets(event).map(|targets| targets.len() as i32);
     context.main_burn_overflow = 0;
+    context.action_order = 0;
     if let Some(action) = event.skill_action_event() {
         context.main_burn_overflow =
             crate::engine::skill::action::main_burn_overflow(&action.buff_additions);
@@ -110,9 +140,27 @@ pub(super) fn apply_event_context(
         context.active_skill_id = action.skill_id;
         context.active_skill_source_uid = action.source_uid;
         context.active_skill_slot = action.skill_slot;
+        context.action_order = managers
+            .action_order
+            .order_for(
+                action.source_uid,
+                action.skill_id,
+                action.card_index,
+                action.mode,
+            )
+            .unwrap_or_default();
         context.active_skill_is_attack = action.is_attack;
         context.active_attack_afflatus = action.attack_afflatus;
         context.active_skill_rank = action.rank;
+        context.judged_skill_rank = (action.rank == 0)
+            .then(|| {
+                crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                    managers,
+                    action.source_uid,
+                    action.skill_id,
+                )
+            })
+            .flatten();
         context.active_skill_type = action.skill_type;
         context.damage_target_count_kind = action.skill_type;
         context.active_skill_effect_tag = action.effect_tag;
@@ -139,7 +187,10 @@ pub(super) fn apply_event_context(
             context.runtime_target_uid = change.target_uid;
             context.added_buff_id = change.buff_id;
             context.added_buff_type_id = catalog.buff_type_id(change.buff_id);
-            context.added_buff_amount = (change.after_amount - change.before_amount).max(0);
+            context.added_buff_amount = change
+                .added_totals
+                .map(|totals| totals.added_amount)
+                .unwrap_or_else(|| (change.after_amount - change.before_amount).max(0));
             context.added_buff_type_total =
                 change.added_totals.map(|totals| totals.owner_type_total);
             context.added_buff_owner_total = change.added_totals.map(|totals| totals.owner_total);
@@ -157,6 +208,7 @@ pub(super) fn apply_event_context(
         BattleEvent::BuffRemoved(change) => {
             context.runtime_target_uid = change.target_uid;
             context.removed_buff_id = change.buff_id;
+            context.removed_buff_type_id = catalog.buff_type_id(change.buff_id);
             context.removed_buff_target_uid = change.target_uid;
             context.removed_buff_duration_expired = change.expiry.expired();
         }
@@ -190,6 +242,10 @@ pub(super) fn apply_event_context(
         BattleEvent::HpLost { target_uid, .. }
         | BattleEvent::HpHealed { target_uid, .. }
         | BattleEvent::AttackAvoided { target_uid, .. } => context.runtime_target_uid = *target_uid,
+        BattleEvent::HealResolved(heal) => {
+            context.runtime_target_uid = heal.target_uid;
+            context.heal_from_buff = heal.from_buff;
+        }
         BattleEvent::ToughnessBroken {
             target_uid,
             target_defeated,
@@ -204,6 +260,7 @@ pub(super) fn apply_event_context(
             context.hit_source_uid = hit.source_uid;
             context.hit_target_uid = hit.target_uid;
             context.hit_resolved_damage = hit.resolved_damage;
+            context.action_crit_count = i32::from(hit.is_crit);
             context.hit_career_restraint = Some(hit.career_restraint);
             context.hit_damage_from = Some(hit.damage_from);
             context.damage_shared_uid = if hit.received_share_count > 0 {
@@ -241,6 +298,7 @@ pub(super) fn apply_event_context(
         BattleEvent::ExPointChanged(change) | BattleEvent::ExPointOverflow(change) => {
             context.runtime_target_uid = change.target_uid;
             context.ex_point_changed_uid = change.target_uid;
+            context.ex_point_kind = change.kind.as_wire();
             context.ex_point_delta = change.applied_delta;
             context.additional_moxie = change.applied_delta.max(0);
         }
@@ -302,9 +360,9 @@ pub(super) fn apply_event_context(
         | BattleEvent::ActionQueueCommitted { .. }
         | BattleEvent::EmptyActionAreaResolving { .. }
         | BattleEvent::PlayerActionsResolved { .. }
-        | BattleEvent::HealResolved(_)
         | BattleEvent::UltimateMoxiePaid(_)
         | BattleEvent::BuffsSettled(_)
+        | BattleEvent::PostSettlement(_)
         | BattleEvent::AfterSideFinalExpiry(_)
         | BattleEvent::CardChanged(_)
         | BattleEvent::FieldTransferred { .. }
@@ -312,10 +370,22 @@ pub(super) fn apply_event_context(
         | BattleEvent::BloodtitheChanged { .. }
         | BattleEvent::QteRoundEnter { .. }
         | BattleEvent::QteRoundExit { .. }
+        | BattleEvent::PositionChanged(_)
         | BattleEvent::Kind(_) => {}
         BattleEvent::SkillEffectStarted(_)
         | BattleEvent::SkillEffectsPrepared(_)
         | BattleEvent::SkillAction(_) => unreachable!(),
-        BattleEvent::AllyAction(action) => action.apply_context(context),
+        BattleEvent::AllyAction(action) => {
+            action.apply_context(context);
+            context.action_order = managers
+                .action_order
+                .order_for(
+                    action.source_uid,
+                    action.skill_id,
+                    action.card_index,
+                    action.mode,
+                )
+                .unwrap_or_default();
+        }
     }
 }

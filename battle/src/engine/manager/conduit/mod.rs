@@ -302,6 +302,17 @@ pub struct ConduitManager {
 }
 
 impl ConduitManager {
+    pub(crate) fn active_activation(
+        &self,
+        source_uid: i64,
+        skill_id: i32,
+    ) -> Option<crate::engine::event::payload::ConduitActivatedEvent> {
+        self.pending_activations
+            .get(&(source_uid, skill_id))
+            .filter(|pending| pending.cost_committed && pending.event.activation_cost > 0)
+            .map(|pending| pending.event)
+    }
+
     pub fn initialization_commands(&self) -> Vec<ConduitCommand> {
         self.areas
             .iter()

@@ -9,6 +9,7 @@ fn active_skill_attribution_keeps_passive_healing_separate() {
             target_uid: 10,
             amount: 100,
             cast,
+            from_buff: false,
         })
     };
     let passive = heal(Some(HealCast::Passive));

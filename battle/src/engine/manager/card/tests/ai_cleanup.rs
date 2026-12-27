@@ -33,7 +33,7 @@ fn defender_reserve_cleanup_composes_only_surviving_cards() {
     assert_eq!(first.composed_owners, [12]);
     assert_eq!(
         manager
-            .ai_queue()
+            .ai_hand()
             .iter()
             .map(|card| card.skill_id)
             .collect::<Vec<_>>(),
@@ -42,6 +42,11 @@ fn defender_reserve_cleanup_composes_only_surviving_cards() {
     let second = manager.execute_command(removal(10)).unwrap();
     assert_eq!(second.owner_removal.unwrap().owner_uid, 10);
     assert!(second.composed_owners.is_empty());
-    assert_eq!(manager.ai_queue().len(), 1);
-    assert_eq!(manager.ai_queue()[0].skill_id, Some(301));
+    assert_eq!(manager.ai_hand().len(), 1);
+    assert_eq!(manager.ai_hand()[0].skill_id, Some(301));
+    assert_eq!(
+        manager.ai_queue().len(),
+        6,
+        "committed ai_queue stays intact for CARDINVALID resolution on the defender turn"
+    );
 }

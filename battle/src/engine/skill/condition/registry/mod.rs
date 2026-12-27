@@ -37,16 +37,16 @@ use metadata::{
 };
 
 pub use metadata::{
-    actions_only, after_action, after_field_level_skill, after_shared_hit, after_skill,
-    ally_action_buff_grant, ally_of_attacked_target_observes, attack_only, attack_target_observes,
-    attacked_skills, battle_rule_after_shared_hit, before_publish, child_targets_event,
-    companion_setup, condition_target_observes, definition, event_target_observes, event_trigger,
+    actions_only, active_actions_only, after_action, after_field_level_skill, after_shared_hit,
+    after_skill, ally_action_buff_grant, attack_only, attack_target_observes, attacked_skills,
+    battle_rule_after_shared_hit, before_publish, child_targets_event, companion_setup,
+    condition_target_observes, definition, event_target_observes, event_trigger,
     filters_behavior_targets, hp_thresholds, in_causing_frame, in_event_sibling_frame,
     in_independent_frame, in_shared_independent_frame, incoming_attack_modifier,
     initial_critical_follow_up, late_ally_action, latest_holder_grant,
     matching_buff_act_owns_behavior, once_per_action, once_per_event_batch,
     opening_buff_maintenance, opening_owner_both_sides, opposing_array_setup,
-    opposing_team_observes, predicate, psychube_after_action,
+    opposing_team_observes, orders_behavior_targets, predicate, psychube_after_action,
     psychube_requires_synchronization_damage, reaction_targets_causing_frame,
     reaction_targets_event, reaction_targets_event_source, reaction_targets_owner,
     reaction_targets_owner_on_side, reactivates_on, reads_action_start,
@@ -55,13 +55,13 @@ pub use metadata::{
     uses_event_subject, uses_hit_targets,
 };
 use metadata::{
-    after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain, cast_psychube,
-    enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card, moxie_spend_targets,
-    opens_field_level_grant, per_owned_passive_v7, phased_predicate, qualifies_driver,
-    reads_psychube_target_at_action_start, released_target_hit, requires_behaviors,
-    requires_event_driver, self_origin_damage_targets, shares_limit_with_equal_threshold,
-    shows_empty_cast, strict_arguments, team_buff_layer_reward, timed_array_deployment,
-    uses_inherited_skill_targets, with_attacker_setup_override, with_defender_companion_setup,
+    after_each_hit, after_hit_observers, after_settlement, behavior_trigger, bloodtithe_gain,
+    cast_psychube, enemy_buff_family_self_grant, group_reaction_v7, late_round_start_card,
+    moxie_spend_targets, opens_field_level_grant, per_owned_passive_v7, phased_predicate,
+    qualifies_driver, reads_psychube_target_at_action_start, released_target_hit,
+    requires_behaviors, requires_event_driver, self_origin_damage_targets, shows_empty_cast,
+    strict_arguments, team_buff_layer_reward, timed_array_deployment, uses_inherited_skill_targets,
+    with_attacker_setup_override, with_defender_companion_setup,
 };
 pub use table::DEFINITIONS;
 pub(crate) use table::*;
@@ -273,7 +273,6 @@ pub enum SkillActionObserver {
     AttackTarget,
     Team,
     OpposingTeam,
-    AllyOfAttackedTarget,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -287,6 +286,7 @@ pub enum SkillActionTriggerPolicy {
     Default,
     AttackOnly,
     ActionsOnly,
+    ActiveActionsOnly,
     SkipEnergyCards,
     InitialCriticalFollowUp,
     PsychubeRequiresSynchronizationDamage,
@@ -305,6 +305,7 @@ pub enum ReactionTimingPolicy {
     Fixed(ReactionTiming),
     AfterFieldLevelSkill,
     CastPsychube,
+    PsychubeAfterActionV6,
     ReceivedTargetCount,
     ByPassiveSource {
         psychube: ReactionTiming,
@@ -319,6 +320,10 @@ impl ReactionTimingPolicy {
             Self::Fixed(timing) => timing,
             Self::AfterFieldLevelSkill => ReactionTiming::Immediate,
             Self::CastPsychube => ReactionTiming::AfterSkill,
+            Self::PsychubeAfterActionV6 => match source {
+                PassiveSourceKind::Psychube => ReactionTiming::AfterAction,
+                _ => ReactionTiming::Immediate,
+            },
             Self::ReceivedTargetCount => ReactionTiming::AfterSharedHit,
             Self::ByPassiveSource {
                 psychube,
@@ -337,9 +342,16 @@ impl ReactionTimingPolicy {
         source: PassiveSourceKind,
         slot: Option<&SkillEffectSlot>,
         condition: DefinitionKey,
+        version: crate::engine::fight::versions::FightVersion,
     ) -> ReactionTiming {
         match self {
             Self::CastPsychube => psychube_cast::resolve(source, slot, condition),
+            Self::PsychubeAfterActionV6 => match (version, source) {
+                (crate::engine::fight::versions::FightVersion::V6, PassiveSourceKind::Psychube) => {
+                    ReactionTiming::AfterAction
+                }
+                _ => ReactionTiming::Immediate,
+            },
             Self::ReceivedTargetCount => received_target_count::resolve(slot),
             _ => self.resolve(source),
         }
@@ -352,6 +364,7 @@ impl SkillActionTriggerPolicy {
             Self::Default
             | Self::AttackOnly
             | Self::ActionsOnly
+            | Self::ActiveActionsOnly
             | Self::SkipEnergyCards
             | Self::PsychubeRequiresSynchronizationDamage => None,
             Self::InitialCriticalFollowUp => Some(extra::ExtraSkillKind::FollowUp),
@@ -369,6 +382,9 @@ impl SkillActionTriggerPolicy {
         match self {
             Self::AttackOnly => !is_attack,
             Self::ActionsOnly => !reacts_to_own_cast && !mode.completes_action(),
+            Self::ActiveActionsOnly => {
+                mode != crate::engine::skill::action::SkillExecutionMode::Active
+            }
             Self::SkipEnergyCards => {
                 mode == crate::engine::skill::action::SkillExecutionMode::DeviceCard
             }
@@ -422,7 +438,6 @@ pub struct ConditionDefinition {
     pub reaction_frame_target: ReactionFrameTarget,
     pub reaction_frame_scope: ReactionFrameScope,
     pub shows_empty_cast: bool,
-    pub shares_limit_with_equal_threshold: bool,
     pub opens_field_level_grant: bool,
     pub skill_action_observer: SkillActionObserver,
     pub skill_action_trigger: SkillActionTriggerPolicy,
@@ -500,7 +515,6 @@ pub struct ConditionMetadata {
     pub reaction_frame_target: ReactionFrameTarget,
     pub reaction_frame_scope: ReactionFrameScope,
     pub shows_empty_cast: bool,
-    pub shares_limit_with_equal_threshold: bool,
     pub opens_field_level_grant: bool,
     pub skill_action_observer: SkillActionObserver,
     pub skill_action_trigger: SkillActionTriggerPolicy,
@@ -550,10 +564,19 @@ pub fn definitions() -> impl Iterator<Item = &'static ConditionDefinition> {
     DEFINITIONS.iter()
 }
 
-pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorTargetOrder> {
+pub fn conditions_filter_behavior_targets(conditions: &[ParsedCondition]) -> bool {
     super::query::find(conditions, &|condition| {
         find_key(condition.opcode, &condition.type_name)
             .is_some_and(|definition| definition.filters_behavior_targets)
+    })
+    .is_some()
+}
+
+pub fn behavior_target_order(conditions: &[ParsedCondition]) -> Option<BehaviorTargetOrder> {
+    super::query::find(conditions, &|condition| {
+        find_key(condition.opcode, &condition.type_name).is_some_and(|definition| {
+            definition.behavior_target_order != BehaviorTargetOrder::Resolved
+        })
     })
     .and_then(|condition| find_key(condition.opcode, &condition.type_name))
     .map(|definition| definition.behavior_target_order)

@@ -270,6 +270,52 @@ pub(super) fn drain_group_event_at(
     Ok(result)
 }
 
+pub(in crate::engine::runtime) fn run_round_start_loss_split(
+    battle: BattleAccess<'_>,
+    lane: ReactionLane,
+    owner_uids: Option<&[i64]>,
+    cleanup_owner: DefenderCardCleanupOwner,
+) -> Result<super::super::round_start_loss::SplitRoundStartLoss, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let event = BattleEvent::RoundStart;
+    let mut frames = Vec::new();
+    let scope = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+    let current_pool = subscriber_view(pool, managers, &event);
+    let mut reactions = dispatch_reactions(
+        &current_pool,
+        managers,
+        catalog,
+        determinism,
+        ReactionDispatch {
+            frame: ReactionFrame {
+                parent_path: Some(&scope),
+                ..ReactionFrame::for_event(&event)
+            },
+            lane: Some(lane),
+            owner_uids,
+            execute_unscoped_after_action: context.current_round > 0,
+            ..ReactionDispatch::for_event(&event)
+        },
+        None,
+    )?;
+    reactions.assign_subscriber_death_groups(None);
+    let mut queue = reactions.into_ordered().into();
+    let mut split = super::super::round_start_loss::run_split(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &mut queue,
+        frames,
+        cleanup_owner,
+    )?;
+    split.losses.events.insert(0, event);
+    Ok(split)
+}
+
 fn drain_group_event_lane(
     battle: BattleAccess<'_>,
     event: &BattleEvent,
@@ -308,13 +354,10 @@ fn drain_group_event_lane(
     let mut queue = reactions.into_ordered().into();
     if matches!(event, BattleEvent::RoundStart) && lane.batches_round_start_losses() {
         return super::super::round_start_loss::run(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
+            BattleAccess::new(managers, pool, catalog, determinism, context),
             &mut queue,
             frames,
+            cleanup_owner,
         );
     }
     drain_queue(

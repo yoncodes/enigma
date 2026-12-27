@@ -338,6 +338,7 @@ impl BuffManager {
         self.added_by_owner_type.clear();
         self.added_by_team.clear();
         self.added_history.clear();
+        self.triggered_buff_additions.clear();
         self.act_states.clear();
         self.act_values.clear();
         self.grant_values.clear();
@@ -720,6 +721,11 @@ impl BuffManager {
     fn seed_team(&mut self, team: &FightTeam, fallback_team_type: i32) {
         for entity in &team.entitys {
             self.seed_entity(entity, fallback_team_type, true);
+        }
+        for entity in &team.sp_entitys {
+            if crate::engine::manager::entity::is_combatant_sp_supporter(entity) {
+                self.seed_entity(entity, fallback_team_type, true);
+            }
         }
         for entity in &team.sub_entitys {
             self.seed_entity(entity, fallback_team_type, false);

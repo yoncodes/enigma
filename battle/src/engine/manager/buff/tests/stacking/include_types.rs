@@ -1,0 +1,362 @@
+use super::*;
+
+#[test]
+fn include_type_four_stores_one_timed_copy_per_buff_id() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(30600101).expect("timed attribute definition");
+
+    assert_eq!(policy.storage, BuffStorage::Single);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::ReplaceExisting);
+}
+
+#[test]
+fn include_type_five_uses_one_permanent_mechanic_carrier() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(31050145).expect("force-field carrier definition");
+
+    assert_eq!(policy.storage, BuffStorage::Single);
+    assert_eq!(policy.match_existing, ExistingBuffMatch::SameId);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::ReplaceExisting);
+    assert_eq!(policy.uid.allocation, UidAllocationPolicy::Normal);
+    assert!(policy.unresolved_include_entries.is_empty());
+}
+
+#[test]
+fn shared_type_family_replaces_the_resident_variant() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+
+    let first = manager.add_replacing_excluded(&hp, 10, 10, 400401, 0);
+    let first_uid = first.added.expect("rank-one family member").buff.uid;
+    let second = manager.add_replacing_excluded(&hp, 10, 10, 400403, 0);
+    let second_uid = second
+        .added
+        .as_ref()
+        .expect("rank-two family member")
+        .buff
+        .uid;
+
+    let policy = BuffPolicy::for_buff_id(400403).unwrap();
+    assert!(policy.unresolved_include_entries.is_empty());
+    assert_eq!(policy.storage, BuffStorage::Single);
+    assert_eq!(policy.match_existing, ExistingBuffMatch::SharedTypeFamily);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::ReplaceExisting);
+    assert_eq!(second.removed.len(), 1);
+    assert_eq!(second.removed[0].buff.buff_id, Some(400401));
+    assert_eq!(second.removed[0].buff.uid, first_uid);
+    assert_ne!(second_uid, first_uid);
+    assert_eq!(
+        manager
+            .active_for(10)
+            .filter_map(|buff| buff.buff_id)
+            .collect::<Vec<_>>(),
+        vec![400403]
+    );
+}
+
+#[test]
+fn replace_rank_type_rule_replaces_only_the_held_rank_of_its_type() {
+    use crate::engine::entity::attr::AttrId;
+
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let low_atk = 31460111;
+    let high_atk = 31460113;
+    let hp_up = 31460121;
+    manager.add_replacing_excluded(&hp, 10, 10, hp_up, 0);
+    manager.add_replacing_excluded(&hp, 11, 11, high_atk, 0);
+    let low_uid = manager
+        .add_replacing_excluded(&hp, 10, 10, low_atk, 0)
+        .added
+        .unwrap()
+        .buff
+        .uid;
+    let raised = manager.add_replacing_excluded(&hp, 10, 10, high_atk, 0);
+    assert_eq!(raised.removed.len(), 1);
+    assert_eq!(raised.removed[0].buff.uid, low_uid);
+    assert_eq!(raised.added.as_ref().unwrap().buff.duration, Some(3));
+    assert_eq!(manager.attribute_delta(10, AttrId::Attack), 140);
+    let lowered = manager.add_replacing_excluded(&hp, 10, 10, low_atk, 0);
+    assert_eq!(lowered.removed.len(), 1);
+    assert_eq!(lowered.removed[0].buff.uid, raised.added.unwrap().buff.uid);
+    assert_eq!(manager.attribute_delta(10, AttrId::Attack), 120);
+    assert!(!manager.has_buff_id(10, high_atk));
+    assert!(manager.has_buff_id(10, hp_up));
+    assert!(manager.has_buff_id(11, high_atk));
+    let raised_hp = manager.add_replacing_excluded(&hp, 10, 10, 31460122, 0);
+    assert_eq!(raised_hp.removed.len(), 1);
+    assert!(!manager.has_buff_id(10, hp_up));
+    assert!(manager.has_buff_id(10, 31460122));
+
+    let tier2_uid = manager
+        .add_replacing_excluded(&hp, 11, 10, 116400011, 0)
+        .added
+        .unwrap()
+        .buff
+        .uid;
+    let tier3 = manager.add_replacing_excluded(&hp, 10, 10, 116400012, 0);
+    assert_eq!(tier3.removed.len(), 1);
+    assert_eq!(tier3.removed[0].buff.uid, tier2_uid);
+    assert!(!manager.has_buff_id(10, 116400011));
+    assert!(manager.has_buff_id(10, 116400012));
+    assert_eq!(manager.attribute_delta(10, AttrId::IncantationMight), 300);
+
+    manager.add_replacing_excluded(&hp, 10, 10, 215033301, 0);
+    let plumage = manager.add_replacing_excluded(&hp, 10, 10, 8290506, 0);
+    assert!(plumage.removed.is_empty());
+    assert!(manager.has_buff_id(10, 215033301));
+    assert!(manager.has_buff_id(10, 8290506));
+}
+
+#[test]
+fn critical_rate_rank_replaces_timed_grants_on_the_holder() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.add_replacing_excluded(&hp, 10, 10, 117371063, 0);
+    manager.add_replacing_excluded(&hp, 11, 20, 30630112, 0);
+    let mut previous = manager
+        .add_replacing_excluded(&hp, 11, 10, 30630112, 0)
+        .added
+        .unwrap()
+        .buff;
+
+    for (source, buff_id) in [(12, 400702), (11, 30630112), (12, 30950151)] {
+        let change = manager.add_replacing_excluded(&hp, source, 10, buff_id, 0);
+        assert_eq!(change.removed.len(), 1);
+        assert_eq!(change.removed[0].buff.uid, previous.uid);
+        assert!(manager.snapshot(10, previous.uid.unwrap()).is_none());
+        let added = change.added.unwrap().buff;
+        assert_eq!(added.buff_id, Some(buff_id));
+        assert_eq!(added.from_uid, Some(source));
+        assert_ne!(added.uid, previous.uid);
+        previous = added;
+    }
+
+    assert!(manager.has_buff_id(10, 117371063));
+    assert!(manager.has_buff_id(20, 30630112));
+}
+
+#[test]
+fn include_type_four_replaces_a_timed_damage_reduction_rank() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let previous = manager
+        .add_replacing_excluded(&hp, 11, 10, 400402, 0)
+        .added
+        .unwrap()
+        .buff;
+
+    let replacement = manager.add_replacing_excluded(&hp, 12, 10, 500304, 0);
+
+    assert_eq!(replacement.removed.len(), 1);
+    assert_eq!(replacement.removed[0].buff.uid, previous.uid);
+    let added = replacement.added.unwrap().buff;
+    assert_eq!(added.buff_id, Some(500304));
+    assert_eq!(added.duration, Some(1));
+    assert_ne!(added.uid, previous.uid);
+}
+
+#[test]
+fn include_type_four_rank_keeps_a_counted_buff_of_the_same_type() {
+    init_config();
+    let counted = 63013521;
+    let timed = 600801;
+    let counted_policy = BuffPolicy::for_buff_id(counted).unwrap();
+    let timed_policy = BuffPolicy::for_buff_id(timed).unwrap();
+    assert_eq!(
+        counted_policy.effective_type_id,
+        timed_policy.effective_type_id
+    );
+    assert_eq!(counted_policy.storage, BuffStorage::Counted);
+    assert_eq!(
+        timed_policy.match_existing,
+        ExistingBuffMatch::SameTimedType
+    );
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    manager.add_replacing_excluded(&hp, 10, 10, counted, 0);
+    let addition = manager.add_replacing_excluded(&hp, 10, 10, timed, 0);
+
+    assert!(addition.removed.is_empty());
+    assert!(manager.has_buff_id(10, counted));
+    assert!(manager.has_buff_id(10, timed));
+}
+
+#[test]
+fn include_type_four_regrant_replaces_the_held_copy_from_any_source() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    // Corrode 420404 (other source) and DMG Taken Reduction Up 31430171 (same source) are bare
+    // include type 4; live deletes the held copy and adds a new UID on each re-grant.
+    for (buff_id, first_source, next_source) in [(420404, 11, 12), (31430171, 11, 11)] {
+        let first = manager
+            .add_replacing_excluded(&hp, first_source, 10, buff_id, 0)
+            .added
+            .unwrap()
+            .buff;
+        let next = manager.add_replacing_excluded(&hp, next_source, 10, buff_id, 0);
+        assert_eq!(next.removed.len(), 1, "{buff_id}");
+        assert_eq!(next.removed[0].buff.uid, first.uid);
+        assert!(manager.snapshot(10, first.uid.unwrap()).is_none());
+
+        let added = next.added.unwrap().buff;
+        assert_ne!(added.uid, first.uid);
+        assert_eq!(added.from_uid, Some(next_source));
+        assert_eq!(manager.buff_id_amount(10, buff_id), 1);
+    }
+}
+
+#[test]
+fn include_type_seventeen_stores_capped_separate_counter_instances() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(23390015).expect("Manifest Dream counter definition");
+
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::AddSeparateCopy);
+    assert_eq!(policy.instance_limit, Some(3));
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    for _ in 0..3 {
+        let change = manager.add_replacing_excluded(&hp, -99999, -99999, 23390015, 0);
+        assert!(change.added.is_some());
+    }
+    let capped = manager.add_replacing_excluded(&hp, -99999, -99999, 23390015, 0);
+
+    assert_eq!(manager.active_for(-99999).count(), 3);
+    assert_eq!(manager.buff_type_amount(-99999, 23390015), 3);
+    assert!(capped.added.is_none());
+    assert!(capped.refreshed.is_empty());
+    assert!(capped.removed.is_empty());
+    assert!(capped.rejected.is_none());
+}
+
+#[test]
+fn include_type_fourteen_keeps_each_stack_as_a_capped_copy() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(11410011).expect("Poison Feather definition");
+
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::AddSeparateCopy);
+    assert_eq!(policy.instance_limit, Some(2));
+    assert!(super::super::grants_stacks_as_copies(11410011));
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    for _ in 0..2 {
+        let change = manager.add_replacing_excluded(&hp, -1, -1, 11410011, 0);
+        let added = change.added.expect("a fresh copy below the cap");
+        assert_eq!(added.buff.layer.unwrap_or_default(), 0);
+    }
+    let capped = manager.add_replacing_excluded(&hp, -1, -1, 11410011, 0);
+
+    assert_eq!(manager.active_for(-1).count(), 2);
+    assert!(capped.added.is_none());
+    assert!(capped.refreshed.is_empty());
+    assert_eq!(manager.buff_id_amount(-1, 11410011), 2);
+    assert_eq!(manager.buff_type_layer(-1, 11410011), 2);
+    assert_eq!(
+        manager.attribute_delta(-1, crate::engine::entity::attr::AttrId::DmgTakenReduction),
+        200
+    );
+}
+
+#[test]
+fn capped_include_fourteen_grant_still_spends_a_normal_uid() {
+    init_config();
+    let hp = HpManager::default();
+    let next_uid = |refused: bool| {
+        let mut manager = BuffManager::default();
+        for _ in 0..2 {
+            manager.add_replacing_excluded(&hp, -1, -1, 11410011, 0);
+        }
+        if refused {
+            assert!(
+                manager
+                    .add_replacing_excluded(&hp, -1, -1, 11410011, 0)
+                    .added
+                    .is_none()
+            );
+        }
+        manager
+            .add_replacing_excluded(&hp, -2, -1, 304, 0)
+            .added
+            .and_then(|added| added.buff.uid)
+            .unwrap()
+    };
+
+    assert_eq!(next_uid(true), next_uid(false) + 2);
+}
+
+#[test]
+fn value_bearing_type_seven_evicts_the_oldest_same_type_instance() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(6200501).expect("Incantation Might definition");
+
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::AddSeparateCopy);
+    assert_eq!(policy.same_type_capacity, Some(10));
+    assert!(policy.unresolved_include_entries.is_empty());
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let definition = BuffDefinition::get(6200501).expect("shared type definition");
+    manager.buffs.push(ActiveBuff {
+        owner_uid: 10,
+        team_type: 1,
+        type_id: definition.effective_type_id(),
+        definition: Some(definition),
+        fanout_emitter_uid: None,
+        fanout_carrier_uid: None,
+        array_owner: None,
+        effective: true,
+        moxie_field: None,
+        buff: BuffInfo {
+            buff_id: Some(6200599),
+            uid: Some(1),
+            ..Default::default()
+        },
+    });
+    for _ in 0..9 {
+        let change = manager.add_replacing_excluded(&hp, 10, 10, 6200501, 0);
+        change.added.expect("same-type instance");
+    }
+
+    let overflow = manager.add_replacing_excluded(&hp, 10, 10, 6200501, 0);
+
+    assert_eq!(manager.buff_type_amount(10, 6200501), 10);
+    assert_eq!(overflow.removed.len(), 1);
+    assert_eq!(overflow.removed[0].buff.buff_id, Some(6200599));
+    assert_eq!(overflow.removed[0].buff.uid, Some(1));
+    assert_eq!(
+        overflow.removed[0].delete_reason,
+        Some(BuffDeleteReason::Overflow)
+    );
+    assert!(overflow.added.is_some());
+}
+
+#[test]
+fn include_type_eight_keeps_the_first_same_type_variant() {
+    init_config();
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+
+    let first = manager.add_replacing_excluded(&hp, 10, 10, 500101, 0);
+    let first_uid = first.added.expect("rank-one variant").buff.uid;
+    let second = manager.add_replacing_excluded(&hp, 10, 10, 500102, 0);
+
+    assert!(second.added.is_none());
+    assert!(second.refreshed.is_empty());
+    assert!(second.removed.is_empty());
+    assert!(second.rejected.is_none());
+    let active = manager.active_for(10).collect::<Vec<_>>();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].buff_id, Some(500101));
+    assert_eq!(active[0].uid, first_uid);
+}

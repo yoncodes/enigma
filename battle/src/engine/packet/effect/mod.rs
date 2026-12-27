@@ -18,7 +18,7 @@ use crate::engine::{
         eureka::EurekaApplyResult,
         ex_point::ExPointApplyResult,
         hp::{DamageRecord, HpChange, HurtDamageFromType, HurtInfoData},
-        summon::{SummonApplyResult, summoned_lane},
+        summon::SummonApplyResult,
     },
     mechanic::magic_circle::MagicCircleApplyResult,
 };
@@ -31,6 +31,7 @@ pub struct EffectPacket;
 
 pub(crate) enum CardRemoval {
     Standard,
+    DeviceRemove,
     Hedone,
 }
 
@@ -65,6 +66,7 @@ impl EffectPacket {
             effect_num: Some(marker.effect_num),
             effect_num1: marker.effect_num1,
             config_effect: Some(marker.config_effect),
+            buff_act_id: marker.buff_act_id,
             reserve_id: marker.reserve_id,
             reserve_str: marker.reserve_str,
             ..Default::default()
@@ -99,8 +101,17 @@ impl EffectPacket {
     }
 
     pub(crate) fn card_remove(indices: &[usize], removal: CardRemoval) -> ActEffect {
+        Self::card_remove_for_team(indices, removal, 1)
+    }
+
+    pub(crate) fn card_remove_for_team(
+        indices: &[usize],
+        removal: CardRemoval,
+        team_type: i32,
+    ) -> ActEffect {
         let remove_type = match removal {
             CardRemoval::Standard => 0,
+            CardRemoval::DeviceRemove => 1,
             CardRemoval::Hedone => 2,
         };
         ActEffect {
@@ -117,7 +128,7 @@ impl EffectPacket {
                     .collect::<Vec<_>>()
                     .join("#"),
             ),
-            team_type: Some(1),
+            team_type: Some(team_type),
             effect_num1: Some(0),
             ..Default::default()
         }

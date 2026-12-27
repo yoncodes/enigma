@@ -72,7 +72,14 @@ pub(super) fn project_card(
         | CardChangeKind::PostActionRefillStarted
         | CardChangeKind::AssistActionQueued => Vec::new(),
         CardChangeKind::AiQueueRefreshed => Vec::new(),
-        CardChangeKind::AiQueueSet | CardChangeKind::AiCastRecorded => Vec::new(),
+        CardChangeKind::AiQueueSet
+        | CardChangeKind::AiQueueHeadConsumed
+        | CardChangeKind::AiCastRecorded
+        | CardChangeKind::AiHandDealt
+        | CardChangeKind::AiHandComposed
+        | CardChangeKind::AiQueueSlotsCommitted
+        | CardChangeKind::AiPlayedCardsSettled
+        | CardChangeKind::AiHandRefilled => Vec::new(),
         CardChangeKind::TeamCardsSet => Vec::new(),
         CardChangeKind::OwnerSkillsReplaced | CardChangeKind::UpgradeSkillsReplaced => {
             let Some(entity) = changes.entity.as_ref() else {
@@ -124,6 +131,7 @@ pub(super) fn project_card(
                 )
             })
             .collect(),
+        CardChangeKind::HeroCardAppended => Vec::new(),
         CardChangeKind::InitialSovereignBoost => {
             let boost = changes
                 .sovereign_boost
@@ -276,7 +284,11 @@ pub(super) fn project_card(
         },
         CardChangeKind::GeneratedAdded
         | CardChangeKind::OwnedGeneratedAdded
+        | CardChangeKind::Skill3Added
         | CardChangeKind::TuningRemoved
+        | CardChangeKind::DeviceCardDiscarded
+        | CardChangeKind::DeviceDiscardCardAdded
+        | CardChangeKind::UnreadyUltimateRemoved
         | CardChangeKind::TuningPrecastAdded
         | CardChangeKind::SovereignInserted => changes
             .operation
@@ -351,6 +363,12 @@ pub(super) fn project_card(
             temporary.config_effect = Some(config_effect);
             vec![added, temporary]
         }
+        CardChangeKind::PrecastTemporaryAdded => changes
+            .operation
+            .clone()
+            .map(CardPacket::from_change)
+            .into_iter()
+            .collect(),
         CardChangeKind::TemporaryAdded | CardChangeKind::TemporaryChanged => {
             let operation = changes
                 .operation

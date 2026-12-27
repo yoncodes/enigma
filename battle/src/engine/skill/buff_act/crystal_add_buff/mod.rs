@@ -21,7 +21,8 @@ pub fn rule_ops(
     let BattleEvent::SkillAction(action) = event else {
         return None;
     };
-    if action.phase != SkillPhase::AfterDamage
+    if !feature.owner_alive
+        || action.phase != SkillPhase::AfterDamage
         || feature.key.event != crate::engine::event::kind::EventKind::SkillAction
         || !action.is_attack
     {

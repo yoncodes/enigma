@@ -4,7 +4,7 @@ use crate::engine::{
         action::SkillStart,
         behavior::BehaviorOpContext,
         condition::registry::OWNER_DEATH_EVENT_KEY,
-        effect::SkillEffectSlot,
+        effect::{SkillEffectCatalog, SkillEffectSlot},
         rule::output::RuleOp,
         target::{request::SOURCE_TARGET_CODE, targets_enemy},
     },
@@ -14,6 +14,7 @@ use super::direct;
 
 pub(super) fn cast(
     context: &BehaviorOpContext<'_>,
+    catalog: &SkillEffectCatalog,
     slot: &SkillEffectSlot,
     skill_id: i32,
     target: i64,
@@ -30,7 +31,7 @@ pub(super) fn cast(
     {
         return None;
     }
-    let mut counter = direct::invocation(context, skill_id, target);
+    let mut counter = direct::invocation(context, Some(catalog), skill_id, target);
     counter.start = SkillStart::Immediate;
     Some(RuleOp::Skill(counter))
 }

@@ -191,7 +191,11 @@ fn critical_damage_settles_the_mitigated_remainder_through_shield_and_hp() {
     let hurt = hp.hurt.unwrap();
     assert_eq!(hp.delta, -1_127);
     assert_eq!(hp.display_amount, Some(1_127));
-    assert_eq!(hurt.display_amount, Some(2_127));
+    assert_eq!(hurt.display_amount, Some(1_127));
+    assert_eq!(
+        crate::engine::packet::timeline::projected_hurt_display_amount(&changes),
+        Some(2_127)
+    );
     assert_eq!(hurt.reduce_hp, -1_127);
     assert!(hurt.is_crit);
 }

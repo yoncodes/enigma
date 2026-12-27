@@ -277,6 +277,7 @@ fn earlier_reward_group_finishes_before_the_next_reward() {
                     before_amount: total - 5,
                     after_amount: total,
                     added_totals: Some(crate::engine::event::payload::BuffAddedTotals {
+                        added_amount: 5,
                         owner_total: total,
                         team_total: None,
                         owner_type_total: total,

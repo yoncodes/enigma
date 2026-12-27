@@ -438,3 +438,63 @@ fn shield_counter_needs_the_carrier_holder_shield() {
         [(-5, TRENCH_DEFENSE), (-3, FIREPOWER)]
     );
 }
+
+#[test]
+fn shield_counter_does_not_reenter_from_nested_enemy_attack() {
+    let (mut managers, pool, mut catalog) = setup(vec![501]);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(
+            BehaviorSpec::new(50008, "DirectUseSkill"),
+            vec![TRENCH_DEFENSE],
+            Vec::new(),
+        ),
+        TargetRequest {
+            code: 206,
+            raw: Vec::new(),
+        },
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 22209,
+        type_name: "BeAttacked".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(22209, "BeAttacked", &[])
+            .expect("registered BeAttacked condition"),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    slot.condition_target = TargetRequest {
+        code: 103,
+        raw: Vec::new(),
+    };
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 501,
+        slots: vec![slot],
+    });
+
+    let result = execute(
+        &mut managers,
+        &pool,
+        &catalog,
+        [cast(-5, TRENCH_DEFENSE, SkillExecutionMode::Active)],
+    );
+    // Initial TRENCH_DEFENSE hits 2 shielded allies -> 2 TEMPERING counters.
+    // Each TEMPERING triggers -5's BeAttacked -> TRENCH_DEFENSE hitting 2 shielded allies
+    // inside the active BeatBackByCounter group, which must not earn re-entrant counters.
+    assert_eq!(
+        completed_actions(&result),
+        [
+            (-5, TRENCH_DEFENSE),
+            (-5, TRENCH_DEFENSE),
+            (10, TEMPERING),
+            (-5, TRENCH_DEFENSE),
+            (10, TEMPERING),
+        ]
+    );
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    assert_eq!(
+        steps_in(&steps)
+            .iter()
+            .filter(|step| step.act_id == Some(CARRIER))
+            .count(),
+        1
+    );
+}

@@ -59,6 +59,7 @@ fn emitter_averages_complete_ally_attributes_before_division() {
             &managers.emitter,
             &managers.attribute,
             &managers.buff,
+            &managers.hp,
             &managers.buff.active_features(&managers.hp),
         ),
         78
@@ -86,12 +87,21 @@ fn emitter_averages_complete_ally_attributes_before_division() {
 }
 
 #[test]
-fn emitter_keeps_all_allies_in_the_average_after_a_defeat() {
+fn emitter_averages_only_living_allies_after_a_defeat() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![
-                ally(10, 1_000, Vec::new()),
+                ally(
+                    10,
+                    1_000,
+                    vec![BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(31_410_407),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                ),
                 ally(
                     11,
                     3_000,
@@ -109,11 +119,30 @@ fn emitter_keeps_all_allies_in_the_average_after_a_defeat() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
-    managers.hp.lose(11, 1_000, 0, None);
+    managers.attribute.override_ex(
+        10,
+        &HeroExAttribute {
+            cri_dmg: Some(1_400),
+            ..Default::default()
+        },
+    );
+    managers.attribute.override_ex(
+        11,
+        &HeroExAttribute {
+            cri_dmg: Some(2_000),
+            ..Default::default()
+        },
+    );
+    managers.attribute.sync_emitter_average(&fight);
+    managers.hp.lose(11, 1_000, 0, None).unwrap();
     let runtime_pool = pool.runtime_view(&managers);
 
     assert_eq!(pool.entity(emitter::UID).unwrap().attack, 2_000);
     assert_eq!(runtime_pool.main_allies(emitter::UID).len(), 1);
+    assert_eq!(
+        emitter::average_ally_base_attack(&managers.emitter, &managers.attribute, &managers.hp),
+        Some(1_000)
+    );
     assert_eq!(
         emitter::average_ally_attribute_delta(
             &managers.emitter,
@@ -122,7 +151,36 @@ fn emitter_keeps_all_allies_in_the_average_after_a_defeat() {
             &managers.hp,
             AttrId::Attack,
         ),
-        25
+        0
+    );
+    assert_eq!(
+        emitter::average_ally_attack_rate_remainder(
+            &managers.emitter,
+            &managers.buff,
+            &managers.hp,
+        ),
+        Some((0, 1))
+    );
+    assert_eq!(
+        emitter::average_ally_flat_attack(
+            &managers.emitter,
+            &managers.attribute,
+            &managers.buff,
+            &managers.hp,
+            &managers.buff.active_features(&managers.hp),
+        ),
+        150
+    );
+    assert_eq!(
+        managers.attribute.get(emitter::UID, AttrId::CriticalDmg)
+            + emitter::average_ally_attribute_delta(
+                &managers.emitter,
+                &managers.attribute,
+                &managers.buff,
+                &managers.hp,
+                AttrId::CriticalDmg,
+            ),
+        1_400
     );
 }
 

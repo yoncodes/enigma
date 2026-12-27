@@ -53,6 +53,7 @@ pub mod activity145_task_bonus;
 pub mod activity146;
 pub mod activity152;
 pub mod activity153;
+pub mod activity153_extra_bonus;
 pub mod activity154;
 pub mod activity154_options;
 pub mod activity158_challenge;
@@ -269,6 +270,7 @@ pub mod copost_bonus;
 pub mod copost_const;
 pub mod copost_event;
 pub mod copost_password_paper;
+pub mod copost_catch_task;
 pub mod copost_version_task;
 pub mod critter;
 pub mod currency;
@@ -327,6 +329,8 @@ pub mod hero_upgrade;
 pub mod hero_upgrade_breaklevel;
 pub mod hero_upgrade_options;
 pub mod insight_item;
+pub mod specialexpired_item;
+pub mod talent_upgrade_item;
 pub mod instruction_level;
 pub mod instruction_topic;
 pub mod investigate_clue;
@@ -428,6 +432,7 @@ pub mod sonnet_task;
 pub mod sonnet_words;
 pub mod store;
 pub mod store_charge_goods;
+pub mod store_charge_conditional;
 pub mod store_charge_optional;
 pub mod store_goods;
 pub mod store_recommend;
@@ -454,6 +459,7 @@ pub mod task_season;
 pub mod task_type;
 pub mod task_weekly;
 pub mod task_weekwalk;
+pub mod task_weekwalk_ver2;
 pub mod teaching;
 pub mod teaching_card;
 pub mod teaching_episode;
@@ -482,6 +488,7 @@ pub mod tower_mop_up;
 pub mod tower_permanent_episode;
 pub mod tower_permanent_time;
 pub mod tower_score_to_star;
+pub mod tower_compose_task;
 pub mod tower_talent_plan;
 pub mod tower_task;
 pub mod trade_level;
@@ -569,6 +576,7 @@ pub struct GameDB {
     pub activity146: activity146::Activity146Table,
     pub activity152: activity152::Activity152Table,
     pub activity153: activity153::Activity153Table,
+    pub activity153_extra_bonus: activity153_extra_bonus::Activity153ExtraBonusTable,
     pub activity154: activity154::Activity154Table,
     pub activity154_options: activity154_options::Activity154OptionsTable,
     pub activity158_challenge: activity158_challenge::Activity158ChallengeTable,
@@ -785,6 +793,7 @@ pub struct GameDB {
     pub copost_const: copost_const::CopostConstTable,
     pub copost_event: copost_event::CopostEventTable,
     pub copost_password_paper: copost_password_paper::CopostPasswordPaperTable,
+    pub copost_catch_task: copost_catch_task::CopostCatchTaskTable,
     pub copost_version_task: copost_version_task::CopostVersionTaskTable,
     pub critter: critter::CritterTable,
     pub currency: currency::CurrencyTable,
@@ -843,6 +852,8 @@ pub struct GameDB {
     pub hero_upgrade_breaklevel: hero_upgrade_breaklevel::HeroUpgradeBreaklevelTable,
     pub hero_upgrade_options: hero_upgrade_options::HeroUpgradeOptionsTable,
     pub insight_item: insight_item::InsightItemTable,
+    pub specialexpired_item: specialexpired_item::SpecialexpiredItemTable,
+    pub talent_upgrade_item: talent_upgrade_item::TalentUpgradeItemTable,
     pub instruction_level: instruction_level::InstructionLevelTable,
     pub instruction_topic: instruction_topic::InstructionTopicTable,
     pub investigate_clue: investigate_clue::InvestigateClueTable,
@@ -944,6 +955,7 @@ pub struct GameDB {
     pub sonnet_words: sonnet_words::SonnetWordsTable,
     pub store: store::StoreTable,
     pub store_charge_goods: store_charge_goods::StoreChargeGoodsTable,
+    pub store_charge_conditional: store_charge_conditional::StoreChargeConditionalTable,
     pub store_charge_optional: store_charge_optional::StoreChargeOptionalTable,
     pub store_goods: store_goods::StoreGoodsTable,
     pub store_recommend: store_recommend::StoreRecommendTable,
@@ -970,6 +982,7 @@ pub struct GameDB {
     pub task_type: task_type::TaskTypeTable,
     pub task_weekly: task_weekly::TaskWeeklyTable,
     pub task_weekwalk: task_weekwalk::TaskWeekwalkTable,
+    pub task_weekwalk_ver2: task_weekwalk_ver2::TaskWeekwalkVer2Table,
     pub teaching: teaching::TeachingTable,
     pub teaching_card: teaching_card::TeachingCardTable,
     pub teaching_episode: teaching_episode::TeachingEpisodeTable,
@@ -998,6 +1011,7 @@ pub struct GameDB {
     pub tower_permanent_episode: tower_permanent_episode::TowerPermanentEpisodeTable,
     pub tower_permanent_time: tower_permanent_time::TowerPermanentTimeTable,
     pub tower_score_to_star: tower_score_to_star::TowerScoreToStarTable,
+    pub tower_compose_task: tower_compose_task::TowerComposeTaskTable,
     pub tower_talent_plan: tower_talent_plan::TowerTalentPlanTable,
     pub tower_task: tower_task::TowerTaskTable,
     pub trade_level: trade_level::TradeLevelTable,
@@ -1193,6 +1207,9 @@ impl GameDB {
         let activity153 = activity153::Activity153Table::load(
             &format!("{}/activity153.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity153.json: {}", e))?;
+        let activity153_extra_bonus = activity153_extra_bonus::Activity153ExtraBonusTable::load(
+            &format!("{}/activity153_extra_bonus.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity153_extra_bonus.json: {}", e))?;
         let activity154 = activity154::Activity154Table::load(
             &format!("{}/activity154.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity154.json: {}", e))?;
@@ -1841,6 +1858,9 @@ impl GameDB {
         let copost_password_paper = copost_password_paper::CopostPasswordPaperTable::load(
             &format!("{}/copost_password_paper.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load copost_password_paper.json: {}", e))?;
+        let copost_catch_task = copost_catch_task::CopostCatchTaskTable::load(
+            &format!("{}/copost_catch_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load copost_catch_task.json: {}", e))?;
         let copost_version_task = copost_version_task::CopostVersionTaskTable::load(
             &format!("{}/copost_version_task.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load copost_version_task.json: {}", e))?;
@@ -2015,6 +2035,12 @@ impl GameDB {
         let insight_item = insight_item::InsightItemTable::load(
             &format!("{}/insight_item.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load insight_item.json: {}", e))?;
+        let specialexpired_item = specialexpired_item::SpecialexpiredItemTable::load(
+            &format!("{}/specialexpired_item.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load specialexpired_item.json: {}", e))?;
+        let talent_upgrade_item = talent_upgrade_item::TalentUpgradeItemTable::load(
+            &format!("{}/talent_upgrade_item.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load talent_upgrade_item.json: {}", e))?;
         let instruction_level = instruction_level::InstructionLevelTable::load(
             &format!("{}/instruction_level.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load instruction_level.json: {}", e))?;
@@ -2318,6 +2344,9 @@ impl GameDB {
         let store_charge_goods = store_charge_goods::StoreChargeGoodsTable::load(
             &format!("{}/store_charge_goods.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load store_charge_goods.json: {}", e))?;
+        let store_charge_conditional = store_charge_conditional::StoreChargeConditionalTable::load(
+            &format!("{}/store_charge_conditional.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load store_charge_conditional.json: {}", e))?;
         let store_charge_optional = store_charge_optional::StoreChargeOptionalTable::load(
             &format!("{}/store_charge_optional.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load store_charge_optional.json: {}", e))?;
@@ -2396,6 +2425,9 @@ impl GameDB {
         let task_weekwalk = task_weekwalk::TaskWeekwalkTable::load(
             &format!("{}/task_weekwalk.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load task_weekwalk.json: {}", e))?;
+        let task_weekwalk_ver2 = task_weekwalk_ver2::TaskWeekwalkVer2Table::load(
+            &format!("{}/task_weekwalk_ver2.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load task_weekwalk_ver2.json: {}", e))?;
         let teaching = teaching::TeachingTable::load(
             &format!("{}/teaching.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load teaching.json: {}", e))?;
@@ -2480,6 +2512,9 @@ impl GameDB {
         let tower_score_to_star = tower_score_to_star::TowerScoreToStarTable::load(
             &format!("{}/tower_score_to_star.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load tower_score_to_star.json: {}", e))?;
+        let tower_compose_task = tower_compose_task::TowerComposeTaskTable::load(
+            &format!("{}/tower_compose_task.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load tower_compose_task.json: {}", e))?;
         let tower_talent_plan = tower_talent_plan::TowerTalentPlanTable::load(
             &format!("{}/tower_talent_plan.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load tower_talent_plan.json: {}", e))?;
@@ -2627,6 +2662,7 @@ impl GameDB {
             activity146,
             activity152,
             activity153,
+            activity153_extra_bonus,
             activity154,
             activity154_options,
             activity158_challenge,
@@ -2843,6 +2879,7 @@ impl GameDB {
             copost_const,
             copost_event,
             copost_password_paper,
+            copost_catch_task,
             copost_version_task,
             critter,
             currency,
@@ -2901,6 +2938,8 @@ impl GameDB {
             hero_upgrade_breaklevel,
             hero_upgrade_options,
             insight_item,
+            specialexpired_item,
+            talent_upgrade_item,
             instruction_level,
             instruction_topic,
             investigate_clue,
@@ -3002,6 +3041,7 @@ impl GameDB {
             sonnet_words,
             store,
             store_charge_goods,
+            store_charge_conditional,
             store_charge_optional,
             store_goods,
             store_recommend,
@@ -3028,6 +3068,7 @@ impl GameDB {
             task_type,
             task_weekly,
             task_weekwalk,
+            task_weekwalk_ver2,
             teaching,
             teaching_card,
             teaching_episode,
@@ -3056,6 +3097,7 @@ impl GameDB {
             tower_permanent_episode,
             tower_permanent_time,
             tower_score_to_star,
+            tower_compose_task,
             tower_talent_plan,
             tower_task,
             trade_level,

@@ -115,6 +115,12 @@ fn parses_opcode_specific_active_skill_conditions() {
     let conditions = parse_conditions(config::configs::get(), "6208#2");
     assert_eq!(
         conditions[0].kind,
+        ParsedConditionKind::UseSkillRank(vec![2])
+    );
+
+    let conditions = parse_conditions(config::configs::get(), "6201#2");
+    assert_eq!(
+        conditions[0].kind,
         ParsedConditionKind::Unsupported("UseSkillStar".into())
     );
 

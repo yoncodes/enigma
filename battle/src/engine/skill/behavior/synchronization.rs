@@ -310,7 +310,7 @@ fn damage_rule_ops(
         .filter(|modifier| modifier.target_uid == 0 || modifier.target_uid == context.target_uid)
         .map(|modifier| DamageRateTerm {
             opcode: modifier.opcode,
-            rate: modifier.amount.resolve(&context.managers.gauge),
+            rate: modifier.amount.resolve_for_damage(context.managers),
             career_scaled: modifier.career_scaled,
             composition: modifier.composition,
         })

@@ -108,7 +108,9 @@ impl BattleManagers {
     pub(crate) fn begin_reaction_round(&mut self) {
         self.round_rule_fires.clear();
         self.buff_act_fires.clear();
+        self.battle_trigger.begin_round();
         self.buff.clear_act_values(DEADLY_POISON_KEY);
+        self.buff.clear_triggered_buff_additions();
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();
         self.hp.begin_round();
@@ -116,10 +118,12 @@ impl BattleManagers {
 
     pub(crate) fn begin_action_round(&mut self) {
         self.configured_rule_progress.begin_action_round();
+        self.action_order.begin_round();
         self.card.begin_round();
         self.gauge.begin_combat_round();
         self.field.begin_round();
         self.conduit.begin_round();
+        self.buff.clear_triggered_buff_additions();
     }
 
     pub(crate) fn begin_cloth_sequence(&mut self) {
@@ -153,6 +157,48 @@ impl BattleManagers {
         self.configured_rule_progress.is_held(owner_uid, key)
     }
 
+    pub(crate) fn rule_progress(
+        &self,
+        owner_uid: i64,
+        instance_uid: i64,
+        key: impl Into<ProgressRule>,
+        threshold: i32,
+    ) -> i32 {
+        if threshold <= 0 {
+            return 0;
+        }
+        self.rule_progress
+            .get(&(owner_uid, instance_uid, key.into(), threshold))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn bank_rule_progress(
+        &mut self,
+        owner_uid: i64,
+        instance_uid: i64,
+        key: impl Into<ProgressRule>,
+        threshold: i32,
+        delta: i32,
+    ) {
+        if threshold <= 0 || delta <= 0 {
+            return;
+        }
+        let key = key.into();
+        let progress = self
+            .rule_progress
+            .entry((owner_uid, instance_uid, key, threshold))
+            .or_default();
+        let before = *progress;
+        *progress = progress.saturating_add(delta);
+        if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Gauge) {
+            eprintln!(
+                "rule progress bank owner={owner_uid} key={key:?} delta={delta} threshold={threshold} progress={before}->{}",
+                *progress,
+            );
+        }
+    }
+
     pub(crate) fn advance_rule_progress(
         &mut self,
         owner_uid: i64,
@@ -161,7 +207,7 @@ impl BattleManagers {
         threshold: i32,
         delta: i32,
     ) -> i32 {
-        if threshold <= 0 || delta <= 0 {
+        if threshold <= 0 || delta < 0 {
             return 0;
         }
         let key = key.into();

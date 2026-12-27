@@ -38,6 +38,11 @@ pub(super) fn supports_basic_card_energy(behavior: &ParsedBehavior) -> bool {
     matches!(behavior.args.as_slice(), [1, -1, amount] if *amount > 0)
 }
 
+pub(super) fn supports_universal_card(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 2)
+        && matches!(behavior.args.as_slice(), [1, count] if *count > 0)
+}
+
 pub(super) fn supports_redeal(behavior: &ParsedBehavior) -> bool {
     behavior.raw_arity == 0 && super::registry::arguments::none(behavior)
 }
@@ -93,7 +98,10 @@ impl BehaviorHandler for Handler {
             return power_card_upgrade_ops(context, behavior);
         }
         if behavior.spec.kind == BehaviorKind::AddUniversalCard {
-            let [count, rank] = behavior.args.as_slice() else {
+            if !supports_universal_card(behavior) {
+                return None;
+            }
+            let [rank, count] = behavior.args.as_slice() else {
                 return None;
             };
             return Some(vec![RuleOp::Command(BattleCommand::Card(
@@ -126,12 +134,11 @@ impl BehaviorHandler for Handler {
             };
             let reserve_id = match context.pool.entity(context.source_uid) {
                 Some(source) => i64::from(source.model_id),
-                None if behavior.spec.kind == BehaviorKind::AddSpTempCard2
-                    && matches!(
-                        context.source_uid,
-                        crate::engine::fight::rules::ATTACKER_SIDE_UID
-                            | crate::engine::fight::rules::DEFENDER_SIDE_UID
-                    ) =>
+                None if matches!(
+                    context.source_uid,
+                    crate::engine::fight::rules::ATTACKER_SIDE_UID
+                        | crate::engine::fight::rules::DEFENDER_SIDE_UID
+                ) =>
                 {
                     0
                 }
@@ -152,6 +159,8 @@ impl BehaviorHandler for Handler {
                     target_uid: context.target_uid,
                     skill_id: *skill_id,
                     hero_id: None,
+                    source_skill_id: (behavior.spec.kind == BehaviorKind::AddSpTempCard2)
+                        .then_some(context.active_skill_id),
                     reserve_id,
                     team_type: context.source_team,
                     kind,
@@ -447,14 +456,17 @@ fn card_level_change_ops(
     }
     if mode == 3 {
         let hand_index = *candidates.first()?;
-        return Some(vec![RuleOp::Command(BattleCommand::Card(
-            CardCommand::RankUpHand(HandCardRankUp {
-                origin,
-                owner_uid: context.target_uid,
-                hand_index,
-                target_rank: None,
-            }),
-        ))]);
+        return Some(vec![
+            RuleOp::Command(BattleCommand::Card(CardCommand::RankUpHand(
+                HandCardRankUp {
+                    origin,
+                    owner_uid: context.target_uid,
+                    hand_index,
+                    target_rank: None,
+                },
+            ))),
+            RuleOp::ActionHandSettlement { origin },
+        ]);
     }
     let mut ops = Vec::new();
     for _ in 0..usize::try_from(count).ok()? {
@@ -482,6 +494,9 @@ fn card_level_change_ops(
         if candidates.is_empty() {
             break;
         }
+    }
+    if !ops.is_empty() {
+        ops.push(RuleOp::ActionHandSettlement { origin });
     }
     Some(ops)
 }

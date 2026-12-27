@@ -76,6 +76,7 @@ pub type HealingTakenReader = fn(&ActiveBuffFeature, i32) -> Option<i32>;
 pub enum HealingTaken {
     Sum(HealingTakenReader),
     Lowest(HealingTakenReader),
+    MultiplierSum(HealingTakenReader),
 }
 
 pub type CarrierSupport = fn(&config::GameDB, &config::skill_buff::SkillBuff) -> bool;
@@ -206,6 +207,7 @@ pub enum RecurringRoundStart {
     BeforeSettlement,
     OutsideRoundStartFrame,
     AfterReactionDuration,
+    ChannelResolution,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -291,6 +293,7 @@ pub struct RuntimeFrameSpec {
 #[derive(Debug, Clone, Copy)]
 pub struct RuntimeExecutionSpec {
     pub handler: RuntimeHandlerSpec,
+    pub after_settlement_handler: Option<ScopedRuntimeHandler>,
     pub(super) defeating_hit_receipt: Option<DefeatingHitReceipt>,
     pub owns_duration: Option<fn(i32) -> bool>,
     pub(crate) non_attack_duration: Option<(i32, crate::engine::skill::action::SkillPhase)>,
@@ -397,6 +400,7 @@ pub enum BuffActInitialStateRule {
     RippleCapacity,
     CrystalSelection,
     ConduitCardSelection,
+    BattleSelection,
     ButterflyAllowedSkillKinds,
     ZeroInteger,
     HeatScale,

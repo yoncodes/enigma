@@ -125,6 +125,7 @@ fn played_enhancements_apply_before_damage_at_the_selected_main_target() {
                 grants_ex_point: false,
                 grant_after_action: false,
                 composition_rewards: Vec::new(),
+                assist_payment: None,
                 prelude: Vec::new(),
             },
         )

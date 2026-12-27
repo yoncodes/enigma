@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
 use crate::engine::{
-    event::payload::BattleEvent,
-    manager::buff::{
-        BuffCommand, BuffConsume, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSelector,
-        DepletedBuff,
+    event::payload::{BattleEvent, HitEvent},
+    manager::{
+        buff::{BuffCommand, BuffConsume, BuffGrant, BuffSelector, DepletedBuff},
+        hp::HurtDamageFromType,
     },
     skill::{
         buff_act::registry::{self, BuffActKind},
@@ -13,6 +13,10 @@ use crate::engine::{
         subscriber::BuffActSubscriber,
     },
 };
+
+pub(crate) fn accepts_defeating_hit(hit: &HitEvent) -> bool {
+    hit.damage_from == HurtDamageFromType::Skill
+}
 
 pub fn rule_ops(
     managers: &crate::engine::manager::BattleManagers,
@@ -48,7 +52,9 @@ fn grants(
     let kind = registry::kind(subscriber.key.definition.opcode, &subscriber.act_type)?;
     let (target_uid, target_uids, is_attack) = match (kind, event) {
         (BuffActKind::AddToAttacker, BattleEvent::Hit(hit)) => {
-            if hit.target_uid != subscriber.owner_uid {
+            if hit.target_uid != subscriber.owner_uid
+                || hit.damage_from != crate::engine::manager::hp::HurtDamageFromType::Skill
+            {
                 return Some(Vec::new());
             }
             (hit.source_uid, &[][..], true)
@@ -100,10 +106,13 @@ fn grants(
     let targets = targets.iter().copied().filter(|&uid| {
         !is_attack || pool.source_is_attacker(uid) != pool.source_is_attacker(subscriber.owner_uid)
     });
-    let marker_effect_type =
-        super::wire::find(subscriber.key.definition.opcode, &subscriber.act_type)
-            .and_then(|wire| wire.markers(super::wire::WirePhase::Add).first())
-            .copied();
+    let marker_effect_type = (kind != BuffActKind::AddToAttacker)
+        .then(|| {
+            super::wire::find(subscriber.key.definition.opcode, &subscriber.act_type)
+                .and_then(|wire| wire.markers(super::wire::WirePhase::Add).first())
+                .copied()
+        })
+        .flatten();
     let mut ops = Vec::new();
     for target_uid in targets {
         let mut emitted_marker = false;
@@ -123,15 +132,6 @@ fn grants(
                     ),
                 ));
                 emitted_marker = true;
-            }
-            if kind == BuffActKind::AddToAttacker {
-                ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
-                    BuffRemove {
-                        origin: super::command_origin(subscriber)?,
-                        target_uid,
-                        selector: BuffRemoveSelector::ExactId(buff_id),
-                    },
-                ))));
             }
             ops.push(RuleOp::Command(BattleCommand::Buff(command)));
         }

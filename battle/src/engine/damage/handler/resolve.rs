@@ -266,12 +266,23 @@ fn resolve_row_damage_result(
     let source = pool.entity(source_uid)?;
     let target = pool.entity(target_uid)?;
     let active_features = buffs.active_features(hp);
+    let life_attack_rate_bonus = rate_terms
+        .iter()
+        .filter(|term| {
+            term.composition == crate::engine::damage::DamageRateComposition::LifeAttackRate
+        })
+        .map(|term| term.rate)
+        .sum::<i32>();
     let attack_replacement = active_features
         .iter()
         .filter(|feature| feature.owner_uid == source_uid)
         .find_map(|feature| {
-            crate::engine::skill::buff_act::direct_attack_replacement_rule(feature, hp)
-                .map(|replacement| (feature.buff_id, replacement))
+            crate::engine::skill::buff_act::direct_attack_replacement_rule_with_life_attack_rate(
+                feature,
+                hp,
+                life_attack_rate_bonus,
+            )
+            .map(|replacement| (feature.buff_id, replacement))
         });
     if diagnostics::enabled(TraceArea::Damage)
         && let Some((buff_id, replacement)) = attack_replacement
@@ -341,26 +352,6 @@ fn resolve_row_damage_result(
 pub(super) fn composed_damage_rates(base_rate: i32, terms: &[DamageRateTerm]) -> (i32, i32) {
     use crate::engine::damage::DamageRateComposition;
 
-    let retribution_bonus = terms
-        .iter()
-        .filter(|term| term.composition == DamageRateComposition::RetributionLane)
-        .map(|term| term.rate)
-        .sum::<i32>();
-    let mut base_rate = if retribution_bonus != 0 {
-        base_rate
-            .saturating_add(1000)
-            .saturating_add(retribution_bonus)
-    } else {
-        base_rate
-    };
-    let producer_multiplier = terms
-        .iter()
-        .filter(|term| term.composition == DamageRateComposition::ProducerMultiplier)
-        .map(|term| term.rate)
-        .sum::<i32>();
-    if producer_multiplier != 0 {
-        base_rate = base_rate.saturating_mul(1000 + producer_multiplier) / 1000;
-    }
     let term_rate = |career_scaled| {
         terms
             .iter()
@@ -655,7 +646,16 @@ pub(super) fn direct_damage(
         .map(crate::engine::skill::buff_act::attr_only_cal_damage_attack::attack_only_rate)
         .sum::<i32>();
     let cast_attack_rate = attack_attribute_delta(AttrId::Attack);
-    let base_attack = attributes.base(source.uid, AttrId::Attack);
+    let base_attack = if source.uid == crate::engine::manager::emitter::UID {
+        runtime
+            .emitter
+            .and_then(|emitter| {
+                crate::engine::manager::emitter::average_ally_base_attack(emitter, attributes, hp)
+            })
+            .unwrap_or_else(|| attributes.base(source.uid, AttrId::Attack))
+    } else {
+        attributes.base(source.uid, AttrId::Attack)
+    };
     let flat_attack = crate::engine::manager::flat_feature_attribute_delta(
         buffs,
         attributes,
@@ -673,6 +673,7 @@ pub(super) fn direct_damage(
                 emitter,
                 attributes,
                 buffs,
+                hp,
                 &source_active_features,
             )
         })
@@ -685,8 +686,22 @@ pub(super) fn direct_damage(
         + attack_local_attribute(AttrId::Attack)
         - attack_only_rate;
     let attack_input_replacement = attack_replacement.map(|replacement| replacement.amount);
-    let final_atk =
-        attack_input_replacement.unwrap_or_else(|| base_attack * attack_rate / 1000 + flat_attack);
+    let final_atk = attack_input_replacement.unwrap_or_else(|| {
+        let scaled = if source.uid == crate::engine::manager::emitter::UID
+            && let Some(emitter) = runtime.emitter
+            && let Some((remainder, count)) =
+                crate::engine::manager::emitter::average_ally_attack_rate_remainder(
+                    emitter, buffs, hp,
+                )
+            && remainder != 0
+        {
+            (i64::from(base_attack) * (i64::from(attack_rate) * count + remainder) / (1000 * count))
+                as i32
+        } else {
+            base_attack * attack_rate / 1000
+        };
+        scaled + flat_attack
+    });
     let final_atk = if final_atk <= 0 {
         base_attack / 10
     } else {
@@ -852,11 +867,6 @@ pub(super) fn direct_damage(
         + attack_attribute_delta(AttrId::FinalDmgBonus)
         - attribute_delta(target, AttrId::FinalDmgReduction)
         + playmode_increase;
-    let final_delta = (((1_000_i64 + i64::from(final_delta))
-        * (1_000_i64 - i64::from(playmode_immunity))
-        / 1_000)
-        - 1_000)
-        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
     let (regular_final_delta, separate_final_delta) = formula.split_final_damage(final_delta);
     let regular = regular_multiplier(
         source_regular + if action_joins_might { 0 } else { action_bonus } + regular_final_delta,
@@ -866,6 +876,9 @@ pub(super) fn direct_damage(
     let action = 1000 + if action_joins_might { action_bonus } else { 0 };
     let (might, action) = formula.compose_might_and_action(might, action);
     let final_rate = (1000 + separate_final_delta).max(300);
+    let final_rate = ((i64::from(final_rate) * (1_000_i64 - i64::from(playmode_immunity)).max(0))
+        / 1_000)
+        .clamp(0, i64::from(i32::MAX)) as i32;
 
     let source_crit = attributes.get(source.uid, AttrId::CriticalDmg)
         + buffs.fixed_attribute_delta(source.uid, AttrId::CriticalDmg);
@@ -991,16 +1004,16 @@ pub(super) fn direct_damage(
             .filter(|_| source.uid == crate::engine::manager::emitter::UID)
             .map(|emitter| {
                 emitter
-                .ally_uids()
-                .iter()
+                .living_ally_uids(hp)
+                .into_iter()
                 .map(|uid| {
                     let parts = |attr_id| {
                         (
-                            attributes.get(*uid, attr_id),
-                            buffs.attribute_delta(*uid, attr_id),
-                            buffs.fixed_attribute_delta(*uid, attr_id),
+                            attributes.get(uid, attr_id),
+                            buffs.attribute_delta(uid, attr_id),
+                            buffs.fixed_attribute_delta(uid, attr_id),
                             crate::engine::manager::emitter::ally_derived_attribute(
-                                *uid,
+                                uid,
                                 &source_active_features,
                                 buffs,
                                 hp,
@@ -1008,19 +1021,19 @@ pub(super) fn direct_damage(
                             ),
                         )
                     };
-                    let fixed_attack = buffs.fixed_attribute_delta(*uid, AttrId::Attack);
+                    let fixed_attack = buffs.fixed_attribute_delta(uid, AttrId::Attack);
                     let feature_attack = crate::engine::manager::flat_feature_attribute_delta(
                         buffs,
                         attributes,
                         &source_active_features,
-                        *uid,
+                        uid,
                         AttrId::Attack,
                     );
                     format!(
                         "uid={uid} attack[base/stored/ordinary/fixed/feature]={}/{}/{}/{fixed_attack}/{feature_attack} critical_rate[stored/ordinary/fixed/derived]={:?} critical_dmg[stored/ordinary/fixed/derived]={:?} damage[stored/ordinary/fixed/derived]={:?} incantation_might[stored/ordinary/fixed/derived]={:?} ultimate_might[stored/ordinary/fixed/derived]={:?} penetration[stored/ordinary/fixed/derived]={:?} final[stored/ordinary/fixed/derived]={:?} playmode[stored/ordinary/fixed/derived]={:?}",
-                        attributes.base(*uid, AttrId::Attack),
-                        attributes.get(*uid, AttrId::Attack),
-                        buffs.attribute_delta(*uid, AttrId::Attack),
+                        attributes.base(uid, AttrId::Attack),
+                        attributes.get(uid, AttrId::Attack),
+                        buffs.attribute_delta(uid, AttrId::Attack),
                         parts(AttrId::CriticalRate),
                         parts(AttrId::CriticalDmg),
                         parts(AttrId::DmgBonus),

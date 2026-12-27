@@ -225,7 +225,10 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::HpBatch(batch))
         }
-        RuleOp::Command(BattleCommand::LinkedDamage(hits)) => {
+        RuleOp::Command(BattleCommand::LinkedDamage(hits))
+        | RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(
+            crate::engine::skill::rule::output::LinkedDamageWithDeactivation { hits, .. },
+        )) => {
             let batch = managers.execute_linked_damage(hits)?;
             for execution in &batch {
                 for event in execution.events() {
@@ -245,6 +248,14 @@ pub(crate) fn execute_rule_op(
             .add_max_round(command)
             .map(RuleOutcome::EffectMarker)
             .map_or(Ok(RuleOutcome::StateChanged), Ok),
+        RuleOp::Command(BattleCommand::FireBattleTrigger(command)) => {
+            let markers = managers.battle_trigger.fire(command);
+            if markers.is_empty() {
+                Ok(RuleOutcome::StateChanged)
+            } else {
+                Ok(RuleOutcome::EffectMarkers(markers))
+            }
+        }
         RuleOp::Command(BattleCommand::Indicator(command)) => managers
             .execute_indicator(command)
             .map(RuleOutcome::EffectMarker)
@@ -336,10 +347,19 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::BloodPoolMoxie(settlement))
         }
-        RuleOp::Command(BattleCommand::AssistCooldown(command)) => Ok(managers
-            .assist_cooldown
-            .execute(command)
-            .map_or(RuleOutcome::StateChanged, RuleOutcome::AssistCooldown)),
+        RuleOp::Command(BattleCommand::AssistCooldown(command)) => {
+            Ok(match managers.assist_cooldown.execute(command) {
+                Some(crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(
+                    remaining,
+                )) => RuleOutcome::AssistCooldown(remaining),
+                Some(
+                    crate::engine::manager::assist_cooldown::AssistCooldownOutcome::SkillChange(
+                        change,
+                    ),
+                ) => RuleOutcome::AssistBossSkillChange(Box::new(change)),
+                None => RuleOutcome::StateChanged,
+            })
+        }
         RuleOp::Command(BattleCommand::Eureka(command)) => {
             let changes = managers.execute_eureka(command)?;
             for event in changes.events() {
@@ -395,8 +415,16 @@ pub(crate) fn execute_rule_op(
                 command.threshold,
                 command.delta,
             );
+            let mut invocation = command.invocation;
+            invocation.refund_rule_progress =
+                Some(crate::engine::skill::action::RuleProgressRefund {
+                    owner_uid: command.owner_uid,
+                    instance_uid: command.buff_uid,
+                    key: command.key,
+                    threshold: command.threshold,
+                });
             Ok(RuleOutcome::ThresholdSkills(
-                (0..repeats).map(|_| command.invocation.clone()).collect(),
+                (0..repeats).map(|_| invocation.clone()).collect(),
             ))
         }
         RuleOp::Command(BattleCommand::NuoDiKa(command)) => Ok(RuleOutcome::NuoDiKa(
@@ -419,12 +447,104 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::Entity(Box::new(changes)))
         }
-        RuleOp::Command(BattleCommand::MoveFront(command)) => Ok(RuleOutcome::MoveFront(
-            managers.execute_move_front(command)?,
-        )),
-        RuleOp::Command(BattleCommand::MoveBack(command)) => Ok(managers
-            .execute_move_back(command)?
-            .map_or(RuleOutcome::StateChanged, RuleOutcome::MoveBack)),
+        RuleOp::Command(BattleCommand::MoveFront(command)) => {
+            let Some(changes) = managers.execute_move_front(command)? else {
+                return Ok(RuleOutcome::StateChanged);
+            };
+            for moved in std::iter::once(&changes.target).chain(&changes.displaced) {
+                if moved.before != moved.after {
+                    events.push(BattleEvent::PositionChanged(
+                        crate::engine::event::payload::PositionChangeEvent {
+                            entity_uid: moved.uid,
+                            before: moved.before,
+                            after: moved.after,
+                        },
+                    ));
+                }
+            }
+            Ok(RuleOutcome::MoveFront(changes))
+        }
+        RuleOp::Command(BattleCommand::MoveBack(command)) => {
+            let Some(changes) = managers.execute_move_back(command)? else {
+                return Ok(RuleOutcome::StateChanged);
+            };
+            for moved in std::iter::once(&changes.target).chain(changes.displaced.iter()) {
+                if moved.before != moved.after {
+                    events.push(BattleEvent::PositionChanged(
+                        crate::engine::event::payload::PositionChangeEvent {
+                            entity_uid: moved.uid,
+                            before: moved.before,
+                            after: moved.after,
+                        },
+                    ));
+                }
+            }
+            Ok(RuleOutcome::MoveBack(changes))
+        }
+        RuleOp::Command(BattleCommand::Clue(command)) => match command {
+            crate::engine::manager::clue::ClueCommand::Add {
+                origin,
+                team_type,
+                entity_uid,
+                clue_id,
+                current_position,
+                max_position,
+                count,
+            } => {
+                let clues = managers.clue.add_clues(
+                    origin,
+                    team_type,
+                    entity_uid,
+                    clue_id,
+                    current_position,
+                    max_position,
+                    count,
+                    determinism,
+                );
+                Ok(RuleOutcome::Clue {
+                    clues,
+                    ex_point: None,
+                })
+            }
+            crate::engine::manager::clue::ClueCommand::ToPower {
+                origin,
+                source_uid,
+                team_type,
+                entity_uid,
+                position,
+                power_per_clue,
+            } => {
+                let (clues, removed_count) = managers
+                    .clue
+                    .remove_at_position(origin, team_type, position);
+                let ex_point = if removed_count > 0
+                    && crate::engine::manager::ex_point::ExPointKind::from_wire(
+                        managers.ex_point.kind(entity_uid),
+                    ) == crate::engine::manager::ex_point::ExPointKind::Clue
+                {
+                    let delta = (removed_count as i32).saturating_mul(power_per_clue);
+                    let changes = managers.execute_ex_point(
+                        ExPointCommand::Change(crate::engine::manager::ex_point::ExPointChange {
+                            origin,
+                            source_uid,
+                            target_uid: entity_uid,
+                            delta,
+                            config_effect: 0,
+                            effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange
+                                as i32,
+                        }),
+                        false,
+                    )?;
+                    for event in changes.events() {
+                        events.push(event);
+                    }
+                    Some(changes)
+                } else {
+                    None
+                };
+                Ok(RuleOutcome::Clue { clues, ex_point })
+            }
+        },
         RuleOp::Command(BattleCommand::MonsterChange(command)) => {
             let changes = crate::engine::mechanic::monster_change::execute(managers, command)?;
             events.push(changes.event());
@@ -843,9 +963,11 @@ pub(crate) fn execute_rule_op(
             unreachable!("conditional target expansion is owned by the skill drain")
         }
         RuleOp::FreezeActiveSkillRates => unreachable!("rate freezing is owned by the skill drain"),
-        RuleOp::ApplyOpeningMight { .. } | RuleOp::ConvertAndUse { .. } => {
-            Err(RuleExecutionError::UnexpectedSkill)
-        }
+        RuleOp::ApplyOpeningMight { .. }
+        | RuleOp::ApplyActionStartAttackAttribute { .. }
+        | RuleOp::ConvertAndUse { .. }
+        | RuleOp::ScheduledDot(_)
+        | RuleOp::HeatScaleUseSkill(_) => Err(RuleExecutionError::UnexpectedSkill),
     }
 }
 
@@ -853,7 +975,7 @@ pub(crate) fn execute_rule_op(
 mod tests;
 
 mod error;
-mod outcome;
+pub(crate) mod outcome;
 
 pub(crate) use error::RuleExecutionError;
 pub(crate) use outcome::RuleOutcome;

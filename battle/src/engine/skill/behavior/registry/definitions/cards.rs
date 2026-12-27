@@ -16,7 +16,7 @@ behavior_definitions! {
     [60116] "CardDeckTopRankCorrect" => crate::engine::skill::behavior::card::Handler, CardDeckTopRankCorrect, Immediate, destination, crate::engine::skill::behavior::card::supports_deck_top_rank_correct;
     [50034] "ConsumePowerUpgradeSkillCard" => crate::engine::skill::behavior::card::Handler, ConsumePowerUpgradeSkillCard, Immediate, destination, crate::engine::skill::behavior::card::supports_power_card_upgrade;
     [60265] "ConsumePowerUpdateActorCard" => crate::engine::skill::behavior::power_queue_rank::Handler, ConsumePowerUpdateActorCard, Immediate, parent_destination, crate::engine::skill::behavior::power_queue_rank::supports_arguments;
-    [60002] "AddUniversalCard" => crate::engine::skill::behavior::card::Handler, AddUniversalCard, Immediate, destination;
+    [60002] "AddUniversalCard" => crate::engine::skill::behavior::card::Handler, AddUniversalCard, Immediate, destination, crate::engine::skill::behavior::card::supports_universal_card;
     [60026] "MasterAddPower" => crate::engine::skill::behavior::tuning_power::Handler, MasterAddPower, Immediate, destination;
     [100032] "MasterAddMaxPower" => crate::engine::skill::behavior::tuning_power_cap::Handler, MasterAddMaxPower, Immediate, destination;
     [60031] "RemoveRightCard" => crate::engine::skill::behavior::tuning_remove::Handler, RemoveRightCard, Immediate, once_destination;
@@ -36,6 +36,7 @@ behavior_definitions! {
     [100007] "EzioReuse" => crate::engine::skill::behavior::use_skill::Handler, ConsumeTargetBuffUseSkill, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_consume_target_buff_use_skill;
     [50018] "RemoveBuffUseSkill" => crate::engine::skill::behavior::use_skill::Handler, RemoveBuffUseSkill, AfterDamage, destination, crate::engine::skill::behavior::use_skill::supports_remove_buff_use_skill;
     [50008] "DirectUseSkill" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkill, Immediate, destination, @route(ConditionRouteOverride::OwnerFrame(DefinitionKey::new(19307, "HasBuffId"))), @flags[AfterHitCast], arguments::at_least_one;
+    [60156] "DirectUseSkillByBuff" => crate::engine::skill::behavior::use_skill::direct_by_buff::Handler, DirectUseSkillByBuff, AfterDamage, destination, crate::engine::skill::behavior::use_skill::direct_by_buff::supports;
     [60053] "DirectUseSkill2" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkill2, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_direct_use_skill_two;
     [60014] "DirectUseSkillPrev" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkillPrev, Immediate, destination, arguments::none;
     [50039] "DirectUseSkillCard" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkillCard, Immediate, plain, crate::engine::skill::behavior::use_skill::supports_direct_skill_card;

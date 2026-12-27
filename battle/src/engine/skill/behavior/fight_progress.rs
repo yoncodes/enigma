@@ -1,5 +1,7 @@
 use crate::engine::{
-    manager::fight_progress::{FightProgressCommand, FightProgressValueCommand},
+    manager::fight_progress::{
+        FightProgressCommand, FightProgressValueCommand, FightProgressValueOp,
+    },
     skill::{
         behavior::{BehaviorOpContext, registry::BehaviorHandler},
         effect::ParsedBehavior,
@@ -41,22 +43,37 @@ impl BehaviorHandler for InitializeHandler {
 
 pub(super) struct ChangeHandler;
 
+fn value_op(behavior: &ParsedBehavior) -> Option<(FightProgressValueOp, i32)> {
+    let [mode, amount, progress_id] = *behavior.args.as_slice() else {
+        return None;
+    };
+    if progress_id <= 0 {
+        return None;
+    }
+    if mode == 0 && amount >= 0 {
+        Some((FightProgressValueOp::Set(amount), progress_id))
+    } else if mode == 1 && amount != 0 {
+        Some((FightProgressValueOp::Add(amount), progress_id))
+    } else {
+        None
+    }
+}
+
 impl BehaviorHandler for ChangeHandler {
     const VALIDATES_ARGUMENTS: bool = true;
 
     fn supports(behavior: &ParsedBehavior) -> bool {
-        matches!(behavior.args.as_slice(), [1, delta, progress_id] if *delta != 0 && *progress_id > 0)
+        value_op(behavior).is_some()
     }
 
     fn emit_ops(_: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        Self::supports(behavior).then(|| {
-            vec![RuleOp::Command(BattleCommand::FightProgressValue(
-                FightProgressValueCommand {
-                    origin: super::command_origin(behavior).expect("registered behavior"),
-                    delta: behavior.args[1],
-                    progress_id: behavior.args[2],
-                },
-            ))]
-        })
+        let (op, progress_id) = value_op(behavior)?;
+        Some(vec![RuleOp::Command(BattleCommand::FightProgressValue(
+            FightProgressValueCommand {
+                origin: super::command_origin(behavior).expect("registered behavior"),
+                op,
+                progress_id,
+            },
+        ))])
     }
 }

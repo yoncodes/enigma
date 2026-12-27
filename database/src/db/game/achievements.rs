@@ -2,8 +2,24 @@ use crate::models::game::achievements::Achievement;
 use anyhow::Result;
 use common::time::ServerTime;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool, Transaction};
+use std::collections::HashSet;
 
 use super::tasks::TaskEvent;
+
+mod snapshot;
+
+pub use snapshot::AchievementSnapshotScope;
+
+pub const HIDDEN_ACHIEVEMENT_CATEGORY: i32 = 9999;
+
+pub fn is_hidden_achievement_task(task_id: i32) -> bool {
+    let tables = config::configs::get();
+    tables
+        .achievement_task
+        .get(task_id)
+        .and_then(|task| tables.achievement.get(task.achievement_id))
+        .is_some_and(|achievement| achievement.category == HIDDEN_ACHIEVEMENT_CATEGORY)
+}
 
 pub async fn get_achievements(pool: &SqlitePool, user_id: i64) -> Result<Vec<Achievement>> {
     let achievements = sqlx::query_as::<_, Achievement>(
@@ -15,41 +31,54 @@ pub async fn get_achievements(pool: &SqlitePool, user_id: i64) -> Result<Vec<Ach
     Ok(achievements)
 }
 
-pub async fn reconcile_snapshot(pool: &SqlitePool, user_id: i64) -> Result<()> {
-    let (player_level, total_login_days): (i32, i32) = sqlx::query_as(
-        "SELECT users.level, player_info.total_login_days
-         FROM users
-         JOIN player_info ON player_info.player_id = users.id
-         WHERE users.id = ?",
+pub async fn finished_task_ids(pool: &SqlitePool, user_id: i64) -> Result<HashSet<i32>> {
+    let ids: Vec<i32> = sqlx::query_scalar(
+        "SELECT achievement_id FROM user_achievements WHERE user_id = ? AND has_finish = 1",
     )
     .bind(user_id)
-    .fetch_optional(pool)
-    .await?
-    .unwrap_or_default();
-    let hero_count: i32 = sqlx::query_scalar("SELECT COUNT(*) FROM heroes WHERE user_id = ?")
-        .bind(user_id)
-        .fetch_one(pool)
-        .await?;
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
+pub async fn count_finished_achievements(pool: &SqlitePool, user_id: i64) -> Result<i32> {
+    let finished_ids = finished_task_ids(pool, user_id).await?;
+    let tables = config::configs::get();
+    let distinct: HashSet<i32> = finished_ids
+        .into_iter()
+        .filter_map(|task_id| {
+            let task = tables.achievement_task.get(task_id)?;
+            let achievement = tables.achievement.get(task.achievement_id)?;
+            (achievement.category != HIDDEN_ACHIEVEMENT_CATEGORY).then_some(achievement.id)
+        })
+        .collect();
+    Ok(i32::try_from(distinct.len()).unwrap_or(i32::MAX))
+}
+
+pub async fn reconcile_snapshot(pool: &SqlitePool, user_id: i64) -> Result<Vec<Achievement>> {
     let mut tx = pool.begin().await?;
-
-    for task in config::configs::get().achievement_task.iter() {
-        let value = match task.listener_type.as_str() {
-            "PlayerLv" => player_level,
-            "HeroCount" => hero_count,
-            "TotalLoginDays" => total_login_days,
-            _ => 0,
-        };
-        set_snapshot_progress(&mut tx, user_id, task.id, value, task.max_progress).await?;
-    }
-
+    let updated =
+        snapshot::reconcile_in_transaction(&mut tx, user_id, AchievementSnapshotScope::All, true)
+            .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(updated)
+}
+
+pub async fn reconcile_live_snapshot(
+    pool: &SqlitePool,
+    user_id: i64,
+    scope: AchievementSnapshotScope,
+) -> Result<Vec<Achievement>> {
+    let mut tx = pool.begin().await?;
+    let updated = snapshot::reconcile_in_transaction(&mut tx, user_id, scope, false).await?;
+    tx.commit().await?;
+    Ok(updated)
 }
 
 pub async fn complete_all(pool: &SqlitePool, user_id: i64) -> Result<Vec<Achievement>> {
     let mut tx = pool.begin().await?;
     for task in config::configs::get().achievement_task.iter() {
-        set_snapshot_progress(
+        set_snapshot_progress_returning(
             &mut tx,
             user_id,
             task.id,
@@ -80,6 +109,7 @@ pub async fn sync_event_in_transaction(
 ) -> Result<Vec<Achievement>> {
     let now = ServerTime::now_sec_i32();
     let mut updated = Vec::new();
+    let mut any_finished = false;
 
     for task in config::configs::get().achievement_task.iter() {
         let Some(increment) =
@@ -139,25 +169,55 @@ pub async fn sync_event_in_transaction(
         .fetch_optional(&mut **tx)
         .await?
         {
+            if achievement.has_finish {
+                any_finished = true;
+            }
             updated.push(achievement);
         }
+    }
+
+    if any_finished {
+        let cascaded = snapshot::reconcile_meta_achievements_in_transaction(tx, user_id).await?;
+        updated.extend(cascaded);
     }
 
     Ok(updated)
 }
 
-async fn set_snapshot_progress(
+pub(super) async fn upsert_zero_row_if_missing(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    achievement_id: i32,
+) -> Result<()> {
+    let now = i64::from(ServerTime::now_sec_i32());
+    sqlx::query(
+        r#"
+        INSERT OR IGNORE INTO user_achievements (
+            user_id, achievement_id, progress, has_finish, is_new, finish_time, created_at, updated_at
+        ) VALUES (?, ?, 0, 0, 0, 0, ?, ?)
+        "#,
+    )
+    .bind(user_id)
+    .bind(achievement_id)
+    .bind(now)
+    .bind(now)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+pub(super) async fn set_snapshot_progress_returning(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: i64,
     achievement_id: i32,
     value: i32,
     max_progress: i32,
-) -> Result<()> {
+) -> Result<Option<Achievement>> {
     let now = i64::from(ServerTime::now_sec_i32());
-    let progress = value.min(max_progress);
-    let finished = value >= max_progress;
+    let progress = value.min(max_progress).max(0);
+    let finished = value >= max_progress && max_progress > 0;
 
-    sqlx::query(
+    let row = sqlx::query_as::<_, Achievement>(
         r#"
         INSERT INTO user_achievements (
             user_id, achievement_id, progress, has_finish, is_new, finish_time, created_at, updated_at
@@ -177,6 +237,7 @@ async fn set_snapshot_progress(
             updated_at = excluded.updated_at
         WHERE excluded.progress > user_achievements.progress
            OR (user_achievements.has_finish = 0 AND excluded.has_finish = 1)
+        RETURNING *
         "#,
     )
     .bind(user_id)
@@ -187,65 +248,10 @@ async fn set_snapshot_progress(
     .bind(if finished { now as i32 } else { 0 })
     .bind(now)
     .bind(now)
-    .execute(&mut **tx)
+    .fetch_optional(&mut **tx)
     .await?;
 
-    Ok(())
-}
-
-pub async fn update_achievement_progress(
-    pool: &SqlitePool,
-    user_id: i64,
-    achievement_id: i32,
-    progress: i32,
-) -> Result<()> {
-    let now = i64::from(ServerTime::now_sec_i32());
-
-    sqlx::query(
-        r#"
-        INSERT INTO user_achievements (
-            user_id, achievement_id, progress, has_finish, is_new, finish_time, created_at, updated_at
-        ) VALUES (?, ?, ?, 0, 1, 0, ?, ?)
-        ON CONFLICT(user_id, achievement_id) DO UPDATE SET
-            progress = excluded.progress,
-            is_new = 1,
-            updated_at = excluded.updated_at
-        "#
-    )
-    .bind(user_id)
-    .bind(achievement_id)
-    .bind(progress)
-    .bind(now)
-    .bind(now)
-    .execute(pool)
-    .await?;
-
-    Ok(())
-}
-
-pub async fn finish_achievement(
-    pool: &SqlitePool,
-    user_id: i64,
-    achievement_id: i32,
-) -> Result<()> {
-    let now = i64::from(ServerTime::now_sec_i32());
-    let finish_time = now as i32;
-
-    sqlx::query(
-        r#"
-        UPDATE user_achievements
-        SET has_finish = 1, finish_time = ?, is_new = 1, updated_at = ?
-        WHERE user_id = ? AND achievement_id = ?
-        "#,
-    )
-    .bind(finish_time)
-    .bind(now)
-    .bind(user_id)
-    .bind(achievement_id)
-    .execute(pool)
-    .await?;
-
-    Ok(())
+    Ok(row.filter(|achievement| achievement.progress > 0 || achievement.has_finish))
 }
 
 pub async fn clear_new_flags(
@@ -263,7 +269,7 @@ pub async fn clear_new_flags(
         .push_bind(i64::from(ServerTime::now_sec_i32()))
         .push(" WHERE user_id = ")
         .push_bind(user_id)
-        .push(" AND achievement_id IN (");
+        .push(" AND is_new = 1 AND achievement_id IN (");
     let mut ids = query.separated(", ");
     for achievement_id in achievement_ids {
         ids.push_bind(achievement_id);
@@ -272,3 +278,6 @@ pub async fn clear_new_flags(
 
     Ok(query.build_query_as().fetch_all(pool).await?)
 }
+
+#[cfg(test)]
+mod tests;

@@ -180,6 +180,63 @@ fn reactive_skill_events_share_the_current_setup_entity_scope() {
 }
 
 #[test]
+fn reactive_skill_inside_active_setup_cast_keeps_its_own_event_scope() {
+    let setup = FrameTrigger::Setup {
+        stage: SetupStage::RoundStart,
+        priority: 1,
+    };
+    let mut frames = Vec::new();
+    let side = push_root(
+        &mut frames,
+        FrameOwner::SetupSide(SetupSide::Attacker),
+        setup.clone(),
+    );
+    let entity = push_child(
+        &mut frames,
+        &side,
+        FrameOwner::SetupEntity { owner_uid: 10 },
+        setup.clone(),
+    );
+    let setup_skill = push_child(
+        &mut frames,
+        &entity,
+        FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 20,
+            card_index: 0,
+            target_uid: Some(10),
+        },
+        setup,
+    );
+    let active_skill = push_child(
+        &mut frames,
+        &setup_skill,
+        FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 21,
+            card_index: 0,
+            target_uid: Some(11),
+        },
+        FrameTrigger::Active,
+    );
+    let reactive_skill = push_child(
+        &mut frames,
+        &active_skill,
+        FrameOwner::Skill {
+            source_uid: 11,
+            skill_id: 22,
+            card_index: 0,
+            target_uid: Some(11),
+        },
+        FrameTrigger::Event(BattleEvent::AllyAction(Default::default())),
+    );
+
+    assert_eq!(event_scope_path(&frames, &setup_skill), entity);
+    assert_eq!(event_scope_path(&frames, &active_skill), active_skill);
+    assert_eq!(event_scope_path(&frames, &reactive_skill), reactive_skill);
+}
+
+#[test]
 fn runtime_buff_act_events_publish_reactive_skills_beside_the_causing_frame() {
     let trigger = FrameTrigger::Active;
     let mut frames = Vec::new();

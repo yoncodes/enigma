@@ -301,6 +301,85 @@ fn committed_card_ranks_scale_the_configured_power_gain() {
 }
 
 #[test]
+fn total_skill_rank_to_power_counts_ultimate_as_rank_3_under_use_big_skill_like_3_rank() {
+    crate::test_support::init_config();
+    let run = |with_buff: bool| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ex_skill: Some(31040131),
+                    buffs: with_buff
+                        .then_some(sonettobuf::BuffInfo {
+                            uid: Some(1),
+                            buff_id: Some(30870303),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        })
+                        .into_iter()
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.card = crate::engine::manager::card::CardManager::new(vec![
+            sonettobuf::CardInfo {
+                uid: Some(10),
+                skill_id: Some(31040131),
+                ..Default::default()
+            },
+            sonettobuf::CardInfo {
+                uid: Some(10),
+                skill_id: Some(31040122),
+                ..Default::default()
+            },
+        ]);
+        while !managers.card.hand().is_empty() {
+            managers.card.play_card(0, None, None, None, None).unwrap();
+        }
+        let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+        let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        let behavior = ParsedBehavior::new(60115, "TotalSkillRankToPower", vec![3000, 4]);
+        let ops = rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 0,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+        match ops.as_slice() {
+            [RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(change)))] => change.delta,
+            other => panic!("unexpected ops: {other:?}"),
+        }
+    };
+
+    // Without 30870303 (10011 UseBigSkillLike3Rank): Ult(0) + rank2(2) = 2 * 3 = 6.
+    assert_eq!(run(false), 6);
+    // With 30870303 (10011 UseBigSkillLike3Rank): Ult(3) + rank2(2) = 5 * 3 = 15.
+    assert_eq!(run(true), 15);
+}
+
+#[test]
 fn del_ex_point_validates_and_emits_the_configured_loss() {
     crate::test_support::init_config();
     let fight = Fight {

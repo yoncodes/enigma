@@ -23,6 +23,9 @@ pub(super) fn plan(
     normal_reservations_before: i32,
     child_reservations_before: i32,
 ) -> UidAllocationPlan {
+    // Reservations are queued FIFO per (target_uid, buff_id) solely by 1024
+    // MonitorContinueChannel, whose shipped reward buffs have no competing
+    // grant sources between reservation and the trailing reward grant.
     if let Some(uid) = manager.reserved_grant_uid(route.target_uid, route.buff_id) {
         return UidAllocationPlan {
             lane: UidLane::Reserved(route.buff_id),
@@ -111,17 +114,23 @@ pub(super) fn counted_refreshes(
     target_uid: i64,
     count: i32,
 ) -> Vec<UidAllocationPlan> {
-    if !manager.uses_shared_uid_lane() {
+    if !manager.uses_shared_uid_lane() || count <= 0 {
         return Vec::new();
     }
 
     let mut allocator = allocator_snapshot(manager, target_uid);
-    (0..count.max(0))
-        .map(|_| UidAllocationPlan {
-            lane: UidLane::Normal,
-            uid: allocator.next(),
-        })
-        .collect()
+    let mut plans = Vec::with_capacity(count as usize);
+    plans.push(UidAllocationPlan {
+        lane: UidLane::Normal,
+        uid: allocator.next(),
+    });
+    for _ in 1..count {
+        plans.push(UidAllocationPlan {
+            lane: UidLane::Child,
+            uid: allocator.next_child(),
+        });
+    }
+    plans
 }
 
 pub(super) fn children(
@@ -146,6 +155,7 @@ pub(super) fn reserves_normal_uid_on_kept_reapply(definition: &BuffDefinition) -
     definition.reserves_normal_uid_on_kept_reapply()
         || definition.retains_existing_timed_channel()
         || definition.retains_existing_timed_hidden_marker()
+        || definition.retains_existing_timed_hidden_counter()
 }
 
 pub(super) fn follows_replaced_halo_copies(

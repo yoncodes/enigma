@@ -49,7 +49,9 @@ impl DispatchBatch {
 pub enum RoundStartBuffLane {
     AllBeforeSettlement,
     BeforeReactionDuration,
+    BeforeChannelResolution,
     AfterReactionDuration,
+    ChannelResolution,
     AfterSettlement,
 }
 
@@ -69,11 +71,23 @@ impl RoundStartBuffLane {
             Self::AllBeforeSettlement => timing != ReactionTiming::AfterSettlement,
             Self::BeforeReactionDuration => {
                 timing != ReactionTiming::AfterSettlement
-                    && recurring != RecurringRoundStart::AfterReactionDuration
+                    && !matches!(
+                        recurring,
+                        RecurringRoundStart::AfterReactionDuration
+                            | RecurringRoundStart::ChannelResolution
+                    )
+            }
+            Self::BeforeChannelResolution => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring != RecurringRoundStart::ChannelResolution
             }
             Self::AfterReactionDuration => {
                 timing != ReactionTiming::AfterSettlement
                     && recurring == RecurringRoundStart::AfterReactionDuration
+            }
+            Self::ChannelResolution => {
+                timing != ReactionTiming::AfterSettlement
+                    && recurring == RecurringRoundStart::ChannelResolution
             }
             Self::AfterSettlement => timing == ReactionTiming::AfterSettlement,
         }
@@ -123,6 +137,7 @@ impl ReactionLane {
             Self::RoundStart(
                 RoundStartBuffLane::AllBeforeSettlement
                     | RoundStartBuffLane::BeforeReactionDuration
+                    | RoundStartBuffLane::BeforeChannelResolution
             ) | Self::Opening(
                 OpeningRoundStartLane::HealthSettlement | OpeningRoundStartLane::BeforeSettlement
             )
@@ -312,15 +327,25 @@ fn ordered_subscriber_passes(
                     buff_acts: Vec::new(),
                 },
                 subscriber::EventSubscribers {
-                    skills: broadcast_skills,
+                    skills: side_skills,
                     buff_acts: Vec::new(),
                 },
                 subscriber::EventSubscribers {
-                    skills: side_skills,
+                    skills: broadcast_skills,
                     buff_acts: Vec::new(),
                 },
             ]
         }
+        BattleEvent::HealResolved(_) => vec![
+            subscriber::EventSubscribers {
+                skills: Vec::new(),
+                buff_acts: subscribers.buff_acts,
+            },
+            subscriber::EventSubscribers {
+                skills: subscribers.skills,
+                buff_acts: Vec::new(),
+            },
+        ],
         _ => vec![subscribers],
     }
 }
@@ -388,15 +413,7 @@ pub(crate) fn discover_selected_event(
             .buff_acts
             .extend(defeating_hit::excluded_receipts(managers, event, owners));
     }
-    if let BattleEvent::EntityEntered {
-        target_uid,
-        entry: crate::engine::event::payload::EntityEntry::Reserve,
-    } = event
-        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
-        && pool
-            .team_type(*target_uid)
-            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
-    {
+    if awaits_defender_entry_activation(event, managers, pool) {
         subscribers.skills.retain(|subscriber| {
             let key = subscriber.key.definition;
             !crate::engine::skill::condition::registry::find_key(key.opcode, key.type_name)
@@ -404,6 +421,32 @@ pub(crate) fn discover_selected_event(
         });
     }
     Ok(subscribers)
+}
+
+fn awaits_defender_entry_activation(
+    event: &BattleEvent,
+    managers: &BattleManagers,
+    pool: &TargetPool,
+) -> bool {
+    let (target_uid, defers) = match event {
+        BattleEvent::EntityEntered {
+            target_uid,
+            entry: crate::engine::event::payload::EntityEntry::Reserve,
+        } => (
+            *target_uid,
+            managers.fight_version() == crate::engine::fight::versions::FightVersion::V7,
+        ),
+        BattleEvent::EntityTransformed { target_uid, .. } => (
+            *target_uid,
+            managers.entity.defender_entry_window()
+                == crate::engine::manager::entity::DefenderEntryWindow::Deferred,
+        ),
+        _ => return false,
+    };
+    defers
+        && pool
+            .team_type(target_uid)
+            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
 }
 
 pub(crate) fn dispatch_selected_event(
@@ -853,14 +896,6 @@ fn skill_subscriber_observes_action(
             pool.source_is_attacker(subscriber.owner_uid)
                 != pool.source_is_attacker(action.source_uid)
         }
-        crate::engine::skill::condition::registry::SkillActionObserver::AllyOfAttackedTarget => {
-            action.is_attack
-                && action.attacked_target_uids.iter().any(|target_uid| {
-                    pool.entity(*target_uid).is_some()
-                        && pool.source_is_attacker(*target_uid)
-                            == pool.source_is_attacker(subscriber.owner_uid)
-                })
-        }
     }
 }
 
@@ -935,6 +970,10 @@ fn retain_publication(
             PublicationPhase::BeforePublish => {
                 subscriber.key.timing == ReactionTiming::Immediate
                     && subscriber_phase(subscriber) == PublicationPhase::BeforePublish
+            }
+            PublicationPhase::AfterEachHit => {
+                subscriber.key.timing == ReactionTiming::Immediate
+                    && subscriber_phase(subscriber) == PublicationPhase::AfterEachHit
             }
             PublicationPhase::AfterPublish => {
                 subscriber.key.timing != ReactionTiming::Immediate

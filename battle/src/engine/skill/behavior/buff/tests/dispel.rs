@@ -142,11 +142,59 @@ fn purify_all_uses_every_argument_as_a_removable_status() {
             BuffStatus::NegativeStatus,
         ]
     );
+    assert_eq!(command.order, DispelOrder::ConfiguredStatus);
     assert!(command.origin.key.matches(20003, "Purify1"));
 }
 
 #[test]
-fn disperse_unknown_status_arguments_are_exact_buff_ids() {
+fn purify1_commits_removals_in_configured_status_order() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                buffs: [4150001, 31340001, 30810104, 300403, 300404]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, buff_id)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(index as i64 + 1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(20003, "Purify1"),
+        vec![2, 4, 6],
+        ["2", "4", "6"].map(str::to_owned).to_vec(),
+    );
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut commands = dispel_commands(-1, &behavior).unwrap();
+    assert_eq!(commands.len(), 1);
+    let changes = managers.execute_buff(commands.remove(0)).unwrap();
+    let removed_uids = changes
+        .change
+        .removed
+        .iter()
+        .filter_map(|change| change.buff.uid)
+        .collect::<Vec<_>>();
+    assert_eq!(removed_uids, vec![3, 4, 5, 1, 2]);
+    assert!(
+        changes
+            .change
+            .removed
+            .iter()
+            .all(|change| change.config_effect == 20003)
+    );
+}
+
+#[test]
+fn disperse_unknown_status_arguments_match_buff_id_or_type() {
     let behavior = ParsedBehavior::from_spec(
         crate::engine::skill::behavior::classify::BehaviorSpec::new(30009, "Disperse2"),
         vec![9290109],
@@ -159,7 +207,7 @@ fn disperse_unknown_status_arguments_are_exact_buff_ids() {
         commands.as_slice(),
         [BuffCommand::Remove(BuffRemove {
             target_uid: 11,
-            selector: BuffRemoveSelector::ExactId(9290109),
+            selector: BuffRemoveSelector::IdOrType(9290109),
             ..
         })]
     ));
@@ -167,6 +215,47 @@ fn disperse_unknown_status_arguments_are_exact_buff_ids() {
         unreachable!();
     };
     assert!(command.origin.key.matches(30009, "Disperse2"));
+}
+
+#[test]
+fn disperse_two_removes_buff_matching_type_id() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-3),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(30251),
+                    uid: Some(1135),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(30009, "Disperse2"),
+        vec![8011],
+        vec!["8011".into()],
+    );
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut commands = dispel_commands(-3, &behavior).unwrap();
+    assert_eq!(commands.len(), 1);
+    let changes = managers.execute_buff(commands.remove(0)).unwrap();
+
+    assert_eq!(
+        changes
+            .change
+            .removed
+            .iter()
+            .map(|change| (change.buff.buff_id, change.buff.uid, change.config_effect))
+            .collect::<Vec<_>>(),
+        vec![(Some(30251), Some(1135), 30009)]
+    );
+    assert!(!managers.buff.has_buff_id(-3, 30251));
 }
 
 #[test]
@@ -185,10 +274,10 @@ fn disperse_configured_buff_keeps_its_exact_registry_identity() {
     );
     let commands = dispel_commands(11, &behavior).unwrap();
     let [BuffCommand::Remove(command)] = commands.as_slice() else {
-        panic!("expected one exact buff removal command");
+        panic!("expected one buff removal command");
     };
     assert_eq!(command.target_uid, 11);
-    assert_eq!(command.selector, BuffRemoveSelector::ExactId(530000111));
+    assert_eq!(command.selector, BuffRemoveSelector::IdOrType(530000111));
     assert!(command.origin.key.matches(30004, "Disperse2"));
 }
 
@@ -592,4 +681,208 @@ fn excluded_dispel_preserves_matching_buff_ids_and_types() {
     );
     assert_eq!(command.excluded_ids_or_types, vec![4150001]);
     assert!(command.origin.key.matches(60060, "DisperseExclude"));
+}
+
+#[test]
+fn purify_x_selects_observed_random_buff_types_over_earlier_active_buffs() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                buffs: [2130015, 22301643, 30470151]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, buff_id)| BuffInfo {
+                        buff_id: Some(buff_id),
+                        uid: Some(index as i64 + 1),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31270121],
+        [],
+    );
+    let slot = catalog
+        .get(31270121)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.kind == BehaviorKind::PurifyX)
+        .expect("31270121 PurifyX slot");
+    let definition = registry::find(&slot.behavior).unwrap();
+    let rule = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        slot.behavior.effect_id,
+        slot.behavior.slot,
+        definition.key,
+    );
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::with_seed(1);
+    determinism.replace_random_buff_pools([
+        crate::engine::runtime::determinism::RandomBuffChoice {
+            rule,
+            source_uid: 10,
+            target_uid: 10,
+            buff_ids: vec![22301643],
+        },
+    ]);
+    let mut modifiers = crate::engine::skill::behavior::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31270121,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot.behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(command))] = ops.as_slice() else {
+        panic!("expected one PurifyX command: {ops:?}");
+    };
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let removed_ids = changes
+        .change
+        .removed
+        .iter()
+        .filter_map(|change| change.buff.buff_id)
+        .collect::<Vec<_>>();
+    assert_eq!(removed_ids, vec![22301643]);
+    assert!(managers.buff.has_buff_id(10, 2130015));
+    assert!(managers.buff.has_buff_id(10, 30470151));
+
+    // Unseeded fallback still selects exactly one removable eligible debuff type and leaves shields untouched.
+    let mut unseeded_managers = BattleManagers::seeded(&fight);
+    let mut unseeded_determinism =
+        crate::engine::runtime::determinism::RoundDeterminism::with_seed(42);
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31270121,
+            transfer_count: 1,
+            event: None,
+            managers: &unseeded_managers,
+            pool: &pool,
+            determinism: &mut unseeded_determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot.behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(command))] = ops.as_slice() else {
+        panic!("expected one unseeded PurifyX command: {ops:?}");
+    };
+    let changes = unseeded_managers.execute_buff(command.clone()).unwrap();
+    assert_eq!(changes.change.removed.len(), 1);
+    let removed_id = changes.change.removed[0].buff.buff_id.unwrap();
+    assert!(matches!(removed_id, 2130015 | 22301643));
+    assert!(unseeded_managers.buff.has_buff_id(10, 30470151));
+}
+
+#[test]
+fn disperse_force1_60011_supports_configured_status_lists_and_ignores_cannot_remove() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        db,
+        [117371036, 117371055],
+        [],
+    );
+    assert!(catalog.issues(117371036).is_empty());
+    assert!(catalog.issues(117371055).is_empty());
+
+    let slot = catalog
+        .get(117371036)
+        .unwrap()
+        .slots
+        .iter()
+        .find(|slot| slot.behavior.spec.key.opcode == 60011)
+        .expect("117371036 slot 2 should compile 60011 DisperseForce1");
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                buffs: vec![
+                    BuffInfo {
+                        buff_id: Some(31270301),
+                        uid: Some(1),
+                        layer: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        buff_id: Some(117371065),
+                        uid: Some(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded_with_catalog(
+        crate::catalog::BattleCatalog::new(db),
+        &fight,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = crate::engine::skill::behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: -5,
+            source_team: 2,
+            target_uid: 10,
+            active_skill_id: 117371036,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot.behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Buff(command))] = ops.as_slice() else {
+        panic!("expected single BuffCommand::Dispel: {ops:?}");
+    };
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let removed_ids: Vec<_> = changes
+        .change
+        .removed
+        .iter()
+        .filter_map(|removed| removed.buff.buff_id)
+        .collect();
+    // 117371065 (type 1) is dispelled before 31270301 (type 5, cannotRemove=true).
+    assert_eq!(removed_ids, vec![117371065, 31270301]);
 }

@@ -403,3 +403,62 @@ fn attack_settles_copies_in_the_attack_target_order() {
         vec![-1, -2]
     );
 }
+
+#[test]
+fn combatant_sp_supporter_is_seeded_as_active_for_allied_halo_fanout() {
+    crate::test_support::init_config();
+    use crate::engine::manager::hp::HpManager;
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(1001),
+                    buff_id: Some(31340005),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            sp_entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-6),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![22301911],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-7),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut hp = HpManager::default();
+    hp.seed(&fight);
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    assert_eq!(manager.team_type(-6), Some(1));
+    assert_eq!(manager.team_type(-7), None);
+    let plans = manager.entry_halo_fanout_plans(&hp, &[-6, -7]);
+    assert_eq!(
+        plans
+            .iter()
+            .map(|plan| (
+                plan.fanout.spec.route.target_uid,
+                plan.fanout.spec.route.buff_id
+            ))
+            .collect::<Vec<_>>(),
+        vec![(-6, 31340006)]
+    );
+}

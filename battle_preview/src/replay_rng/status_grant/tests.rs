@@ -1,6 +1,14 @@
 use super::*;
 use sonettobuf::{ActEffect, BuffInfo};
 
+fn no_carriers(_: i64) -> Vec<(i64, i32, Vec<i32>)> {
+    Vec::new()
+}
+
+fn opposing_sign(actor: i64, target: i64) -> bool {
+    actor.signum() != target.signum()
+}
+
 #[test]
 fn imports_only_a_unique_grant_with_admitted_recipients() {
     crate::init_test_config();
@@ -34,22 +42,104 @@ fn imports_only_a_unique_grant_with_admitted_recipients() {
         fight_step: vec![cast.clone()],
         ..Default::default()
     };
-    assert!(choices(game, &round).is_empty());
+    assert!(extract_choices(game, &round, no_carriers, opposing_sign).is_empty());
 
     cast.act_effect.push(ActEffect {
         fight_step: Some(reaction),
         ..Default::default()
     });
     round.fight_step = vec![cast.clone()];
-    let grants = choices(game, &round);
+    let grants = extract_choices(game, &round, no_carriers, opposing_sign);
     assert_eq!(grants.len(), 1);
     assert_eq!(grants[0].applier, 11);
     assert_eq!(grants[0].recipients, [-2, -1]);
 
     round.fight_step.push(cast);
-    assert!(choices(game, &round).is_empty());
+    assert!(extract_choices(game, &round, no_carriers, opposing_sign).is_empty());
 
     round.fight_step.pop();
     round.fight_step[0].act_effect.remove(0);
-    assert!(choices(game, &round).is_empty());
+    assert!(extract_choices(game, &round, no_carriers, opposing_sign).is_empty());
+}
+
+#[test]
+fn counts_nested_effect_applications_and_records_zero_hit_rolls() {
+    crate::init_test_config();
+    let game = config::configs::get();
+    let buff_add = |from_uid, target_uid, buff_id| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_uid),
+        buff: Some(BuffInfo {
+            buff_id: Some(buff_id),
+            from_uid: Some(from_uid),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let nested_effect = FightStep {
+        act_type: Some(ActType::Effect as i32),
+        from_id: Some(10),
+        to_id: Some(10),
+        act_id: Some(30091120),
+        act_effect: vec![buff_add(10, -1, 300901412), buff_add(10, -1, 300901412)],
+        ..Default::default()
+    };
+    let reaction = FightStep {
+        act_type: Some(ActType::Effect as i32),
+        from_id: Some(11),
+        to_id: Some(10),
+        act_id: Some(30980142),
+        act_effect: vec![buff_add(10, -1, 30980145), buff_add(10, -1, 30980145)],
+        ..Default::default()
+    };
+    let nested_cast = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(10),
+        act_id: Some(30090114),
+        act_effect: vec![
+            buff_add(10, -1, 30091132),
+            ActEffect {
+                fight_step: Some(nested_effect),
+                ..Default::default()
+            },
+            ActEffect {
+                fight_step: Some(reaction),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let zero_hit_cast = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(11),
+        act_id: Some(30980121),
+        act_effect: vec![buff_add(11, -1, 30980121), buff_add(11, -1, 30980125)],
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![nested_cast, zero_hit_cast],
+        ..Default::default()
+    };
+    let grants = extract_choices(
+        game,
+        &round,
+        |actor| {
+            if actor == 11 {
+                vec![(11, 30980142, vec![2, 4, 6])]
+            } else {
+                Vec::new()
+            }
+        },
+        opposing_sign,
+    );
+    assert_eq!(grants.len(), 2);
+    assert_eq!(grants[0].skill, 30090114);
+    assert_eq!(grants[0].applications, BTreeMap::from([((-1, 6), 3)]));
+    assert_eq!(grants[0].recipients, [-1, -1]);
+    assert_eq!(grants[1].skill, 30980121);
+    assert_eq!(
+        grants[1].applications,
+        BTreeMap::from([((-1, 2), 1), ((-1, 6), 1)])
+    );
+    assert!(grants[1].recipients.is_empty());
 }

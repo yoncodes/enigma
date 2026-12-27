@@ -397,3 +397,399 @@ fn bendith_buff_drain_projects_add_remove_and_recast_in_capture_order() {
         vec![converted, converted, upgraded, deleted]
     );
 }
+
+#[test]
+fn action_queue_committed_107_skills_share_one_caster_wrapper_under_shared_root() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![31160111, 31160112, 31160113],
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![370001003, 370002180],
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(4),
+                    num: Some(50),
+                    max: Some(100),
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let played_card = CardInfo {
+        uid: Some(10),
+        hero_id: Some(3116),
+        skill_id: Some(31160112),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![played_card.clone()],
+            draw_pile: Vec::new(),
+            deck_num: 1,
+        }))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::Play(crate::engine::manager::card::CardPlay {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "TestPlay"),
+            },
+            hand_index: 0,
+            target_uid: Some(-2),
+            chosen_skill_id: None,
+            choice: None,
+            recorded_skill: None,
+        }))
+        .unwrap();
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    let drained = run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::ActionQueueCommitted {
+            team: 1,
+            emitter_uid: 0,
+            cards: vec![played_card],
+            action_count: 1,
+        },
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&drained.frames, FightVersion::V7)
+            .unwrap();
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].act_effect.len(), 1);
+    let wrapper = steps[0].act_effect[0]
+        .fight_step
+        .as_ref()
+        .expect("shared root wraps caster EventRule step");
+    assert_eq!(wrapper.act_effect.len(), 2);
+    let child_skills = wrapper
+        .act_effect
+        .iter()
+        .map(|effect| effect.fight_step.as_ref().and_then(|step| step.act_id))
+        .collect::<Vec<_>>();
+    assert_eq!(child_skills, vec![Some(370001003), Some(370002180)]);
+}
+
+#[test]
+fn condition_205_runs_after_ultimate_payment_and_before_damage() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3116),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                ex_point: Some(5),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                ex_skill: Some(31160131),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    defense: Some(100),
+                    mdefense: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31160131,
+    }
+    .into();
+    invocation.card_index = 1;
+    invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-2);
+    let cost = crate::engine::manager::ex_point::ExPointCommand::Spend(
+        crate::engine::manager::ex_point::ExPointChange {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "UltimateCost"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            delta: -5,
+            config_effect: 0,
+            effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
+        },
+    );
+    let mut determinism = RoundDeterminism::default();
+    let drained = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        Some(cost),
+        invocation,
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&drained.frames, FightVersion::V7)
+            .unwrap();
+    let effect_types = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.effect_type)
+        .collect::<Vec<_>>();
+    let ex_point = sonettobuf::effect_type_enum::EffectType::Expointchange as i32;
+    let buff_add = sonettobuf::effect_type_enum::EffectType::Buffadd as i32;
+    let damage = sonettobuf::effect_type_enum::EffectType::Damage as i32;
+    let crit = sonettobuf::effect_type_enum::EffectType::Crit as i32;
+    let ex_pos = effect_types.iter().position(|&ty| ty == ex_point).unwrap();
+    let buff_pos = effect_types.iter().position(|&ty| ty == buff_add).unwrap();
+    let dmg_pos = effect_types
+        .iter()
+        .position(|&ty| ty == damage || ty == crit)
+        .unwrap();
+    assert!(
+        ex_pos < buff_pos && buff_pos < dmg_pos,
+        "expected EXPOINTCHANGE ({ex_pos}) < BUFFADD ({buff_pos}) < DAMAGE ({dmg_pos}) in {effect_types:?}"
+    );
+}
+
+#[test]
+fn condition_205_on_non_attack_skill_enters_damage_phase_and_publishes_for_passives() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![6230807],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 99_205,
+        slots: vec![SkillEffectSlot {
+            conditions: vec![crate::engine::skill::condition::ParsedCondition {
+                opcode: 205,
+                kind: crate::engine::skill::condition::ParsedConditionKind::None(
+                    crate::engine::skill::condition::none::NoneMode::SkillActionStart,
+                ),
+                ..crate::engine::skill::condition::ParsedCondition::always()
+            }],
+            condition_target: TargetRequest {
+                code: 1,
+                raw: Vec::new(),
+            },
+            ..SkillEffectSlot::new(
+                ParsedBehavior::new(1, "AddBuff", vec![31160131]),
+                TargetRequest {
+                    code: 1,
+                    raw: Vec::new(),
+                },
+            )
+        }],
+    });
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 99_205,
+    }
+    .into();
+    invocation.card_index = 1;
+    invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-2);
+    let mut determinism = RoundDeterminism::default();
+    let drained = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    assert!(
+        managers.buff.has_buff_id(-2, 31160131),
+        "non-attack skill with condition 205 must still execute in SkillPhase::Damage"
+    );
+    assert!(
+        drained.outcomes.iter().any(|outcome| matches!(
+            outcome,
+            RuleOutcome::SkillLifecycle(
+                crate::engine::skill::action::SkillLifecycle::PhaseCompleted(action)
+            ) if action.phase == SkillPhase::Damage
+        )),
+        "SkillPhase::Damage must publish so passive condition-205 subscribers (e.g. 6230807) fire"
+    );
+    assert!(
+        managers.hp.current(-2) < 10_000,
+        "passive 6230807 (condition 205 -> 30015 OriginDamageCanCrit) must fire on SkillPhase::Damage"
+    );
+}
+
+#[test]
+fn condition_6622032_emits_separate_buff_consume_frame_before_damage() {
+    crate::test_support::init_config();
+    let enemy = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    attack: Some(1000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![370002190],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-2), enemy(-3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [370001002, 370002190], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 370001002,
+    }
+    .into();
+    invocation.card_index = 1;
+    invocation.target = crate::engine::skill::action::SkillTarget::Explicit(-2);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_condition_random_choices(vec![
+        crate::engine::runtime::determinism::ConditionRandomChoice {
+            skill_id: 370002190,
+            source_uid: -1,
+            opcode: 552203,
+            roll: 0,
+        },
+    ]);
+    let drained = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&drained.frames, FightVersion::V7)
+            .unwrap();
+    let reaction_frames = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|step| step.act_id == Some(370002190))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        reaction_frames.len(),
+        2,
+        "expected separate 662203 (BUFFADD) and 6622032 (BUFFDEL) frames for 370002190"
+    );
+    assert_eq!(
+        reaction_frames[0].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffadd as i32)
+    );
+    assert_eq!(
+        reaction_frames[1].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+    );
+    assert!(managers.hp.current(-2) < 10_000);
+    assert!(managers.hp.current(-3) < 10_000);
+}

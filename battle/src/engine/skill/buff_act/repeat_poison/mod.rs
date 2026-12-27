@@ -27,10 +27,11 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
     let mut ops = Vec::new();
     for _ in 0..subscriber.amount {
         for poison in &poisons {
-            let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(mut loss)))) =
+            let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) =
                 damage_rule_op(
                     context.managers,
                     context.pool,
+                    context.catalog,
                     context.determinism,
                     poison,
                     false,
@@ -38,14 +39,11 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
             else {
                 continue;
             };
-            let Some(hurt) = &mut loss.hurt else {
-                continue;
-            };
-            loss.origin = origin;
-            hurt.buff_act_id = origin.key.opcode;
-            hurt.buff_uid = subscriber.buff_uid;
+            damage.origin = origin;
+            damage.hurt.buff_act_id = origin.key.opcode;
+            damage.hurt.buff_uid = subscriber.buff_uid;
             ops.push(BuffActRuleOp::subscriber_from_applier(RuleOp::Command(
-                BattleCommand::Hp(HpCommand::Lose(loss)),
+                BattleCommand::Hp(HpCommand::Damage(damage)),
             )));
         }
     }

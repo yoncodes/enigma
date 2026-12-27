@@ -30,32 +30,96 @@ pub(super) fn action_queue_durations(
 }
 
 pub(super) fn run_round_start_side_clock(
-    managers: &mut BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
-    determinism: &mut RoundDeterminism,
-    context: TargetContext,
+    battle: BattleAccess<'_>,
     owner_uids: &[i64],
+    wave_entry_condition_uids: &[i64],
+    settle_reaction_cycles: bool,
 ) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     const SETUP: &[(SetupStage, i32)] = &[(SetupStage::RoundStart, -1)];
-    let mut result = drain::run_skill_setup_schedule(
+    const STAGE_100_SETUP: &[(SetupStage, i32)] = &[
+        (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START),
+        (
+            SetupStage::RoundStartCondition,
+            setup_priority::CONDITION_OPENING,
+        ),
+    ];
+    let (side_owners, entity_owners): (Vec<i64>, Vec<i64>) = owner_uids
+        .iter()
+        .copied()
+        .partition(|&uid| crate::engine::fight::rules::is_side_uid(uid));
+    let mut result = DrainResult::default();
+    if !side_owners.is_empty() {
+        append(
+            &mut result,
+            drain::run_skill_setup_schedule(
+                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+                STAGE_100_SETUP,
+                Some(&side_owners),
+                drain::SetupFrameContainer::Standalone,
+            )?,
+        );
+    }
+    if !entity_owners.is_empty() {
+        let (attacker_entities, defender_entities): (Vec<i64>, Vec<i64>) = {
+            let live_pool = pool.runtime_view(managers);
+            entity_owners
+                .into_iter()
+                .partition(|&uid| live_pool.source_is_attacker(uid))
+        };
+        for side_entities in [attacker_entities, defender_entities] {
+            if !side_entities.is_empty() {
+                append(
+                    &mut result,
+                    run_round_start_entity_initial_stage(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        &side_entities,
+                        wave_entry_condition_uids,
+                    )?,
+                );
+            }
+        }
+    }
+    let mut pre_clock = drain::run_buff_act_setup_stage_for_owners(
         drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-        SETUP,
-        Some(owner_uids),
-        drain::SetupFrameContainer::Standalone,
+        SetupStage::RoundStart,
+        -2,
+        owner_uids,
     )?;
-    let timers = duration_snapshot(managers, &[crate::engine::fight::rules::ATTACKER_SIDE_UID]);
-    append(
-        &mut result,
-        drain::run(
+    if settle_reaction_cycles {
+        super::promotion::settle_reaction_cycles(
             managers,
             pool,
             catalog,
             determinism,
             context,
-            duration_advance_rule(effect_time::ROUND_START_INITIAL_DURATION, &timers),
-        )?,
-    );
+            &mut pre_clock,
+        )?;
+    }
+    let timers = duration_snapshot(managers, &[crate::engine::fight::rules::ATTACKER_SIDE_UID]);
+    let clock = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        duration_advance_rule(effect_time::ROUND_START_INITIAL_DURATION, &timers),
+    )?;
+    if pre_clock.frames.is_empty() {
+        append(&mut result, pre_clock);
+        append(&mut result, clock);
+    } else {
+        let mut phase = begin_round_phase(RoundPhase::RoundStartSettlement);
+        append_round_phase(&mut phase, pre_clock);
+        append_round_phase(&mut phase, clock);
+        append(&mut result, phase);
+    }
     append(
         &mut result,
         drain::run_buff_act_setup_schedule_for_owners_in_round_phase(
@@ -69,6 +133,70 @@ pub(super) fn run_round_start_side_clock(
         )?,
     );
     Ok(result)
+}
+
+fn run_round_start_entity_initial_stage(
+    battle: BattleAccess<'_>,
+    side_entity_uids: &[i64],
+    wave_entry_condition_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    const EARLY_SETUP: &[(SetupStage, i32)] =
+        &[(SetupStage::RoundStart, setup_priority::EARLY_ROUND_START)];
+    const CONDITION_SETUP: &[(SetupStage, i32)] = &[(
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_OPENING,
+    )];
+    let timers = duration_snapshot(managers, side_entity_uids);
+    let duration = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        duration_advance_rule(effect_time::ROUND_START_INITIAL_DURATION, &timers),
+    )?;
+    let early_setup = drain::run_skill_setup_schedule(
+        drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+        EARLY_SETUP,
+        Some(side_entity_uids),
+        drain::SetupFrameContainer::Standalone,
+    )?;
+    let condition_owner_uids = side_entity_uids
+        .iter()
+        .copied()
+        .filter(|uid| !wave_entry_condition_uids.contains(uid))
+        .collect::<Vec<_>>();
+    let condition_setup = if condition_owner_uids.is_empty() {
+        DrainResult::default()
+    } else {
+        drain::run_skill_setup_schedule(
+            drain::BattleAccess::new(managers, pool, catalog, determinism, context),
+            CONDITION_SETUP,
+            Some(&condition_owner_uids),
+            drain::SetupFrameContainer::Standalone,
+        )?
+    };
+    let non_empty_count = usize::from(!duration.frames.is_empty())
+        + usize::from(!early_setup.frames.is_empty())
+        + usize::from(!condition_setup.frames.is_empty());
+    if non_empty_count <= 1 {
+        let mut result = duration;
+        append(&mut result, early_setup);
+        append(&mut result, condition_setup);
+        return Ok(result);
+    }
+    let mut phase = begin_round_phase(RoundPhase::RoundStartInitial);
+    append_round_phase(&mut phase, duration);
+    append_round_phase_frames(&mut phase, early_setup, true);
+    append_round_phase_frames(&mut phase, condition_setup, true);
+    Ok(phase)
 }
 
 pub(super) fn duration_advance_rule(take_stage: i32, snapshot: &[(i64, i64)]) -> Option<RuleOp> {

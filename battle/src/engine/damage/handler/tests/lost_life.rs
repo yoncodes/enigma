@@ -153,7 +153,7 @@ fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     let configured = BuffManager::configured_features(31200174);
     assert!(
@@ -222,14 +222,49 @@ fn lost_life_attack_uses_all_characters_and_the_configured_hp_basis() {
     .unwrap();
     assert!(matches!(
         damage.as_slice(),
-        [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
-            HpDamage {
+        [
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::GrantUsingChildUid(
+                    crate::engine::manager::buff::BuffGrant {
+                        source_uid: 1,
+                        target_uid: 1,
+                        buff_id: 31200174,
+                        ..
+                    }
+                )
+            )),
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::RemoveAfterTrigger(
+                    crate::engine::manager::buff::BuffRemove {
+                        target_uid: 1,
+                        selector: crate::engine::manager::buff::BuffRemoveSelector::ExactId(
+                            31200174
+                        ),
+                        ..
+                    }
+                )
+            )),
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
                 amount: 2_100,
                 target_uid: -1,
                 ..
-            }
-        )))]
+            })))
+        ]
     ));
+
+    let [
+        RuleOp::Command(BattleCommand::Buff(grant)),
+        RuleOp::Command(BattleCommand::Buff(remove)),
+        _,
+    ] = damage.as_slice()
+    else {
+        unreachable!()
+    };
+    managers.execute_buff(grant.clone()).unwrap();
+    let removed = managers.execute_buff(remove.clone()).unwrap();
+    assert_eq!(removed.change.removed.len(), 1);
+    assert_eq!(removed.change.removed[0].buff.buff_id, Some(31200174));
+    assert_eq!(removed.change.removed[0].buff.count, Some(1));
 }
 
 #[test]
@@ -393,4 +428,110 @@ fn guard_break_loss_preserves_amount_and_credit_through_settlement() {
             (-1, 20, skill_id)
         );
     }
+}
+
+#[test]
+fn damage_real_lost_life_collects_passive_and_incoming_hit_modifiers() {
+    init_config();
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31200165, 308802011, 1171001],
+        [],
+    );
+    let slot = catalog
+        .get(31200165)
+        .expect("31200165 skill effect")
+        .slots
+        .iter()
+        .find(|slot| {
+            slot.behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::DAMAGE_REAL_LOST_LIFE_KEY)
+        })
+        .expect("60216 slot")
+        .clone();
+    let run = |attacker_passives: Vec<i32>, defender_passives: Vec<i32>| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    current_hp: Some(5_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        defense: Some(0),
+                        mdefense: Some(0),
+                        technic: Some(0),
+                        ..Default::default()
+                    }),
+                    passive_skill: attacker_passives,
+                    ..entity(1, 1, 1, 1_000, 0)
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        attack: Some(1_000),
+                        defense: Some(0),
+                        mdefense: Some(0),
+                        technic: Some(0),
+                        ..Default::default()
+                    }),
+                    passive_skill: defender_passives,
+                    ..entity(-1, 2, 1, 1_000, 0)
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_ex(
+            1,
+            &sonettobuf::HeroExAttribute {
+                cri: Some(1_000),
+                cri_dmg: Some(1_300),
+                ..Default::default()
+            },
+        );
+        let pool = TargetPool::from_fight(&fight);
+        let ops = Handler::emit_runtime_ops(
+            BehaviorOpContext {
+                source_uid: 1,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 31200165,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut Default::default(),
+                modifiers: &mut Default::default(),
+                target: &mut TargetContext {
+                    active_skill_id: 31200165,
+                    ..Default::default()
+                },
+            },
+            &slot,
+            &catalog,
+        )
+        .unwrap();
+        ops.into_iter()
+            .find_map(|op| match op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) => {
+                    Some(damage.amount)
+                }
+                _ => None,
+            })
+            .expect("expected DamageRealLostLife damage command")
+    };
+
+    let baseline = run(Vec::new(), Vec::new());
+    let with_source_passive = run(vec![308802011], Vec::new());
+    let with_both_passives = run(vec![308802011], vec![1171001]);
+
+    assert_eq!(baseline, 3_900);
+    assert_eq!(with_source_passive, 4_500);
+    assert_eq!(with_both_passives, 3_150);
 }

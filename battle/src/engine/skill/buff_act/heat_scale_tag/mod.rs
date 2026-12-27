@@ -28,17 +28,25 @@ pub fn setup_rule_ops(
         return Some(Vec::new());
     }
     match stage {
-        SetupStage::BattleStart => Some(
-            lingering_glow::enable_rule_ops(
-                &managers.gauge,
-                &managers.buff.active_features(&managers.hp),
-                catalog,
+        SetupStage::BattleStart => {
+            let features = managers.buff.active_features(&managers.hp);
+            if managers.qte.wire_info(feature.team_type).is_some()
+                || features.iter().any(|active| {
+                    active.team_type == feature.team_type
+                        && active.owner_alive
+                        && super::is_kind(active, BuffActKind::QteTag)
+                })
+            {
+                return Some(Vec::new());
+            }
+            Some(
+                lingering_glow::enable_rule_ops(&managers.gauge, &features, catalog)
+                    .into_iter()
+                    .filter(|enable| enable.create.team == feature.team_type)
+                    .map(|enable| enable.output)
+                    .collect(),
             )
-            .into_iter()
-            .filter(|enable| enable.create.team == feature.team_type)
-            .map(|enable| enable.output)
-            .collect(),
-        ),
+        }
         SetupStage::OpeningBuffGate => {
             Some(lingering_glow::round_start_attribute_rule_ops_for_team(
                 managers,
@@ -169,7 +177,10 @@ fn enemy_count_for_gain(
     team_type: i32,
     target_uid: i64,
 ) -> Option<usize> {
-    if !managers.entity.is_main_combatant(target_uid) {
+    if !managers.entity.is_main_combatant(target_uid)
+        && managers.entity.roster_lane(target_uid)
+            != Some(crate::engine::manager::entity::RosterLane::Replaced)
+    {
         return None;
     }
     let count = managers

@@ -34,6 +34,8 @@ macro_rules! buff_type_rules {
 }
 
 buff_type_rules! {
+    /// Rule 2006 / skill 70020 (Overload): "After the caster casts an Ultimate, Ultimate Might -10%."
+    998 => BuffTypeRule::SeparateAttributeGrants;
     /// Tower talent nodes each grant skill 1259001: "Allies gain Ultimate Might +6%."
     1000 => BuffTypeRule::SeparateAttributeGrants;
     /// Skill 2339: "Whenever taking DMG, DMG Taken Reduction -5%, stacking up to 10 times."
@@ -50,6 +52,12 @@ buff_type_rules! {
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
     31460121 => BuffTypeRule::ReplaceRank;
+    /// Lucy Pragmatist state (buffs 30860201..30860204): 3-round state, one active variant across ranks.
+    30860201 => BuffTypeRule::ReplaceRank;
+    /// Lingering Glow Enhancement (skill 116400003, buffs 116400010..116400013): Incantation Might +10/20/30/45% for 1 round, only the highest applicable tier takes effect.
+    116400010 => BuffTypeRule::ReplaceRank;
+    /// Lorentz Butterfly Chaos Criteria / The Igniting Wingbeat (buffs 31390121..31390124): "Before attacking, inflicts 1 stack of [Burn] on the target" for 2/3/3/4 rounds, one active copy across ranks.
+    31390121 => BuffTypeRule::ReplaceRank;
 }
 
 pub(super) fn refuses(holder_type: i32, incoming_type: i32) -> bool {
@@ -129,6 +137,40 @@ mod tests {
             for &refused in refused {
                 assert!(types.get(refused).is_some(), "{type_id} refuses {refused}");
             }
+        }
+    }
+
+    #[test]
+    fn igniting_wingbeat_replaces_across_ranks() {
+        crate::test_support::init_config();
+        assert!(replaces_rank(31390121));
+        for buff_id in [31390121, 31390122, 31390123, 31390124] {
+            let policy = super::super::BuffPolicy::try_for_buff_id(buff_id).expect("policy");
+            assert_eq!(
+                policy.match_existing,
+                super::super::ExistingBuffMatch::SameType
+            );
+            assert_eq!(
+                policy.on_duplicate,
+                super::super::DuplicateGrant::ReplaceExisting
+            );
+        }
+    }
+
+    #[test]
+    fn buff_type_116400010_replaces_across_ranks() {
+        crate::test_support::init_config();
+        assert!(replaces_rank(116400010));
+        for buff_id in [116400010, 116400011, 116400012, 116400013] {
+            let policy = super::super::BuffPolicy::try_for_buff_id(buff_id).expect("policy");
+            assert_eq!(
+                policy.match_existing,
+                super::super::ExistingBuffMatch::SameType
+            );
+            assert_eq!(
+                policy.on_duplicate,
+                super::super::DuplicateGrant::ReplaceExisting
+            );
         }
     }
 }

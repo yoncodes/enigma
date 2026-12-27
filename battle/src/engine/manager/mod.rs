@@ -1,10 +1,13 @@
 use crate::engine::fight::versions::FightVersion;
+pub(crate) mod action_order;
 pub mod assist_cooldown;
 pub mod attribute;
 pub mod battle_rule;
+pub mod battle_trigger;
 pub mod buff;
 pub mod card;
 pub(crate) mod cloth_skill;
+pub mod clue;
 pub mod conduit;
 mod configured_rule_progress;
 pub mod contract;
@@ -19,7 +22,7 @@ pub mod fight_task;
 pub mod gauge;
 pub mod hedone_counter;
 pub mod hp;
-mod hp_batch;
+pub(crate) mod hp_batch;
 pub mod indicator;
 pub mod injury;
 pub mod player;
@@ -66,13 +69,16 @@ pub struct BattleManagers {
     catalog_data: Option<crate::catalog::BattleCatalog>,
     fight_version: FightVersion,
     terminal_outcome: Option<crate::engine::round::outcome::BattleOutcome>,
+    pub(crate) action_order: action_order::ActionOrderManager,
     pub(crate) assist_cooldown: assist_cooldown::AssistCooldown,
     pub attribute: AttributeManager,
     pub(crate) outgoing_loss_rate:
         crate::engine::skill::buff_act::attr_by_lost_hp::OutgoingEvaluation,
     pub battle_rule: battle_rule::BattleRuleManager,
+    pub(crate) battle_trigger: battle_trigger::BattleTriggerManager,
     pub(crate) buff: BuffManager,
     pub card: CardManager,
+    pub clue: clue::ClueManager,
     pub(crate) cloth_skill: cloth_skill::ClothSkillManager,
     pub conduit: ConduitManager,
     pub contract: contract::ContractManager,
@@ -184,6 +190,7 @@ pub(crate) struct HpExecution {
     pub parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
     pub(crate) shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
+    pub(crate) pending_leech: Option<hp::HpHeal>,
 }
 
 struct HpCommit {
@@ -194,6 +201,7 @@ struct HpCommit {
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
+    pending_leech: Option<hp::HpHeal>,
 }
 
 fn hp_loss(changes: &hp::HpChanges) -> Option<(i64, i32)> {
@@ -440,7 +448,8 @@ impl BattleManagers {
         &mut self,
         command: summon::SummonCommand,
     ) -> Result<summon::SummonChanges, summon::SummonCommandError> {
-        self.summon.execute_command(command)
+        self.summon
+            .execute_command_with_catalog(Some(self.catalog()), command)
     }
 
     pub(crate) fn execute_upgrade(
@@ -466,6 +475,7 @@ impl BattleManagers {
         managers.attribute.seed_with_catalog(catalog, fight);
         managers.emitter.seed(fight);
         managers.battle_rule = battle_rule::BattleRuleManager::seed(catalog, fight);
+        managers.battle_trigger = battle_trigger::BattleTriggerManager::seed(catalog, fight)?;
         managers.hp.seed(fight);
         managers.toughness.seed_configured(catalog, fight);
         managers.ex_point.seed_configured(catalog, fight);
@@ -496,6 +506,7 @@ impl BattleManagers {
         managers.fight_task = fight_task::FightTaskManager::seed(catalog, fight)?;
         managers.wave = wave::WaveManager::seed_with_catalog(catalog, fight);
         managers.qte.seed_with_catalog(catalog, fight);
+        managers.clue.seed(fight);
         Ok(managers)
     }
 
@@ -542,7 +553,7 @@ mod tests;
 mod buff_ops;
 mod entity_ops;
 mod ex_point_ops;
-mod hp_ops;
+pub(crate) mod hp_ops;
 mod projection;
 pub(crate) mod rule_fire;
 

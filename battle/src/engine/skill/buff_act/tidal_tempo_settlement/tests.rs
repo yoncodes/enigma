@@ -212,3 +212,121 @@ fn tidal_tempo_settles_paid_ultimate_moxie_for_the_current_round() {
         RoundDeterminism::default().lua_random_index(1000)
     );
 }
+
+#[test]
+fn tidal_tempo_settlement_damage_is_absorbed_by_shield() {
+    crate::test_support::init_config();
+    let buff = |uid, buff_id, layer, duration| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        layer,
+        duration,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ex_point: Some(5),
+                attr: Some(HeroAttribute {
+                    attack: Some(1_000),
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                shield_value: Some(5_000),
+                ex_point: Some(5),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    buff(21, 31570012, None, None),
+                    buff(22, 31570010, Some(2), Some(2)),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        vec![
+            RuleOp::PaySkillAction {
+                action: SkillRequest {
+                    source_uid: 10,
+                    skill_id: 31571131,
+                },
+                cost: ExPointCommand::Spend(ExPointChange {
+                    origin: CARD_PLAY_ORIGIN,
+                    source_uid: 10,
+                    target_uid: 10,
+                    delta: -5,
+                    config_effect: 0,
+                    effect_type: 0,
+                }),
+            },
+            RuleOp::SkillLifecycle(SkillLifecycle::ActionCompleted(ActionEvent {
+                source_uid: 10,
+                skill_id: 31571131,
+                moxie_spent: 5,
+                ..Default::default()
+            })),
+        ],
+    )
+    .unwrap();
+    let result = drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        vec![RuleOp::Publish(BattleEvent::Kind(EventKind::RoundEnd))],
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(-1), 10_000);
+    assert_eq!(managers.hp.shield(-1), 3_500);
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &result.frames,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+    let hit = steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .flat_map(|step| &step.act_effect)
+        .find(|effect| {
+            effect.target_id == Some(-1)
+                && effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Origindamage as i32)
+        })
+        .expect("shield-absorbed tidal tempo genesis hit");
+    assert_eq!(hit.effect_num.unwrap_or_default(), 0);
+    assert_eq!(
+        hit.hurt_info.as_ref().and_then(|info| info.damage),
+        Some(1_500)
+    );
+}

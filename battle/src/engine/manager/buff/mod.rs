@@ -37,7 +37,7 @@ pub use crate::engine::skill::rule::CommandOrigin;
 pub use command::{
     BuffAccrueAttackAttribute, BuffAccumulateActValue, BuffAccumulateCappedActState, BuffAmount,
     BuffBankExPointOverflow, BuffChangeDuration, BuffChanges, BuffChildUidReservation, BuffCommand,
-    BuffCommandError, BuffConsume, BuffConvert, BuffDispel, BuffDurationAdvance,
+    BuffCommandError, BuffConsume, BuffConvert, BuffCopyGrant, BuffDispel, BuffDurationAdvance,
     BuffDurationSelector, BuffEntryHaloFanout, BuffGrant, BuffGrantChild, BuffGrantRelation,
     BuffGrantUidReservation, BuffLifecycleTransition, BuffPublishPart, BuffRefreshDuration,
     BuffRefreshDurationBySelector, BuffRemove, BuffRemoveSelector, BuffReplace,
@@ -90,6 +90,7 @@ pub struct BuffManager {
     added_by_owner_type: HashMap<(i64, i32), i32>,
     added_by_team: HashMap<(i32, i32), i32>,
     added_history: HashMap<i64, Vec<i32>>,
+    triggered_buff_additions: Vec<(i64, i32)>,
     layer_settlement: layer_settlement::Ledger,
     act_states: HashMap<(i64, i32), state::DotState>,
     act_values: HashMap<(i64, i32), i32>,
@@ -98,6 +99,10 @@ pub struct BuffManager {
     mode_attributes: HashMap<i32, i32>,
     mode_career: i32,
     transition_progress: HashMap<(i64, i32), i32>,
+    // Pre-reserved grant UIDs keyed FIFO by (target_uid, buff_id). Only 1024
+    // MonitorContinueChannel queues reservations (with all four operands
+    // validated by the registry), and shipped 1024 reward buffs have no
+    // competing grant source while the channel child resolves.
     reserved_grant_uids: HashMap<(i64, i32), VecDeque<i64>>,
     transaction: BuffTransactionState,
     fight_version: FightVersion,
@@ -116,6 +121,7 @@ impl Default for BuffManager {
             added_by_owner_type: HashMap::new(),
             added_by_team: HashMap::new(),
             added_history: HashMap::new(),
+            triggered_buff_additions: Vec::new(),
             layer_settlement: layer_settlement::Ledger::default(),
             act_states: HashMap::new(),
             act_values: HashMap::new(),
@@ -175,7 +181,7 @@ impl BuffManager {
         self.catalog_data
     }
 
-    pub(super) fn uses_shared_uid_lane(&self) -> bool {
+    pub(crate) fn uses_shared_uid_lane(&self) -> bool {
         uid::uses_shared_lane(self.fight_version)
     }
 
@@ -462,6 +468,7 @@ impl BuffManager {
             *total
         };
         Some(crate::engine::event::payload::BuffAddedTotals {
+            added_amount: amount,
             owner_total,
             team_total,
             owner_type_total,
@@ -473,6 +480,25 @@ impl BuffManager {
             .entry(owner_uid)
             .or_default()
             .push(buff_id);
+    }
+
+    pub(crate) fn clear_triggered_buff_additions(&mut self) {
+        self.triggered_buff_additions.clear();
+    }
+
+    pub(crate) fn record_triggered_buff_addition(&mut self, target_uid: i64, buff_id: i32) {
+        if target_uid != 0 && buff_id > 0 {
+            self.triggered_buff_additions.push((target_uid, buff_id));
+        }
+    }
+
+    pub fn has_triggered_buff_on_other(&self, owner_uid: i64, buff_id: i32) -> bool {
+        self.triggered_buff_additions
+            .iter()
+            .any(|&(target_uid, added_id)| {
+                target_uid != owner_uid
+                    && (added_id == buff_id || self.catalog().buff_type_id(added_id) == buff_id)
+            })
     }
 
     pub fn added_history_for_owner(&self, owner_uid: i64) -> &[i32] {
@@ -537,7 +563,9 @@ pub(crate) fn configured_timed_stacks(game: &config::GameDB, buff_id: i32) -> Op
 }
 
 pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
-    BuffDefinition::get(buff_id).is_some_and(|definition| definition.stacks_as_copies())
+    BuffDefinition::get(buff_id).is_some_and(|definition| {
+        definition.stacks_as_copies() || definition.expands_reapply_reserve_as_copies()
+    })
 }
 
 pub(crate) fn repeats_as_individual_grants(buff_id: i32) -> bool {

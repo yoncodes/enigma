@@ -39,6 +39,7 @@ fn hit(resolved_damage: i32, damage_from: HurtDamageFromType) -> BattleEvent {
         amount: 1_000,
         resolved_damage,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from,
         typed_attack: None,
@@ -58,7 +59,7 @@ fn converts_damage_using_configured_permille() {
         Some([RuleOp::Command(BattleCommand::FightProgressValue(
             FightProgressValueCommand {
                 progress_id: 8,
-                delta: 34,
+                op: crate::engine::manager::fight_progress::FightProgressValueOp::Add(34),
                 ..
             }
         ))])

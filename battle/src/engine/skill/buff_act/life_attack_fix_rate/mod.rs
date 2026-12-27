@@ -1,8 +1,6 @@
 #[cfg(test)]
 use crate::catalog::BattleCatalog;
 
-use std::collections::HashSet;
-
 use crate::engine::{
     damage::{DamageRateComposition, DamageRateTerm},
     manager::{
@@ -54,19 +52,6 @@ pub fn active_damage_rate_terms(
     channel_rate_buff: Option<i32>,
 ) -> Vec<DamageRateTerm> {
     let features = buffs.active_features(hp);
-    let linked_sources = features
-        .iter()
-        .filter(|feature| feature.owner_uid == source_uid)
-        .filter(|feature| {
-            super::is_kind(
-                feature,
-                super::registry::BuffActKind::CreateMaxHpAdditionalDamageAndRemove,
-            )
-        })
-        .map(|feature| feature.source_uid)
-        .filter(|linked_uid| *linked_uid != 0 && *linked_uid != source_uid)
-        .collect::<HashSet<_>>();
-
     let channel_rate_buff = channel_rate_buff.filter(|&buff_id| {
         !features.iter().any(|feature| {
             feature.owner_uid == source_uid
@@ -77,12 +62,9 @@ pub fn active_damage_rate_terms(
     });
     let active = features
         .into_iter()
-        .filter(|feature| {
-            feature.owner_alive
-                && (feature.owner_uid == source_uid || linked_sources.contains(&feature.owner_uid))
-        })
+        .filter(|feature| feature.owner_alive && feature.owner_uid == source_uid)
         .filter(|feature| super::is_kind(feature, super::registry::BuffActKind::LifeAttackFixRate))
-        .filter_map(|feature| rate_term(&feature, feature.owner_uid != source_uid));
+        .filter_map(|feature| rate_term(&feature));
     let transient = channel_rate_buff
         .into_iter()
         .flat_map(|buff_id| {
@@ -92,21 +74,17 @@ pub fn active_damage_rate_terms(
                 .filter(move |feature| feature.buff_id == buff_id)
         })
         .filter(|feature| super::is_kind(feature, super::registry::BuffActKind::LifeAttackFixRate))
-        .filter_map(|feature| rate_term(&feature, false));
+        .filter_map(|feature| rate_term(&feature));
     active.chain(transient).collect()
 }
 
-fn rate_term(feature: &ActiveBuffFeature, linked_source: bool) -> Option<DamageRateTerm> {
+fn rate_term(feature: &ActiveBuffFeature) -> Option<DamageRateTerm> {
     let rate = skill_rate_bonus(feature);
     (rate != 0).then(|| DamageRateTerm {
         opcode: feature.values[0],
         rate,
         career_scaled: true,
-        composition: if linked_source {
-            DamageRateComposition::ProducerMultiplier
-        } else {
-            DamageRateComposition::RetributionLane
-        },
+        composition: DamageRateComposition::LifeAttackRate,
     })
 }
 

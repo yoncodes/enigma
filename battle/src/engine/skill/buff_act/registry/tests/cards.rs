@@ -107,10 +107,23 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
     assert_eq!(definition.state.lifecycle.initial, None);
     assert_eq!(
         definition.setup.routes,
-        &[(SetupStage::EnterBattleStatic, 0)]
+        &[
+            (SetupStage::EnterBattleStatic, 0),
+            (
+                SetupStage::AfterRoundStart,
+                crate::engine::skill::rule::setup_priority::AFTER_ROUND_START_SETTLEMENT,
+            ),
+        ]
     );
     assert_eq!(
         definition.setup_frame(SetupStage::EnterBattleStatic, 0),
+        (SetupFrameScope::SideSubscriberFrame, 0)
+    );
+    assert_eq!(
+        definition.setup_frame(
+            SetupStage::AfterRoundStart,
+            crate::engine::skill::rule::setup_priority::AFTER_ROUND_START_SETTLEMENT,
+        ),
         (SetupFrameScope::SideSubscriberFrame, 0)
     );
     let wire = definition.wire.unwrap();
@@ -133,7 +146,11 @@ fn hedone_counter_keeps_its_exact_hit_and_round_routes() {
         0,
         EventKind::TargetAttacked
     ));
-    assert!(subscribes_to_event(
+    assert_eq!(
+        definition.runtime.schedule.publication,
+        crate::engine::event::subscription::PublicationPhase::BeforePublish
+    );
+    assert!(!subscribes_to_event(
         1158,
         "HedoneHurtCounter",
         0,
@@ -314,10 +331,18 @@ fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
     use crate::engine::event::subscription::ReactionTiming;
 
     let before = ReactionLane::RoundStart(RoundStartBuffLane::BeforeReactionDuration);
+    let before_channel = ReactionLane::RoundStart(RoundStartBuffLane::BeforeChannelResolution);
     let after = ReactionLane::RoundStart(RoundStartBuffLane::AfterReactionDuration);
+    let channel = ReactionLane::RoundStart(RoundStartBuffLane::ChannelResolution);
     let all_before = ReactionLane::RoundStart(RoundStartBuffLane::AllBeforeSettlement);
 
     assert!(!before.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(before_channel.accepts_buff_act(
         1003,
         "SpecialCountContinueChannelBuff",
         Some(104),
@@ -329,6 +354,22 @@ fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
         Some(104),
         ReactionTiming::Immediate
     ));
+    assert!(!channel.accepts_buff_act(
+        1003,
+        "SpecialCountContinueChannelBuff",
+        Some(104),
+        ReactionTiming::Immediate
+    ));
+    assert!(!before.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
+    assert!(!before_channel.accepts_buff_act(
+        731,
+        "CastChannel",
+        Some(1041),
+        ReactionTiming::Immediate
+    ));
+    assert!(!after.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
+    assert!(channel.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
+    assert!(all_before.accepts_buff_act(731, "CastChannel", Some(1041), ReactionTiming::Immediate));
     assert!(all_before.accepts_buff_act(
         1003,
         "SpecialCountContinueChannelBuff",

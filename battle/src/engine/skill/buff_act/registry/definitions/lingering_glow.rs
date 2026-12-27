@@ -5,7 +5,7 @@ use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
     (1048, "Radiance") => Radiance, stat_read: OnTrigger,
-        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1048, "Radiance"), &[EffectType::Radiance as i32]));
     (1049, "CrystalNotifySelect") => CrystalNotifySelect, effect_time_subscription: false,
         supports: |args| matches!(args, [total, per_crystal, ..]
@@ -14,8 +14,11 @@ buff_act_definitions! {
     (10030, "TwinsNotifySelect") => ConduitCardSelection, effect_time_subscription: false,
         supports: buff_act::conduit_select::supports, state_consumer: true, initial_state: ConduitCardSelection,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10030, "TwinsNotifySelect"), &[EffectType::None as i32]));
+    (1073, "BattleSelection") => BattleSelection, effect_time_subscription: false,
+        supports: |args| !args.is_empty() && args.iter().all(|id| *id > 0), state_consumer: true, initial_state: BattleSelection,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1073, "BattleSelection"), &[EffectType::None as i32]));
     (1050, "HeatScaleUseSkill") => HeatScaleUseSkill,
-        scoped_runtime: |context| Some(buff_act::heat_scale_use_skill::rule_ops(context.managers, context.catalog, context.subscriber)),
+        scoped_runtime: |context| Some(buff_act::heat_scale_use_skill::rule_ops(context.managers, context.pool, context.catalog, context.subscriber)),
         supports: |_| true, references: references_for_feature, initial_state: HeatScale,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1050, "HeatScaleUseSkill"), &[EffectType::None as i32]));
     (1051, "CrystalAddBuff") => CrystalAddBuff,
@@ -39,7 +42,7 @@ buff_act_definitions! {
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1053, "AttrByHeatScale"), &[EffectType::None as i32]));
     (1054, "ConsumeBuffLayerCastChannel") => ConsumeBuffLayerCastChannel,
-        runtime: |context| buff_act::consume_buff_layer_cast_channel::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::consume_buff_layer_cast_channel::scoped_rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         supports: buff_act::consume_buff_layer_cast_channel::supports,
         parser: buff_act::consume_buff_layer_cast_channel::parse,
         references: references_for_feature,
@@ -47,4 +50,11 @@ buff_act_definitions! {
     (1062, "HeatScaleDecrCounter") => HeatScaleDecrCounter, effect_time_subscription: false,
         supports: |args| matches!(args, [50 | 100]), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1062, "HeatScaleDecrCounter"), &[EffectType::None as i32]));
+    (1163, "RadianceSettleCountAddBuff") => RadianceSettleCountAddBuff,
+        effect_time_subscription: false,
+        events: [EventKind::RoundEndPostSettlement],
+        scoped_runtime: |context| buff_act::radiance_settle_count_add_buff::scoped_rule_ops(context.pool, context.subscriber, context.event?),
+        supports: buff_act::radiance_settle_count_add_buff::supports,
+        references: references_for_feature,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1163, "RadianceSettleCountAddBuff"), &[EffectType::None as i32]));
 }

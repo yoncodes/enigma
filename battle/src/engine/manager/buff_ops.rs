@@ -17,13 +17,16 @@ impl BattleManagers {
     ) -> Result<BuffChanges, BuffCommandError> {
         let resist_roll = match &command {
             BuffCommand::Grant(grant)
+            | BuffCommand::GrantConverted(grant)
             | BuffCommand::GrantOnDeath(grant)
             | BuffCommand::GrantRelated(buff::RelatedBuffGrant { grant, .. })
             | BuffCommand::GrantSharedAttribute(buff::SharedAttributeGrant { grant, .. })
             | BuffCommand::GrantIndependent(grant)
             | BuffCommand::Accumulate(grant)
             | BuffCommand::GrantUsingChildUid(grant)
-            | BuffCommand::GrantUsingNormalUid(grant) => {
+            | BuffCommand::CopyUsingChildUid(buff::BuffCopyGrant { grant, .. })
+            | BuffCommand::GrantUsingNormalUid(grant)
+            | BuffCommand::DiscardWeaker(grant) => {
                 let chance = self.buff.buff_resistance(grant.target_uid, grant.buff_id);
                 (chance > 0 && chance < 1000).then(|| buff::ResistRoll {
                     target_uid: grant.target_uid,
@@ -64,13 +67,16 @@ impl BattleManagers {
         let has_attribute_snapshot = matches!(&command, BuffCommand::GrantSharedAttribute(_));
         let source_uid = match &command {
             BuffCommand::Grant(grant)
+            | BuffCommand::GrantConverted(grant)
             | BuffCommand::GrantOnDeath(grant)
             | BuffCommand::GrantRelated(buff::RelatedBuffGrant { grant, .. })
             | BuffCommand::GrantSharedAttribute(buff::SharedAttributeGrant { grant, .. })
             | BuffCommand::GrantIndependent(grant)
             | BuffCommand::Accumulate(grant)
             | BuffCommand::GrantUsingChildUid(grant)
-            | BuffCommand::GrantUsingNormalUid(grant) => Some(if grant.source_uid != 0 {
+            | BuffCommand::CopyUsingChildUid(buff::BuffCopyGrant { grant, .. })
+            | BuffCommand::GrantUsingNormalUid(grant)
+            | BuffCommand::DiscardWeaker(grant) => Some(if grant.source_uid != 0 {
                 grant.source_uid
             } else {
                 grant.target_uid
@@ -156,18 +162,29 @@ impl BattleManagers {
             .map(|removed| removed.target_uid)
             .collect::<std::collections::HashSet<_>>()
         {
-            if !self.buff.has_status(target_uid, buff::BuffStatus::Shield) {
+            let removed_shield_uid = changes.change.removed.iter().find_map(|removed| {
+                if removed.target_uid != target_uid {
+                    return None;
+                }
+                let buff_id = removed.buff.buff_id?;
+                (self.catalog().buff_status(buff_id)? == buff::BuffStatus::Shield)
+                    .then_some(removed.buff.uid)
+                    .flatten()
+            });
+            let replaced_by_new_shield = removed_shield_uid.is_some()
+                && changes.change.added.as_ref().is_some_and(|added| {
+                    added.target_uid == target_uid
+                        && added
+                            .buff
+                            .buff_id
+                            .and_then(|buff_id| self.catalog().buff_status(buff_id))
+                            == Some(buff::BuffStatus::Shield)
+                });
+            if !self.buff.has_status(target_uid, buff::BuffStatus::Shield) || replaced_by_new_shield
+            {
                 let value = self.hp.shield(target_uid);
                 if value > 0
-                    && let Some(buff_uid) = changes.change.removed.iter().find_map(|removed| {
-                        if removed.target_uid != target_uid {
-                            return None;
-                        }
-                        let buff_id = removed.buff.buff_id?;
-                        (self.catalog().buff_status(buff_id)? == buff::BuffStatus::Shield)
-                            .then_some(removed.buff.uid)
-                            .flatten()
-                    })
+                    && let Some(buff_uid) = removed_shield_uid
                 {
                     changes.shield_removed.push(buff::BuffShieldRemoveResult {
                         target_uid,

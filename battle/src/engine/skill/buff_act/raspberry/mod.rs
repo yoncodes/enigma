@@ -303,7 +303,7 @@ pub struct AddCountCommand {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CountGain {
     SourceCurrentHp { rate: i32 },
-    Fixed(i32),
+    SourceMaxHp { rate: i32 },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -369,7 +369,7 @@ pub fn add_count_rule_ops(
 ) -> Option<Vec<RuleOp>> {
     let gain = match attr_id {
         AttrId::CurrentHp => CountGain::SourceCurrentHp { rate },
-        AttrId::Hp => CountGain::Fixed(scale_permille(managers.hp.max(source_uid), rate)),
+        AttrId::Hp => CountGain::SourceMaxHp { rate },
         _ => return None,
     };
     let has_capacity = managers
@@ -413,7 +413,9 @@ pub(crate) fn execute_add_count(
         CountGain::SourceCurrentHp { rate } => {
             scale_permille(managers.hp.current(command.source_uid), rate)
         }
-        CountGain::Fixed(gain) => gain,
+        CountGain::SourceMaxHp { rate } => {
+            scale_permille(managers.hp.max(command.source_uid), rate)
+        }
     };
     let next = if cap > 0 {
         (current + gain).min(cap)

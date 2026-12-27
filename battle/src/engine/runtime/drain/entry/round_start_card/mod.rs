@@ -1,6 +1,6 @@
 use super::{
     event::{drain_duration_at, drain_group_event_at},
-    setup::run_after_round_start_at,
+    setup::{run_after_round_start_at, run_card_setup_at, run_setup_stage},
     *,
 };
 use crate::engine::{
@@ -10,6 +10,7 @@ use crate::engine::{
     },
 };
 
+#[cfg(test)]
 pub(crate) fn run(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -18,6 +19,28 @@ pub(crate) fn run(
     context: TargetContext,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
+    let (mut result, settled) =
+        run_phase(managers, pool, catalog, determinism, context, owner_uids)?;
+    let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
+    let duration = run_event_durations(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &event,
+        settled,
+    )?;
+    result.outcomes.extend(duration.outcomes);
+    result.events.extend(duration.events);
+    result.frames.extend(duration.frames);
+    Ok(result)
+}
+
+pub(crate) fn run_phase(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    owner_uids: &[i64],
+) -> Result<(DrainResult, Option<BuffDurationAdvance>), DrainError> {
     let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
     let mut reaction = duration_snapshot(managers, owner_uids, ROUND_START_CARD_REACTION_DURATION);
     let settled = duration_snapshot(managers, owner_uids, ROUND_START_CARD_SETTLED_DURATION);
@@ -53,16 +76,47 @@ pub(crate) fn run(
         result,
         &root,
     )?;
-    result.events.insert(0, event.clone());
-    let duration = run_event_durations(
+    result.events.insert(0, event);
+    Ok((result, settled))
+}
+
+pub(crate) fn run_card_setup_with_settled_duration(
+    battle: BattleAccess<'_>,
+    settled: Option<BuffDurationAdvance>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let Some(advance) = settled else {
+        return run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            SetupStage::CardSetup,
+            0,
+        );
+    };
+    let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
+    let mut frames = Vec::new();
+    let root = push_root(&mut frames, FrameOwner::Command, FrameTrigger::Active);
+    let duration = drain_duration_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &event,
-        reaction.into_iter().chain(settled),
+        advance,
+        root.clone(),
+        frames,
     )?;
-    result.outcomes.extend(duration.outcomes);
-    result.events.extend(duration.events);
-    result.frames.extend(duration.frames);
-    Ok(result)
+    run_card_setup_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        duration,
+        &root,
+    )
 }
 
 pub(crate) fn opening_duration(

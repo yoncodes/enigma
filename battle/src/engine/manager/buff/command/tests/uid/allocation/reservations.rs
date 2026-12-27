@@ -695,3 +695,57 @@ fn kept_timed_hidden_marker_regrant_consumes_one_normal_uid() {
     );
     assert_eq!(following.buff.uid, Some(initial_uid + 4));
 }
+
+#[test]
+fn kept_timed_hidden_counter_regrant_consumes_one_normal_uid() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+    let grant = || {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 312101216,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+    let initial_uid = manager
+        .execute(&HpManager::default(), grant())
+        .unwrap()
+        .change
+        .added
+        .expect("initial timed hidden counter")
+        .buff
+        .uid
+        .expect("timed hidden counter uid");
+
+    let changes = manager.execute(&HpManager::default(), grant()).unwrap();
+    let following = manager
+        .add(&HpManager::default(), 10, 10, 31340007, 0)
+        .unwrap();
+
+    assert!(changes.change.added.is_none());
+    assert!(changes.change.removed.is_empty());
+    assert!(changes.change.refreshed.is_empty());
+    assert_eq!(manager.buff_id_uid(10, 312101216), Some(initial_uid));
+    assert_eq!(following.buff.uid, Some(initial_uid + 4));
+}

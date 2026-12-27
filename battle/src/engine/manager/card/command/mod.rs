@@ -47,6 +47,7 @@ pub struct CardAddTemporary {
     pub target_uid: i64,
     pub skill_id: i32,
     pub hero_id: Option<i32>,
+    pub source_skill_id: Option<i32>,
     pub reserve_id: i64,
     pub team_type: i32,
     pub kind: TemporaryCardKind,
@@ -58,6 +59,15 @@ pub struct CardAddGenerated {
     pub target_uid: i64,
     pub skill_id: i32,
     pub hero_id: Option<i32>,
+    pub team_type: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAddSkill3 {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+    pub skill_id: i32,
+    pub hero_id: i32,
     pub team_type: i32,
 }
 
@@ -284,6 +294,31 @@ pub struct CardSetUltimateAvailability {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct CardDealAiHand {
+    pub origin: CommandOrigin,
+    pub cards: Vec<CardInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardCommitAiQueueSlots {
+    pub origin: CommandOrigin,
+    pub indices: Vec<Option<usize>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardSettleAiPlayedCards {
+    pub origin: CommandOrigin,
+    pub defeated: Arc<[i64]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardRefillAiHandOne {
+    pub origin: CommandOrigin,
+    pub card: CardInfo,
+    pub defeated: Arc<[i64]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct CardRefreshAiQueue {
     pub origin: CommandOrigin,
     pub cards: Vec<CardInfo>,
@@ -299,6 +334,12 @@ pub struct CardSetTeamCards {
 pub struct CardSetAiQueue {
     pub origin: CommandOrigin,
     pub cards: Vec<CardInfo>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardConsumeAiQueueHead {
+    pub origin: CommandOrigin,
+    pub owner_uid: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -473,9 +514,14 @@ pub enum CardCommand {
         card_index: usize,
     },
     AddGenerated(CardAddGenerated),
+    AddSkill3(CardAddSkill3),
     AddHedone(CardAddHedone),
     InsertSovereign(CardInsertSovereign),
     InitialSovereignBoost(CardInitialSovereignBoost),
+    AppendHeroCard {
+        origin: CommandOrigin,
+        card: CardInfo,
+    },
     ShiftSovereign {
         origin: CommandOrigin,
         owner_uid: i64,
@@ -501,6 +547,23 @@ pub enum CardCommand {
         index: usize,
         team_type: i32,
     },
+    DiscardDeviceCard {
+        origin: CommandOrigin,
+        index: usize,
+        team_type: i32,
+    },
+    AddDeviceDiscardCard {
+        origin: CommandOrigin,
+        card: CardInfo,
+        skill_id: i32,
+        team_type: i32,
+    },
+    RemoveUnreadyUltimate {
+        origin: CommandOrigin,
+        owner_uid: i64,
+        index: usize,
+        team_type: i32,
+    },
     RedealKeepRanks {
         origin: CommandOrigin,
     },
@@ -514,6 +577,7 @@ pub enum CardCommand {
         team_type: i32,
     },
     AddSelectedPrecast(CardAddPrecast),
+    AddBattleSelectionCard(CardAddPrecast),
     AddMissingPrecast(CardAddMissingPrecast),
     ChangeToTemporary(CardChangeToTemporary),
     EnchantHand(CardEnchantHand),
@@ -532,9 +596,17 @@ pub enum CardCommand {
     RefillOne(CardRefillOne),
     ConvertRefilled(CardConvertRefilled),
     SetUltimateAvailability(CardSetUltimateAvailability),
+    DealAiHand(CardDealAiHand),
+    ComposeAiHand {
+        origin: CommandOrigin,
+    },
+    CommitAiQueueSlots(CardCommitAiQueueSlots),
+    SettleAiPlayedCards(CardSettleAiPlayedCards),
+    RefillAiHandOne(CardRefillAiHandOne),
     RefreshAiQueue(CardRefreshAiQueue),
     PrepareAiSkill(CardPrepareAiSkill),
     SetAiQueue(CardSetAiQueue),
+    ConsumeAiQueueHead(CardConsumeAiQueueHead),
     RecordAiCast(CardRecordAiCast),
     SetTeamCards(CardSetTeamCards),
     RemoveOwner(CardRemoveOwner),
@@ -617,6 +689,7 @@ pub enum CardChangeKind {
     SovereignUnlocked,
     HedoneUnlocked,
     InitialSovereignBoost,
+    HeroCardAppended,
     SovereignShifted,
     SovereignInserted,
     Setup,
@@ -625,13 +698,18 @@ pub enum CardChangeKind {
     Dissolved,
     GeneratedAdded,
     OwnedGeneratedAdded,
+    Skill3Added,
     HedoneAdded,
     UniversalAdded,
     TuningRemoved,
+    DeviceCardDiscarded,
+    DeviceDiscardCardAdded,
+    UnreadyUltimateRemoved,
     TuningPrecastAdded,
     RedealtKeepRanks,
     GenericTemporaryAdded,
     TemporaryAdded,
+    PrecastTemporaryAdded,
     ConfiguredSkill3Added,
     HeroTemporaryAdded,
     CrystalAdded,
@@ -647,9 +725,15 @@ pub enum CardChangeKind {
     Refilled,
     RefilledConverted,
     UltimateAvailabilityChanged,
+    AiHandDealt,
+    AiHandComposed,
+    AiQueueSlotsCommitted,
+    AiPlayedCardsSettled,
+    AiHandRefilled,
     AiQueueRefreshed,
     AiSkillPrepared,
     AiQueueSet,
+    AiQueueHeadConsumed,
     AiCastRecorded,
     TeamCardsSet,
     AiOwnerRemoved,

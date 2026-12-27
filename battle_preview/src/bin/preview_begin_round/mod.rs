@@ -17,8 +17,9 @@ use battle_preview::{
     build_metadata_source, canonical_comparison, comparable_json, expand_compressed_fight_steps,
     first_diff_path, normalize_live_json, opening_determinism, preview_attributes,
     preview_output_text, render_json_with_capture_conventions, reply_output_path,
-    rouge2_side_skills, seed_action_determinism, seed_round_determinism, take_output_dir,
-    take_wire_schema, terminal_output_path, tower_plan_id_from_request, value_at_diff_path,
+    rouge2_side_skills, seed_action_determinism, seed_round_determinism, solve_ai_hand,
+    take_output_dir, take_wire_schema, terminal_output_path, tower_plan_id_from_request,
+    value_at_diff_path,
 };
 use sonettobuf::{
     AutoRoundReply, AutoRoundRequest, BeginRoundReply, BeginRoundRequest, Fight, FightRound,
@@ -555,8 +556,22 @@ fn replay_rounds(
         .unwrap_or_default();
     let rouge2_rule_skills = rouge2_side_skills(db, &fight, &battle.start)?;
     let atomic_rule_skills = atomic_side_skills(db, &fight, &battle.start)?;
-    let opening_determinism =
+    let mut opening_determinism =
         opening_determinism(db, &fight, &captured_start_round).map_err(anyhow::Error::msg)?;
+    let ai_hand_plan = {
+        let mut captured_rounds = Vec::new();
+        for round in battle.rounds.iter().filter(|round| round.index <= through) {
+            match captured_round(&round.reply) {
+                Ok(captured) => captured_rounds.push(captured),
+                Err(_) => break,
+            }
+        }
+        solve_ai_hand(&fight, &captured_start_round, &captured_rounds)
+    };
+    if let Some(plan) = ai_hand_plan.as_ref() {
+        opening_determinism.enqueue_opening_ai_hand(plan.opening_hand.clone());
+        opening_determinism.enqueue_ai_play_indices(plan.opening_play_indices.clone());
+    }
     let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
@@ -625,7 +640,12 @@ fn replay_rounds(
         }
     }
 
-    for round in battle.rounds.iter().filter(|round| round.index <= through) {
+    for (round_pos, round) in battle
+        .rounds
+        .iter()
+        .filter(|round| round.index <= through)
+        .enumerate()
+    {
         let index = round.index;
         let evidence = (|| -> anyhow::Result<(BeginRoundRequest, FightRound)> {
             let request = begin_round_request(&round.request)?;
@@ -712,6 +732,13 @@ fn replay_rounds(
             &captured,
             captured_history.as_deref().unwrap_or_default(),
         );
+        if let Some(round_plan) = ai_hand_plan
+            .as_ref()
+            .and_then(|plan| plan.rounds.get(round_pos))
+        {
+            runtime.seed_ai_card_draws(round_plan.draws.clone());
+            runtime.seed_ai_play_indices(round_plan.next_play_indices.clone());
+        }
         let result = DamageExport::phase(
             &mut export,
             "round",
@@ -867,6 +894,7 @@ fn replay_qte_inputs(
             }
             *resynced |= !changes.is_empty();
         }
+        let mut decoded_skills = Vec::with_capacity(qte.skills.len());
         for skill in &qte.skills {
             let request = qte_skill_request(&skill.request)?;
             let from_id = request.from_id.ok_or_else(|| {
@@ -877,29 +905,22 @@ fn replay_qte_inputs(
             })?;
             let to_id = request.to_id.unwrap_or_default();
             let skill_captured = skill.reply.as_deref().map(captured_round).transpose()?;
+            decoded_skills.push((from_id, to_id, &skill.request, skill_captured));
+        }
+        for (idx, (from_id, to_id, request_path, skill_captured)) in
+            decoded_skills.iter().enumerate()
+        {
             replies.push(skill_captured.clone());
             if let Some(captured) = skill_captured.as_ref() {
                 seed_action_determinism(runtime, effect_catalog::global(), captured);
-                let choices = runtime
-                    .active_qte_ally_buff_carriers(from_id)
-                    .into_iter()
-                    .map(|(owner_uid, buff_id)| QteAllyBuffChoice {
-                        owner_uid,
-                        buff_id,
-                        granted: nested_steps(captured).any(|step| {
-                            step.act_effect.iter().any(|effect| {
-                                matches!(
-                                    effect.effect_type,
-                                    Some(kind)
-                                        if kind == EffectType::Buffadd as i32
-                                            || kind == EffectType::Buffupdate as i32
-                                ) && effect.target_id == Some(owner_uid)
-                                    && effect.buff.as_ref().and_then(|buff| buff.buff_id)
-                                        == Some(buff_id)
-                            })
-                        }),
+                let remaining = decoded_skills[idx + 1..]
+                    .iter()
+                    .map(|(next_from, next_to, _, next_captured)| {
+                        (*next_from, *next_to, next_captured.as_ref())
                     })
                     .collect::<Vec<_>>();
+                let choices =
+                    resolve_qte_ally_buff_choices(runtime, *from_id, *to_id, captured, &remaining);
                 runtime.seed_qte_ally_buff_choices(choices);
             } else {
                 runtime.seed_qte_ally_buff_choices([]);
@@ -908,9 +929,9 @@ fn replay_qte_inputs(
                 export,
                 "qte_skill",
                 round,
-                &skill.request,
+                request_path,
                 |reply: &FightRound| Some(reply),
-                || runtime.use_qte_skill(from_id, to_id),
+                || runtime.use_qte_skill(*from_id, *to_id),
             )?
             .map_err(io::Error::other)?;
             if resync && let Some(captured) = skill_captured.as_ref() {
@@ -918,7 +939,7 @@ fn replay_qte_inputs(
                 for change in &changes {
                     eprintln!(
                         "  resync after qte skill {}: {change}",
-                        skill.request.display()
+                        request_path.display()
                     );
                 }
                 *resynced |= !changes.is_empty();
@@ -926,6 +947,95 @@ fn replay_qte_inputs(
         }
     }
     Ok(replies)
+}
+
+fn observed_qte_ally_buff_choices(
+    runtime: &ReplayBattle,
+    from_id: i64,
+    captured: &FightRound,
+) -> Vec<QteAllyBuffChoice> {
+    runtime
+        .active_qte_ally_buff_carriers(from_id)
+        .into_iter()
+        .map(|(owner_uid, buff_id)| QteAllyBuffChoice {
+            owner_uid,
+            buff_id,
+            granted: nested_steps(captured).any(|step| {
+                step.act_effect.iter().any(|effect| {
+                    matches!(
+                        effect.effect_type,
+                        Some(kind)
+                            if kind == EffectType::Buffadd as i32
+                                || kind == EffectType::Buffupdate as i32
+                    ) && effect.target_id == Some(owner_uid)
+                        && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(buff_id)
+                })
+            }),
+        })
+        .collect()
+}
+
+fn first_buff_add_uid(round: &FightRound) -> Option<i64> {
+    nested_steps(round).find_map(|step| {
+        step.act_effect.iter().find_map(|effect| {
+            (effect.effect_type == Some(EffectType::Buffadd as i32))
+                .then(|| effect.buff.as_ref().and_then(|buff| buff.uid))
+                .flatten()
+        })
+    })
+}
+
+fn resolve_qte_ally_buff_choices(
+    runtime: &ReplayBattle,
+    from_id: i64,
+    to_id: i64,
+    captured: &FightRound,
+    remaining_skills: &[(i64, i64, Option<&FightRound>)],
+) -> Vec<QteAllyBuffChoice> {
+    let mut choices = observed_qte_ally_buff_choices(runtime, from_id, captured);
+    let ambiguous = choices
+        .iter()
+        .enumerate()
+        .filter_map(|(index, choice)| {
+            (!choice.granted && runtime.buff_at_layer_limit(choice.owner_uid, choice.buff_id))
+                .then_some(index)
+        })
+        .collect::<Vec<_>>();
+    if ambiguous.is_empty() || remaining_skills.is_empty() {
+        return choices;
+    }
+    let mut probe = runtime.clone();
+    seed_action_determinism(&mut probe, effect_catalog::global(), captured);
+    probe.seed_qte_ally_buff_choices(choices.clone());
+    if probe.use_qte_skill(from_id, to_id).is_err() {
+        return choices;
+    }
+    for (next_from, next_to, next_captured) in remaining_skills {
+        if let Some(next_round) = next_captured {
+            seed_action_determinism(&mut probe, effect_catalog::global(), next_round);
+            probe.seed_qte_ally_buff_choices(observed_qte_ally_buff_choices(
+                &probe, *next_from, next_round,
+            ));
+        } else {
+            probe.seed_qte_ally_buff_choices([]);
+        }
+        let Ok(generated) = probe.use_qte_skill(*next_from, *next_to) else {
+            break;
+        };
+        if let (Some(expected_uid), Some(generated_uid)) = (
+            next_captured.and_then(first_buff_add_uid),
+            first_buff_add_uid(&generated),
+        ) {
+            let delta = expected_uid.saturating_sub(generated_uid);
+            if delta > 0 {
+                for &index in ambiguous.iter().take(delta as usize) {
+                    choices[index].granted = true;
+                }
+            }
+            break;
+        }
+    }
+    choices
 }
 
 fn cloth_request(path: &Path) -> anyhow::Result<UseClothSkillRequest> {
@@ -977,6 +1087,13 @@ fn replay_cloth_input(
             seed_action_determinism(runtime, effect_catalog::global(), captured);
             if let Some(cards) = captured_cloth_redeal(captured) {
                 seed_observed_redeal(runtime, &cards).map_err(io::Error::other)?;
+            } else if request.r#type == Some(ClothSkillType::ClothSkill as i32)
+                && let Some(skill_id) = request.skill_id.filter(|id| *id > 0)
+            {
+                let draws = captured_cloth_draws(captured, skill_id);
+                if !draws.is_empty() {
+                    runtime.seed_card_draws(draws);
+                }
             }
         }
         let generated = DamageExport::phase(
@@ -1042,6 +1159,20 @@ fn captured_cloth_redeal(round: &FightRound) -> Option<Vec<sonettobuf::CardInfo>
             })
             .map(|effect| effect.card_info_list.clone())
     })
+}
+
+fn captured_cloth_draws(round: &FightRound, skill_id: i32) -> Vec<sonettobuf::CardInfo> {
+    if skill_id <= 0 {
+        return Vec::new();
+    }
+    nested_steps(round)
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32)
+                && effect.effect_num == Some(skill_id)
+        })
+        .filter_map(|effect| effect.card_info.clone())
+        .collect()
 }
 
 fn cloth_input_paths(parent: &Path, round_index: i32) -> io::Result<Vec<PathBuf>> {

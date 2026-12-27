@@ -165,13 +165,121 @@ fn buff_sort_by_hp_redistributes_layers_and_reassigns_the_inflicter() {
                     ..
                 }
             ))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+                BuffRemove {
+                    target_uid: -2,
+                    selector: BuffRemoveSelector::Uid(21),
+                    ..
+                }
+            ))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+                BuffRemove {
+                    target_uid: -3,
+                    selector: BuffRemoveSelector::Uid(22),
+                    ..
+                }
+            ))),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                 source_uid: 10,
                 target_uid: -1,
                 buff_id: 31340022,
-                amount: Some(40),
+                amount: Some(30),
                 ..
             }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                source_uid: 10,
+                target_uid: -3,
+                buff_id: 31340022,
+                amount: Some(20),
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                source_uid: 10,
+                target_uid: -2,
+                buff_id: 31340022,
+                amount: Some(10),
+                ..
+            })))
+        ]
+    ));
+}
+
+#[test]
+fn buff_sort_by_hp_assigns_at_least_one_stack_to_each_living_enemy() {
+    crate::test_support::init_config();
+    let enemy = |uid, position, hp, buff: Option<(i64, i32)>| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        current_hp: Some(hp),
+        buffs: buff
+            .map(|(buff_uid, layer)| BuffInfo {
+                uid: Some(buff_uid),
+                buff_id: Some(31340001),
+                layer: Some(layer),
+                ..Default::default()
+            })
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                enemy(-1, 1, 289_033, None),
+                enemy(-2, 2, 225_091, Some((21, 5))),
+                enemy(-3, 3, 99_954_137, Some((22, 6))),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(60241, "BuffSortByHp"),
+        vec![31340001],
+        Vec::new(),
+    );
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -3,
+            active_skill_id: 313401314,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+                BuffRemove {
+                    target_uid: -2,
+                    selector: BuffRemoveSelector::Uid(21),
+                    ..
+                }
+            ))),
             RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
                 BuffRemove {
                     target_uid: -3,
@@ -182,19 +290,115 @@ fn buff_sort_by_hp_redistributes_layers_and_reassigns_the_inflicter() {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                 source_uid: 10,
                 target_uid: -3,
-                buff_id: 31340022,
-                amount: Some(20),
+                buff_id: 31340001,
+                amount: Some(10),
                 ..
             }))),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
-                BuffRemove {
-                    target_uid: -2,
-                    selector: BuffRemoveSelector::Uid(21),
-                    ..
-                }
-            )))
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                source_uid: 10,
+                target_uid: -1,
+                buff_id: 31340001,
+                amount: Some(1),
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                source_uid: 10,
+                target_uid: -2,
+                buff_id: 31340001,
+                amount: Some(1),
+                ..
+            })))
         ]
     ));
+}
+
+#[test]
+fn buff_sort_by_hp_redistributes_capped_excess_across_remaining_enemies() {
+    crate::test_support::init_config();
+    let enemy = |uid, position, hp, buff_uid, layer| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        current_hp: Some(hp),
+        buffs: vec![BuffInfo {
+            uid: Some(buff_uid),
+            buff_id: Some(31340001),
+            layer: Some(layer),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let run = |defenders: Vec<FightEntityInfo>| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: defenders,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let behavior = ParsedBehavior::from_spec(
+            crate::engine::skill::behavior::classify::BehaviorSpec::new(60241, "BuffSortByHp"),
+            vec![31340001],
+            Vec::new(),
+        );
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        super::super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -3,
+                active_skill_id: 313401314,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap()
+        .into_iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+                Some((grant.target_uid, grant.amount))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+
+    // FocusedFlashback/Battle2 R3: total=51 across Wild Scylla + Skylla#-2 + Skylla#-1 -> (30, 13, 8).
+    assert_eq!(
+        run(vec![
+            enemy(-1, 1, 627_870, 20, 17),
+            enemy(-2, 2, 1_113_519, 21, 17),
+            enemy(-3, 3, 15_741_151, 22, 17),
+        ]),
+        vec![(-3, Some(30)), (-2, Some(13)), (-1, Some(8))]
+    );
+
+    // FocusedFlashback/Battle2 R5: total=41 -> (30, 7, 4).
+    assert_eq!(
+        run(vec![
+            enemy(-5, 1, 564_807, 30, 15),
+            enemy(-6, 2, 1_397_116, 31, 2),
+            enemy(-3, 3, 14_081_526, 32, 24),
+        ]),
+        vec![(-3, Some(30)), (-6, Some(7)), (-5, Some(4))]
+    );
 }
 
 #[test]
@@ -439,6 +643,91 @@ fn consume_layer_and_team_grant_uses_the_consumed_amount() {
                 target_uid: 11,
                 buff_id: 31270308,
                 amount: Some(3),
+                ..
+            })))
+        ]
+    ));
+}
+
+#[test]
+fn consume_buff_add_buff_limit_caps_chunks_and_scales_grant() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31340002,
+                amount: Some(19),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(
+            60336,
+            "ConsumeBuffAddBuffLimit",
+        ),
+        vec![31340002, 3, 313401692, 1, 2],
+        Vec::new(),
+    );
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 313401684,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(BuffConsume {
+                target_uid: 10,
+                amount: 6,
+                depleted: DepletedBuff::RemoveWithZeroLayer,
+                ..
+            }))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 313401692,
+                amount: Some(2),
                 ..
             })))
         ]

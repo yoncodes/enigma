@@ -92,6 +92,39 @@ fn valley_wind_reports_one_marker_only_when_granted() {
 }
 
 #[test]
+fn probability_add_buff_emits_untagged_none_marker_only_when_supported_on_grant() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let none = EffectType::None as i32;
+    let slave_halo = EffectType::Slavehalo as i32;
+    let poison_crit = EffectType::Poisonsettlecancrit as i32;
+
+    let supported = BuffDefinition::get(30980142).unwrap();
+    assert_eq!(
+        supported.fanout_wire_markers(WirePhase::Add),
+        [none, poison_crit]
+    );
+    assert_eq!(
+        supported.command_add_wire_markers(),
+        [slave_halo, none, poison_crit]
+    );
+    assert_eq!(supported.wire_markers(WirePhase::Refresh), [poison_crit]);
+    assert_eq!(supported.wire_markers(WirePhase::Static), [poison_crit]);
+
+    let unsupported = BuffDefinition::get(6210613).unwrap();
+    assert_eq!(
+        unsupported.fanout_wire_markers(WirePhase::Add),
+        [poison_crit]
+    );
+    assert_eq!(
+        unsupported.command_add_wire_markers(),
+        [slave_halo, poison_crit]
+    );
+}
+
+#[test]
 fn reserve_cycle_reports_one_marker_only_when_granted() {
     use crate::engine::skill::buff_act::wire::WirePhase;
     use sonettobuf::effect_type_enum::EffectType;
@@ -248,6 +281,39 @@ fn command_refresh_markers_keep_their_registered_owner() {
             sonettobuf::effect_type_enum::EffectType::Attr as i32,
             sonettobuf::effect_type_enum::EffectType::Realharmfix as i32,
         ]
+    );
+    assert_eq!(
+        BuffDefinition::get(90_101)
+            .unwrap()
+            .command_refresh_wire_markers(
+                Some(crate::engine::event::kind::EventKind::BuffChanged,)
+            ),
+        vec![
+            sonettobuf::effect_type_enum::EffectType::Attr as i32,
+            sonettobuf::effect_type_enum::EffectType::Realhurtfix as i32,
+        ]
+    );
+}
+
+#[test]
+fn layer_type_dot_buffs_omit_dot_refresh_markers() {
+    crate::test_support::init_config();
+    let dot = sonettobuf::effect_type_enum::EffectType::Dot as i32;
+
+    let red_sparks = BuffDefinition::get(105_300_115).unwrap();
+    assert_eq!(red_sparks.command_add_wire_markers(), vec![dot]);
+    assert!(
+        red_sparks
+            .command_refresh_wire_markers(Some(crate::engine::event::kind::EventKind::BuffChanged))
+            .is_empty()
+    );
+    assert!(red_sparks.command_refresh_wire_markers(None).is_empty());
+
+    let dread = BuffDefinition::get(12_110_011).unwrap();
+    assert!(
+        dread
+            .command_refresh_wire_markers(Some(crate::engine::event::kind::EventKind::BuffChanged))
+            .contains(&dot)
     );
 }
 

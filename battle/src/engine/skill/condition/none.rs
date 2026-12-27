@@ -41,6 +41,7 @@ pub enum NoneMode {
     WaveScript,
     QteRoundEnter,
     QteRoundExit,
+    PositionChanged,
     UnknownHook,
 }
 
@@ -83,6 +84,7 @@ parser!(shell_deploy, ShellDeploy);
 parser!(shell_retrieve, ShellRetrieve);
 parser!(qte_round_enter, QteRoundEnter);
 parser!(qte_round_exit, QteRoundExit);
+parser!(position_changed, PositionChanged);
 parser!(small_round_end, SmallRoundEnd);
 parser!(round_end, RoundEnd);
 parser!(round_end_entity_settlement, RoundEndEntitySettlement);

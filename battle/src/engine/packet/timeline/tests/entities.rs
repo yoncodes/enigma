@@ -26,6 +26,28 @@ fn summon_projection_uses_the_committed_operation() {
     assert_eq!(summoned.summoned_id, Some(60008));
     assert_eq!(summoned.level, Some(2));
     assert_eq!(summoned.from_uid, Some(10));
+    assert_eq!(summoned.uid, Some(2));
+
+    let removed = summons
+        .execute_command(SummonCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(40012, "RemoveSummoned"),
+            },
+            owner_uid: 10,
+            summoned_id: 60008,
+            operation: SummonOperation::Remove { level: 2, count: 1 },
+        })
+        .unwrap();
+    let delete_effects = project_change_for_test(&BattleChange::Summon(removed)).unwrap();
+    assert_eq!(delete_effects.len(), 1);
+    assert_eq!(
+        delete_effects[0].effect_type,
+        Some(EffectType::Summoneddelete as i32)
+    );
+    assert_eq!(delete_effects[0].reserve_id, Some(2));
+    assert_eq!(delete_effects[0].effect_num, Some(0));
+    assert_eq!(delete_effects[0].config_effect, Some(0));
 }
 
 #[test]
@@ -44,6 +66,7 @@ fn special_entity_projection_keeps_source_target_and_spawned_identity_distinct()
             position: Some(5),
             ..Default::default()
         },
+        replaced_uid: None,
         operation: EntityOperation::SummonSpecial { model_id: 151416 },
     };
 
@@ -71,6 +94,7 @@ fn transformed_entity_projects_the_committed_replacement() {
             position: Some(1),
             ..Default::default()
         },
+        replaced_uid: None,
         operation: EntityOperation::Transform {
             model_id: 251407,
             parameters: [1000, 1],
@@ -89,6 +113,79 @@ fn transformed_entity_projects_the_committed_replacement() {
 }
 
 #[test]
+fn transformed_entity_prepends_status_update_under_v4_wire_schema() {
+    use crate::engine::{
+        fight::versions::{FightVersion, FightWireSchema, WireProfile},
+        runtime::record::FrameTrigger,
+    };
+
+    let changes = EntityChanges {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(40008, "MonsterChangeClearSelfCard"),
+        },
+        source_uid: -6,
+        target_uid: -6,
+        entity: FightEntityInfo {
+            uid: Some(-6),
+            model_id: Some(900043103),
+            position: Some(2),
+            ..Default::default()
+        },
+        replaced_uid: None,
+        operation: EntityOperation::Transform {
+            model_id: 900043103,
+            parameters: [0, 0],
+        },
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Command,
+        trigger: FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::Entity(Box::new(
+            changes,
+        ))))],
+    };
+
+    let v4_steps = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V4_0,
+            ..WireProfile::default()
+        },
+    )
+    .unwrap();
+    let v4_effects = &v4_steps[0].act_effect;
+    assert_eq!(v4_effects.len(), 2);
+    assert_eq!(v4_effects[0].target_id, Some(-6));
+    assert_eq!(
+        v4_effects[0].effect_type,
+        Some(EffectType::Entitystatusupdate as i32)
+    );
+    assert_eq!(v4_effects[0].effect_num, Some(0));
+    assert_eq!(
+        v4_effects[1].effect_type,
+        Some(EffectType::Monsterchange as i32)
+    );
+    assert_eq!(v4_effects[1].effect_num, Some(900043103));
+
+    let v3_9_steps = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            schema: FightWireSchema::V3_9,
+            ..WireProfile::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(v3_9_steps[0].act_effect.len(), 1);
+    assert_eq!(
+        v3_9_steps[0].act_effect[0].effect_type,
+        Some(EffectType::Monsterchange as i32)
+    );
+}
+
+#[test]
 fn career_change_projects_committed_entity_state() {
     let changes = EntityChanges {
         origin: CommandOrigin {
@@ -102,6 +199,7 @@ fn career_change_projects_committed_entity_state() {
             career: Some(3),
             ..Default::default()
         },
+        replaced_uid: None,
         operation: EntityOperation::ChangeCareer { career: 3 },
     };
 

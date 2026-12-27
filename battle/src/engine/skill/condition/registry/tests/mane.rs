@@ -102,6 +102,25 @@ fn attack_modifier_target_count_keeps_its_exact_predicate_route() {
 }
 
 #[test]
+fn incoming_attack_target_count_keeps_its_exact_predicate_route() {
+    assert_eq!(
+        parse(53204, "HurtNumType", &["2".into()]),
+        Some(ParsedConditionKind::ReceivedDamageTargetCountKind(2))
+    );
+    assert_eq!(
+        parse(53204, "HurtNumType", &["1".into()]),
+        Some(ParsedConditionKind::ReceivedDamageTargetCountKind(1))
+    );
+    let definition = find_key(53204, "HurtNumType").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.attack_modifier_side,
+        Some(AttackModifierSide::IncomingTarget)
+    );
+    assert!(definition.dependencies.is_empty());
+}
+
+#[test]
 fn buff_and_obscurity_conditions_keep_their_exact_routes() {
     assert_eq!(
         parse(88, "BuffTypeAdd", &["4".into()]),

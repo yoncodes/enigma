@@ -7,6 +7,7 @@ use crate::engine::{
     skill::action::SkillRequest,
 };
 
+mod ai_hand;
 mod bullet_chance;
 mod catapult;
 mod condition_outcomes;
@@ -111,9 +112,18 @@ pub struct HandCardChoice {
     pub hand_index: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfusedTargetChoice {
+    pub source_uid: i64,
+    pub skill_id: i32,
+    pub card_index: i32,
+    pub target_uid: i64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct RoundDeterminism {
     pub skill_targets: Vec<SkillTargetChoice>,
+    confused_targets: Vec<ConfusedTargetChoice>,
     conduit_aims: VecDeque<ConduitAimChoice>,
     start_decks: VecDeque<StartDeckSeed>,
     card_draws: VecDeque<CardInfo>,
@@ -130,6 +140,7 @@ pub struct RoundDeterminism {
     hidden_crit_choices: HashMap<(i32, i64), VecDeque<bool>>,
     indirect_heal_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     periodic_origin_crits: HashMap<(i32, i64, i64), bool>,
+    scheduled_dot_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     shell_moxie_choices: VecDeque<bool>,
     crystal_reuse_choices: VecDeque<CrystalReuseChoice>,
     qte_ally_buff_choices: VecDeque<QteAllyBuffChoice>,
@@ -137,6 +148,7 @@ pub struct RoundDeterminism {
     moxie_reduction_resistance_choices: VecDeque<MoxieReductionResistanceChoice>,
     additional_crit_choices: HashMap<(i32, i64, i64), VecDeque<bool>>,
     next_ai_card_snapshots: VecDeque<Vec<CardInfo>>,
+    ai_hand: ai_hand::AiHandDeterminism,
     ai_skill_snapshots: VecDeque<Vec<AiSkillChoice>>,
     random_skill_choices: VecDeque<i32>,
     scripted_random_skills: HashSet<i32>,
@@ -149,6 +161,7 @@ pub struct RoundDeterminism {
     hand_enchant_choices: Vec<HandEnchantChoice>,
     refill_conversion_choices: VecDeque<RefillConversionChoice>,
     card_energy_allocations: VecDeque<Vec<CardInfo>>,
+    clue_positions: VecDeque<(i32, i64, i32, i32)>,
     permille_rolls: VecDeque<i32>,
     crit_seed: u64,
     crit_roll_index: u64,
@@ -226,6 +239,59 @@ impl RoundDeterminism {
         count: usize,
     ) -> Vec<CardInfo> {
         let mut cards = self.draw_cards(candidates, count);
+        crate::engine::manager::card::draw::cover_basics(basics, &mut cards);
+        cards
+    }
+
+    pub fn redeal_cards(
+        &mut self,
+        candidates: &[CardInfo],
+        basics: &[CardInfo],
+        count: usize,
+    ) -> Vec<CardInfo> {
+        use crate::engine::manager::card::draw::same_card;
+
+        if candidates.is_empty() || count == 0 {
+            return Vec::new();
+        }
+        let mut unique_pool = Vec::new();
+        for candidate in candidates {
+            if !unique_pool
+                .iter()
+                .any(|existing| same_card(existing, candidate))
+            {
+                unique_pool.push(candidate.clone());
+            }
+        }
+        let mut cycle: Vec<CardInfo> = Vec::new();
+        let mut cards = Vec::with_capacity(count);
+        for _ in 0..count {
+            if let Some(queued) = self.take_card_draw(candidates) {
+                if let Some(index) = cycle.iter().position(|entry| same_card(entry, &queued)) {
+                    cycle.remove(index);
+                }
+                cards.push(queued);
+                continue;
+            }
+            if cycle.is_empty() {
+                cycle = unique_pool.clone();
+            }
+            let previous = cards.last();
+            let eligible: Vec<usize> = (0..cycle.len())
+                .filter(|&index| previous.is_none_or(|prev| !same_card(prev, &cycle[index])))
+                .collect();
+            let pick_pool = if eligible.is_empty() {
+                (0..cycle.len()).collect()
+            } else {
+                eligible
+            };
+            let Some(choice) =
+                random_index(self.card_seed, &mut self.card_roll_index, pick_pool.len())
+            else {
+                break;
+            };
+            cards.push(cycle.remove(pick_pool[choice]));
+        }
         crate::engine::manager::card::draw::cover_basics(basics, &mut cards);
         cards
     }
@@ -318,6 +384,7 @@ impl RoundDeterminism {
         self.hidden_crit_choices.clear();
         self.indirect_heal_crit_choices.clear();
         self.periodic_origin_crits.clear();
+        self.scheduled_dot_crit_choices.clear();
         self.additional_crit_choices.clear();
     }
 
@@ -326,6 +393,26 @@ impl RoundDeterminism {
         choices: impl IntoIterator<Item = ((i32, i64, i64), bool)>,
     ) {
         self.periodic_origin_crits = choices.into_iter().collect();
+    }
+
+    pub fn enqueue_scheduled_dot_crits(
+        &mut self,
+        choices: impl IntoIterator<Item = ((i32, i64, i64), bool)>,
+    ) {
+        for (key, is_crit) in choices {
+            self.scheduled_dot_crit_choices
+                .entry(key)
+                .or_default()
+                .push_back(is_crit);
+        }
+    }
+
+    pub(crate) fn replace_scheduled_dot_crits(
+        &mut self,
+        choices: impl IntoIterator<Item = ((i32, i64, i64), bool)>,
+    ) {
+        self.scheduled_dot_crit_choices.clear();
+        self.enqueue_scheduled_dot_crits(choices);
     }
 
     pub fn replace_shell_moxie_choices(&mut self, choices: impl IntoIterator<Item = bool>) {
@@ -386,6 +473,19 @@ impl RoundDeterminism {
         self.periodic_origin_crits
             .remove(&(carrier_id, source_uid, target_uid))
             .unwrap_or(natural)
+    }
+
+    pub(crate) fn roll_scheduled_dot_crit(
+        &mut self,
+        skill_id: i32,
+        source_uid: i64,
+        target_uid: i64,
+        chance: i32,
+    ) -> bool {
+        self.scheduled_dot_crit_choices
+            .get_mut(&(skill_id, source_uid, target_uid))
+            .and_then(VecDeque::pop_front)
+            .unwrap_or_else(|| self.roll_crit(skill_id, source_uid, target_uid, chance))
     }
 
     pub(crate) fn validate_periodic_crit(
@@ -591,6 +691,43 @@ impl RoundDeterminism {
         self.next_ai_card_snapshots.pop_front()
     }
 
+    pub fn enqueue_opening_ai_hand(&mut self, cards: Vec<CardInfo>) {
+        self.ai_hand.enqueue_opening_hand(cards);
+    }
+
+    pub fn take_opening_ai_hand(&mut self) -> Option<Vec<CardInfo>> {
+        self.ai_hand.take_opening_hand()
+    }
+
+    pub fn replace_ai_card_draws(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
+        self.ai_hand.replace_draws(cards);
+    }
+
+    pub fn take_ai_card_draw(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        self.ai_hand.take_draw(candidates)
+    }
+
+    pub fn enqueue_ai_play_indices(&mut self, indices: Vec<Option<usize>>) {
+        self.ai_hand.enqueue_play_indices(indices);
+    }
+
+    pub fn replace_ai_play_indices(&mut self, indices: Vec<Option<usize>>) {
+        self.ai_hand.replace_play_indices(indices);
+    }
+
+    pub fn take_ai_play_indices(&mut self) -> Option<Vec<Option<usize>>> {
+        self.ai_hand.take_play_indices()
+    }
+
+    pub fn draw_random_ai_card(&mut self, candidates: &[CardInfo]) -> Option<CardInfo> {
+        let index = random_index(
+            self.card_seed ^ 0x9E37_79B9_7F4A_7C15,
+            self.ai_hand.roll_index_mut(),
+            candidates.len(),
+        )?;
+        Some(candidates[index].clone())
+    }
+
     pub fn enqueue_ai_skills(&mut self, skills: Vec<AiSkillChoice>) {
         if !skills.is_empty() {
             self.ai_skill_snapshots.push_back(skills);
@@ -648,6 +785,29 @@ impl RoundDeterminism {
             .iter()
             .position(|hand| accepts(hand))?;
         self.card_energy_allocations.remove(index)
+    }
+
+    pub fn replace_clue_positions(
+        &mut self,
+        positions: impl IntoIterator<Item = (i32, i64, i32, i32)>,
+    ) {
+        self.clue_positions = positions.into_iter().collect();
+    }
+
+    pub(crate) fn take_clue_position(
+        &mut self,
+        team_type: i32,
+        entity_uid: i64,
+        clue_id: i32,
+        candidates: &[i32],
+    ) -> Option<i32> {
+        let index = self
+            .clue_positions
+            .iter()
+            .position(|&(team, uid, id, pos)| {
+                team == team_type && uid == entity_uid && id == clue_id && candidates.contains(&pos)
+            })?;
+        self.clue_positions.remove(index).map(|(_, _, _, pos)| pos)
     }
 
     pub fn enqueue_hand_rank_choices(&mut self, choices: impl IntoIterator<Item = HandRankChoice>) {
@@ -724,6 +884,35 @@ impl RoundDeterminism {
                     || (choice.target_code == -1 && target_code != 0))
         })?;
         Some(self.skill_targets.remove(index))
+    }
+
+    pub fn replace_confused_targets(
+        &mut self,
+        choices: impl IntoIterator<Item = ConfusedTargetChoice>,
+    ) {
+        self.confused_targets = choices.into_iter().collect();
+    }
+
+    pub(crate) fn choose_confused_target(
+        &mut self,
+        source_uid: i64,
+        skill_id: i32,
+        card_index: i32,
+        candidates: &[i64],
+    ) -> Option<i64> {
+        if candidates.is_empty() {
+            return None;
+        }
+        if let Some(index) = self.confused_targets.iter().position(|choice| {
+            choice.source_uid == source_uid
+                && choice.skill_id == skill_id
+                && choice.card_index == card_index
+                && candidates.contains(&choice.target_uid)
+        }) {
+            return Some(self.confused_targets.remove(index).target_uid);
+        }
+        self.card_random_index(candidates.len())
+            .map(|index| candidates[index])
     }
 
     pub fn roll_crit(

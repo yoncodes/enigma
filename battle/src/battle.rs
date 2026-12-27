@@ -36,7 +36,7 @@ impl Battle {
                 ex_attributes,
                 sp_attributes,
                 player_level,
-                wire_schema: FightWireSchema::V3_9,
+                wire_schema: FightWireSchema::V4_0,
             },
         )?;
         runtime.extend_tower_rules(tower_rules);
@@ -52,12 +52,20 @@ impl Battle {
         self.runtime.current_round()
     }
 
+    pub fn current_wave(&self) -> i32 {
+        self.runtime.current_wave()
+    }
+
     pub fn fight_version(&self) -> i32 {
         self.runtime.fight_version().as_i32()
     }
 
     pub fn reconnect_state(&self) -> (Fight, Option<FightRound>) {
         self.runtime.reconnect_state()
+    }
+
+    pub fn reconnect_card_info_push(&self) -> CardInfoPush {
+        self.runtime.reconnect_card_info_push()
     }
 
     pub fn defeated_defender_count(&self) -> usize {

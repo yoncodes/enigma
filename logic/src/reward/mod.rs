@@ -111,6 +111,8 @@ pub struct RewardSet {
     pub special_blocks: Vec<(i32, i32)>,
     pub antiques: Vec<(i32, i32)>,
     pub insight_items: Vec<(i32, i32)>,
+    pub expire_items: Vec<(i32, i32)>,
+    pub talent_items: Vec<(i32, i32)>,
     pub bp_scores: Vec<(i32, i32)>,
 }
 
@@ -130,6 +132,8 @@ impl RewardSet {
         self.special_blocks.extend(other.special_blocks);
         self.antiques.extend(other.antiques);
         self.insight_items.extend(other.insight_items);
+        self.expire_items.extend(other.expire_items);
+        self.talent_items.extend(other.talent_items);
         self.bp_scores.extend(other.bp_scores);
     }
 
@@ -148,6 +152,8 @@ impl RewardSet {
             && self.special_blocks.is_empty()
             && self.antiques.is_empty()
             && self.insight_items.is_empty()
+            && self.expire_items.is_empty()
+            && self.talent_items.is_empty()
             && self.bp_scores.is_empty()
     }
 
@@ -166,6 +172,8 @@ impl RewardSet {
             &mut self.special_blocks,
             &mut self.antiques,
             &mut self.insight_items,
+            &mut self.expire_items,
+            &mut self.talent_items,
             &mut self.bp_scores,
         ] {
             for (_, count) in rewards {
@@ -196,6 +204,8 @@ impl RewardSet {
             &mut scaled.special_blocks,
             &mut scaled.antiques,
             &mut scaled.insight_items,
+            &mut scaled.expire_items,
+            &mut scaled.talent_items,
             &mut scaled.bp_scores,
         ] {
             for (_, count) in rewards {
@@ -283,6 +293,18 @@ impl RewardSet {
                 .iter()
                 .map(|(id, count)| (RewardMaterialType::NewInsight.id(), *id as u32, *count)),
         );
+        changes.extend(self.expire_items.iter().map(|(id, count)| {
+            (
+                RewardMaterialType::SpecialExpiredItem.id(),
+                *id as u32,
+                *count,
+            )
+        }));
+        changes.extend(
+            self.talent_items
+                .iter()
+                .map(|(id, count)| (RewardMaterialType::TalentItem.id(), *id as u32, *count)),
+        );
         changes.extend(
             self.bp_scores
                 .iter()
@@ -309,6 +331,42 @@ pub struct ConsumedRewards {
     pub item_ids: Vec<u32>,
     pub currency_ids: Vec<(i32, i32)>,
     pub material_changes: Vec<(u32, u32, i32)>,
+}
+
+pub(crate) async fn check_affordable(
+    tx: &mut Transaction<'_, Sqlite>,
+    player_id: i64,
+    costs: &RewardSet,
+) -> Result<(), AppError> {
+    let item_costs = costs.items.iter().filter(|(_, amount)| *amount > 0).fold(
+        BTreeMap::<u32, i32>::new(),
+        |mut total, (id, amount)| {
+            *total.entry(*id).or_default() += amount;
+            total
+        },
+    );
+    let currency_costs = costs
+        .currencies
+        .iter()
+        .filter(|(_, amount)| *amount > 0)
+        .fold(BTreeMap::<i32, i32>::new(), |mut total, (id, amount)| {
+            *total.entry(*id).or_default() += amount;
+            total
+        });
+
+    let now = common::time::ServerTime::now_ms();
+    for (item_id, amount) in item_costs {
+        if !items::has_item_in_transaction(tx, player_id, item_id, amount).await? {
+            return Err(AppError::InsufficientItems);
+        }
+    }
+    for (currency_id, amount) in currency_costs {
+        if !currencies::has_currency_in_transaction(tx, player_id, currency_id, amount, now).await?
+        {
+            return Err(AppError::InsufficientCurrency);
+        }
+    }
+    Ok(())
 }
 
 pub(crate) async fn consume(
@@ -383,6 +441,14 @@ impl RewardManager {
         Self { player_id }
     }
 
+    pub async fn check_affordable(
+        self,
+        tx: &mut Transaction<'_, Sqlite>,
+        costs: &RewardSet,
+    ) -> Result<(), AppError> {
+        check_affordable(tx, self.player_id, costs).await
+    }
+
     pub async fn consume(
         self,
         tx: &mut Transaction<'_, Sqlite>,
@@ -430,6 +496,8 @@ pub struct AppliedRewards {
     pub power_item_ids: Vec<i32>,
     pub antiques: Vec<AntiqueInfo>,
     pub insight_item_ids: Vec<i32>,
+    pub expire_item_ids: Vec<i32>,
+    pub talent_item_ids: Vec<i32>,
     pub bp_scores: Vec<BpScoreGain>,
     pub room_buildings: Vec<Building>,
     pub block_packages: Vec<BlockPackage>,
@@ -449,6 +517,8 @@ impl AppliedRewards {
         self.power_item_ids.extend(other.power_item_ids);
         self.antiques.extend(other.antiques);
         self.insight_item_ids.extend(other.insight_item_ids);
+        self.expire_item_ids.extend(other.expire_item_ids);
+        self.talent_item_ids.extend(other.talent_item_ids);
         self.bp_scores.extend(other.bp_scores);
         self.room_buildings.extend(other.room_buildings);
         self.block_packages.extend(other.block_packages);

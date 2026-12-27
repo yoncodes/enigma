@@ -146,6 +146,9 @@ fn scope_rule_ops(ops: Vec<RuleOp>) -> Vec<BuffActRuleOp> {
         .collect()
 }
 
+// Reserve the reward grant UID before the child skill runs so the trailing
+// after_skill grant keeps its pre-child UID; registry validation guarantees
+// operand 4 is present and shipped reward buffs have no competing granters.
 fn reward_uid_reservation(subscriber: &BuffActSubscriber) -> Option<RuleOp> {
     let origin = super::command_origin(subscriber)?;
     let reward_buff_id = *subscriber.args.get(3)?;

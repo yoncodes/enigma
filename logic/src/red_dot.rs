@@ -68,6 +68,10 @@ impl RedDotManager {
         act220_red_dot_group(db, self.player_id, activity_id).await
     }
 
+    pub async fn act229_group(&self, db: &SqlitePool) -> Result<RedDotGroup, AppError> {
+        act229_red_dot_group(db, self.player_id).await
+    }
+
     pub async fn hide_infos(
         &self,
         db: &SqlitePool,
@@ -169,6 +173,7 @@ async fn apply_dynamic_red_dots(
             RedDotId::BattlePassTask,
             RedDotId::DailyTask,
             RedDotId::MailBtn,
+            RedDotId::RoleStory,
             RedDotId::TradeOrderFulfillable,
             RedDotId::WeeklyTask,
         ]
@@ -243,6 +248,10 @@ async fn apply_dynamic_red_dots(
                     replace_group(reply, group.define_id, group.infos);
                 }
             }
+            RedDotId::Activity229Task => {
+                let group = act229_red_dot_group(db, player_id).await?;
+                replace_group(reply, group.define_id, group.infos);
+            }
             RedDotId::Activity239Bonus => {
                 for group in act239_red_dot_groups(db, player_id).await? {
                     replace_group(reply, group.define_id, group.infos);
@@ -259,6 +268,9 @@ async fn apply_dynamic_red_dots(
             RedDotId::BossRushBossSchedule => {}
             RedDotId::BossRushRankBonus => {}
             RedDotId::CommandStationBonus => {}
+            RedDotId::CommandStationTaskCatch => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::CopostCatch).await?
+            }
             RedDotId::CommandStationTaskNormal => {
                 apply_task_red_dot(reply, db, player_id, task_db::TaskType::VersionActivity).await?
             }
@@ -266,13 +278,46 @@ async fn apply_dynamic_red_dots(
                 apply_task_red_dot(reply, db, player_id, task_db::TaskType::Daily).await?
             }
             RedDotId::MailBtn => apply_mail_red_dot(reply, db, player_id).await?,
-            RedDotId::PlayerChangeBgItemNew => {}
+            RedDotId::NoviceTask => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::Novice).await?
+            }
+            RedDotId::OdysseyTask => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::Odyssey).await?
+            }
+            RedDotId::SonnetTask => {
+                apply_task_red_dot(reply, db, player_id, task_db::TaskType::Sonnet).await?
+            }
+            RedDotId::RoleStory => {
+                let (week_progress, week_has_get) =
+                    database::db::game::stories::get_hero_story_week_state(db, player_id).await?;
+                let value = i32::from(week_progress >= 1 && !week_has_get);
+                replace_group(
+                    reply,
+                    RedDotId::RoleStory.id(),
+                    vec![red_dot_info(0, value)],
+                );
+            }
+            RedDotId::ManufactureBuilding
+            | RedDotId::ManufactureOverview
+            | RedDotId::OdysseyLevelReward
+            | RedDotId::PermanentActivity220Task
+            | RedDotId::PermanentRoleActivityTask
+            | RedDotId::PlayerChangeBgItemNew
+            | RedDotId::SignInBirthReward
+            | RedDotId::Tower
+            | RedDotId::TradeTaskGetBonus
+            | RedDotId::TradeTaskLevelUp
+            | RedDotId::V4a0ConcertCandyRoom
+            | RedDotId::V4a0ConcertSelfSelect
+            | RedDotId::V4a0DungeonTask => {}
             RedDotId::RoomCharacterFaithGetFull => {
                 apply_room_faith_get_full_red_dot(reply, db, player_id).await?
             }
             RedDotId::RoomBlockPackage
             | RedDotId::RoomBuildingPlace
-            | RedDotId::RoomCharacterFaithFull => {}
+            | RedDotId::RoomCharacterFaithFull
+            | RedDotId::RoomInitBuildingLevel
+            | RedDotId::RoomNewSkinItem => {}
             RedDotId::RoomProductionFull => {
                 apply_room_production_full_red_dot(reply, db, player_id).await?
             }
@@ -332,6 +377,25 @@ async fn act220_red_dot_group(
         define_id: RedDotId::Activity220Task.id(),
         infos: vec![RedDotInfo {
             id: i64::from(activity_id),
+            value: i32::from(value),
+            time: Some(0),
+            ext: None,
+        }],
+        replace_all: Some(true),
+    })
+}
+
+async fn act229_red_dot_group(db: &SqlitePool, player_id: i64) -> Result<RedDotGroup, AppError> {
+    let value = database::db::game::tasks::has_claimable_type(
+        db,
+        player_id,
+        task_db::TaskType::Activity229,
+    )
+    .await?;
+    Ok(RedDotGroup {
+        define_id: RedDotId::Activity229Task.id(),
+        infos: vec![RedDotInfo {
+            id: 0,
             value: i32::from(value),
             time: Some(0),
             ext: None,
@@ -436,10 +500,9 @@ async fn apply_achievement_finish_red_dot(
                 .achievement_task
                 .get(achievement.achievement_id)?
                 .achievement_id;
-            tables
-                .achievement
-                .get(achievement_id)
-                .map(|achievement| achievement.category)
+            let config = tables.achievement.get(achievement_id)?;
+            (config.category != achievements::HIDDEN_ACHIEVEMENT_CATEGORY)
+                .then_some(config.category)
         })
         .collect::<BTreeSet<_>>();
     let group = get_or_add_group(reply, RedDotId::AchievementFinish.id(), true);

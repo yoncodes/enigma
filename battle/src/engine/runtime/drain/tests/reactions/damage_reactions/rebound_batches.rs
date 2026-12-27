@@ -64,6 +64,7 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
             amount: 300,
             resolved_damage: 300,
             shield_absorbed: 0,
+            is_crit: false,
             career_restraint: false,
             damage_from,
             typed_attack: None,
@@ -91,7 +92,6 @@ fn rebound_claim_survives_each_damage_batch_and_resets_between_casts() {
                 ancestor_reactive_skills: &[],
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: true,
                 publication_phase: PublicationPhase::AfterPublish,
                 owner_uids: None,
@@ -164,6 +164,7 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
         amount: 300,
         resolved_damage: 300,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
         typed_attack: None,
@@ -194,7 +195,6 @@ fn charged_rebound_is_spent_before_a_nested_attack() {
                 ancestor_reactive_skills: &[],
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: true,
                 publication_phase: PublicationPhase::AfterPublish,
                 owner_uids: None,

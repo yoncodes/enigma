@@ -840,3 +840,138 @@ fn moving_a_mark_removes_it_from_the_sources_previous_holder() {
     assert!(managers.buff.has_buff_id(20, 11410111));
     assert!(managers.buff.has_buff_id(30, 11410111));
 }
+
+#[test]
+fn applied_damage_excludes_redirected_injury_bank_absorb_damage() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(5_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(5_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    current_hp: Some(5_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(5_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-6),
+                team_type: Some(2),
+                current_hp: Some(5_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(5_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut events = EventBus::default();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(20010, "Bloodlust"),
+    };
+    let make_hit = |managers: &mut BattleManagers,
+                    events: &mut EventBus,
+                    target_uid: i64,
+                    damage_from: HurtDamageFromType| {
+        let RuleOutcome::Hp(execution) = execute_test_rule_op(
+            managers,
+            events,
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
+                origin,
+                source_uid: -6,
+                target_uid,
+                amount: 887,
+                config_effect: -1,
+                effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt: HurtInfoData {
+                    from_uid: -6,
+                    is_crit: false,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 730831,
+                    skill_id: 40110331,
+                    damage_from,
+                    buff_act_id: 0,
+                    buff_uid: 0,
+                    hurt_effect_type: 2,
+                    display_amount: None,
+                },
+                leech: None,
+            }))),
+        )
+        .unwrap() else {
+            panic!("expected HP outcome");
+        };
+        *execution
+    };
+
+    let make_absorb = |managers: &mut BattleManagers, events: &mut EventBus, target_uid: i64| {
+        let RuleOutcome::Hp(execution) = execute_test_rule_op(
+            managers,
+            events,
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
+                crate::engine::manager::hp::HpLoss {
+                    origin,
+                    source_uid: -6,
+                    target_uid,
+                    amount: 887,
+                    config_effect: -1,
+                    hurt: Some(HurtInfoData {
+                        from_uid: -6,
+                        is_crit: false,
+                        career_restraint: false,
+                        reduce_hp: 0,
+                        effect_id: 730831,
+                        skill_id: 40110331,
+                        damage_from: HurtDamageFromType::AbsorbHurt,
+                        buff_act_id: 0,
+                        buff_uid: 0,
+                        hurt_effect_type: 192,
+                        display_amount: None,
+                    }),
+                },
+            ))),
+        )
+        .unwrap() else {
+            panic!("expected HP outcome");
+        };
+        *execution
+    };
+
+    let redirected = make_absorb(&mut managers, &mut events, 10);
+    let mut primary = make_hit(&mut managers, &mut events, 20, HurtDamageFromType::Skill);
+    primary.redirected = Some(Box::new(redirected));
+    assert_eq!(RuleOutcome::Hp(Box::new(primary)).applied_damage(), 887);
+
+    let batch_absorb = make_absorb(&mut managers, &mut events, 10);
+    let batch_primary = make_hit(&mut managers, &mut events, 20, HurtDamageFromType::Skill);
+    assert_eq!(
+        RuleOutcome::HpBatch(vec![batch_absorb, batch_primary]).applied_damage(),
+        887
+    );
+}

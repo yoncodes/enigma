@@ -8,8 +8,10 @@ pub mod add_buff_both;
 pub mod add_buff_by_charging_times;
 pub mod add_buff_by_other_ex_skill;
 pub mod add_buff_to_enter;
+pub mod add_buff_to_self;
 pub mod add_card_by_no_card;
 pub mod add_card_cast_channel;
+pub mod add_self_skill3_card;
 pub mod add_sp_temp_card;
 pub mod add_to_buff_entity;
 pub mod add_to_buff_entity_2;
@@ -55,9 +57,11 @@ pub mod change_remove_buff_use_skill_param;
 pub mod chant_add_buff_and_replace;
 pub mod chant_clear_buff_on_remove;
 pub mod charge_sovereign_card;
+pub mod cold_saturday_hurt;
 pub mod conduit_select;
 pub mod consume_and_grant;
 pub mod consume_buff_add_buff_continue_channel;
+pub mod consume_buff_add_skill3;
 mod consume_buff_continue_channel;
 pub mod consume_buff_layer_cast_channel;
 mod continue_channel;
@@ -65,6 +69,7 @@ pub mod contract_cast_channel;
 pub mod control_team_injury_count_round;
 pub mod count_continue_channel;
 pub mod create_additional_damage;
+pub mod create_hero_cards;
 pub mod create_max_hp_additional_damage_and_remove;
 pub mod create_sovereign_card;
 pub mod create_temp_card;
@@ -150,6 +155,8 @@ pub mod qte_ally_add_buff;
 pub mod qte_cost_modify;
 pub mod qte_origin_damage;
 pub mod qte_tag;
+pub mod radiance_settle_count_add_buff;
+pub mod random_buff_by_caster_damage;
 pub(crate) mod rank_judgment;
 pub mod raspberry;
 pub mod real_damage_kill;
@@ -166,6 +173,7 @@ pub(crate) mod ripple_balance;
 pub mod rouge2_attr_to_role;
 pub(crate) mod rouge2_relic_might;
 pub mod round_start_ex_point;
+pub mod seed;
 pub mod share_hurt;
 pub mod shell;
 pub mod shield;
@@ -323,12 +331,22 @@ pub fn hit_observer_attack_consumption_rule_ops(
     managers: &BattleManagers,
     source_uid: i64,
     is_big_skill: bool,
+    is_extra_action: bool,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
     collect_attack_consumption_rule_ops(managers, source_uid, |feature| {
-        (feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageAttack)
-            && attr_only_cal_damage_attack::applies_to_skill(feature, is_big_skill))
-        .then(|| attr_only_cal_damage_attack::consume_rule_op(managers, feature))
-        .flatten()
+        let applies = (feature_kind(feature)
+            == Some(registry::BuffActKind::AttrOnlyCalDamageAttack)
+            && (attr_only_cal_damage_attack::applies_to_skill(feature, is_big_skill)
+                || managers.buff.buff_has_act(
+                    feature.owner_uid,
+                    feature.buff_uid,
+                    registry::BuffActKind::Bullet,
+                )))
+            || (is_extra_action
+                && feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageInExtra));
+        applies
+            .then(|| attr_only_cal_damage_attack::consume_rule_op(managers, feature))
+            .flatten()
     })
 }
 
@@ -338,7 +356,8 @@ pub fn attack_consumption_rule_ops(
     source_uid: i64,
     is_big_skill: bool,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
-    let mut ops = hit_observer_attack_consumption_rule_ops(managers, source_uid, is_big_skill);
+    let mut ops =
+        hit_observer_attack_consumption_rule_ops(managers, source_uid, is_big_skill, false);
     if is_big_skill {
         ops.extend(big_skill_attack_consumption_rule_ops(managers, source_uid));
     }
@@ -399,7 +418,14 @@ pub enum BuffActFrameSource {
 pub enum BuffActFrameOwner {
     Subscriber,
     Instance,
-    Reward { buff_id: i32 },
+    Reward {
+        buff_id: i32,
+    },
+    SkillActionEffect {
+        source_uid: i64,
+        target_uid: i64,
+        skill_id: i32,
+    },
     Event,
     UntargetedEvent,
     Command,
@@ -488,6 +514,13 @@ impl BuffActRuleOp {
         }
     }
 
+    pub fn instance_from_applier(op: RuleOp) -> Self {
+        Self {
+            frame_owner: BuffActFrameOwner::Instance,
+            ..Self::subscriber_from_applier(op)
+        }
+    }
+
     pub fn separate_subscriber_from_owner(op: RuleOp) -> Self {
         Self {
             op,
@@ -545,6 +578,25 @@ impl BuffActRuleOp {
             source: BuffActFrameSource::Counterparty,
             group_with_siblings: false,
             frame_owner: BuffActFrameOwner::Command,
+        }
+    }
+
+    pub fn skill_action_effect(
+        op: RuleOp,
+        source_uid: i64,
+        target_uid: i64,
+        skill_id: i32,
+    ) -> Self {
+        Self {
+            op,
+            scope: BuffActFrameScope::ActionFrame,
+            source: BuffActFrameSource::Owner,
+            group_with_siblings: false,
+            frame_owner: BuffActFrameOwner::SkillActionEffect {
+                source_uid,
+                target_uid,
+                skill_id,
+            },
         }
     }
 
@@ -610,38 +662,48 @@ pub fn try_rule_ops(
     else {
         return Ok(None);
     };
-    let ops = match definition.runtime.execution.handler {
-        registry::RuntimeHandlerSpec::Simple(handler) => {
-            let Some(ops) = handler(&mut context) else {
-                return Ok(None);
-            };
-            scoped_rule_ops(
-                definition.runtime.frame.frame_scope,
-                definition.runtime.frame.frame_source,
-                ops,
-            )
-        }
-        registry::RuntimeHandlerSpec::Scoped(handler) => {
-            let Some(ops) = handler(&mut context) else {
-                return Ok(None);
-            };
-            ops
-        }
-        registry::RuntimeHandlerSpec::FallibleScoped(handler) => handler(&mut context)?,
-        registry::RuntimeHandlerSpec::None => {
-            let Some(ops) = registry::linked_rule_ops(
-                subscriber.owner_uid,
-                subscriber.key.definition.opcode,
-                &subscriber.act_type,
-                &subscriber.args,
-            ) else {
-                return Ok(None);
-            };
-            scoped_rule_ops(
-                definition.runtime.frame.frame_scope,
-                definition.runtime.frame.frame_source,
-                ops,
-            )
+    let ops = if subscriber.key.timing
+        == crate::engine::event::subscription::ReactionTiming::AfterSettlement
+        && let Some(handler) = definition.runtime.execution.after_settlement_handler
+    {
+        let Some(ops) = handler(&mut context) else {
+            return Ok(None);
+        };
+        ops
+    } else {
+        match definition.runtime.execution.handler {
+            registry::RuntimeHandlerSpec::Simple(handler) => {
+                let Some(ops) = handler(&mut context) else {
+                    return Ok(None);
+                };
+                scoped_rule_ops(
+                    definition.runtime.frame.frame_scope,
+                    definition.runtime.frame.frame_source,
+                    ops,
+                )
+            }
+            registry::RuntimeHandlerSpec::Scoped(handler) => {
+                let Some(ops) = handler(&mut context) else {
+                    return Ok(None);
+                };
+                ops
+            }
+            registry::RuntimeHandlerSpec::FallibleScoped(handler) => handler(&mut context)?,
+            registry::RuntimeHandlerSpec::None => {
+                let Some(ops) = registry::linked_rule_ops(
+                    subscriber.owner_uid,
+                    subscriber.key.definition.opcode,
+                    &subscriber.act_type,
+                    &subscriber.args,
+                ) else {
+                    return Ok(None);
+                };
+                scoped_rule_ops(
+                    definition.runtime.frame.frame_scope,
+                    definition.runtime.frame.frame_source,
+                    ops,
+                )
+            }
         }
     };
     Ok(Some(with_runtime_marker(
@@ -749,6 +811,24 @@ pub fn attack_replacement(
     hp: &crate::engine::manager::hp::HpManager,
 ) -> Option<i32> {
     attack_replacement_rule(feature, hp).map(|replacement| replacement.amount)
+}
+
+pub fn direct_attack_replacement_rule_with_life_attack_rate(
+    feature: &ActiveBuffFeature,
+    hp: &crate::engine::manager::hp::HpManager,
+    life_attack_rate_bonus: i32,
+) -> Option<AttackReplacement> {
+    if is_kind(
+        feature,
+        registry::BuffActKind::AttrOnlyCalDamageHpReplaceAttackCalSkillDamage,
+    ) {
+        return attr_only_cal_damage_hp_replace_attack::skill_attack_replacement_with_rate_bonus(
+            feature,
+            hp,
+            life_attack_rate_bonus,
+        );
+    }
+    direct_attack_replacement_rule(feature, hp)
 }
 
 pub fn direct_attack_replacement_rule(

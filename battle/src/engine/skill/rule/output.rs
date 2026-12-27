@@ -3,6 +3,7 @@ use crate::engine::{
     manager::{
         buff::{BuffCommand, BuffConsume},
         card::CardCommand,
+        clue::ClueCommand,
         conduit::ConduitCommand,
         contract::ContractCommand,
         emitter::EmitterCommand,
@@ -61,6 +62,7 @@ pub struct EffectMarker {
     pub effect_num: i32,
     pub effect_num1: Option<i32>,
     pub config_effect: i32,
+    pub buff_act_id: Option<i32>,
     pub reserve_id: Option<i64>,
     pub reserve_str: Option<String>,
 }
@@ -78,6 +80,7 @@ impl EffectMarker {
             effect_num,
             effect_num1: None,
             config_effect,
+            buff_act_id: None,
             reserve_id: None,
             reserve_str: None,
         }
@@ -85,6 +88,11 @@ impl EffectMarker {
 
     pub const fn with_effect_num1(mut self, effect_num1: i32) -> Self {
         self.effect_num1 = Some(effect_num1);
+        self
+    }
+
+    pub const fn with_buff_act_id(mut self, buff_act_id: i32) -> Self {
+        self.buff_act_id = Some(buff_act_id);
         self
     }
 
@@ -100,6 +108,21 @@ impl EffectMarker {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct CastLocalDamageDeactivation {
+    pub remove: crate::engine::manager::buff::BuffRemove,
+    pub owner_uid: i64,
+    pub source_uid: i64,
+    pub buff_uid: i64,
+    pub buff_id: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkedDamageWithDeactivation {
+    pub hits: Vec<LinkedHit>,
+    pub deactivate: CastLocalDamageDeactivation,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum BattleCommand {
     Buff(BuffCommand),
     BuffBatch(Vec<BuffCommand>),
@@ -112,6 +135,7 @@ pub enum BattleCommand {
     HpBatch(Vec<HpCommand>),
     ReboundDamage(crate::engine::skill::buff_act::rebound::ReflectedDamage),
     LinkedDamage(Vec<LinkedHit>),
+    LinkedDamageWithDeactivation(LinkedDamageWithDeactivation),
     ImmediateReservePromotion(
         crate::engine::manager::battle_rule::ImmediateReservePromotionCommand,
     ),
@@ -156,6 +180,7 @@ pub enum BattleCommand {
     Conduit(ConduitCommand),
     Contract(ContractCommand),
     Qte(QteCommand),
+    Clue(ClueCommand),
     Field(FieldCommand),
     ArrayEntry {
         target_uid: i64,
@@ -181,6 +206,7 @@ pub enum BattleCommand {
     ToughnessRecord(ToughnessRecord),
     ThresholdSkill(Box<ThresholdSkillCommand>),
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendCommand),
+    FireBattleTrigger(crate::engine::manager::battle_trigger::FireBattleTriggerCommand),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,6 +223,7 @@ impl DeathEventGroup {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum RuleOp {
     Command(BattleCommand),
@@ -205,6 +232,8 @@ pub enum RuleOp {
     ConvertAndUse {
         owner_uid: i64,
     },
+    ScheduledDot(Box<crate::engine::skill::behavior::periodic::ScheduledDotOp>),
+    HeatScaleUseSkill(Box<crate::engine::skill::subscriber::BuffActSubscriber>),
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {
         origin: crate::engine::skill::rule::CommandOrigin,
@@ -257,6 +286,13 @@ pub enum RuleOp {
     },
     FreezeActiveSkillRates,
     ApplyOpeningMight {
+        action: SkillRequest,
+        attribute: AttrId,
+        delta: i32,
+    },
+    ApplyActionStartAttackAttribute {
+        owner_skill_id: i32,
+        args: [i32; 4],
         action: SkillRequest,
         attribute: AttrId,
         delta: i32,

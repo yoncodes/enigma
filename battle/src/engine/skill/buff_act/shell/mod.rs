@@ -287,7 +287,7 @@ fn process_rule_ops(
                 .main_allies(subscriber.owner_uid)
                 .iter()
                 .filter(|ally| managers.hp.current(ally.uid) > 0)
-                .map(|ally| {
+                .filter_map(|ally| {
                     let is_crit = determinism.roll_indirect_heal_crit(
                         spec.deployed_buff_id,
                         subscriber.owner_uid,
@@ -307,7 +307,7 @@ fn process_rule_ops(
                         managers,
                         multiplier,
                     );
-                    crate::engine::manager::hp::HpCommand::Heal(
+                    (amount > 0).then_some(crate::engine::manager::hp::HpCommand::Heal(
                         crate::engine::manager::hp::HpHeal {
                             origin,
                             source_uid: subscriber.owner_uid,
@@ -320,7 +320,7 @@ fn process_rule_ops(
                                 crate::engine::manager::hp::HpHealKind::Normal
                             },
                         },
-                    )
+                    ))
                 })
                 .collect::<Vec<_>>();
             if heals.is_empty() {

@@ -1,9 +1,25 @@
 use crate::engine::{
-    runtime::record::FramePath,
+    runtime::record::{FramePath, SemanticFrame, frame_at},
     skill::{action::ActionEvent, buff_act::shield_counter::Credit},
 };
 
 use super::*;
+
+pub(super) fn is_reentrant(frames: &[SemanticFrame], path: &[usize], credit: Credit) -> bool {
+    (1..=path.len()).any(|depth| {
+        matches!(
+            frame_at(frames, &path[..depth]).owner,
+            FrameOwner::BuffAct {
+                owner_uid,
+                buff_uid,
+                key,
+                ..
+            } if owner_uid == credit.owner_uid
+                && buff_uid == credit.buff_uid
+                && key == credit.key
+        )
+    })
+}
 
 #[derive(Default)]
 pub(super) struct Tally {

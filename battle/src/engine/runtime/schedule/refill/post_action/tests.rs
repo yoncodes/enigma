@@ -463,3 +463,30 @@ fn draw_allowance_survives_defeat_between_refills() {
         assert_eq!(managers.card.dealt_hand_limit_bonus(), 2);
     }
 }
+
+#[test]
+fn tutorial_chapter_episodes_skip_post_action_refill_while_story_episodes_run_it() {
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::global();
+    let fight_for = |episode_id: i32| Fight {
+        version: Some(7),
+        episode_id: Some(episode_id),
+        ..Default::default()
+    };
+
+    for tutorial_episode in [10001, 10002, 10003] {
+        let fight = fight_for(tutorial_episode);
+        assert!(
+            !runs_post_action_refill(catalog, &fight),
+            "tutorial chapter episode {tutorial_episode} should skip post-action refill"
+        );
+    }
+
+    for non_tutorial_episode in [10101, 493701] {
+        let fight = fight_for(non_tutorial_episode);
+        assert!(
+            runs_post_action_refill(catalog, &fight),
+            "episode {non_tutorial_episode} should run post-action refill"
+        );
+    }
+}

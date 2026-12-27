@@ -30,8 +30,10 @@ pub(super) fn resolve(
     if conditions.next().is_some() {
         return ReactionTiming::AfterSkill;
     }
-    if tags.as_slice() == [SkillEffectTag::Buff as i32]
-        || grants_single_target_attack_buff(slot, tags)
+    if matches!(
+        tags.as_slice(),
+        [tag] if *tag == SkillEffectTag::Buff as i32 || *tag == SkillEffectTag::Debuff as i32
+    ) || grants_single_target_attack_buff(slot, tags)
     {
         ReactionTiming::AfterHitSkills
     } else if tags.as_slice() == [SkillEffectTag::Channel as i32] && grants_self_buff(slot) {

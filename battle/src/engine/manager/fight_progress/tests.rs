@@ -72,6 +72,53 @@ fn legacy_progress_gain_publishes_only_the_amount_that_fits() {
 }
 
 #[test]
+fn legacy_progress_add_supports_negative_delta_and_clamps_at_zero() {
+    let mut manager = FightProgressManager::default();
+    let mut fight = Fight::default();
+    manager
+        .initialize_legacy(LegacyProgressInit {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60106, "ProgressInit"),
+            },
+            initial: 5,
+            max: 10,
+            show_id: 0,
+            skill_id: 104332241,
+        })
+        .unwrap();
+
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60107, "ProgressChange"),
+    };
+    assert_eq!(
+        manager
+            .add_legacy(LegacyProgressAdd { origin, amount: -3 })
+            .unwrap(),
+        Some(LegacyProgressDelta { max: 10, delta: -3 })
+    );
+    assert_eq!(
+        manager
+            .add_legacy(LegacyProgressAdd { origin, amount: -3 })
+            .unwrap(),
+        Some(LegacyProgressDelta { max: 10, delta: -2 })
+    );
+    assert_eq!(
+        manager
+            .add_legacy(LegacyProgressAdd { origin, amount: -1 })
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        manager.add_legacy(LegacyProgressAdd { origin, amount: 0 }),
+        Err(FightProgressError::InvalidDefinition)
+    );
+    manager.sync_fight(&mut fight);
+    assert_eq!(fight.progress, Some(0));
+}
+
+#[test]
 fn initialization_owns_the_complete_progress_record() {
     let origin = CommandOrigin {
         domain: RuleDomain::Behavior,
@@ -155,7 +202,7 @@ fn value_change_commits_the_signed_delta() {
         .change_value(FightProgressValueCommand {
             origin,
             progress_id: 8,
-            delta: -100,
+            op: FightProgressValueOp::Add(-100),
         })
         .unwrap()
         .unwrap();
@@ -199,7 +246,7 @@ fn value_change_rejects_ambiguous_progress_identity() {
         manager.change_value(FightProgressValueCommand {
             origin,
             progress_id: 8,
-            delta: 5,
+            op: FightProgressValueOp::Add(5),
         }),
         Err(FightProgressError::AmbiguousProgress(8))
     ));
@@ -230,7 +277,7 @@ fn value_change_rejects_invalid_stored_range() {
         manager.change_value(FightProgressValueCommand {
             origin,
             progress_id: 8,
-            delta: i32::MAX,
+            op: FightProgressValueOp::Add(i32::MAX),
         }),
         Err(FightProgressError::InvalidStoredProgress(8))
     ));
@@ -258,7 +305,7 @@ fn value_change_clamps_to_the_configured_range() {
         .change_value(FightProgressValueCommand {
             origin,
             progress_id: 8,
-            delta: i32::MAX,
+            op: FightProgressValueOp::Add(i32::MAX),
         })
         .unwrap()
         .unwrap();
@@ -268,7 +315,7 @@ fn value_change_clamps_to_the_configured_range() {
         .change_value(FightProgressValueCommand {
             origin,
             progress_id: 8,
-            delta: i32::MIN,
+            op: FightProgressValueOp::Add(i32::MIN),
         })
         .unwrap()
         .unwrap();
@@ -298,10 +345,71 @@ fn saturated_value_change_has_no_change_result() {
             .change_value(FightProgressValueCommand {
                 origin,
                 progress_id: 8,
-                delta: 21,
+                op: FightProgressValueOp::Add(21),
             })
             .unwrap(),
         None
     );
     assert_eq!(manager.get(8).unwrap().value, 100);
+}
+
+#[test]
+fn set_value_updates_progress_clamps_and_reports_delta() {
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(100016, "ProgressChangeNew"),
+    };
+    let mut manager = FightProgressManager::default();
+    manager
+        .initialize(FightProgressCommand {
+            origin,
+            initial: 160,
+            max: 200,
+            show_id: 12,
+            progress_id: 12,
+            skill_id: 119401201,
+        })
+        .unwrap();
+
+    let reset = manager
+        .change_value(FightProgressValueCommand {
+            origin,
+            progress_id: 12,
+            op: FightProgressValueOp::Set(100),
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (reset.before.value, reset.after.value, reset.delta),
+        (160, 100, -60)
+    );
+    assert_eq!(
+        manager
+            .change_value(FightProgressValueCommand {
+                origin,
+                progress_id: 12,
+                op: FightProgressValueOp::Set(100),
+            })
+            .unwrap(),
+        None
+    );
+    let capped = manager
+        .change_value(FightProgressValueCommand {
+            origin,
+            progress_id: 12,
+            op: FightProgressValueOp::Set(999),
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!((capped.after.value, capped.delta), (200, 100));
+}
+
+#[test]
+fn duel_bar_set_mode_compiles_without_catalog_issues() {
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_roots(
+        crate::test_support::game_data(),
+        [119401201],
+        [],
+    );
+    assert!(catalog.issues(119401201).is_empty());
 }

@@ -129,6 +129,7 @@ pub(super) fn buff_type_count(
     };
     let amount: i32 = condition_targets
         .iter()
+        .filter(|uid| managers.hp.max(**uid) == 0 || managers.hp.current(**uid) > 0)
         .map(|uid| {
             type_ids
                 .iter()
@@ -233,12 +234,13 @@ pub(super) fn enemy_highest_buff_type_count(
 pub(super) fn per_buff_type_layer(
     type_ids: &[i32],
     layers_per_repeat: &i32,
+    sum_targets: bool,
     condition_targets: &[i64],
     managers: Option<&BattleManagers>,
 ) -> bool {
     managers
         .and_then(|managers| {
-            super::super::buff::holder_layers(type_ids, condition_targets, managers)
+            super::super::buff::holder_layers(type_ids, condition_targets, managers, sum_targets)
         })
         .is_some_and(|count| count >= *layers_per_repeat)
 }
@@ -284,6 +286,18 @@ pub(super) fn primary_status_absent(
                 .iter()
                 .all(|status| !managers.buff.has_active_status(*uid, *status))
         })
+    })
+}
+
+pub(super) fn status_category_absent(
+    status_ids: &[i32],
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    managers.is_some_and(|managers| {
+        condition_targets
+            .iter()
+            .all(|uid| managers.buff.count_status_category(*uid, status_ids) == 0)
     })
 }
 
@@ -379,7 +393,9 @@ pub(super) fn buff_removed(
 ) -> bool {
     context.removed_buff_target_uid != 0
         && condition_targets.contains(&context.removed_buff_target_uid)
-        && buff_ids.contains(&context.removed_buff_id)
+        && (buff_ids.contains(&context.removed_buff_id)
+            || (context.removed_buff_type_id != 0
+                && buff_ids.contains(&context.removed_buff_type_id)))
 }
 
 pub(super) fn buff_expired(
@@ -389,5 +405,7 @@ pub(super) fn buff_expired(
 ) -> bool {
     context.removed_buff_duration_expired
         && condition_targets.contains(&context.removed_buff_target_uid)
-        && buff_ids.contains(&context.removed_buff_id)
+        && (buff_ids.contains(&context.removed_buff_id)
+            || (context.removed_buff_type_id != 0
+                && buff_ids.contains(&context.removed_buff_type_id)))
 }

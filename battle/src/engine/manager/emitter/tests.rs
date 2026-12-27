@@ -296,3 +296,154 @@ fn emitter_snapshot_includes_existing_conditional_shield_attributes() {
 
     assert_eq!(managers.emitter.ally_attribute(AttrId::DmgBonus), 90);
 }
+
+#[test]
+fn emitter_averages_ally_heat_scale_attribute_buffs() {
+    crate::test_support::init_config();
+    let entity = |uid, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        buffs,
+        ..Default::default()
+    };
+    let heat_buff = |uid, buff_id, param| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        duration: Some(1),
+        act_info: vec![sonettobuf::BuffActInfo {
+            act_id: Some(1053),
+            param: vec![param],
+            str_param: None,
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    vec![
+                        heat_buff(1001, 30810253, 900),
+                        heat_buff(1002, 31340007, 178),
+                    ],
+                ),
+                entity(
+                    11,
+                    vec![
+                        heat_buff(1003, 30810253, 900),
+                        heat_buff(1004, 31340007, 178),
+                    ],
+                ),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+
+    assert_eq!(
+        average_ally_attribute_delta(
+            &managers.emitter,
+            &managers.attribute,
+            &managers.buff,
+            &managers.hp,
+            AttrId::DmgBonus,
+        ),
+        900
+    );
+    assert_eq!(
+        average_ally_attribute_delta(
+            &managers.emitter,
+            &managers.attribute,
+            &managers.buff,
+            &managers.hp,
+            AttrId::CriticalRate,
+        ),
+        178
+    );
+}
+
+#[test]
+fn emitter_attack_rate_remainder_preserves_fractional_ally_average() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10), entity(11), entity(12), entity(13)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    for uid in [10, 11, 12, 13] {
+        managers.buff.add(&managers.hp, uid, uid, 304121213, 0);
+    }
+    managers.buff.add(&managers.hp, 13, 13, 101, 0);
+
+    let avg = average_ally_attribute_delta(
+        &managers.emitter,
+        &managers.attribute,
+        &managers.buff,
+        &managers.hp,
+        AttrId::Attack,
+    );
+    let (remainder, count) =
+        average_ally_attack_rate_remainder(&managers.emitter, &managers.buff, &managers.hp)
+            .unwrap();
+    let base_attack = 1_791_i64;
+    let truncated = base_attack * i64::from(1000 + avg) / 1000;
+    let exact = base_attack * (i64::from(1000 + avg) * count + remainder) / (1000 * count);
+    assert_eq!(count, 4);
+    assert_eq!((avg, remainder), (262, 2));
+    assert_eq!(truncated, 2260);
+    assert_eq!(exact, 2261);
+}
+
+#[test]
+fn emitter_critical_rate_averages_ally_equip_attr_bonus() {
+    crate::test_support::init_config();
+    let entity = |uid, equips, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        equips,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, Vec::new(), Vec::new()),
+                entity(
+                    11,
+                    vec![sonettobuf::EquipRecord {
+                        equip_id: Some(1507),
+                        equip_lv: Some(50),
+                        break_lv: Some(2),
+                        ..Default::default()
+                    }],
+                    vec![sonettobuf::BuffInfo {
+                        uid: Some(1001),
+                        buff_id: Some(30042),
+                        from_uid: Some(11),
+                        ..Default::default()
+                    }],
+                ),
+                entity(12, Vec::new(), Vec::new()),
+                entity(13, Vec::new(), Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+
+    assert_eq!(average_ally_critical_rate_delta(&managers), 35);
+}

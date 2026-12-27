@@ -42,6 +42,7 @@ fn reactive_skill_frame_targets_the_other_team_of_a_hit() {
         amount: 50,
         resolved_damage: 50,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         typed_attack: None,
@@ -110,6 +111,28 @@ fn side_state_reactions_anchor_their_frame_to_the_applier() {
 }
 
 #[test]
+fn side_originated_reactions_anchor_their_frame_to_the_recipient() {
+    let pool = TargetPool::from_fight(&Fight::default());
+    let event = BattleEvent::BuffAdded(crate::engine::event::payload::BuffChangeEvent {
+        source_uid: crate::engine::fight::rules::DEFENDER_SIDE_UID,
+        target_uid: 10,
+        buff_uid: 1339,
+        buff_id: 6305029,
+        before_amount: 0,
+        after_amount: 1,
+        added_totals: None,
+        act_id: 0,
+        act_value: 0,
+        replaced_fixed_max_hp: None,
+        replaced_buff_id: None,
+        depleted_by: None,
+        expiry: crate::engine::event::payload::BuffExpiry::None,
+    });
+
+    assert_eq!(reaction_counterparty(&pool, &event, 10), Some(10));
+}
+
+#[test]
 fn attack_consumption_keeps_first_hit_entity_order() {
     let hit = |source_uid, target_uid| {
         BattleEvent::Hit(crate::engine::event::payload::HitEvent {
@@ -123,6 +146,7 @@ fn attack_consumption_keeps_first_hit_entity_order() {
             amount: 50,
             resolved_damage: 50,
             shield_absorbed: 0,
+            is_crit: false,
             career_restraint: false,
             damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
             typed_attack: None,

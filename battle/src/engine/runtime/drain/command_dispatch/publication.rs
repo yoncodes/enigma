@@ -16,6 +16,7 @@ pub(super) struct Scope<'a> {
     pub(super) ancestor_reactive_skills: &'a [(i64, i32)],
     pub(super) fanout_output_owner: OutputOwner,
     pub(super) layer_halo_fanout_output_owner: OutputOwner,
+    pub(super) entry_halo_fanout: bool,
 }
 
 pub(super) fn record(
@@ -45,6 +46,7 @@ pub(super) fn record(
         ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
+        entry_halo_fanout,
         ..
     } = scope;
     if let RuleOutcome::SkillLifecycle(
@@ -69,14 +71,25 @@ pub(super) fn record(
     let (leading_fanout, fanout): (Vec<_>, Vec<_>) = fanout
         .into_iter()
         .partition(|fanout| fanout.precedes_carrier_change());
+    let mut adopted_event_rule = false;
     for fanout in leading_fanout {
         let parent = output_frame_path(layer_halo_fanout_output_owner, event_scope);
+        let fanout_path = allocate_fanout_frame(
+            &mut result.frames,
+            &parent,
+            &fanout,
+            frame_trigger(trigger),
+            entry_halo_fanout,
+            &mut adopted_event_rule,
+        );
         if fanout.allies.iter().all(|ally| ally.replaced.is_empty()) {
-            push_fanout(&mut result.frames, &parent, fanout, frame_trigger(trigger));
+            push_change(
+                &mut result.frames,
+                &fanout_path,
+                crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
+            );
             continue;
         }
-        let fanout_path =
-            push_fanout_frame(&mut result.frames, &parent, &fanout, frame_trigger(trigger));
         let mut lead = fanout;
         let allies = std::mem::take(&mut lead.allies);
         for ally in allies {
@@ -126,7 +139,6 @@ pub(super) fn record(
                     ancestor_reactive_skills,
                 },
                 ReactionSelection {
-                    include_attack_consumption: false,
                     execute_unscoped_after_action: context.current_round > 0,
                     publication_phase:
                         crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -159,44 +171,324 @@ pub(super) fn record(
             );
         }
     }
-    for change in outcome.changes() {
-        let change = match (replacement, change) {
-            (Some(parts), crate::engine::runtime::change::BattleChange::Buff(_)) => {
-                crate::engine::runtime::change::BattleChange::Buff(Box::new(parts.addition.clone()))
-            }
-            (_, change) => change,
-        };
-        let charge = match &change {
-            crate::engine::runtime::change::BattleChange::Buff(changes) => {
-                changes.immunity_charge_in_causing_action(managers.catalog())
-            }
-            _ => None,
-        };
-        let fake_timeline = matches!(
-            &change,
-            crate::engine::runtime::change::BattleChange::Buff(changes)
-                if changes.is_wire_visible()
-                    && matches!(
-                        changes.decryption_key,
-                        Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
-                    )
-        );
-        push_change(&mut result.frames, frame_path, change);
-        if fake_timeline {
-            crate::engine::runtime::record::push_frame_cue(
-                &mut result.frames,
-                frame_path,
-                crate::engine::runtime::record::RoundCue::FakeTimeline,
-            );
+    match outcome {
+        RuleOutcome::Hp(hit) => {
+            record_hp_executions(
+                DrainAccess {
+                    managers: &mut *managers,
+                    pool,
+                    catalog,
+                    determinism: &mut *determinism,
+                    result: &mut *result,
+                    state: &mut *state,
+                },
+                scope,
+                std::slice::from_ref(hit.as_ref()),
+            )?;
         }
-        if let Some(charge) = charge {
+        RuleOutcome::HpBatch(hits) => {
+            record_hp_executions(
+                DrainAccess {
+                    managers: &mut *managers,
+                    pool,
+                    catalog,
+                    determinism: &mut *determinism,
+                    result: &mut *result,
+                    state: &mut *state,
+                },
+                scope,
+                hits,
+            )?;
+        }
+        RuleOutcome::Clue { clues, ex_point } => {
             push_change(
                 &mut result.frames,
-                action_scope.unwrap_or(frame_path),
-                crate::engine::runtime::change::BattleChange::Buff(Box::new(charge)),
+                frame_path,
+                crate::engine::runtime::change::BattleChange::Clue(clues.clone()),
+            );
+            if let Some(ex_point) = ex_point {
+                let target_frame = clue_ex_point_frame(&result.frames, frame_path, ex_point);
+                push_change(
+                    &mut result.frames,
+                    target_frame,
+                    crate::engine::runtime::change::BattleChange::ExPoint(*ex_point),
+                );
+            }
+        }
+        RuleOutcome::ExPoint(ex_point)
+            if matches!(
+                ex_point,
+                crate::engine::manager::ex_point::ExPointChanges::Value { change, .. }
+                    if change.kind == crate::engine::manager::ex_point::ExPointKind::Clue
+                        && change.config_effect == 0
+                        && change.applied_delta != 0
+            ) =>
+        {
+            let target_frame = clue_ex_point_frame(&result.frames, frame_path, ex_point);
+            push_change(
+                &mut result.frames,
+                target_frame,
+                crate::engine::runtime::change::BattleChange::ExPoint(*ex_point),
+            );
+        }
+        _ => {
+            for change in outcome.changes() {
+                if entry_halo_fanout
+                    && matches!(
+                        &change,
+                        crate::engine::runtime::change::BattleChange::Buff(changes)
+                            if changes.change.added.is_none()
+                                && changes.change.removed.is_empty()
+                                && changes.change.refreshed.is_empty()
+                    )
+                {
+                    continue;
+                }
+                let change = match (replacement, change) {
+                    (Some(parts), crate::engine::runtime::change::BattleChange::Buff(_)) => {
+                        crate::engine::runtime::change::BattleChange::Buff(Box::new(
+                            parts.addition.clone(),
+                        ))
+                    }
+                    (_, change) => change,
+                };
+                let charge = match &change {
+                    crate::engine::runtime::change::BattleChange::Buff(changes) => {
+                        changes.immunity_charge_in_causing_action(managers.catalog())
+                    }
+                    _ => None,
+                };
+                let fake_timeline = matches!(
+                    &change,
+                    crate::engine::runtime::change::BattleChange::Buff(changes)
+                        if changes.is_wire_visible()
+                            && matches!(
+                                changes.decryption_key,
+                                Some(crate::engine::manager::buff::DecryptionKeyReceipt::RoundEnd(_))
+                            )
+                );
+                push_change(&mut result.frames, frame_path, change);
+                if fake_timeline {
+                    crate::engine::runtime::record::push_frame_cue(
+                        &mut result.frames,
+                        frame_path,
+                        crate::engine::runtime::record::RoundCue::FakeTimeline,
+                    );
+                }
+                if let Some(charge) = charge {
+                    push_change(
+                        &mut result.frames,
+                        action_scope.unwrap_or(frame_path),
+                        crate::engine::runtime::change::BattleChange::Buff(Box::new(charge)),
+                    );
+                }
+            }
+        }
+    }
+    if let RuleOutcome::Revive(changes) = outcome
+        && let Some(buff_frame) = changes.buff_frame
+        && !changes.buffs.is_empty()
+    {
+        let child = push_child(
+            &mut result.frames,
+            frame_path,
+            FrameOwner::BuffAct {
+                owner_uid: buff_frame.owner_uid,
+                source_uid: buff_frame.source_uid,
+                buff_uid: buff_frame.buff_uid,
+                buff_id: buff_frame.buff_id,
+                key: buff_frame.key,
+            },
+            frame_trigger(trigger),
+        );
+        for buff in &changes.buffs {
+            push_change(
+                &mut result.frames,
+                &child,
+                crate::engine::runtime::change::BattleChange::Buff(Box::new(buff.clone())),
             );
         }
     }
+    record_owned_changes(result, frame_path, trigger, outcome);
+    let fanout_parent = output_frame_path(fanout_output_owner, event_scope);
+    for fanout in fanout {
+        let fanout_path = allocate_fanout_frame(
+            &mut result.frames,
+            &fanout_parent,
+            &fanout,
+            frame_trigger(trigger),
+            entry_halo_fanout,
+            &mut adopted_event_rule,
+        );
+        push_change(
+            &mut result.frames,
+            &fanout_path,
+            crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
+        );
+    }
+
+    Ok(())
+}
+
+fn record_hp_executions(
+    access: DrainAccess<'_>,
+    scope: Scope<'_>,
+    executions: &[crate::engine::manager::HpExecution],
+) -> Result<(), DrainError> {
+    let DrainAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        result,
+        state,
+    } = access;
+    let Scope {
+        context,
+        trigger,
+        frame_path,
+        event_scope,
+        action_scope,
+        entry_halo_scope,
+        current_skill,
+        ancestor_reactive_skills,
+        ..
+    } = scope;
+    let reaction_parent =
+        super::super::reaction_scope::parent_path(&result.frames, frame_path, event_scope, trigger)
+            .to_vec();
+    for execution in executions {
+        for part in execution.parts() {
+            for change in crate::engine::runtime::executor::outcome::hp_changes::part(part) {
+                push_change(&mut result.frames, frame_path, change);
+            }
+            let hp_lost = part
+                .changes
+                .events()
+                .into_iter()
+                .filter(|event| matches!(event, BattleEvent::HpLost { .. }))
+                .collect::<Vec<_>>();
+            if !hp_lost.is_empty() {
+                drain_after_each_hit(
+                    DrainAccess {
+                        managers: &mut *managers,
+                        pool,
+                        catalog,
+                        determinism: &mut *determinism,
+                        result: &mut *result,
+                        state: &mut *state,
+                    },
+                    EventFrame {
+                        parent_path: &reaction_parent,
+                        reuse_path: frame_path,
+                        action_path: action_scope.map(Vec::as_slice),
+                        entry_halo_scope: Some(entry_halo_scope),
+                        current_skill,
+                        ancestor_reactive_skills,
+                    },
+                    context,
+                    hp_lost,
+                )?;
+            }
+            if let Some(heal) = part.pending_leech {
+                let leech = managers.commit_hit_leech(heal);
+                push_change(
+                    &mut result.frames,
+                    frame_path,
+                    crate::engine::runtime::change::BattleChange::Hp(Box::new(leech)),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn drain_after_each_hit(
+    access: DrainAccess<'_>,
+    frame: EventFrame<'_>,
+    context: TargetContext,
+    hp_lost: Vec<BattleEvent>,
+) -> Result<(), DrainError> {
+    let DrainAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        result,
+        state,
+    } = access;
+    let mut reactions = dispatch_event_groups(
+        ReactionAccess {
+            pool,
+            managers,
+            catalog,
+            determinism,
+        },
+        state,
+        &[hp_lost],
+        frame,
+        ReactionSelection {
+            execute_unscoped_after_action: context.current_round > 0,
+            publication_phase: crate::engine::event::subscription::PublicationPhase::AfterEachHit,
+            owner_uids: None,
+            lane: None,
+        },
+        None,
+        None,
+    )?;
+    state.defer_hp_thresholds(
+        frame.action_path,
+        std::mem::take(&mut reactions.hp_thresholds),
+    );
+    state.defer_attacked_skills(
+        frame.action_path,
+        std::mem::take(&mut reactions.attacked_skills),
+    );
+    state.defer_before_after_hit_observers(
+        frame.action_path,
+        std::mem::take(&mut reactions.before_after_hit_observers),
+    );
+    state.defer_after_hit_skills(
+        frame.action_path,
+        std::mem::take(&mut reactions.after_hit_skills),
+    );
+    state.defer_after_hit_shell(
+        frame.action_path,
+        std::mem::take(&mut reactions.after_hit_shell),
+    );
+    state.defer_after_hit(frame.action_path, std::mem::take(&mut reactions.after_hit));
+    let after_action = std::mem::take(&mut reactions.after_action);
+    if frame.action_path.is_some() {
+        state.defer_after_action(frame.action_path, after_action);
+    } else {
+        reactions.after_publish.extend(after_action);
+    }
+    let after_settlement = std::mem::take(&mut reactions.after_settlement);
+    let immediate: VecDeque<_> = reactions
+        .into_ordered()
+        .into_iter()
+        .chain(after_settlement)
+        .collect();
+    if !immediate.is_empty() {
+        drain_nested_queue(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            immediate,
+            result,
+            state,
+        )?;
+    }
+    Ok(())
+}
+
+pub(super) fn record_owned_changes(
+    result: &mut DrainResult,
+    frame_path: &FramePath,
+    trigger: &SkillOpTrigger,
+    outcome: &RuleOutcome,
+) {
     for (owner, change) in outcome.owned_changes() {
         let nested_owner = match owner {
             crate::engine::skill::behavior::registry::OutputOwner::NestedLifecycleMechanic => {
@@ -223,49 +515,43 @@ pub(super) fn record(
             );
         }
     }
-    for fanout in fanout {
-        push_fanout(
-            &mut result.frames,
-            &output_frame_path(fanout_output_owner, event_scope),
-            fanout,
-            frame_trigger(trigger),
-        );
-    }
-
-    Ok(())
 }
 
-fn push_fanout_frame(
-    frames: &mut [SemanticFrame],
+fn allocate_fanout_frame(
+    frames: &mut Vec<SemanticFrame>,
     parent: &[usize],
     fanout: &crate::engine::manager::buff::BuffFanoutResult,
     trigger: FrameTrigger,
+    entry_halo_fanout: bool,
+    adopted_event_rule: &mut bool,
 ) -> Vec<usize> {
-    push_child(
-        frames,
-        parent,
-        FrameOwner::BuffRule {
-            emitter_uid: fanout.emitter_uid,
-            carrier_buff_uid: fanout.carrier_buff_uid,
-            carrier_buff_id: fanout.carrier_buff_id,
-            rule: fanout.rule,
-        },
-        trigger,
-    )
-}
-
-fn push_fanout(
-    frames: &mut [SemanticFrame],
-    parent: &[usize],
-    fanout: crate::engine::manager::buff::BuffFanoutResult,
-    trigger: FrameTrigger,
-) {
-    let fanout_path = push_fanout_frame(frames, parent, &fanout, trigger);
-    push_change(
-        frames,
-        &fanout_path,
-        crate::engine::runtime::change::BattleChange::BuffFanout(Box::new(fanout)),
-    );
+    let owner = FrameOwner::BuffRule {
+        emitter_uid: fanout.emitter_uid,
+        carrier_buff_uid: fanout.carrier_buff_uid,
+        carrier_buff_id: fanout.carrier_buff_id,
+        rule: fanout.rule,
+    };
+    if entry_halo_fanout
+        && !*adopted_event_rule
+        && matches!(
+            crate::engine::runtime::record::frame_at(frames, parent),
+            frame if frame.owner == FrameOwner::EventRule && frame.items.is_empty()
+        )
+    {
+        *adopted_event_rule = true;
+        let frame = crate::engine::runtime::record::frame_mut(frames, parent);
+        frame.owner = owner;
+        frame.trigger = trigger;
+        parent.to_vec()
+    } else if *adopted_event_rule {
+        if parent.len() > 1 {
+            push_child(frames, &parent[..parent.len() - 1], owner, trigger)
+        } else {
+            push_root(frames, owner, trigger)
+        }
+    } else {
+        push_child(frames, parent, owner, trigger)
+    }
 }
 
 pub(super) struct ReleasedEvents<'a> {
@@ -276,7 +562,6 @@ pub(super) struct ReleasedEvents<'a> {
     pub(super) terminal_owner_uids: Option<&'a [i64]>,
     pub(super) death_groups: Option<&'a [DeathEventGroup]>,
     pub(super) was_skill_action_started: bool,
-    pub(super) was_hp_batch: bool,
 }
 
 pub(super) fn dispatch_after(
@@ -313,7 +598,6 @@ pub(super) fn dispatch_after(
         terminal_owner_uids,
         death_groups,
         was_skill_action_started,
-        was_hp_batch,
     } = events;
     // AfterPublish reactions are partitioned by their declared release
     // lane; after-hit and after-action work stays action-scoped in state.
@@ -357,7 +641,6 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: was_hp_batch,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -428,7 +711,6 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -456,7 +738,6 @@ pub(super) fn dispatch_after(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -531,4 +812,28 @@ pub(super) fn dispatch_after(
     }
 
     Ok(reactions)
+}
+
+fn clue_ex_point_frame<'a>(
+    frames: &[SemanticFrame],
+    frame_path: &'a [usize],
+    ex_point: &crate::engine::manager::ex_point::ExPointChanges,
+) -> &'a [usize] {
+    if frame_path.len() > 1
+        && matches!(
+            crate::engine::runtime::record::frame_at(frames, frame_path).owner,
+            crate::engine::runtime::record::FrameOwner::Skill { .. }
+        )
+        && matches!(
+            ex_point,
+            crate::engine::manager::ex_point::ExPointChanges::Value { change, .. }
+                if change.kind == crate::engine::manager::ex_point::ExPointKind::Clue
+                    && change.config_effect == 0
+                    && change.applied_delta != 0
+        )
+    {
+        &frame_path[..frame_path.len() - 1]
+    } else {
+        frame_path
+    }
 }

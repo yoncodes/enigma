@@ -3,7 +3,7 @@ use crate::{
     logic::rouge,
     net::{context::ConnectionContext, packet::ClientPacket},
     types::material_get_approach::MaterialGetApproach,
-    util::push,
+    util::{push, task_events},
 };
 use prost::Message;
 use sonettobuf::{
@@ -151,6 +151,7 @@ pub async fn on_rouge2_alchemy(
     ctx: &mut ConnectionContext,
     req: ClientPacket,
 ) -> Result<(), AppError> {
+    let player_id = ctx.player()?.id;
     let msg = Rouge2AlchemyRequest::decode(&req.data[..])?;
     let formula = msg.formula.ok_or(AppError::InvalidRequest)?;
     let result = ctx
@@ -158,10 +159,6 @@ pub async fn on_rouge2_alchemy(
         .rouge
         .alchemy(ctx.state.db, formula, msg.sub_material)
         .await?;
-    let achievement_push = ctx
-        .player_mut()?
-        .collection
-        .record_updates(result.achievements);
 
     ctx.notify(
         CmdId::Rouge2UpdateGeniusPointPushCmd,
@@ -170,9 +167,7 @@ pub async fn on_rouge2_alchemy(
         },
     )
     .await?;
-    if let Some(push) = achievement_push {
-        ctx.notify(CmdId::UpdateAchievementPushCmd, push).await?;
-    }
+    task_events::notify_achievements(ctx, player_id, result.achievements).await?;
     ctx.send_reply(CmdId::Rouge2AlchemyCmd, result.reply, 0, req.up_tag)
         .await
 }

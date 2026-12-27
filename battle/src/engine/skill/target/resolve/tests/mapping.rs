@@ -37,6 +37,8 @@ fn afflatus_target_codes_select_matching_allies() {
 
 #[test]
 fn overlapping_enemy_codes_keep_their_exact_rules() {
+    assert_eq!(target_rule(204), Some(TargetRule::AttackTargets));
+    assert_eq!(target_rule(205), Some(TargetRule::Runtime));
     assert_eq!(target_rule(210), Some(TargetRule::LowestHpPercentageEnemy));
     assert_eq!(target_rule(221), Some(TargetRule::PriorityBossEnemy));
     assert_eq!(target_rule(231), Some(TargetRule::BurnPriorityEnemy));
@@ -57,6 +59,10 @@ fn target_203_selects_the_event_source() {
     let fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![entity_at(10, 1)],
+            assist_boss: Some(FightEntityInfo {
+                entity_type: Some(5),
+                ..entity_at(-1, 0)
+            }),
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -80,6 +86,20 @@ fn target_203_selects_the_event_source() {
             },
         ),
         vec![10]
+    );
+    assert_eq!(
+        resolve_code_with_context(
+            203,
+            -10,
+            &pool,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                runtime_target_uid: -10,
+                event_source_uid: -1,
+                ..Default::default()
+            },
+        ),
+        Vec::<i64>::new()
     );
 }
 
@@ -475,8 +495,44 @@ fn status_targets_partition_allies_from_configured_buff_status() {
         )
     };
 
-    assert_eq!(resolve(249, &mut determinism), vec![11, 15]);
-    assert_eq!(resolve(250, &mut determinism), vec![10, 12, 16]);
+    assert_eq!(resolve(249, &mut determinism), vec![11]);
+    assert_eq!(resolve(250, &mut determinism), vec![10, 12]);
+}
+
+#[test]
+fn targets_249_and_250_exclude_special_sp_supporter_allies() {
+    init_config();
+    let mut sp_supporter = entity_at(-6, 5);
+    sp_supporter.team_type = Some(1);
+    sp_supporter.skill_group1 = vec![22301911];
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            sp_entitys: vec![sp_supporter],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let resolve = |code, raw, determinism: &mut RoundDeterminism| {
+        TargetResolver::resolve(
+            &TargetRequest { code, raw },
+            1001,
+            10,
+            &pool,
+            determinism,
+            None,
+            Default::default(),
+        )
+    };
+
+    assert_eq!(resolve(101, vec![], &mut determinism), vec![10, 11, -6]);
+    assert_eq!(
+        resolve(250, vec![BuffStatus::Control as i32], &mut determinism),
+        vec![10, 11]
+    );
+    assert!(resolve(249, vec![BuffStatus::Control as i32], &mut determinism).is_empty());
 }
 
 #[test]
@@ -649,5 +705,37 @@ fn target_6_selects_the_emitter_only_after_it_is_created() {
     assert_eq!(
         resolve(&managers),
         vec![crate::engine::manager::emitter::UID]
+    );
+}
+
+#[test]
+fn target_code_1042_selects_allies_with_monster_label_42() {
+    init_config();
+    assert!(is_mapped_target_code(1042));
+    let defender = |uid, model_id, position| FightEntityInfo {
+        model_id: Some(model_id),
+        entity_type: Some(2),
+        ..entity_at(uid, position)
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                defender(-2, 900043102, 1),
+                defender(-3, 900043102, 2),
+                defender(-5, 900043101, 4),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    assert_eq!(
+        resolve_code(1042, -5, &pool, &mut RoundDeterminism::default()),
+        vec![-2, -3]
     );
 }

@@ -110,4 +110,14 @@ fn ranked_active_repeat_uses_only_its_observed_roll_after_drawing() {
             (!matched).then_some(999),
         );
     }
+
+    let direct_recast = crate::engine::skill::action::SkillActionEvent {
+        mode: SkillExecutionMode::Direct,
+        card_index: 0,
+        ..cast
+    };
+    assert!(
+        !emit(direct_recast, &mut initial.clone()),
+        "Direct recast from DirectUseSkillPrev must not recursively re-trigger 552402/620402"
+    );
 }

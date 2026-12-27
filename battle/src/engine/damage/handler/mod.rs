@@ -25,7 +25,7 @@ use crate::engine::manager::buff::BuffManager;
 mod affinity;
 mod critical;
 pub(crate) mod fatal_heal;
-mod heal;
+pub(super) mod heal;
 pub(crate) mod loss;
 mod might;
 mod origin;
@@ -104,13 +104,17 @@ pub(crate) fn leech(
     attack_rate: i32,
     hit_amount: i32,
 ) -> crate::engine::manager::hp::HpLeech {
-    let efficacy = 1000_i32
+    let (healing_taken_delta, cure_up_delta) = heal::healing_taken_terms(source_uid, managers);
+    let base_healing_taken = 1000_i32
+        .saturating_add(healing_taken_delta)
         .saturating_sub(
             managers
                 .buff
                 .buff_act_scalar(source_uid, BuffActKind::InjuryAbsorb),
         )
         .max(0);
+    let cure_up = 1000_i32.saturating_add(cure_up_delta).max(0);
+    let efficacy = crate::engine::damage::scale_permille(base_healing_taken, cure_up);
     crate::engine::manager::hp::HpLeech {
         rate: leech_rate(managers, source_uid, attack_rate),
         efficacy,
@@ -136,6 +140,24 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        Self::emit_ops_with_catalog(context, behavior, None)
+    }
+
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &crate::engine::skill::effect::SkillEffectSlot,
+        catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        Self::emit_ops_with_catalog(context, &slot.behavior, Some(catalog))
+    }
+}
+
+impl Handler {
+    fn emit_ops_with_catalog(
+        context: BehaviorOpContext<'_>,
+        behavior: &ParsedBehavior,
+        catalog: Option<&crate::engine::skill::effect::SkillEffectCatalog>,
+    ) -> Option<Vec<RuleOp>> {
         let origin = crate::engine::skill::behavior::command_origin(behavior)?;
         let source_uid = context.source_uid;
         let target_uid = context.target_uid;
@@ -261,6 +283,8 @@ impl BehaviorHandler for Handler {
                                 &[],
                             ),
                         ));
+                let origin_attack_attributes =
+                    context.modifiers.origin_attack_attributes(target_uid);
                 let amount = origin::amount(
                     source_uid,
                     target_uid,
@@ -270,7 +294,7 @@ impl BehaviorHandler for Handler {
                         performs_extra_action,
                         origin_damage_rate_bonus: context.modifiers.origin_damage_rate_bonus,
                     },
-                    &context.modifiers.attack_attributes,
+                    &origin_attack_attributes,
                     is_crit,
                     behavior,
                 )?;
@@ -298,30 +322,19 @@ impl BehaviorHandler for Handler {
                     },
                     display_amount: None,
                 };
-                let command = match behavior.spec.kind {
-                    BehaviorKind::OriginDamage => HpCommand::Damage(HpDamage {
-                        origin,
-                        source_uid,
-                        target_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        effect_kind: DamageEffectKind::Genesis,
-                        typed_attack: None,
-                        assassinate: false,
-                        ignore_riposte: false,
-                        hurt,
-                        leech: None,
-                    }),
-                    BehaviorKind::OriginDamageCanCrit => HpCommand::Lose(HpLoss {
-                        origin,
-                        source_uid,
-                        target_uid,
-                        amount,
-                        config_effect: behavior.config_effect,
-                        hurt: Some(hurt),
-                    }),
-                    _ => unreachable!("exact origin-damage registry branch"),
-                };
+                let command = HpCommand::Damage(HpDamage {
+                    origin,
+                    source_uid,
+                    target_uid,
+                    amount,
+                    config_effect: behavior.config_effect,
+                    effect_kind: DamageEffectKind::Genesis,
+                    typed_attack: None,
+                    assassinate: false,
+                    ignore_riposte: false,
+                    hurt,
+                    leech: None,
+                });
                 return Some(vec![RuleOp::Command(BattleCommand::Hp(command))]);
             }
             BehaviorKind::OriginDamageByAttrAndBuffGroupSize
@@ -336,6 +349,8 @@ impl BehaviorHandler for Handler {
                         target_uid,
                         crit_chance(source_uid, target_uid, context.pool, context.managers, &[]),
                     );
+                let origin_attack_attributes =
+                    context.modifiers.origin_attack_attributes(target_uid);
                 let amount = origin::buff_group_amount(
                     source_uid,
                     target_uid,
@@ -345,7 +360,7 @@ impl BehaviorHandler for Handler {
                         performs_extra_action,
                         origin_damage_rate_bonus: 0,
                     },
-                    &context.modifiers.attack_attributes,
+                    &origin_attack_attributes,
                     is_crit,
                     behavior,
                 )?;
@@ -578,7 +593,44 @@ impl BehaviorHandler for Handler {
                 let mut source = context.pool.entity(source_uid)?.clone();
                 source.damage_type = crate::engine::skill::target::EntityDamageType::Reality;
                 let target = context.pool.entity(target_uid)?;
-                let mut attack_attributes = context.modifiers.primary_attack_attributes();
+                let mut target_modifiers = context.modifiers.clone();
+                if let Some(catalog) = catalog {
+                    let mut target_context = *context.target;
+                    target_context.hit_source_uid = source_uid;
+                    target_context.hit_skill_is_attack =
+                        Some(catalog.is_attack(context.active_skill_id));
+                    target_context.hit_target_uid = target_uid;
+                    target_context.runtime_target_uid = target_uid;
+                    crate::engine::skill::behavior::rate::emit_passive_hit_attributes(
+                        &mut target_modifiers,
+                        source_uid,
+                        context.active_skill_id,
+                        &source.passive_skills,
+                        crate::engine::skill::behavior::rate::RateRuntime {
+                            effects: catalog,
+                            managers: context.managers,
+                            pool: context.pool,
+                            context: target_context,
+                        },
+                        context.determinism,
+                        crate::engine::skill::behavior::rate::PassiveHitScope::default(),
+                    );
+                    let incoming_modifiers =
+                        crate::engine::skill::behavior::rate::incoming_target_attack_modifiers(
+                            source_uid,
+                            target_uid,
+                            context.active_skill_id,
+                            crate::engine::skill::behavior::rate::RateRuntime {
+                                effects: catalog,
+                                managers: context.managers,
+                                pool: context.pool,
+                                context: *context.target,
+                            },
+                            context.determinism,
+                        );
+                    target_modifiers.merge(incoming_modifiers);
+                }
+                let mut attack_attributes = target_modifiers.primary_attack_attributes();
                 attack_attributes.extend(
                     crate::engine::skill::buff_act::incoming_target_attack_attributes(
                         context.managers,
@@ -611,12 +663,12 @@ impl BehaviorHandler for Handler {
                         skill_id: context.active_skill_id,
                         rate,
                         rate_terms: &[],
-                        attack_bonus: context.modifiers.caster_attack_bonus,
+                        attack_bonus: target_modifiers.caster_attack_bonus,
                         attack_attributes: &attack_attributes,
-                        career_ratio_bonus: context.modifiers.career_ratio_bonus,
-                        attack_career: context.modifiers.attack_career,
-                        additional_attack_career: context.modifiers.additional_attack_career,
-                        force_career_restraint: context.modifiers.force_career_restraint,
+                        career_ratio_bonus: target_modifiers.career_ratio_bonus,
+                        attack_career: target_modifiers.attack_career,
+                        additional_attack_career: target_modifiers.additional_attack_career,
+                        force_career_restraint: target_modifiers.force_career_restraint,
                         critical_multiplier_remainder: 0,
                         is_conduit: context
                             .managers
@@ -646,51 +698,75 @@ impl BehaviorHandler for Handler {
                         attack_replacement: Some(replacement),
                     },
                 );
-                return Some(
-                    (damage.amount > 0)
-                        .then(|| {
-                            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
+                let mut ops = vec![
+                    RuleOp::Command(BattleCommand::Buff(
+                        crate::engine::manager::buff::BuffCommand::GrantUsingChildUid(
+                            crate::engine::manager::buff::BuffGrant {
                                 origin,
                                 source_uid,
-                                target_uid,
-                                amount: damage.amount,
-                                config_effect: behavior.config_effect,
-                                effect_kind: if is_crit {
-                                    DamageEffectKind::Critical
+                                target_uid: source_uid,
+                                buff_id: *replacement_buff_id,
+                                amount: None,
+                                occurrences: 1,
+                                child_uid_reservations: 0,
+                            },
+                        ),
+                    )),
+                    RuleOp::Command(BattleCommand::Buff(
+                        crate::engine::manager::buff::BuffCommand::RemoveAfterTrigger(
+                            crate::engine::manager::buff::BuffRemove {
+                                origin,
+                                target_uid: source_uid,
+                                selector: crate::engine::manager::buff::BuffRemoveSelector::ExactId(
+                                    *replacement_buff_id,
+                                ),
+                            },
+                        ),
+                    )),
+                ];
+                if damage.amount > 0 {
+                    ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+                        HpDamage {
+                            origin,
+                            source_uid,
+                            target_uid,
+                            amount: damage.amount,
+                            config_effect: behavior.config_effect,
+                            effect_kind: if is_crit {
+                                DamageEffectKind::Critical
+                            } else {
+                                DamageEffectKind::Normal
+                            },
+                            typed_attack: Some(kind),
+                            assassinate: false,
+                            ignore_riposte: false,
+                            hurt: HurtInfoData {
+                                from_uid: source_uid,
+                                is_crit,
+                                career_restraint: restrains_target_either(
+                                    context.managers.catalog(),
+                                    target_modifiers.attack_career.unwrap_or(source.career),
+                                    target_modifiers.additional_attack_career,
+                                    target,
+                                ),
+                                reduce_hp: 0,
+                                effect_id: context.active_skill_id,
+                                skill_id: context.target.active_skill_id,
+                                damage_from: HurtDamageFromType::SkillEffect,
+                                buff_act_id: 0,
+                                buff_uid: 0,
+                                hurt_effect_type: if is_crit {
+                                    EffectType::Crit as i32
                                 } else {
-                                    DamageEffectKind::Normal
+                                    EffectType::Damage as i32
                                 },
-                                typed_attack: Some(kind),
-                                assassinate: false,
-                                ignore_riposte: false,
-                                hurt: HurtInfoData {
-                                    from_uid: source_uid,
-                                    is_crit,
-                                    career_restraint: restrains_target_either(
-                                        context.managers.catalog(),
-                                        context.modifiers.attack_career.unwrap_or(source.career),
-                                        context.modifiers.additional_attack_career,
-                                        target,
-                                    ),
-                                    reduce_hp: 0,
-                                    effect_id: context.active_skill_id,
-                                    skill_id: context.target.active_skill_id,
-                                    damage_from: HurtDamageFromType::SkillEffect,
-                                    buff_act_id: 0,
-                                    buff_uid: 0,
-                                    hurt_effect_type: if is_crit {
-                                        EffectType::Crit as i32
-                                    } else {
-                                        EffectType::Damage as i32
-                                    },
-                                    display_amount: None,
-                                },
-                                leech: None,
-                            })))
-                        })
-                        .into_iter()
-                        .collect(),
-                );
+                                display_amount: None,
+                            },
+                            leech: None,
+                        },
+                    ))));
+                }
+                return Some(ops);
             }
             _ => {}
         }
@@ -698,6 +774,9 @@ impl BehaviorHandler for Handler {
             .spec
             .is(crate::engine::skill::behavior::registry::DAMAGE_KEY)
         {
+            let origin_attack_attributes = context
+                .modifiers
+                .origin_attack_attributes(context.target_uid);
             let amount = origin::amount(
                 context.source_uid,
                 context.target_uid,
@@ -707,7 +786,7 @@ impl BehaviorHandler for Handler {
                     performs_extra_action,
                     origin_damage_rate_bonus: 0,
                 },
-                &context.modifiers.attack_attributes,
+                &origin_attack_attributes,
                 false,
                 behavior,
             )?;

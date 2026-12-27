@@ -38,7 +38,7 @@ impl RoundDeterminism {
             *counts.entry((uid, status)).or_insert(0) += 1;
             *by_target.entry(uid).or_insert(0usize) += 1;
         }
-        if observed.recipients.is_empty() || observed.applications != counts {
+        if observed.applications.is_empty() || observed.applications != counts {
             return None;
         }
         for uid in &observed.recipients {

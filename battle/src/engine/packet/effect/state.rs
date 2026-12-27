@@ -8,7 +8,9 @@ impl EffectPacket {
             target_id: Some(changes.target.uid),
             effect_type: Some(EffectType::Movefront as i32),
             effect_num: Some(changes.target.after),
-            config_effect: Some(changes.origin.key.opcode),
+            config_effect: Some(0),
+            buff_act_id: Some(0),
+            reserve_id: Some(0),
             reserve_str: Some(
                 changes
                     .displaced
@@ -17,6 +19,8 @@ impl EffectPacket {
                     .collect::<Vec<_>>()
                     .join("|"),
             ),
+            team_type: Some(0),
+            effect_num1: Some(0),
             ..Default::default()
         }
     }
@@ -24,7 +28,6 @@ impl EffectPacket {
     pub fn move_back(
         changes: &crate::engine::manager::entity::position::MoveBackChanges,
     ) -> ActEffect {
-        let displaced = changes.displaced;
         ActEffect {
             target_id: Some(changes.target.uid),
             effect_type: Some(EffectType::Moveback as i32),
@@ -32,7 +35,14 @@ impl EffectPacket {
             config_effect: Some(0),
             buff_act_id: Some(0),
             reserve_id: Some(0),
-            reserve_str: Some(format!("{}#{}", displaced.uid, displaced.after)),
+            reserve_str: Some(
+                changes
+                    .displaced
+                    .iter()
+                    .map(|change| format!("{}#{}", change.uid, change.after))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+            ),
             team_type: Some(0),
             effect_num1: Some(0),
             ..Default::default()
@@ -84,21 +94,22 @@ impl EffectPacket {
     pub fn fight_progress_changed(
         change: crate::engine::manager::fight_progress::FightProgressValueChange,
     ) -> ActEffect {
-        let boundary = if change.delta > 0 {
-            change.after.max
-        } else {
-            0
-        };
+        let boundary = (change.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct)
+            .then_some(if change.delta > 0 {
+                change.after.max
+            } else {
+                0
+            });
         Self::progress_delta(change.after.id, boundary, change.delta)
     }
 
     pub fn legacy_progress_changed(
         change: crate::engine::manager::fight_progress::LegacyProgressDelta,
     ) -> ActEffect {
-        Self::progress_delta(0, change.max, change.delta)
+        Self::progress_delta(0, Some(change.max), change.delta)
     }
 
-    fn progress_delta(id: i32, boundary: i32, delta: i32) -> ActEffect {
+    fn progress_delta(id: i32, boundary: Option<i32>, delta: i32) -> ActEffect {
         ActEffect {
             target_id: Some(i64::from(id)),
             effect_type: Some(EffectType::Progresschange as i32),
@@ -106,7 +117,7 @@ impl EffectPacket {
             config_effect: Some(0),
             buff_act_id: Some(id),
             reserve_id: Some(0),
-            reserve_str: Some(boundary.to_string()),
+            reserve_str: boundary.map(|value| value.to_string()),
             team_type: Some(0),
             effect_num1: Some(0),
             ..Default::default()
@@ -314,6 +325,15 @@ impl EffectPacket {
         ActEffect {
             effect_type: Some(EffectType::Newchangewave as i32),
             fight: Some(fight),
+            ..Default::default()
+        }
+    }
+
+    pub fn entity_status_update(target_uid: i64, status: i32) -> ActEffect {
+        ActEffect {
+            target_id: Some(target_uid),
+            effect_type: Some(EffectType::Entitystatusupdate as i32),
+            effect_num: Some(status),
             ..Default::default()
         }
     }

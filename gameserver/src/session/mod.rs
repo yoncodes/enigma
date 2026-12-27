@@ -7,7 +7,7 @@ use byteorder::{BE, ByteOrder};
 use common::time::ServerTime;
 use database::db::user::account;
 use logic::task::UserTask;
-use sonettobuf::{CmdId, DeleteTaskPush, Mail};
+use sonettobuf::{CmdId, DeleteTaskPush, HeroStoryWeekTaskPush, Mail};
 use sqlx::SqlitePool;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,6 +166,25 @@ pub async fn reconcile_periodic_resets(
             DeleteTaskPush {
                 task_ids: periods.2,
             },
+        )
+        .await?;
+    }
+    if periods.1 {
+        conn.notify(
+            CmdId::HeroStoryWeekTaskPushCmd,
+            HeroStoryWeekTaskPush {
+                week_progress: Some(0),
+                week_has_get: Some(false),
+            },
+        )
+        .await?;
+        crate::util::push::send_red_dot_value_push(
+            conn,
+            logic::types::red_dot_id::RedDotId::RoleStory.id(),
+            vec![0],
+            true,
+            0,
+            0,
         )
         .await?;
     }

@@ -243,8 +243,12 @@ fn plan(
                             command.buff_id,
                         )
                     }));
+            let mut discarded_weaker = false;
             let buff = match (carrier_uid, command.carrier_duration) {
-                (uid, _) if replace || uid.is_none() => Some(plan_carrier(managers, command)?),
+                (uid, _) if replace || uid.is_none() => Some(PlannedBuff {
+                    plan: plan_carrier(managers, command)?,
+                    expose: true,
+                }),
                 (
                     Some(buff_uid),
                     ShieldCarrierDuration::AuthoredGrant | ShieldCarrierDuration::Refresh,
@@ -259,11 +263,12 @@ fn plan(
                         .map_err(BuffCommandError::InvalidPolicy)?
                         .lifetime
                         .duration;
-                    (carrier.buff_id == Some(command.buff_id)
+                    if carrier.buff_id == Some(command.buff_id)
                         && current_duration > 0
-                        && configured_duration > 0)
-                        .then(|| {
-                            managers.plan_buff(
+                        && configured_duration > 0
+                    {
+                        Some(PlannedBuff {
+                            plan: managers.plan_buff(
                                 BuffCommand::RefreshDuration(BuffRefreshDuration {
                                     origin: command.origin,
                                     target_uid: command.target_uid,
@@ -271,14 +276,43 @@ fn plan(
                                     minimum_duration: configured_duration,
                                 }),
                                 None,
-                            )
+                            )?,
+                            expose: true,
                         })
-                        .transpose()?
+                    } else if command.carrier_duration == ShieldCarrierDuration::AuthoredGrant
+                        && carrier.buff_id != Some(command.buff_id)
+                        && amount > 0
+                        && max > 0
+                        && managers.hp.shield(command.target_uid) > max
+                    {
+                        discarded_weaker = true;
+                        Some(PlannedBuff {
+                            plan: managers.plan_buff(
+                                BuffCommand::DiscardWeaker(BuffGrant {
+                                    origin: command.origin,
+                                    source_uid: command.source_uid,
+                                    target_uid: command.target_uid,
+                                    buff_id: command.buff_id,
+                                    amount: None,
+                                    occurrences: 1,
+                                    child_uid_reservations: 0,
+                                }),
+                                None,
+                            )?,
+                            expose: false,
+                        })
+                    } else {
+                        None
+                    }
                 }
                 _ => None,
             };
-            let new_carrier_uid = buff.as_ref().and_then(BuffPlan::added_buff_uid);
-            let accepted = new_carrier_uid.is_some() || (!replace && carrier_uid.is_some());
+            let new_carrier_uid = buff
+                .as_ref()
+                .filter(|planned| planned.expose)
+                .and_then(|planned| planned.plan.added_buff_uid());
+            let accepted = !discarded_weaker
+                && (new_carrier_uid.is_some() || (!replace && carrier_uid.is_some()));
             let hp = accepted.then_some(HpCommand::GrantShield(ShieldGrant {
                 origin: command.origin,
                 source_uid: command.source_uid,
@@ -292,14 +326,14 @@ fn plan(
             }
             let retired = if replace && new_carrier_uid.is_some() {
                 buff.as_ref()
-                    .and_then(|buff| planned_retirement(managers, command.target_uid, buff))
+                    .and_then(|buff| planned_retirement(managers, command.target_uid, &buff.plan))
             } else {
                 None
             };
             Ok(ShieldPlan {
                 command,
                 retired,
-                buff: buff.map(|plan| PlannedBuff { plan, expose: true }),
+                buff,
                 hp,
                 team_shared: None,
             })

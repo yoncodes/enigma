@@ -179,6 +179,19 @@ impl TargetResolver {
             {
                 Some(TargetRule::RandomEnemyByRng)
             }
+            // An unselected queued active attack card has no chosen target: draw an enemy at random.
+            Some(TargetRule::SelectedTarget)
+                if action
+                    && context.active_skill_mode
+                        == crate::engine::skill::action::SkillExecutionMode::Active
+                    && context.active_card_index > 0
+                    && context.runtime_target_uid == 0
+                    && context.active_skill_is_attack
+                    && context.active_skill_id == skill_id
+                    && context.active_skill_source_uid == source_uid =>
+            {
+                Some(TargetRule::RandomEnemyByRng)
+            }
             rule => rule,
         };
         if rule.is_none() {
@@ -221,10 +234,12 @@ impl TargetResolver {
             {
                 return targets;
             }
-            eprintln!(
-                "invalid captured target: code={} skill={} source={} captured={targets:?}",
-                request.code, skill_id, source_uid,
-            );
+            if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Target) {
+                eprintln!(
+                    "invalid captured target: code={} skill={} source={} captured={targets:?}",
+                    request.code, skill_id, source_uid,
+                );
+            }
         }
 
         let mut targets = match rule {
@@ -236,7 +251,10 @@ impl TargetResolver {
                 .filter(|managers| managers.emitter.is_enabled())
                 .map(|_| vec![emitter::UID])
                 .unwrap_or_default(),
-            TargetRule::EventSource => event_source(context),
+            TargetRule::EventSource => event_source(context)
+                .into_iter()
+                .filter(|uid| !pool.is_assist_boss(*uid))
+                .collect(),
             TargetRule::Source => vec![source_uid],
             TargetRule::AllActiveEntities => {
                 pool.active_entities().map(|entity| entity.uid).collect()
@@ -245,11 +263,24 @@ impl TargetResolver {
                 .team_type(source_uid)
                 .and_then(BattleRuleSide::from_id)
                 .map_or_else(Vec::new, |side| side.owner_uids().to_vec()),
-            TargetRule::Allies | TargetRule::AlliesPreservingSelection => {
+            TargetRule::Allies => {
                 if crate::engine::fight::rules::is_side_uid(source_uid) {
                     vec![source_uid]
                 } else {
                     uids(pool.allies(source_uid))
+                }
+            }
+            TargetRule::AlliesPreservingSelection => {
+                if crate::engine::fight::rules::is_side_uid(source_uid) {
+                    vec![source_uid]
+                } else {
+                    pool.allies(source_uid)
+                        .iter()
+                        .filter(|entity| {
+                            !pool.is_special(entity.uid) && !pool.is_reserve(entity.uid)
+                        })
+                        .map(|entity| entity.uid)
+                        .collect()
                 }
             }
             TargetRule::AssistBoss => {
@@ -317,7 +348,7 @@ impl TargetResolver {
                 .filter(|entity| entity.has_career(career))
                 .map(|entity| entity.uid)
                 .collect(),
-            TargetRule::Runtime => runtime_target(context),
+            TargetRule::AttackTargets | TargetRule::Runtime => runtime_target(context),
             TargetRule::SelectedTarget => selected_target(pool, source_uid, context),
             TargetRule::SynchronizationTarget => runtime_target(context),
             TargetRule::SingleOrRandomEnemy => {
@@ -396,23 +427,43 @@ impl TargetResolver {
             TargetRule::AlliesWithStatus => allies_by_status(pool, source_uid, request, true),
             TargetRule::AlliesWithoutStatus => allies_by_status(pool, source_uid, request, false),
         };
-        if rule == TargetRule::EnemiesIncludingSpecial
-            && let Some(priority_uid) = if context.active_skill_is_attack
+        if rule == TargetRule::EnemiesIncludingSpecial {
+            let is_attack = (context.active_skill_is_attack || context.causing_skill_is_attack)
                 && (context.causing_skill_target_uid != 0
-                    || managers.is_none_or(|managers| managers.catalog().skill_is_attack(skill_id)))
+                    || managers
+                        .is_none_or(|managers| managers.catalog().skill_is_attack(skill_id)));
+            if !is_attack
+                && context.card_selected_target_uid != 0
+                && let Some(managers) = managers
             {
+                let order = managers
+                    .entity
+                    .registration_ordered_uids()
+                    .enumerate()
+                    .map(|(index, uid)| (uid, index))
+                    .collect::<std::collections::HashMap<_, _>>();
+                targets.sort_by_key(|uid| order.get(uid).copied().unwrap_or(usize::MAX));
+            }
+            let priority_uid = if is_attack {
                 Some(if context.causing_skill_target_uid != 0 {
                     context.causing_skill_target_uid
                 } else {
                     context.runtime_target_uid
                 })
             } else {
-                (context.card_selected_target_uid != 0).then_some(context.card_selected_target_uid)
+                (context.card_selected_target_uid != 0
+                    && pool
+                        .enemies(source_uid, true)
+                        .iter()
+                        .any(|enemy| enemy.uid == context.card_selected_target_uid))
+                .then_some(context.card_selected_target_uid)
+            };
+            if let Some(priority_uid) = priority_uid
+                && let Some(index) = targets.iter().position(|uid| *uid == priority_uid)
+            {
+                let primary = targets.remove(index);
+                targets.insert(0, primary);
             }
-            && let Some(index) = targets.iter().position(|uid| *uid == priority_uid)
-        {
-            let primary = targets.remove(index);
-            targets.insert(0, primary);
         }
         targets
     }
@@ -541,9 +592,12 @@ pub use rule::is_mapped_target_code;
 pub use rule::is_supported_target;
 pub(crate) use rule::prefers_random_ai_target;
 use rule::target_rule;
-pub use rule::targets_enemy;
 pub(crate) use rule::{is_burn_priority_enemy, is_random_ally_by_rng, is_random_enemy_by_rng};
-pub(crate) use rule::{uses_ally_aim_roll, uses_rng};
+pub use rule::{targets_enemy, uses_explicit_target};
+pub(crate) use rule::{
+    targets_event_source, uses_active_attack_targets, uses_ally_aim_roll, uses_rng,
+};
+pub(crate) use taunt::confused_target;
 pub(crate) use taunt::preserves_selected_frame_target;
 use taunt::prioritize_provoked_target;
 pub(crate) use taunt::provoke_target;

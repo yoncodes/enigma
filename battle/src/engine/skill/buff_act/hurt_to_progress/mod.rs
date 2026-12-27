@@ -1,6 +1,9 @@
 use crate::engine::{
     event::payload::BattleEvent,
-    manager::{fight_progress::FightProgressValueCommand, hp::HurtDamageFromType},
+    manager::{
+        fight_progress::{FightProgressValueCommand, FightProgressValueOp},
+        hp::HurtDamageFromType,
+    },
     skill::{
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
@@ -32,7 +35,7 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
         FightProgressValueCommand {
             origin: super::command_origin(subscriber)?,
             progress_id: *progress_id,
-            delta,
+            op: FightProgressValueOp::Add(delta),
         },
     ))])
 }

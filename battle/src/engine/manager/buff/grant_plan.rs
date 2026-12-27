@@ -36,11 +36,13 @@ pub(super) enum LayerRefreshPlan {
         buff_id: i32,
         next_layer: i32,
         next_duration: i32,
+        requested_added: i32,
     },
     Update {
         buff_uid: i64,
         next_layer: i32,
         next_duration: i32,
+        requested_added: i32,
     },
 }
 
@@ -146,7 +148,24 @@ impl BuffManager {
                     })
             })
             .collect::<Vec<_>>();
-        carriers.sort_by_key(|carrier| carrier.0);
+        carriers.sort_by_key(|carrier| {
+            let emitter_uid = carrier.0;
+            let roster_index = self
+                .entities
+                .iter()
+                .position(|entity| entity.uid == emitter_uid);
+            let side_rank = match self.team_type(emitter_uid) {
+                Some(team) if crate::engine::fight::rules::Side::Defender.is(team) => 0u8,
+                Some(team) if crate::engine::fight::rules::Side::Attacker.is(team) => 1u8,
+                _ => 2u8,
+            };
+            (
+                side_rank,
+                roster_index.is_some(),
+                roster_index.unwrap_or(usize::MAX),
+                emitter_uid,
+            )
+        });
         let mut preceding_by_lane = std::collections::HashMap::<i32, Vec<UidAllocationPlan>>::new();
         let mut seen = std::collections::HashSet::new();
         let mut plans = Vec::new();
@@ -348,8 +367,8 @@ impl BuffManager {
         repeat: i32,
         stack_layer: i32,
     ) -> GrantAction {
-        if let Some(blocker) = self.blocking_buff_id(route.target_uid, definition) {
-            return GrantAction::Reject(BuffRejection::Blocked(blocker));
+        if let Some(blocker) = self.blocking_rejection(route.target_uid, definition) {
+            return GrantAction::Reject(blocker);
         }
         if self.buffs.iter().any(|active| {
             active.owner_uid == route.target_uid
@@ -477,16 +496,23 @@ impl BuffManager {
             return Some(LayerRefreshPlan::NoChange { acquisition });
         }
 
+        let requested_added = if next_layer > current_layer {
+            (requested_layer - current_layer).max(0)
+        } else {
+            0
+        };
         Some(buff_uid.map_or(
             LayerRefreshPlan::PromoteRestored {
                 buff_id: route.buff_id,
                 next_layer,
                 next_duration,
+                requested_added,
             },
             |buff_uid| LayerRefreshPlan::Update {
                 buff_uid,
                 next_layer,
                 next_duration,
+                requested_added,
             },
         ))
     }

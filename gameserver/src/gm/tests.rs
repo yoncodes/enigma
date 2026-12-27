@@ -224,3 +224,69 @@ async fn hero_editor_unlocks_and_equips_destiny_stones() {
     assert_eq!(updated.record.talent, hero.max_editable_resonance);
     assert!(updated.destiny_stone_unlocks.contains(&305201));
 }
+
+#[tokio::test]
+async fn muip_insight_grant_pushes_all_uids_before_material_change_push() {
+    use crate::net::outbound::CommandPacket;
+    use prost::Message;
+    use sonettobuf::{CmdId, ItemChangePush, MaterialChangePush};
+    use tokio::sync::mpsc;
+
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (47, 'muip-insight-push', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO insight_items (uid, user_id, item_id, quantity, expire_time)
+         VALUES (1, 47, 489094, 0, 2000000000)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let state = Box::leak(Box::new(AppState::new(
+        pool.clone(),
+        config::configs::get(),
+    )));
+    let (tx, mut rx) = mpsc::channel(8);
+    state.register_session(47, tx);
+
+    run_command(state, 47, "give insight 489094 2")
+        .await
+        .unwrap();
+
+    let first = rx.try_recv().unwrap();
+    let second = rx.try_recv().unwrap();
+    assert!(rx.try_recv().is_err());
+
+    let (first_cmd, first_body) = match first {
+        CommandPacket::Push { cmd_id, body, .. } => (cmd_id, body),
+        _ => panic!("expected ItemChangePush"),
+    };
+    let (second_cmd, second_body) = match second {
+        CommandPacket::Push { cmd_id, body, .. } => (cmd_id, body),
+        _ => panic!("expected MaterialChangePush"),
+    };
+    assert_eq!(first_cmd, CmdId::ItemChangePushCmd);
+    assert_eq!(second_cmd, CmdId::MaterialChangePushCmd);
+
+    let item_push = ItemChangePush::decode(&first_body[..]).unwrap();
+    assert_eq!(item_push.insight_items.len(), 3);
+    assert_eq!(item_push.insight_items[0].uid, Some(1));
+    assert_eq!(item_push.insight_items[0].quantity, Some(0));
+    assert_eq!(item_push.insight_items[1].quantity, Some(1));
+    assert_eq!(item_push.insight_items[2].quantity, Some(1));
+    assert!(item_push.insight_items[2].uid > item_push.insight_items[1].uid);
+
+    let material_push = MaterialChangePush::decode(&second_body[..]).unwrap();
+    assert_eq!(material_push.data_list.len(), 1);
+    assert_eq!(material_push.data_list[0].materil_type, Some(24));
+    assert_eq!(material_push.data_list[0].materil_id, Some(489094));
+    assert_eq!(material_push.data_list[0].quantity, Some(2));
+}

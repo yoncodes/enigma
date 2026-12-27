@@ -54,3 +54,49 @@ fn freezing_dynamic_rates_excludes_later_gauge_changes() {
 
     assert_eq!(modifiers.rates[0].fixed_value(), Some(556));
 }
+
+#[test]
+fn self_buff_type_amount_resolves_against_live_buff_stacks_at_damage_time() {
+    crate::test_support::init_config();
+    let fight = sonettobuf::Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(1001),
+                    buff_id: Some(90071),
+                    from_uid: Some(10),
+                    layer: Some(18),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let amount = SkillRateAmount::self_buff_type_amount(10, 90071, 80);
+    assert_eq!(amount.fixed_value(), None);
+    assert_eq!(amount.resolve_for_damage(&managers), 18 * 80);
+
+    // Simulates an Immediate-phase buff addition (e.g. 766 Overcharged Ammunition)
+    // committing +10 stacks of Dynamo (90071) before SkillPhase::Damage resolves.
+    managers
+        .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(766, "AddToBuffEntity2"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 90071,
+                amount: Some(10),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))
+        .unwrap();
+    assert_eq!(amount.resolve_for_damage(&managers), 28 * 80);
+}

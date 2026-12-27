@@ -275,8 +275,23 @@ fn lost_ex_point_is_boolean_while_per_decrease_counts_points() {
         1
     );
     assert_eq!(
-        event_conditions_count(&[per_point], context(event, 10, &[10], &managers, &pool),),
+        event_conditions_count(
+            std::slice::from_ref(&per_point),
+            context(event, 10, &[10], &managers, &pool),
+        ),
         3
+    );
+    let clue_event = ResourceEvent::ExPoint {
+        target_uid: 10,
+        kind: crate::engine::manager::ex_point::ExPointKind::Clue.as_wire(),
+        delta: -4,
+    };
+    assert_eq!(
+        event_conditions_count(
+            &[per_point],
+            context(clue_event, 10, &[10], &managers, &pool)
+        ),
+        0
     );
 }
 

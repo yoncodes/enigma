@@ -54,54 +54,68 @@ pub(super) fn sort_buff_by_hp_ops(
         .pool
         .enemies(context.source_uid, true)
         .iter()
-        .filter(|enemy| context.managers.hp.current(enemy.uid) > 0)
-        .map(|enemy| (enemy.uid, enemy.position))
+        .filter_map(|enemy| {
+            let current_hp = context.managers.hp.current(enemy.uid);
+            (current_hp > 0).then_some((enemy.uid, enemy.position, current_hp))
+        })
         .collect::<Vec<_>>();
-    enemies.sort_by_key(|(uid, position)| {
-        (
-            std::cmp::Reverse(context.managers.hp.current(*uid)),
-            *position,
-            *uid,
-        )
-    });
-
-    let mut remaining = enemies
+    let total_layers = enemies
         .iter()
-        .map(|(uid, _)| context.managers.buff.buff_id_amount(*uid, buff_id))
+        .map(|(uid, _, _)| context.managers.buff.buff_id_amount(*uid, buff_id))
         .sum::<i32>();
+    let total_hp = enemies
+        .iter()
+        .map(|(_, _, current_hp)| i128::from(*current_hp))
+        .sum::<i128>();
+    if total_layers <= 0 || total_hp <= 0 {
+        return Some(Vec::new());
+    }
+
     let origin = super::command_origin(behavior)?;
     let mut ops = Vec::new();
-    for (target_uid, _) in enemies {
-        let assigned = remaining.min(stack_limit).max(0);
-        remaining -= assigned;
-        let buff_uid = context
+    for (target_uid, _, _) in &enemies {
+        if let Some(buff_uid) = context
             .managers
             .buff
-            .active_for(target_uid)
+            .active_for(*target_uid)
             .find(|buff| buff.buff_id == Some(buff_id))
-            .and_then(|buff| buff.uid);
-        if let Some(buff_uid) = buff_uid {
+            .and_then(|buff| buff.uid)
+        {
             ops.push(RuleOp::Command(BattleCommand::Buff(
                 BuffCommand::RemoveAfterTrigger(BuffRemove {
                     origin,
-                    target_uid,
+                    target_uid: *target_uid,
                     selector: BuffRemoveSelector::Uid(buff_uid),
                 }),
             )));
         }
-        if assigned > 0 {
-            ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-                BuffGrant {
-                    origin,
-                    source_uid: context.source_uid,
-                    target_uid,
-                    buff_id,
-                    amount: Some(assigned),
-                    occurrences: 1,
-                    child_uid_reservations: 0,
-                },
-            ))));
-        }
+    }
+
+    enemies.sort_by_key(|(uid, position, current_hp)| {
+        (std::cmp::Reverse(*current_hp), *position, *uid)
+    });
+    let mut remaining_layers = total_layers;
+    let mut remaining_hp = total_hp;
+    for (target_uid, _, current_hp) in enemies {
+        let share = if remaining_layers <= 0 || remaining_hp <= 0 {
+            1
+        } else {
+            (i128::from(remaining_layers) * i128::from(current_hp) / remaining_hp)
+                .clamp(1, i128::from(stack_limit)) as i32
+        };
+        remaining_layers = (remaining_layers - share).max(0);
+        remaining_hp -= i128::from(current_hp);
+        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+            BuffGrant {
+                origin,
+                source_uid: context.source_uid,
+                target_uid,
+                buff_id,
+                amount: Some(share),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))));
     }
     Some(ops)
 }
@@ -240,6 +254,66 @@ pub(in crate::engine::skill::behavior) fn supports_type_family_dispel(
     matches!(behavior.args.as_slice(), [type_id] if *type_id > 0)
 }
 
+pub(super) fn purify_x_commands(
+    context: &mut BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+) -> Option<Vec<BuffCommand>> {
+    let mut commands = dispel_commands(context.target_uid, behavior)?;
+    let [BuffCommand::Dispel(dispel)] = commands.as_mut_slice() else {
+        return Some(commands);
+    };
+    let Ok(limit) = usize::try_from(dispel.count) else {
+        return Some(commands);
+    };
+    if limit == 0 {
+        return Some(commands);
+    }
+    let eligible = context.managers.buff.dispellable_type_ids(
+        context.target_uid,
+        &dispel.statuses,
+        &dispel.excluded_ids_or_types,
+    );
+    let select_count = limit.min(eligible.len());
+    if select_count == 0 {
+        return Some(commands);
+    }
+    let rule = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        behavior.effect_id,
+        behavior.slot,
+        dispel.origin.key,
+    );
+    let observed = context.determinism.take_random_buff_pool(
+        rule,
+        context.source_uid,
+        context.target_uid,
+        select_count,
+        &eligible,
+    );
+    if eligible.len() <= limit {
+        return Some(commands);
+    }
+    let selected = if let Some(observed) = observed {
+        observed
+    } else {
+        let mut remaining = eligible.clone();
+        let mut chosen = Vec::with_capacity(select_count);
+        for _ in 0..select_count {
+            let index = context
+                .determinism
+                .lua_random_index(remaining.len())
+                .unwrap_or(0);
+            chosen.push(remaining.remove(index));
+        }
+        chosen
+    };
+    dispel.excluded_ids_or_types.extend(
+        eligible
+            .into_iter()
+            .filter(|type_id| !selected.contains(type_id)),
+    );
+    Some(commands)
+}
+
 pub(super) fn dispel_commands(
     target_uid: i64,
     behavior: &ParsedBehavior,
@@ -266,13 +340,19 @@ pub(super) fn dispel_commands(
             origin: super::command_origin(behavior).expect("registered dispel behavior"),
             target_uid,
             statuses,
-            order: if behavior.spec.kind == BehaviorKind::OrderedStatusDispel {
+            order: if matches!(
+                behavior.spec.kind,
+                BehaviorKind::OrderedStatusDispel
+                    | BehaviorKind::Purify1
+                    | BehaviorKind::DisperseForce1
+            ) {
                 DispelOrder::ConfiguredStatus
             } else {
                 DispelOrder::Active
             },
             excluded_ids_or_types: Vec::new(),
             count,
+            force: behavior.spec.kind == BehaviorKind::DisperseForce1,
         })]);
     }
     if matches!(
@@ -290,7 +370,7 @@ pub(super) fn dispel_commands(
             BuffCommand::Remove(BuffRemove {
                 origin,
                 target_uid,
-                selector: BuffRemoveSelector::ExactId(buff_id),
+                selector: BuffRemoveSelector::IdOrType(buff_id),
             })
         })
         .collect::<Vec<_>>();
@@ -322,6 +402,7 @@ pub(super) fn excluded_dispel_command(
         order: DispelOrder::Active,
         excluded_ids_or_types,
         count: 0,
+        force: false,
     }))
 }
 

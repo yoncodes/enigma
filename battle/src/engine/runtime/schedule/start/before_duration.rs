@@ -10,7 +10,14 @@ pub(super) fn run_round_start_before_duration(
     wave_entry_condition_uids: &[i64],
     action_phase_team: Option<i32>,
     opposing_round_start_owner_uids: &[i64],
-) -> Result<(RoundStartConditions, RoundStartSettlementPlan, DrainResult), DrainError> {
+) -> Result<
+    (
+        RoundStartConditions,
+        RoundStartSettlementPlan,
+        drain::SplitRoundStartLoss,
+    ),
+    DrainError,
+> {
     let BattleAccess {
         managers,
         pool,
@@ -43,6 +50,13 @@ pub(super) fn run_round_start_before_duration(
         .collect::<Vec<_>>();
     let mut result = drain::run(managers, pool, catalog, determinism, context, field_ops)?;
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
+    let track_condition_timers =
+        policy.track_granted_settlement_timers && (split_settlement || action_phase_team.is_some());
+    let mut condition_timers = if track_condition_timers {
+        timer_grants(&result).collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
     if Side::Attacker.is(team) && policy.version == crate::engine::fight::versions::FightVersion::V7
     {
         let mut initial_fields = drain::OpeningFields::default();
@@ -69,7 +83,6 @@ pub(super) fn run_round_start_before_duration(
     } else {
         ROUND_START_BEFORE_DURATION_SETUP
     };
-    let mut condition_timers = Vec::new();
     for &(stage, priority) in setup {
         if stage == SetupStage::RoundStartCondition
             && effect_time::ROUND_START_CONDITION_DURATION_STAGES.contains(&priority)
@@ -87,11 +100,7 @@ pub(super) fn run_round_start_before_duration(
             );
         }
         let pending_owner_uids = if stage == SetupStage::RoundStartCondition {
-            condition_owner_uids
-                .iter()
-                .copied()
-                .filter(|uid| priority != 100 || !wave_entry_condition_uids.contains(uid))
-                .collect::<Vec<_>>()
+            condition_owner_uids.to_vec()
         } else if (stage, priority) == (SetupStage::RoundStart, -1) {
             setup_owner_uids
                 .iter()
@@ -105,23 +114,21 @@ pub(super) fn run_round_start_before_duration(
             append(
                 &mut result,
                 run_round_start_side_clock(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    context,
+                    BattleAccess::new(managers, pool, catalog, determinism, context),
                     &pending_owner_uids,
+                    wave_entry_condition_uids,
+                    policy.settle_round_start_reaction_cycles,
                 )?,
             );
             continue;
         }
-        let before_conditions = (split_settlement
-            && (stage, priority)
-                == (
-                    SetupStage::RoundStartCondition,
-                    effect_time::ROUND_START_ACTOR_DURATION,
-                ))
-            .then(|| duration_snapshot(managers, owner_uids));
+        let before_conditions = (track_condition_timers
+            && stage == SetupStage::RoundStartCondition
+            && matches!(
+                priority,
+                effect_time::ROUND_START_ACTOR_DURATION | setup_priority::CONDITION_BEFORE_DURATION
+            ))
+        .then(|| duration_snapshot(managers, owner_uids));
         let battle = BattleAccess::new(managers, pool, catalog, determinism, context);
         let entries = if action_phase_team == Some(team) && stage == SetupStage::RoundStartCondition
         {
@@ -131,7 +138,7 @@ pub(super) fn run_round_start_before_duration(
         };
         append(&mut result, entries);
         if let Some(before) = before_conditions {
-            condition_timers = granted_timers(managers, owner_uids, &before);
+            condition_timers.extend(granted_timers(managers, owner_uids, &before));
         }
     }
     append(
@@ -145,18 +152,23 @@ pub(super) fn run_round_start_before_duration(
     );
     let lane = if split_settlement && policy.defer_after_reaction_channel_to_stage_104 {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
+    } else if Side::Defender.is(team)
+        && Side::Defender.is(action_phase_team)
+        && policy.split_defender_action_phase_settlement
+    {
+        drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeChannelResolution)
     } else {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::AllBeforeSettlement)
     };
     let periodic_defender_settlement = Side::Defender.is(team)
         && Side::Defender.is(action_phase_team)
         && only_periodic_cure(managers, owner_uids, lane);
-    let (losses, settlement_plan) = run_round_start_loss_mechanics(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        lane,
-        Some(owner_uids),
-    )?;
     if split_settlement {
+        let (losses, settlement_plan) = run_round_start_loss_mechanics_split(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            lane,
+            Some(owner_uids),
+        )?;
         return Ok((
             RoundStartConditions {
                 result,
@@ -166,6 +178,11 @@ pub(super) fn run_round_start_before_duration(
             losses,
         ));
     }
+    let (losses, settlement_plan) = run_round_start_loss_mechanics(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        lane,
+        Some(owner_uids),
+    )?;
     let mut round_start_event = begin_round_start_event();
     if periodic_defender_settlement {
         append(&mut result, losses);
@@ -216,7 +233,7 @@ pub(super) fn run_round_start_before_duration(
             granted_timers: condition_timers,
         },
         RoundStartSettlementPlan::default(),
-        DrainResult::default(),
+        drain::SplitRoundStartLoss::default(),
     ))
 }
 
@@ -250,26 +267,31 @@ fn only_periodic_cure(
     pre_settlement.next().is_some_and(periodic) && pre_settlement.all(periodic)
 }
 
-pub(super) fn run_round_start_loss_mechanics(
-    battle: BattleAccess<'_>,
+fn round_start_loss_cleanup_owner(
+    managers: &BattleManagers,
+    lane: drain::ReactionLane,
+) -> drain::DefenderCardCleanupOwner {
+    if RoundStartVersionPolicy::for_version(managers.fight_version())
+        .track_scheduled_death_card_cleanup
+        && matches!(
+            lane,
+            drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
+        )
+    {
+        drain::DefenderCardCleanupOwner::ScheduledRoundPhase
+    } else {
+        drain::DefenderCardCleanupOwner::DeathAction
+    }
+}
+
+fn build_round_start_settlement_plan(
+    managers: &BattleManagers,
     lane: drain::ReactionLane,
     buff_owner_uids: Option<&[i64]>,
-) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
-    let BattleAccess {
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-    } = battle;
-    let mut active_features = managers.buff.active_features(&managers.hp);
-    let result = drain::run_group_event(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        BattleEvent::RoundStart,
-        lane,
-        buff_owner_uids,
-    )?;
-    let loss_by_instance = raspberry_losses(&result);
+    mut active_features: Vec<crate::engine::manager::buff::ActiveBuffFeature>,
+    loss_result: &DrainResult,
+) -> Result<RoundStartSettlementPlan, DrainError> {
+    let loss_by_instance = raspberry_losses(loss_result);
     let buff_owner_uids = buff_owner_uids.map_or_else(
         || {
             active_features
@@ -307,10 +329,71 @@ pub(super) fn run_round_start_loss_mechanics(
         &active_features,
         &loss_by_instance,
     )?;
-    Ok((
-        result,
-        RoundStartSettlementPlan::new(capacity_groups, buff_owner_uids),
+    Ok(RoundStartSettlementPlan::new(
+        capacity_groups,
+        buff_owner_uids,
     ))
+}
+
+pub(super) fn run_round_start_loss_mechanics_split(
+    battle: BattleAccess<'_>,
+    lane: drain::ReactionLane,
+    buff_owner_uids: Option<&[i64]>,
+) -> Result<(drain::SplitRoundStartLoss, RoundStartSettlementPlan), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let active_features = managers.buff.active_features(&managers.hp);
+    let cleanup_owner = round_start_loss_cleanup_owner(managers, lane);
+    let split = drain::run_round_start_loss_split(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        lane,
+        buff_owner_uids,
+        cleanup_owner,
+    )?;
+    let plan = build_round_start_settlement_plan(
+        managers,
+        lane,
+        buff_owner_uids,
+        active_features,
+        &split.losses,
+    )?;
+    Ok((split, plan))
+}
+
+pub(super) fn run_round_start_loss_mechanics(
+    battle: BattleAccess<'_>,
+    lane: drain::ReactionLane,
+    buff_owner_uids: Option<&[i64]>,
+) -> Result<(DrainResult, RoundStartSettlementPlan), DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let active_features = managers.buff.active_features(&managers.hp);
+    let cleanup_owner = round_start_loss_cleanup_owner(managers, lane);
+    let result = drain::run_group_event_lanes_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::RoundStart,
+        &[lane],
+        buff_owner_uids,
+        cleanup_owner,
+    )?;
+    let plan = build_round_start_settlement_plan(
+        managers,
+        lane,
+        buff_owner_uids,
+        active_features,
+        &result,
+    )?;
+    Ok((result, plan))
 }
 
 pub(in super::super) fn raspberry_losses(
@@ -370,8 +453,17 @@ pub(super) fn run_round_start_damage_heal_settlement(
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     context: TargetContext,
+    team: i32,
 ) -> Result<DrainResult, DrainError> {
-    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(managers);
+    let live_pool = pool.runtime_view(managers);
+    let ops = crate::engine::damage::heal_settlement::take_settlement_rule_ops(
+        managers,
+        &live_pool,
+        catalog,
+        determinism,
+        context,
+        team,
+    );
     drain::run(managers, pool, catalog, determinism, context, ops)
 }
 

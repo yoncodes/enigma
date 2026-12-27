@@ -611,6 +611,64 @@ fn stack_transition_replaces_the_state_before_the_triggering_stack() {
 }
 
 #[test]
+fn stack_transition_applies_replacement_exclusions_after_source_removal() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1_050),
+                        buff_id: Some(23511),
+                        from_uid: Some(10),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1_085),
+                        buff_id: Some(23512),
+                        from_uid: Some(10),
+                        layer: Some(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    let changes = manager
+        .execute(&HpManager::default(), grant(10, 23512))
+        .unwrap();
+
+    let removed_ids: Vec<_> = changes
+        .change
+        .removed
+        .iter()
+        .map(|entry| entry.buff.buff_id)
+        .collect();
+    assert_eq!(removed_ids, vec![Some(23512), Some(23511)]);
+    assert_eq!(
+        changes
+            .change
+            .added
+            .as_ref()
+            .and_then(|entry| entry.buff.buff_id),
+        Some(23513)
+    );
+    assert!(!manager.has_buff_id(10, 23511));
+    assert!(!manager.has_buff_id(10, 23512));
+    assert!(manager.has_buff_id(10, 23513));
+}
+
+#[test]
 fn single_instance_transition_counts_reapplications_per_target() {
     crate::test_support::init_config();
     let entity = |uid| FightEntityInfo {

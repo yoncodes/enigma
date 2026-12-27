@@ -80,7 +80,7 @@ impl SignInManager {
         let was_new_sign_in =
             sign_in::record_sign_in_day_in_transaction(&mut tx, self.player_id, now).await?;
         let day = was_new_sign_in.then_some(ServerTime::day_of_month(now) as i32);
-        let reward_set = if was_new_sign_in {
+        let mut reward_set = if was_new_sign_in {
             let weekday = sign_in_bonus_id(now);
             config::configs::get()
                 .sign_in_bonus
@@ -90,15 +90,35 @@ impl SignInManager {
         } else {
             Default::default()
         };
-        let material_changes = reward_set.material_changes();
-        let sign_in_reward = material_changes
-            .iter()
+        let sign_in_reward = reward_set
+            .material_changes()
+            .into_iter()
             .map(|(materil_type, materil_id, quantity)| MaterialData {
-                materil_type: Some(*materil_type),
-                materil_id: Some(*materil_id),
-                quantity: Some(*quantity),
+                materil_type: Some(materil_type),
+                materil_id: Some(materil_id),
+                quantity: Some(quantity),
             })
             .collect();
+        let claimed_month_cards =
+            sign_in::claim_active_month_card_bonuses_in_transaction(&mut tx, self.player_id, now)
+                .await?;
+        let mut month_reward_set = reward::RewardSet::default();
+        for card_id in claimed_month_cards {
+            if let Some(card) = config::configs::get().month_card.get(card_id) {
+                month_reward_set.extend(reward::parse(&card.daily_bonus));
+            }
+        }
+        let month_reward = month_reward_set
+            .material_changes()
+            .into_iter()
+            .map(|(materil_type, materil_id, quantity)| MaterialData {
+                materil_type: Some(materil_type),
+                materil_id: Some(materil_id),
+                quantity: Some(quantity),
+            })
+            .collect();
+        reward_set.extend(month_reward_set);
+        let material_changes = reward_set.material_changes();
         let rewards = reward::apply_in_transaction(&mut tx, db, self.player_id, reward_set).await?;
         tx.commit().await?;
 
@@ -107,7 +127,7 @@ impl SignInManager {
                 day,
                 birthday_hero_ids: birthday_heroes,
                 sign_in_reward,
-                month_reward: Vec::new(),
+                month_reward,
             },
             rewards,
             material_changes,

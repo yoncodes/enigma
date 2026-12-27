@@ -223,7 +223,7 @@ async fn skip_initial_tutorial_applies_its_configured_progress_and_rewards_once(
     for episode_id in [10001, 10002, 10003] {
         assert_eq!(
             dungeons::episode_star(&pool, 9, episode_id).await.unwrap(),
-            1
+            2
         );
     }
     assert_eq!(dungeons::episode_star(&pool, 9, 10101).await.unwrap(), 2);

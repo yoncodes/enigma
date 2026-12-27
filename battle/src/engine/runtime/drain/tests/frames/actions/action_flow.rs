@@ -701,3 +701,114 @@ fn conduit_action_publishes_the_configured_skill_slot() {
         );
     }
 }
+
+#[test]
+fn target_attacked_direct_use_skill_runs_at_hit_passives_before_after_hit() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3120),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![31200145],
+                buffs: vec![BuffInfo {
+                    uid: Some(2),
+                    buff_id: Some(31260211),
+                    from_uid: Some(10),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                ex_point: Some(5),
+                ex_point_max: Some(5),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![104331441],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [31200114, 31200145, 104331441, 104331442],
+        [31260211],
+    );
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    let detonation_moxie = result
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::ExPoint(crate::engine::manager::ex_point::ExPointChanges::Value {
+                    change,
+                    ..
+                }) if change.target_uid == -1 && change.applied_delta < 0
+            )
+        })
+        .expect("104331442 reduces defender Moxie");
+    let stage_210_expiry = result
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(changes)
+                    if changes.change.removed.iter().any(|removed| removed.buff.buff_id == Some(31260211))
+            )
+        })
+        .expect("31260211 expires after HitPassives");
+    let after_hit_higge = result
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(changes)
+                    if changes.change.added.as_ref().is_some_and(|added| added.buff.buff_id == Some(31200142))
+            )
+        })
+        .expect("31200145 grants Higge at AfterHit");
+
+    assert!(detonation_moxie < stage_210_expiry);
+    assert!(stage_210_expiry < after_hit_higge);
+}

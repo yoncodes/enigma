@@ -68,6 +68,8 @@ pub async fn get_player_card_info(pool: &SqlitePool, user_id: i64) -> Result<Pla
         max_level,
     )
     .await?;
+    info.achievement_count =
+        super::achievements::count_finished_achievements(pool, user_id).await?;
 
     Ok(info)
 }

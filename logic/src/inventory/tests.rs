@@ -51,6 +51,129 @@ fn raw_hero_selector_uses_target_id_as_hero() {
 }
 
 #[test]
+fn insight_packages_roll_configured_materials_for_each_tier() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let tables = config::configs::get();
+
+    for (package_id, expected_rare) in [
+        (491003, 1),
+        (491004, 2),
+        (491007, 3),
+        (491010, 4),
+        (491011, 5),
+    ] {
+        let rewards = item_rewards(package_id, 12, Some(0)).unwrap();
+        let total: i32 = rewards.items.iter().map(|(_, count)| *count).sum();
+        assert_eq!(total, 12, "package {package_id}");
+        for &(item_id, count) in &rewards.items {
+            assert!(count > 0);
+            let item = tables.item.get(item_id as i32).unwrap();
+            assert_eq!(item.sub_type, 11);
+            assert_eq!(item.rare, expected_rare);
+            assert!(!(115_000..116_000).contains(&item.id));
+        }
+    }
+
+    let crystal = item_rewards(491005, 5, Some(0)).unwrap();
+    assert_eq!(crystal.items.iter().map(|(_, c)| *c).sum::<i32>(), 5);
+    for &(item_id, _) in &crystal.items {
+        let item = tables.item.get(item_id as i32).unwrap();
+        assert_eq!(item.sub_type, 12);
+        assert_eq!(item.rare, 5);
+    }
+
+    assert_eq!(
+        item_rewards(501016, 2, Some(0)).unwrap().currencies,
+        vec![(3, 200_000)]
+    );
+    assert_eq!(
+        item_rewards(501013, 2, Some(0)).unwrap().currencies,
+        vec![(3, 1_000_000)]
+    );
+    assert_eq!(
+        item_rewards(501014, 3, Some(0)).unwrap().currencies,
+        vec![(5, 300_000)]
+    );
+    assert_eq!(
+        item_rewards(501015, 2, Some(0)).unwrap().currencies,
+        vec![(5, 1_000_000)]
+    );
+    assert!(item_rewards(491008, 1, Some(0)).is_err());
+}
+
+#[test]
+fn common_and_optional_gifts_grant_all_or_validated_choices() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+
+    let common = item_rewards(501001, 2, Some(0)).unwrap();
+    assert_eq!(common.items.len(), 5);
+    assert!(common.items.iter().all(|(_, count)| *count == 2));
+
+    let exquisite = item_rewards(510010, 3, Some(111104)).unwrap();
+    assert_eq!(exquisite.items, vec![(111104, 3)]);
+    assert!(item_rewards(510010, 1, Some(115013)).is_err());
+    assert!(item_rewards(510010, 1, Some(140001)).is_err());
+    assert!(item_rewards(510010, 1, Some(0)).is_err());
+
+    let mystical = item_rewards(530001, 2, Some(111006)).unwrap();
+    assert_eq!(mystical.items, vec![(111006, 2)]);
+    assert!(item_rewards(530001, 1, Some(111104)).is_err());
+}
+
+#[tokio::test]
+async fn use_insight_package_consumes_package_and_persists_rolled_materials() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (33, 'insight-pkg', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (33, 491010, 4)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let (_, changed, consumed, material_changes) = use_items(
+        &pool,
+        33,
+        vec![M2qEntry {
+            material_id: Some(491010),
+            quantity: Some(3),
+            ..Default::default()
+        }],
+        Some(0),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(consumed, vec![491010]);
+    assert!(!changed.item_ids.is_empty());
+    assert!(!changed.item_ids.contains(&0));
+    let total_gained: i32 = material_changes.iter().map(|(_, _, qty)| *qty).sum();
+    assert_eq!(total_gained, 3);
+
+    let remaining: i32 =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = 33 AND item_id = 491010")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(remaining, 1);
+
+    let zero_rows: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE user_id = 33 AND item_id = 0")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(zero_rows, 0);
+}
+
+#[test]
 fn item_expiry_uses_server_local_time_and_preserves_unknown_values() {
     let expiry = 1_786_615_199_000;
 
@@ -618,4 +741,221 @@ async fn insight_item_rejects_expired_empty_and_wrong_rarity_items() {
             .await
             .unwrap();
     assert_eq!(quantities, vec![1, 0, 1]);
+}
+
+#[tokio::test]
+async fn item_snapshots_return_all_power_and_insight_uids_with_active_newest_last() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (30, 'snapshot-multi-uid', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let items = super::UserItemModel::new(30, pool.clone());
+    // Seed a previously consumed Path of Precognition (quantity = 0) before granting two new ones.
+    sqlx::query(
+        "INSERT INTO insight_items (uid, user_id, item_id, quantity, expire_time)
+         VALUES (1, 30, 489094, 0, 2000000000)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    items.create_insight_items(vec![(489094, 2)]).await.unwrap();
+    items.create_power_items(vec![(1001, 2)]).await.unwrap();
+
+    let changes = super::InventoryManager::new(30)
+        .item_snapshots(&pool, Vec::new(), vec![1001, 1001], vec![489094, 489094])
+        .await
+        .unwrap();
+
+    assert_eq!(changes.insight_items.len(), 3);
+    assert_eq!(changes.insight_items[0].uid, Some(1));
+    assert_eq!(changes.insight_items[0].quantity, Some(0));
+    assert_eq!(changes.insight_items[1].quantity, Some(1));
+    assert_eq!(changes.insight_items[2].quantity, Some(1));
+    assert!(changes.insight_items[2].uid > changes.insight_items[1].uid);
+
+    assert_eq!(changes.power_items.len(), 2);
+    assert!(
+        changes
+            .power_items
+            .iter()
+            .all(|item| item.item_id == Some(1001) && item.quantity == Some(1))
+    );
+    assert!(changes.power_items[1].uid > changes.power_items[0].uid);
+}
+
+#[tokio::test]
+async fn cocoon_of_myths_37_unlocks_and_maxes_euphoria_and_converts_when_maxed() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (31, 'cocoon-37', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let heroes = UserHeroModel::new(31, pool.clone());
+    heroes.create_hero(3066).await.unwrap();
+    heroes.set_rank_and_level(3066, 4, 150).await.unwrap();
+    heroes.create_hero(3052).await.unwrap();
+    heroes.set_rank_and_level(3052, 4, 150).await.unwrap();
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (31, 644001, 2)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let manager = super::InventoryManager::new(31);
+    let entry = || {
+        vec![sonettobuf::M2qEntry {
+            material_id: Some(644001),
+            quantity: Some(1),
+            time: None,
+        }]
+    };
+
+    // Cannot use Cocoon of Myths - 37 on another hero's stone (e.g. 305201).
+    assert!(
+        manager
+            .use_items(&pool, entry(), Some(305201))
+            .await
+            .is_err()
+    );
+    // Cannot convert before 37 is maxed.
+    assert!(manager.use_items(&pool, entry(), Some(0)).await.is_err());
+
+    // Using 644001 on 306601 consumes 1 item, maxes Euphoria to rank 4 level 10, unlocks and equips 306601.
+    let (reply, changed, consumed, material_changes) = manager
+        .use_items(&pool, entry(), Some(306601))
+        .await
+        .unwrap();
+    assert_eq!(reply.target_id, Some(306601));
+    assert_eq!(changed.hero_ids, vec![3066]);
+    assert_eq!(consumed, vec![644001]);
+    assert!(material_changes.is_empty());
+
+    let updated = heroes.get_hero(3066).await.unwrap();
+    assert_eq!(updated.record.destiny_rank, 4);
+    assert_eq!(updated.record.destiny_level, 10);
+    assert_eq!(updated.record.destiny_stone, 306601);
+    assert!(updated.destiny_stone_unlocks.contains(&306601));
+    assert_eq!(
+        super::UserItemModel::new(31, pool.clone())
+            .get_item(644001)
+            .await
+            .unwrap()
+            .unwrap()
+            .quantity,
+        1
+    );
+
+    // Once 37 is maxed and unlocked, using 644001 with target_id=0 converts it into Cocoon of Myths (642801).
+    let (convert_reply, convert_changed, convert_consumed, convert_materials) =
+        manager.use_items(&pool, entry(), Some(0)).await.unwrap();
+    assert_eq!(convert_reply.target_id, Some(0));
+    assert_eq!(convert_changed.item_ids, vec![642801]);
+    assert_eq!(convert_consumed, vec![644001]);
+    assert_eq!(convert_materials, vec![(1, 642801, 1)]);
+
+    let items = super::UserItemModel::new(31, pool.clone());
+    assert_eq!(items.get_item(644001).await.unwrap().unwrap().quantity, 0);
+    assert_eq!(items.get_item(642801).await.unwrap().unwrap().quantity, 1);
+
+    // Generic Cocoon of Myths (642801) works on any eligible non-ignored stone (e.g. 305201).
+    let (_, generic_changed, generic_consumed, _) = manager
+        .use_items(
+            &pool,
+            vec![sonettobuf::M2qEntry {
+                material_id: Some(642801),
+                quantity: Some(1),
+                time: None,
+            }],
+            Some(305201),
+        )
+        .await
+        .unwrap();
+    assert_eq!(generic_changed.hero_ids, vec![3052]);
+    assert_eq!(generic_consumed, vec![642801]);
+    let hero_3052 = heroes.get_hero(3052).await.unwrap();
+    assert_eq!(hero_3052.record.destiny_rank, 4);
+    assert_eq!(hero_3052.record.destiny_level, 10);
+    assert_eq!(hero_3052.record.destiny_stone, 305201);
+    assert!(hero_3052.destiny_stone_unlocks.contains(&305201));
+}
+
+#[tokio::test]
+async fn expire_and_talent_items_grant_stack_list_and_snapshot() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (32, 'expire-talent', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let reward_mgr = crate::reward::RewardManager::new(32);
+    let first = reward_mgr
+        .apply(
+            &pool,
+            crate::reward::parse("29#2929001#1|31#490001#1|31#490002#2"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first.expire_item_ids, vec![2929001]);
+    assert_eq!(first.talent_item_ids, vec![490001, 490002]);
+
+    // Second grant in same week stacks onto the same expire_items row (quantity -> 2).
+    let second = reward_mgr
+        .apply(&pool, crate::reward::parse("29#2929001#1"))
+        .await
+        .unwrap();
+    assert_eq!(second.expire_item_ids, vec![2929001]);
+
+    let inv = super::InventoryManager::new(32);
+    let list = inv.item_list(&pool).await.unwrap();
+    assert_eq!(list.expire_items.len(), 1);
+    assert_eq!(list.expire_items[0].item_id, Some(2929001));
+    assert_eq!(list.expire_items[0].quantity, Some(2));
+    assert!(list.expire_items[0].expire_time.unwrap_or_default() > 0);
+
+    assert_eq!(list.talent_items.len(), 2);
+    assert!(
+        list.talent_items
+            .iter()
+            .any(|item| item.talent_item_id == Some(490001)
+                && item.quantity == Some(1)
+                && item.expire_time.unwrap_or_default() > 0)
+    );
+    assert!(
+        list.talent_items
+            .iter()
+            .any(|item| item.talent_item_id == Some(490002)
+                && item.quantity == Some(2)
+                && item.expire_time == Some(0))
+    );
+
+    let snapshot = inv
+        .item_snapshots_all(
+            &pool,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            vec![2929001],
+            vec![490001],
+        )
+        .await
+        .unwrap();
+    assert_eq!(snapshot.expire_items.len(), 1);
+    assert_eq!(snapshot.expire_items[0].quantity, Some(2));
+    assert_eq!(snapshot.talent_items.len(), 1);
+    assert_eq!(snapshot.talent_items[0].talent_item_id, Some(490001));
 }

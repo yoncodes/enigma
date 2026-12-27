@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone, Copy)]
 pub(super) struct Scope<'a> {
     pub(super) base_pool: &'a TargetPool,
     pub(super) frame_path: &'a FramePath,
@@ -7,11 +8,17 @@ pub(super) struct Scope<'a> {
     pub(super) trigger: &'a SkillOpTrigger,
 }
 
+pub(super) enum OutcomeRecording {
+    Deferred,
+    InlineInjuryBank,
+}
+
 pub(super) struct Committed {
     pub(super) outcome: RuleOutcome,
     pub(super) followups: Vec<(RuleOp, OutputOwner)>,
     pub(super) claimed_counters: Vec<QueuedOp>,
     pub(super) entry_halo_fanout: bool,
+    pub(super) recording: OutcomeRecording,
 }
 
 pub(super) fn apply(
@@ -24,10 +31,10 @@ pub(super) fn apply(
     let DrainAccess {
         managers,
         pool,
+        catalog,
         determinism,
         result,
         state,
-        ..
     } = access;
     let Scope {
         base_pool,
@@ -37,8 +44,6 @@ pub(super) fn apply(
     } = scope;
     let command = prepare_command(managers, pool, determinism, command);
     let recovery = state.defeats.recovery(&managers.hp, trigger, &command);
-    let defeating_charge =
-        super::super::defeating_hit::ChargeReceipt::for_op(managers, trigger, &command);
 
     let entry_halo_fanout = matches!(
         &command,
@@ -53,28 +58,57 @@ pub(super) fn apply(
 
     // This is the single durable commit point for non-skill RuleOps.
     // The returned outcome describes committed changes and follow-ups.
-    let mut outcome = match command {
-        RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)) => {
-            let count = active_skill_scope_path(&result.frames, frame_path)
-                .and_then(|path| state.action_injury_count(&path, accrual.source_uid, pool))
-                .unwrap_or_default();
-            match accrual.settlement(count) {
-                Some(command) => execute_rule_op(
-                    managers,
-                    bus,
-                    determinism,
-                    RuleOp::Command(BattleCommand::Buff(command)),
-                )?,
-                None => RuleOutcome::StateChanged,
-            }
+    let (mut outcome, recording) = match super::injury_bank::try_commit(
+        DrainAccess {
+            managers: &mut *managers,
+            pool,
+            catalog,
+            determinism: &mut *determinism,
+            result: &mut *result,
+            state: &mut *state,
+        },
+        scope,
+        bus,
+        command,
+    )? {
+        Ok(outcome) => (outcome, OutcomeRecording::InlineInjuryBank),
+        Err(command) => {
+            let outcome = match command {
+                RuleOp::Command(BattleCommand::ActionInjuryAccrual(accrual)) => {
+                    let count = active_skill_scope_path(&result.frames, frame_path)
+                        .and_then(|path| state.action_injury_count(&path, accrual.source_uid, pool))
+                        .unwrap_or_default();
+                    match accrual.settlement(count) {
+                        Some(command) => execute_rule_op(
+                            managers,
+                            bus,
+                            determinism,
+                            RuleOp::Command(BattleCommand::Buff(command)),
+                        )?,
+                        None => RuleOutcome::StateChanged,
+                    }
+                }
+                RuleOp::Command(BattleCommand::ThresholdSkill(command))
+                    if command.invocation.start
+                        == crate::engine::skill::action::SkillStart::AfterCurrentAction
+                        && state.innermost_open_action(frame_path).is_some() =>
+                {
+                    managers.bank_rule_progress(
+                        command.owner_uid,
+                        command.buff_uid,
+                        command.key,
+                        command.threshold,
+                        command.delta,
+                    );
+                    RuleOutcome::StateChanged
+                }
+                command => execute_rule_op(managers, bus, determinism, command)?,
+            };
+            (outcome, OutcomeRecording::Deferred)
         }
-        command => execute_rule_op(managers, bus, determinism, command)?,
     };
     if let Some(recovery) = recovery {
         state.defeats.record_recovery(recovery, &outcome);
-    }
-    if let Some(receipt) = defeating_charge {
-        state.defeating_hit_charges.record(receipt, &outcome);
     }
     let hp_changes = match &mut outcome {
         RuleOutcome::Hp(hit) => std::slice::from_mut(hit.as_mut()),
@@ -104,7 +138,10 @@ pub(super) fn apply(
             chain,
             hp_changes
                 .iter_mut()
-                .flat_map(|hit| std::mem::take(&mut hit.shield_counter_credits)),
+                .flat_map(|hit| std::mem::take(&mut hit.shield_counter_credits))
+                .filter(|&credit| {
+                    !super::super::shield_counter::is_reentrant(&result.frames, frame_path, credit)
+                }),
         );
     }
     let claimed_counters =
@@ -134,6 +171,19 @@ pub(super) fn apply(
     };
     if let Some(changes) = transformed {
         let current_pool = base_pool.runtime_view(managers);
+        if current_pool
+            .team_type(changes.target_uid)
+            .is_some_and(|team| crate::engine::fight::rules::Side::Defender.is(team))
+        {
+            match managers.entity.defender_entry_window() {
+                crate::engine::manager::entity::DefenderEntryWindow::Deferred => {
+                    managers.entity.queue_defender_entry(changes.target_uid);
+                }
+                crate::engine::manager::entity::DefenderEntryWindow::Immediate => {
+                    managers.entity.clear_defender_entry(changes.target_uid);
+                }
+            }
+        }
         let active_skills =
             crate::engine::skill::subscriber::active_skills(&current_pool, managers);
         state.retire_replaced_subscriber_casts(
@@ -177,5 +227,6 @@ pub(super) fn apply(
         followups,
         claimed_counters,
         entry_halo_fanout,
+        recording,
     })
 }

@@ -319,3 +319,140 @@ fn mend_restart_reopens_a_device_after_its_group_changes() {
     assert_eq!(managers.ex_point.get(10), 20);
     assert!(!managers.buff.has_buff_id(10, 31450142));
 }
+
+#[test]
+fn owner_conduit_current_cost_runs_before_team_conduit_current_cost() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3145),
+                    team_type: Some(1),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        attack: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![31450141],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3149),
+                    team_type: Some(1),
+                    current_hp: Some(100_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100_000),
+                        attack: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![31490191],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(1001),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    for power_id in [1, 2] {
+        managers
+            .conduit
+            .execute(
+                crate::engine::manager::conduit::ConduitCommand::ChangePower(
+                    crate::engine::manager::conduit::ConduitPowerChange {
+                        origin: crate::engine::skill::rule::CommandOrigin {
+                            domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                            key: crate::engine::skill::rule::DefinitionKey::new(
+                                60291,
+                                "AddDevicePower",
+                            ),
+                        },
+                        source_uid: 11,
+                        team: 1,
+                        power_id,
+                        delta: 4,
+                        kind: crate::engine::manager::conduit::ConduitPowerChangeKind::Standard,
+                    },
+                ),
+            )
+            .unwrap();
+    }
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    let result = run_conduit_phase(
+        managers.catalog(),
+        crate::engine::runtime::schedule::ConduitPhase {
+            fight: &fight,
+            operations: &[sonettobuf::FightDeviceOper {
+                uid: Some(11),
+                index: Some(1),
+            }],
+        },
+        &mut managers,
+        &pool,
+        &mut catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let skill = steps
+        .iter()
+        .find_map(|step| find_step(step, 31490121))
+        .expect("expected device skill step");
+    let owner_ex_effects: Vec<(usize, i32)> = skill
+        .act_effect
+        .iter()
+        .enumerate()
+        .filter(|(_, effect)| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                && effect.target_id == Some(11)
+        })
+        .map(|(index, effect)| (index, effect.effect_num.unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        owner_ex_effects
+            .iter()
+            .map(|(_, delta)| *delta)
+            .collect::<Vec<_>>(),
+        vec![8, 1, 1, 1],
+        "expected device skill's own +8 followed by three +1 gains from 788210"
+    );
+    assert_eq!(managers.ex_point.get(11), 30);
+    let last_owner_ex_pos = owner_ex_effects.last().unwrap().0;
+    let team_reaction_pos = skill
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect
+                .fight_step
+                .as_ref()
+                .is_some_and(|step| step.act_id == Some(31450141))
+        })
+        .expect("expected team conduit cost passive inside device skill step");
+    assert!(
+        last_owner_ex_pos < team_reaction_pos,
+        "all owner 788210 EXPOINTCHANGE effects (last at {last_owner_ex_pos}) must precede team 788212 passive ({team_reaction_pos})"
+    );
+}

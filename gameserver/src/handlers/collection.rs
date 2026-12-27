@@ -30,7 +30,9 @@ pub async fn on_read_new_achievement(
         .read_new_achievement(db, msg.ids)
         .await?;
 
-    ctx.notify(CmdId::UpdateAchievementPushCmd, update).await?;
+    if let Some(update) = update {
+        ctx.notify(CmdId::UpdateAchievementPushCmd, update).await?;
+    }
     let red_dot_infos = ctx
         .player()?
         .red_dot

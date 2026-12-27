@@ -195,9 +195,16 @@ pub fn target_modifier(
     AssassinationModifier {
         assassinate,
         triggered_by_target: marked && !already_assassinate,
-        final_damage_bonus: i32::from(assassinate)
-            * (technique_excess / 100)
-            * (TARGET_ASSASSINATION_BASE_RATE + source_rate + target_rate),
+        final_damage_bonus: if managers
+            .entity
+            .assassination_redirects_to_genesis(source_uid)
+        {
+            0
+        } else {
+            i32::from(assassinate)
+                * (technique_excess / 100)
+                * (TARGET_ASSASSINATION_BASE_RATE + source_rate + target_rate)
+        },
     }
 }
 

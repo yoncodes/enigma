@@ -56,6 +56,7 @@ impl HpManager {
             damage_immunity: None,
             publishes_hit: !matches!(command, HpCommand::SettleAccumulatedDamage(_)),
             fake_hp_consumed: None,
+            team_shared_shield_present: team_shared.is_some(),
             team_shared_shield_absorbed: None,
             team_shared_shield_removed: None,
             shared_hurt: None,
@@ -73,7 +74,13 @@ impl HpManager {
             leech: None,
         };
         match command {
-            HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => {
+            HpCommand::Damage(value)
+            | HpCommand::MergedDotDamage { damage: value, .. }
+            | HpCommand::SettleAccumulatedDamage(value) => {
+                let merge_group = match command {
+                    HpCommand::MergedDotDamage { merge_group, .. } => Some(merge_group),
+                    _ => None,
+                };
                 changes.damage = Some(DamageRecord {
                     amount: value.amount,
                     config_effect: value.config_effect,
@@ -97,13 +104,16 @@ impl HpManager {
                 if loss > 0 {
                     let mut hurt = value.hurt;
                     hurt.from_uid = source_uid;
-                    hurt.is_crit = value.effect_kind == DamageEffectKind::Critical;
+                    hurt.is_crit |= value.effect_kind == DamageEffectKind::Critical;
                     if loss < remaining {
                         hurt.display_amount.get_or_insert(remaining);
                     }
                     changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
                     if let Some(change) = &mut changes.hp {
                         change.assassinate = value.assassinate;
+                        if let Some(group) = merge_group {
+                            change.hurt_merge_flag = self.hurt_merge_flag_for_group(group);
+                        }
                     }
                 }
                 if value.hurt.damage_from == HurtDamageFromType::Skill {
@@ -113,11 +123,29 @@ impl HpManager {
                         .or_default() += changes.applied_damage();
                 }
             }
-            HpCommand::Lose(value) | HpCommand::OriginDamage(value) | HpCommand::PayCost(value) => {
+            HpCommand::Lose(value)
+            | HpCommand::MergedDotLoss { loss: value, .. }
+            | HpCommand::DeadlyPoisonLoss { loss: value, .. }
+            | HpCommand::OriginDamage(value)
+            | HpCommand::PayCost(value) => {
+                let merge_group = match command {
+                    HpCommand::MergedDotLoss { merge_group, .. } => Some(merge_group),
+                    _ => None,
+                };
+                let deadly_poison = match command {
+                    HpCommand::DeadlyPoisonLoss { settlement, .. } => Some(settlement),
+                    _ => None,
+                };
                 if before > 0 {
                     changes.requested_loss = Some(value.amount);
                     changes.hp =
                         self.lose(target_uid, value.amount, value.config_effect, value.hurt);
+                    if let Some(change) = &mut changes.hp {
+                        if let Some(group) = merge_group {
+                            change.hurt_merge_flag = self.hurt_merge_flag_for_group(group);
+                        }
+                        change.deadly_poison = deadly_poison;
+                    }
                 }
             }
             HpCommand::Kill(value) => {
@@ -136,6 +164,9 @@ impl HpManager {
                             sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
                         }
                         HpHealKind::Revive => sonettobuf::effect_type_enum::EffectType::Cure as i32,
+                        HpHealKind::InjuryBank => {
+                            sonettobuf::effect_type_enum::EffectType::Injurybankheal as i32
+                        }
                     };
                 }
             }
@@ -168,6 +199,7 @@ impl HpManager {
                 let after = match command {
                     HpCommand::AdjustCapacity(_) => self.adjust_capacity(target_uid, value.delta),
                     HpCommand::RestoreMax(_)
+                    | HpCommand::RemoveReplacedMax(_)
                     | HpCommand::GrantBorrowedMax {
                         restore_current: true,
                         ..
@@ -224,11 +256,12 @@ impl HpManager {
         let applied_damage = i64::from(changes.applied_damage());
         if applied_damage > 0 {
             *self.total_damage_taken.entry(target_uid).or_default() += applied_damage;
+            *self.round_damage_taken.entry(target_uid).or_default() += applied_damage;
             if source_uid != target_uid
                 && (changes.damage.is_some() || changes.hp.and_then(|change| change.hurt).is_some())
             {
                 let credited_damage = match command {
-                    HpCommand::Damage(hit)
+                    HpCommand::Damage(hit) | HpCommand::MergedDotDamage { damage: hit, .. }
                         if !split && loss_limit.is_none() && changes.caused_death() =>
                     {
                         i64::from(hit.amount)
@@ -248,13 +281,18 @@ impl HpManager {
 
     fn command_context(command: HpCommand) -> (CommandOrigin, i64, i64, bool) {
         match command {
-            HpCommand::Damage(value) | HpCommand::SettleAccumulatedDamage(value) => (
+            HpCommand::Damage(value)
+            | HpCommand::MergedDotDamage { damage: value, .. }
+            | HpCommand::SettleAccumulatedDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,
                 value.amount >= 0,
             ),
-            HpCommand::Lose(value) | HpCommand::OriginDamage(value) => (
+            HpCommand::Lose(value)
+            | HpCommand::MergedDotLoss { loss: value, .. }
+            | HpCommand::DeadlyPoisonLoss { loss: value, .. }
+            | HpCommand::OriginDamage(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,
@@ -296,12 +334,9 @@ impl HpManager {
                 value.target_uid,
                 value.delta != 0,
             ),
-            HpCommand::RemoveReplacedMax(value) => (
-                value.origin,
-                value.source_uid,
-                value.target_uid,
-                value.delta <= 0,
-            ),
+            HpCommand::RemoveReplacedMax(value) => {
+                (value.origin, value.source_uid, value.target_uid, true)
+            }
             HpCommand::RestoreMax(value)
             | HpCommand::GrantBorrowedMax {
                 adjustment: value, ..
@@ -367,6 +402,8 @@ impl HpManager {
             assassinate: false,
             effect_type: 0,
             display_amount: Some(delta.saturating_abs()),
+            hurt_merge_flag: 0,
+            deadly_poison: None,
         })
     }
 }

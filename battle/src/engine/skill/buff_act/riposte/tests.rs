@@ -291,3 +291,65 @@ fn riposte_registry_owns_phase_actor_and_argument_shape() {
     assert!(!supports_holder(&[0, 31210132, 1]));
     assert!(!supports_holder(&[0, 31210132, 1, 0]));
 }
+
+#[test]
+fn holder_beat_back_ignores_followup_and_riposte_but_answers_extra_action() {
+    init_config();
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let attack_with_kind = |target_uid, extra_skill_kind| {
+        let mut event = attack(vec![target_uid], 10);
+        let BattleEvent::SkillAction(action) = &mut event else {
+            unreachable!()
+        };
+        action.extra_skill_kind = extra_skill_kind;
+        event
+    };
+    let mut team_counter = holder_subscriber();
+    team_counter.buff_id = 31210121;
+    team_counter.args = vec![0, 31210132, 1, 31210121];
+    team_counter.raw = "302#0#31210132#1#31210121".into();
+
+    for (subscriber, target_uid) in [(&holder_subscriber(), 10), (&team_counter, 11)] {
+        for blocked in [ExtraSkillKind::FollowUp.id(), ExtraSkillKind::Riposte.id()] {
+            assert!(
+                holder_rule_ops(&pool, subscriber, &attack_with_kind(target_uid, blocked))
+                    .unwrap()
+                    .is_empty(),
+                "expected 302:BeatBack to ignore extra_skill_kind={blocked}"
+            );
+        }
+        for allowed in [0, ExtraSkillKind::ExtraAction.id()] {
+            assert!(
+                !holder_rule_ops(&pool, subscriber, &attack_with_kind(target_uid, allowed))
+                    .unwrap()
+                    .is_empty(),
+                "expected 302:BeatBack to answer extra_skill_kind={allowed}"
+            );
+        }
+    }
+}

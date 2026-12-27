@@ -278,3 +278,160 @@ fn consume_buff_continue_channel_samples_credited_moxie_field_on_round_end() {
     assert_eq!(steps.len(), 1);
     assert_eq!(steps[0].act_effect.len(), 1);
 }
+
+#[test]
+fn attacker_cloth_skill_samples_credited_moxie_field_for_attackers_only() {
+    crate::test_support::init_config();
+    let unit = |uid, team, moxie| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(1),
+        current_hp: Some(1_000),
+        ex_point: Some(moxie),
+        ex_point_max: Some(30),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![unit(10, 1, 30)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-1, 2, 30)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [30010202, 31571131], [31571007]);
+    let mut determinism = RoundDeterminism::default();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    let grant = |uid| {
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: uid,
+            target_uid: uid,
+            buff_id: 31571007,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })))
+    };
+    let pay = |source_uid, amount: i32| RuleOp::PaySkillAction {
+        action: SkillRequest {
+            source_uid,
+            skill_id: 31571131,
+        },
+        cost: ExPointCommand::Spend(ExPointChange {
+            origin: CARD_PLAY_ORIGIN,
+            source_uid,
+            target_uid: source_uid,
+            delta: -amount,
+            config_effect: 0,
+            effect_type: 0,
+        }),
+    };
+    let cast_side_skill = |managers: &mut BattleManagers,
+                           determinism: &mut RoundDeterminism,
+                           mode: SkillExecutionMode| {
+        let mut invocation = SkillInvocation::from(SkillRequest {
+            source_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+            skill_id: 30010202,
+        });
+        invocation.mode = mode;
+        drain::run_skill(
+            managers,
+            &pool,
+            &catalog,
+            determinism,
+            TargetContext::default(),
+            invocation,
+            crate::engine::skill::action::SkillModifiers::default(),
+        )
+        .unwrap()
+    };
+
+    drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        [grant(10), grant(-1)],
+    )
+    .unwrap();
+    let attacker_buff_uid = managers.buff.buff_id_uid(10, 31571007).unwrap();
+    let defender_buff_uid = managers.buff.buff_id_uid(-1, 31571007).unwrap();
+
+    // Credited == 0: cloth skill does not sample.
+    let uncredited = cast_side_skill(&mut managers, &mut determinism, SkillExecutionMode::Cloth);
+    assert_eq!(
+        managers
+            .buff
+            .moxie_field(10, attacker_buff_uid)
+            .unwrap()
+            .sampled,
+        0
+    );
+    assert!(uncredited.outcomes.iter().all(|outcome| !matches!(
+        outcome,
+        crate::engine::runtime::executor::RuleOutcome::BuffActInfoMarker(_)
+    )));
+
+    // Credited > 0 on both sides: side-owned Nested passive still does not sample,
+    // while an attacker Cloth skill samples only the attacker holder.
+    drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        [pay(10, 5), pay(-1, 5)],
+    )
+    .unwrap();
+    let nested = cast_side_skill(&mut managers, &mut determinism, SkillExecutionMode::Nested);
+    assert_eq!(
+        managers
+            .buff
+            .moxie_field(10, attacker_buff_uid)
+            .unwrap()
+            .sampled,
+        0
+    );
+    assert!(nested.outcomes.iter().all(|outcome| !matches!(
+        outcome,
+        crate::engine::runtime::executor::RuleOutcome::BuffActInfoMarker(_)
+    )));
+    let credited = cast_side_skill(&mut managers, &mut determinism, SkillExecutionMode::Cloth);
+    assert_eq!(
+        managers
+            .buff
+            .moxie_field(10, attacker_buff_uid)
+            .unwrap()
+            .sampled,
+        5
+    );
+    assert_eq!(
+        managers
+            .buff
+            .moxie_field(-1, defender_buff_uid)
+            .unwrap()
+            .sampled,
+        0
+    );
+    assert!(credited.outcomes.iter().any(|outcome| matches!(
+        outcome,
+        crate::engine::runtime::executor::RuleOutcome::BuffActInfoMarker(marker)
+            if marker.target_uid == 10 && marker.buff_uid == attacker_buff_uid && marker.params == [5]
+    )));
+}

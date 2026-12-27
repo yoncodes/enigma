@@ -32,6 +32,7 @@ pub enum MaterialGetApproach {
     AutoChessRankReward = 134,
     Activity197View = 138,
     SkinCoupon = 139,
+    CommandStationEventReward = 140,
     Act128MilestoneBonus = 152,
     Birthday = 153,
     ArcadeReward = 154,
@@ -76,6 +77,11 @@ mod tests {
     #[test]
     fn act239_bonus_uses_its_captured_approach() {
         assert_eq!(MaterialGetApproach::Act239Bonus.id(), 177);
+    }
+
+    #[test]
+    fn command_station_event_reward_uses_its_captured_approach() {
+        assert_eq!(MaterialGetApproach::CommandStationEventReward.id(), 140);
     }
 
     #[test]

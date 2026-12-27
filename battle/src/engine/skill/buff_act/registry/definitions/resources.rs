@@ -18,7 +18,7 @@ buff_act_definitions! {
         fallible_scoped_runtime: buff_act::assist_cooldown::rule_ops,
         supports: buff_act::assist_cooldown::supports,
         effect_route: (buff_act::effect_time::AFTER_HIT_DURATION, 0),
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(867, "ChangeAssistBossSkillCd"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(867, "ChangeAssistBossSkillCd"), &[EffectType::None as i32]));
     (885, "PowerUnobtainable") => PowerUnobtainable,
         effect_time_subscription: false, supports: |args| matches!(args, [power_id] if *power_id > 0), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(885, "PowerUnobtainable"), &[EffectType::None as i32])
@@ -32,7 +32,7 @@ buff_act_definitions! {
     (953, "BloodPoolTag") => BloodPoolTag,
         events: [EventKind::HpLost, EventKind::GaugeChanged, EventKind::DefenderReservePromoted],
         setup: [BattleStart(0), Unconditional(0), RoundStart(-1)], independent_setup: [BattleStart(0, 1), Unconditional(0, 0), RoundStart(-1, 0)],
-        publications: [EventKind::GaugeChanged => BeforePublish],
+        publications: [EventKind::HpLost => AfterEachHit, EventKind::GaugeChanged => BeforePublish],
         frame: CausingFrame,
         scoped_runtime: |context| buff_act::blood_pool::tag::rule_ops(context.managers, context.subscriber, context.event?),
         setup_handler: |context| buff_act::blood_pool::tag::setup_rule_ops(context.pool, context.managers, context.catalog, &context.subscriber.feature, context.subscriber.stage),
@@ -44,15 +44,21 @@ buff_act_definitions! {
         attack_replacement: buff_act::attr_only_cal_damage_replace_attr_ad_creator::additional_damage_attack_replacement, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"), &[EffectType::None as i32]));
     (1007, "AttrOnlyCalDamageReplaceAttr") => AttrOnlyCalDamageReplaceAttr,
         attack_replacement: buff_act::attr_only_cal_damage_replace_attr_ad_creator::skill_attack_replacement, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1007, "AttrOnlyCalDamageReplaceAttr"), &[EffectType::None as i32]));
-    (1009, "BloodValueUseSkill") => BloodValueUseSkill, event: EventKind::GaugeChanged,
+    (1009, "BloodValueUseSkill") => BloodValueUseSkill,
+        event: EventKind::GaugeChanged,
+        transactions: [EventKind::AllyAction],
+        setup: [RoundStart(-2)],
+        timings: [EventKind::AllyAction => AfterAction],
         runtime: |context| buff_act::blood_pool::value_use_skill::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        transaction: buff_act::blood_pool::value_use_skill::action_rule_ops,
+        setup_handler: |context| buff_act::blood_pool::value_use_skill::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.key),
         supports: buff_act::blood_pool::value_use_skill::supports, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1009, "BloodValueUseSkill"), &[EffectType::None as i32]));
     (1010, "DyingHealDisperse1") => DyingHealDisperse1,
         runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports_dying_heal, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1010, "DyingHealDisperse1"), &[EffectType::None as i32]));
     (1011, "CureUpByLostHp") => CureUpByLostHp,
         supports: |args| matches!(args, [base, per_step, max_steps, step_size] if *base >= 0 && *per_step >= 0 && *max_steps >= 0 && *step_size > 0),
-        state_consumer: true, healing_taken: buff_act::registry::HealingTaken::Sum(buff_act::cure_up_by_lost_hp::healing_taken),
+        state_consumer: true, healing_taken: buff_act::registry::HealingTaken::MultiplierSum(buff_act::cure_up_by_lost_hp::healing_taken),
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1011, "CureUpByLostHp"), &[EffectType::Cureupbylosthp as i32]));
     (1019, "LostHpCountAddBuff") => LostHpCountAddBuff,
         events: [EventKind::HpLost],
@@ -87,12 +93,13 @@ buff_act_definitions! {
     (1025, "LifeAttackFixRate") => LifeAttackFixRate,
         effect_time_subscription: false,
         supports: buff_act::life_attack_fix_rate::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1025, "LifeAttackFixRate"), &[EffectType::None as i32]));
-    (1026, "CreateMaxHpAdditionalDamageAndRemove") => CreateMaxHpAdditionalDamageAndRemove, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1026, "CreateMaxHpAdditionalDamageAndRemove"), &[EffectType::None as i32]));
+    (1026, "CreateMaxHpAdditionalDamageAndRemove") => CreateMaxHpAdditionalDamageAndRemove, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(1026, "CreateMaxHpAdditionalDamageAndRemove"), &[EffectType::None as i32], &[EffectType::None as i32], &[]));
     (1027, "AddBuffByChargingTimes") => AddBuffByChargingTimes,
         runtime: |context| Some(buff_act::add_buff_by_charging_times::rule_ops(context.managers, context.pool, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1027, "AddBuffByChargingTimes"), &[EffectType::None as i32]));
     (1028, "RealDamageKill") => RealDamageKill, event: buff_act::real_damage_kill::EVENT,
-        runtime: |context| buff_act::real_damage_kill::rule_ops(context.managers, context.pool, context.subscriber),
+        timing: AfterHitObservers,
+        scoped_runtime: |context| buff_act::real_damage_kill::scoped_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: buff_act::real_damage_kill::supports, initial_state: SourceAttackThreshold,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1028, "RealDamageKill"), &[]));
     (1148, "HurtToProgress") => HurtToProgress,
@@ -115,9 +122,10 @@ buff_act_definitions! {
             &[EffectType::None as i32],
         ).without_initial_state_marker());
     (1158, "HedoneHurtCounter") => HedoneHurtCounter, effect_time_subscription: false,
-        events: [EventKind::TargetAttacked, EventKind::RoundEndAfterFinalSettlement],
-        setup: [EnterBattleStatic(0)],
-        side_subscriber_setup: [EnterBattleStatic(0)],
+        events: [EventKind::TargetAttacked],
+        setup: [EnterBattleStatic(0), AfterRoundStart(1)],
+        side_subscriber_setup: [EnterBattleStatic(0), AfterRoundStart(1)],
+        publication: BeforePublish,
         fallible_scoped_runtime: buff_act::hedone_hurt_counter::scoped_rule_ops,
         setup_handler: |context| buff_act::hedone_hurt_counter::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: buff_act::hedone_hurt_counter::supports,
@@ -138,7 +146,7 @@ buff_act_definitions! {
         ));
     (1160, "HedoneFixAttr") => HedoneFixAttr, effect_time_subscription: false,
         supports: buff_act::hedone_fix_attr::supports, state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1160, "HedoneFixAttr"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1160, "HedoneFixAttr"), &[EffectType::None as i32]));
     (1029, "AddAttrByOtherBuffLayer") => AddAttrByOtherBuffLayer,
         effect_time_subscription: false,
         supports: buff_act::add_attr_by_other_buff_layer::supports, state_consumer: true,

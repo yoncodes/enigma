@@ -106,7 +106,7 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     if let BattleEvent::SkillEffectsPrepared(action) = event
         && !managers.buff.observes(EventKind::SkillEffectsPrepared)
     {
-        if publication_phase != Some(PublicationPhase::BeforePublish)
+        if publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish)
             && matches!(lane, None | Some(ReactionLane::Skills))
             && owner_uids.is_none_or(|owners| owners.contains(&action.source_uid))
         {
@@ -260,6 +260,8 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
     )?;
     let runs_before =
         publication_phase.is_none_or(|phase| phase == PublicationPhase::BeforePublish);
+    let runs_per_hit =
+        publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterEachHit);
     let runs_after = publication_phase.is_none_or(|phase| phase == PublicationPhase::AfterPublish);
     if runs_before {
         reactions.before_publish.extend(queued_selected_timing(
@@ -269,6 +271,17 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             determinism,
             &plan,
             (PublicationPhase::BeforePublish, ReactionTiming::Immediate),
+            multiplicity.as_deref_mut(),
+        )?);
+    }
+    if runs_per_hit {
+        reactions.after_publish.extend(queued_selected_timing(
+            pool,
+            managers,
+            catalog,
+            determinism,
+            &plan,
+            (PublicationPhase::AfterEachHit, ReactionTiming::Immediate),
             multiplicity.as_deref_mut(),
         )?);
     }
@@ -313,6 +326,34 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
                 caster_frame: None,
             });
         }
+        if runs_after {
+            for settlement in
+                crate::engine::skill::buff_act::bullet::counted_attack_charge_settlements(
+                    managers, action,
+                )
+            {
+                reactions.after_publish.push(QueuedOp {
+                    op: RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
+                        settlement.command,
+                    )),
+                    trigger: SkillOpTrigger::Event(event.clone()),
+                    skill_execution: None,
+                    frame_path: None,
+                    parent_path: parent_path.map(|path| path.to_vec()),
+                    frame_group: None,
+                    independent_parent_group: None,
+                    frame_owner: Some(FrameOwner::BuffAct {
+                        owner_uid: settlement.owner_uid,
+                        source_uid: settlement.source_uid,
+                        buff_uid: settlement.buff_uid,
+                        buff_id: settlement.buff_id,
+                        key: settlement.key,
+                    }),
+                    subscriber: None,
+                    caster_frame: None,
+                });
+            }
+        }
     }
     if runs_after {
         let mut selected = queued_selected_timing(
@@ -330,6 +371,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
             None
         };
         reactions.after_publish.extend(selected);
+        if lane.is_none()
+            && let BattleEvent::SkillAction(action) = event
+            && action.phase == crate::engine::skill::action::SkillPhase::HitPassives
+        {
+            order_owner_action_charge_settlements(&mut reactions.after_publish, action.source_uid);
+        }
         if let Some(settlement) = settlement {
             reactions.after_publish.push(settlement);
         }
@@ -372,9 +419,11 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         };
         for publication in [
             PublicationPhase::BeforePublish,
+            PublicationPhase::AfterEachHit,
             PublicationPhase::AfterPublish,
         ] {
             if (publication == PublicationPhase::BeforePublish && !runs_before)
+                || (publication == PublicationPhase::AfterEachHit && !runs_per_hit)
                 || (publication == PublicationPhase::AfterPublish && !runs_after)
             {
                 continue;
@@ -391,7 +440,16 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     if lane.is_none() {
-        let duration_advances = crate::engine::manager::buff::BuffDurationAdvance::for_event(event);
+        let duration_advances = match event {
+            BattleEvent::AllyAction(action) => {
+                let owner_uids = pool
+                    .team_type(action.source_uid)
+                    .map(|team| pool.team_uids(team))
+                    .unwrap_or_else(|| vec![action.source_uid]);
+                crate::engine::manager::buff::BuffDurationAdvance::for_ally_action(owner_uids)
+            }
+            _ => crate::engine::manager::buff::BuffDurationAdvance::for_event(event),
+        };
         reactions
             .after_publish
             .extend(duration_advances.into_iter().map(|advance| QueuedOp {
@@ -511,15 +569,16 @@ fn queued_selected_timing(
             }
         }
     }
+    let reaction_frame = ReactionFrame {
+        reentry_skill: reentry_skill.filter(|_| !matches!(event, BattleEvent::AllyAction(_))),
+        ..frame
+    };
     let mut queued = queued_reactions(
         pool,
         catalog,
         dispatched,
-        ReactionFrame {
-            reentry_skill: reentry_skill.filter(|_| !matches!(event, BattleEvent::AllyAction(_))),
-            ..frame
-        },
-        reaction_scope,
+        reaction_frame,
+        reaction_scope.clone(),
     )?;
     if matches!(lane, None | Some(ReactionLane::Skills))
         && publication == PublicationPhase::BeforePublish
@@ -599,4 +658,56 @@ pub(in crate::engine::runtime::drain) fn terminal_owner_scope(
         (Some(requested), None) => Some(requested.to_vec()),
         (None, None) => None,
     }
+}
+
+fn order_owner_action_charge_settlements(ops: &mut Vec<QueuedOp>, source_uid: i64) {
+    use crate::engine::{
+        manager::buff::BuffCommand,
+        skill::rule::output::{BattleCommand, RuleOp},
+    };
+
+    let mut slots = Vec::new();
+    for (index, queued) in ops.iter().enumerate() {
+        let Some(FrameOwner::BuffAct {
+            owner_uid,
+            buff_uid,
+            ..
+        }) = queued.frame_owner
+        else {
+            continue;
+        };
+        if owner_uid == source_uid
+            && matches!(
+                queued.op,
+                RuleOp::Command(BattleCommand::Buff(
+                    BuffCommand::ConsumeCount(_)
+                        | BuffCommand::ConsumeAttackCharge(_)
+                        | BuffCommand::ExpireAction(_)
+                ))
+            )
+        {
+            slots.push((index, buff_uid));
+        }
+    }
+    if slots.len() <= 1 {
+        return;
+    }
+    let mut staged = std::mem::take(ops)
+        .into_iter()
+        .map(Some)
+        .collect::<Vec<_>>();
+    let mut ordered = slots
+        .iter()
+        .map(|&(index, buff_uid)| {
+            (
+                buff_uid,
+                staged[index].take().expect("matched slot index is unique"),
+            )
+        })
+        .collect::<Vec<_>>();
+    ordered.sort_by_key(|(buff_uid, _)| *buff_uid);
+    for ((index, _), (_, queued)) in slots.into_iter().zip(ordered) {
+        staged[index] = Some(queued);
+    }
+    *ops = staged.into_iter().flatten().collect();
 }

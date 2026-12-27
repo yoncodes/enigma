@@ -67,6 +67,12 @@ pub fn holder_rule_ops(
     let BattleEvent::SkillAction(action) = event else {
         return Some(Vec::new());
     };
+    if matches!(
+        crate::engine::skill::condition::extra::skill_kind_from_is_extra(action.extra_skill_kind),
+        Some(ExtraSkillKind::FollowUp | ExtraSkillKind::Riposte)
+    ) {
+        return Some(Vec::new());
+    }
     let owner_team = pool.source_is_attacker(subscriber.owner_uid);
     let consumed_buff = holder_consumed_buff(&subscriber.args);
     let ally_was_attacked = action

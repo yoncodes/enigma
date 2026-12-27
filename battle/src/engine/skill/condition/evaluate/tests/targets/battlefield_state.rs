@@ -36,6 +36,46 @@ fn source_life_less_uses_a_strict_hp_percentage_threshold() {
 }
 
 #[test]
+fn hp_permille_uses_exact_ratio_without_integer_truncation() {
+    init_config();
+    let life_more = exact_condition(2301, "LifeMore", &["900"]);
+    let life_less = exact_condition(1201, "LifeLess", &["900"]);
+    let eval = |condition: &ParsedCondition, current_hp, max_hp| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(current_hp),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(max_hp),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        condition_matches(
+            condition,
+            10,
+            &[10],
+            Some(&managers),
+            &TargetPool::from_fight(&fight),
+            TargetContext::default(),
+        )
+    };
+
+    assert!(eval(&life_more, 8_243, 9_158));
+    assert!(eval(&life_more, 8_860, 9_844));
+    assert!(eval(&life_more, 8_280, 9_199));
+    assert!(!eval(&life_more, 8_242, 9_158));
+    assert!(eval(&life_less, 8_242, 9_158));
+    assert!(!eval(&life_less, 8_243, 9_158));
+}
+
+#[test]
 fn added_magic_circle_matches_its_configured_id() {
     init_config();
     let pool = TargetPool::default();

@@ -1,4 +1,8 @@
 use crate::{error::AppError, net::context::ConnectionContext};
+use database::{
+    db::game::achievements::{self, AchievementSnapshotScope},
+    models::game::achievements::Achievement,
+};
 use logic::task::{TaskEvent, TaskType, UserTask};
 use sonettobuf::{CmdId, RedDotGroup, RedDotInfo, UpdateAchievementPush, UpdateTaskPush};
 use std::{collections::BTreeMap, future::Future, pin::Pin};
@@ -37,6 +41,7 @@ pub async fn notify_tasks(
 enum TaskPushFamily {
     ActBp(i32),
     Activity220(i32),
+    Activity229,
     VersionActivity,
     BattlePass,
     Other,
@@ -48,6 +53,7 @@ fn task_push_groups(tasks: Vec<UserTask>) -> Vec<(TaskPushFamily, Vec<UserTask>)
         let family = match TaskType::from_id(task.type_id) {
             Some(TaskType::ActBp) => TaskPushFamily::ActBp(task.activity_id),
             Some(TaskType::Activity220) => TaskPushFamily::Activity220(task.activity_id),
+            Some(TaskType::Activity229) => TaskPushFamily::Activity229,
             Some(TaskType::VersionActivity) => TaskPushFamily::VersionActivity,
             Some(TaskType::BattlePass) => TaskPushFamily::BattlePass,
             _ => TaskPushFamily::Other,
@@ -76,6 +82,9 @@ fn notify_task_family_red_dots<'a>(
                     .act220_group(ctx.state.db, activity_id)
                     .await?,
             ],
+            TaskPushFamily::Activity229 => {
+                vec![ctx.player()?.red_dot.act229_group(ctx.state.db).await?]
+            }
             TaskPushFamily::VersionActivity => {
                 let red_dot = ctx
                     .player()?
@@ -135,6 +144,60 @@ pub async fn notify_task_red_dots(
     Ok(())
 }
 
+pub async fn notify_achievements(
+    ctx: &mut ConnectionContext,
+    player_id: i64,
+    updated: Vec<Achievement>,
+) -> Result<(), AppError> {
+    if updated.is_empty() {
+        return Ok(());
+    }
+
+    ctx.player_mut()?.collection.track_updates(&updated);
+    let any_visible_finish = updated.iter().any(|achievement| {
+        achievement.has_finish
+            && !achievements::is_hidden_achievement_task(achievement.achievement_id)
+    });
+
+    ctx.notify(
+        CmdId::UpdateAchievementPushCmd,
+        UpdateAchievementPush {
+            infos: updated.into_iter().map(Into::into).collect(),
+        },
+    )
+    .await?;
+
+    if any_visible_finish {
+        push::send_player_card_info_push(ctx, player_id).await?;
+        let red_dot_infos = ctx
+            .player()?
+            .red_dot
+            .infos(
+                ctx.state.db,
+                vec![crate::types::red_dot_id::RedDotId::AchievementFinish.id()],
+            )
+            .await?
+            .red_dot_infos;
+        push::send_red_dot_groups(ctx, red_dot_infos).await?;
+    }
+
+    Ok(())
+}
+
+pub async fn sync_snapshot_achievements(
+    ctx: &mut ConnectionContext,
+    player_id: i64,
+    scope: AchievementSnapshotScope,
+) -> Result<(), AppError> {
+    let db = ctx.state.db;
+    let updated = ctx
+        .player_mut()?
+        .collection
+        .reconcile_live_achievements(db, scope)
+        .await?;
+    notify_achievements(ctx, player_id, updated).await
+}
+
 pub async fn notify(
     ctx: &mut ConnectionContext,
     player_id: i64,
@@ -158,15 +221,7 @@ pub async fn notify(
         ctx.notify(CmdId::Act186TaskPushCmd, push).await?;
     }
 
-    if !updated_achievements.is_empty() {
-        ctx.notify(
-            CmdId::UpdateAchievementPushCmd,
-            UpdateAchievementPush {
-                infos: updated_achievements.into_iter().map(Into::into).collect(),
-            },
-        )
-        .await?;
-    }
+    notify_achievements(ctx, player_id, updated_achievements).await?;
 
     if let Some(count) = event.hero_touch_count() {
         ctx.player()?

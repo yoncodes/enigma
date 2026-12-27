@@ -39,7 +39,7 @@ fn commands_commit_add_level_and_remove_through_one_owner() {
             origin: ORIGIN,
             owner_uid: 10,
             summoned_id: 150011,
-            operation: SummonOperation::Remove { count: 0 },
+            operation: SummonOperation::Remove { level: 0, count: 0 },
         })
         .unwrap();
     assert!(summons.get(10, 150011).is_none());
@@ -57,14 +57,128 @@ fn summon_keeps_level_until_removed() {
 }
 
 #[test]
-fn adding_an_existing_summon_updates_its_slot_without_stacking() {
+fn multi_instance_summons_track_independent_uids_levels_and_filtered_removals() {
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
     let mut summons = SummonManager::default();
-    summons.add(10, 10, 15003, 1, 1);
 
-    assert!(summons.add(10, 10, 15003, 1, 2).is_empty());
-    assert_eq!(summons.count(10, 15003, 0), 1);
-    assert_eq!(summons.count(10, 15003, 2), 1);
-    assert_eq!(summons.total(10, 0), 1);
+    let first = summons
+        .execute_command_with_catalog(
+            Some(catalog),
+            SummonCommand {
+                origin: ORIGIN,
+                owner_uid: -2,
+                summoned_id: 15001,
+                operation: SummonOperation::Add {
+                    target_uid: -2,
+                    count: 1,
+                    level: 1,
+                },
+            },
+        )
+        .unwrap();
+    assert_eq!(first.applied.len(), 1);
+    assert_eq!((first.applied[0].uid, first.applied[0].level), (2, 1));
+
+    let grow1 = summons
+        .execute_command_with_catalog(
+            Some(catalog),
+            SummonCommand {
+                origin: ORIGIN,
+                owner_uid: -2,
+                summoned_id: 15001,
+                operation: SummonOperation::AddLevel { delta: 1 },
+            },
+        )
+        .unwrap();
+    assert_eq!(grow1.applied.len(), 1);
+    assert_eq!((grow1.applied[0].uid, grow1.applied[0].level), (2, 2));
+
+    let second = summons
+        .execute_command_with_catalog(
+            Some(catalog),
+            SummonCommand {
+                origin: ORIGIN,
+                owner_uid: -2,
+                summoned_id: 15001,
+                operation: SummonOperation::Add {
+                    target_uid: -2,
+                    count: 1,
+                    level: 1,
+                },
+            },
+        )
+        .unwrap();
+    assert_eq!(second.applied.len(), 1);
+    assert_eq!((second.applied[0].uid, second.applied[0].level), (3, 1));
+
+    let capped = summons
+        .execute_command_with_catalog(
+            Some(catalog),
+            SummonCommand {
+                origin: ORIGIN,
+                owner_uid: -2,
+                summoned_id: 15001,
+                operation: SummonOperation::Add {
+                    target_uid: -2,
+                    count: 1,
+                    level: 1,
+                },
+            },
+        )
+        .unwrap();
+    assert!(capped.applied.is_empty());
+    assert_eq!(summons.count(-2, 15001, 0), 2);
+
+    for _ in 0..2 {
+        summons
+            .execute_command_with_catalog(
+                Some(catalog),
+                SummonCommand {
+                    origin: ORIGIN,
+                    owner_uid: -2,
+                    summoned_id: 15001,
+                    operation: SummonOperation::AddLevel { delta: 1 },
+                },
+            )
+            .unwrap();
+    }
+    assert_eq!(summons.count(-2, 15001, 4), 1);
+    assert_eq!(summons.count(-2, 15001, 3), 1);
+
+    let removed = summons
+        .execute_command_with_catalog(
+            Some(catalog),
+            SummonCommand {
+                origin: ORIGIN,
+                owner_uid: -2,
+                summoned_id: 15001,
+                operation: SummonOperation::Remove { level: 4, count: 1 },
+            },
+        )
+        .unwrap();
+    assert_eq!(removed.applied.len(), 1);
+    assert_eq!((removed.applied[0].uid, removed.applied[0].level), (2, 4));
+    assert_eq!(summons.count(-2, 15001, 4), 0);
+    assert_eq!(summons.count(-2, 15001, 3), 1);
+
+    let third = summons
+        .execute_command_with_catalog(
+            Some(catalog),
+            SummonCommand {
+                origin: ORIGIN,
+                owner_uid: -2,
+                summoned_id: 15001,
+                operation: SummonOperation::Add {
+                    target_uid: -2,
+                    count: 1,
+                    level: 1,
+                },
+            },
+        )
+        .unwrap();
+    assert_eq!(third.applied.len(), 1);
+    assert_eq!((third.applied[0].uid, third.applied[0].level), (4, 1));
 }
 
 #[test]

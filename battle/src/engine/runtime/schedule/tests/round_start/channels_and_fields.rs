@@ -256,6 +256,256 @@ fn jiu_tipsy_casts_then_releases_its_channel() {
 }
 
 #[test]
+fn v7_defender_two_tick_cast_channel_holds_grant_round_and_releases_after_power_clear() {
+    use crate::engine::packet::timeline::project_wire_fixture;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let entity = |uid, team_type, model_id, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        current_hp: Some(10_000),
+        team_type: Some(team_type),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 3114, Vec::new(), Vec::new())],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            device_area: Some(Default::default()),
+            entitys: vec![entity(
+                -5,
+                2,
+                117371020,
+                vec![117371041],
+                vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(117371051),
+                    from_uid: Some(-5),
+                    ..Default::default()
+                }],
+            )],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let grant_round = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                defender_start_round: Some(2),
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+    let grant_steps = project_wire_fixture(&grant_round.frames, FightVersion::V7).unwrap();
+    let channel_uid = managers
+        .buff
+        .active_for(-5)
+        .find(|buff| buff.buff_id == Some(117371041))
+        .and_then(|buff| buff.uid)
+        .expect("grant round adds 117371041 channel buff");
+    assert!(managers.buff.has_buff_id(-5, 117371081));
+    assert!(managers.buff.has_buff_id(-5, 117371082));
+    assert_eq!(managers.buff.act_value(channel_uid, 731), 1);
+    assert_eq!(managers.hp.current(10), 10_000);
+    assert!(!grant_steps.iter().any(|step| {
+        step.act_effect.iter().any(|effect| {
+            effect.fight_step.as_ref().and_then(|child| child.act_id) == Some(117371041)
+        })
+    }));
+
+    let release_round = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 3,
+                defender_start_round: Some(3),
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+    let release_steps = project_wire_fixture(&release_round.frames, FightVersion::V7).unwrap();
+    let re_added_buffs = release_steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .flat_map(|group| &group.act_effect)
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .filter(|skill| skill.act_id == Some(117371041))
+        .flat_map(|skill| &skill.act_effect)
+        .filter(|effect| effect.effect_type == Some(EffectType::Buffadd as i32))
+        .filter_map(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id))
+        .collect::<Vec<_>>();
+    assert_eq!(re_added_buffs, [117371081, 117371082]);
+    let power_clear_at = release_steps
+        .iter()
+        .position(|step| {
+            step.act_effect
+                .iter()
+                .any(|effect| effect.effect_type == Some(EffectType::Devicepowerclear as i32))
+        })
+        .expect("defender action phase emits DEVICEPOWERCLEAR");
+    let channel_release_at = release_steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.fight_step.as_ref().and_then(|child| child.act_id) == Some(117371041)
+            })
+        })
+        .expect("second round releases the 731 channel in its own step");
+    assert!(power_clear_at < channel_release_at);
+    assert!(!managers.buff.has_buff_id(-5, 117371041));
+    assert_eq!(managers.buff.act_value(channel_uid, 731), 0);
+    assert!(managers.hp.current(10) < 10_000);
+}
+
+#[test]
+fn v7_attacker_cast_channel_releases_after_power_clear_and_stage_104_sync() {
+    use crate::engine::packet::timeline::project_wire_fixture;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    init_config();
+    let entity = |uid, team_type, model_id, current_hp, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        current_hp: Some(current_hp),
+        team_type: Some(team_type),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            device_area: Some(Default::default()),
+            entitys: vec![entity(
+                10,
+                1,
+                3083,
+                10_000,
+                vec![30830161],
+                vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30830131),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(30830111),
+                        from_uid: Some(10),
+                        count: Some(3),
+                        ..Default::default()
+                    },
+                ],
+            )],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, 1000, 5_000, Vec::new(), Vec::new()),
+                entity(-2, 2, 1001, 9_000, Vec::new(), Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let (round, _) = run_round_start_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        1,
+    )
+    .unwrap();
+    let steps = project_wire_fixture(&round.frames, FightVersion::V7).unwrap();
+
+    let power_clear_at = steps
+        .iter()
+        .position(|step| {
+            step.act_effect
+                .iter()
+                .any(|effect| effect.effect_type == Some(EffectType::Devicepowerclear as i32))
+        })
+        .expect("attacker round start emits DEVICEPOWERCLEAR");
+    let sync_104_at = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.fight_step.as_ref().is_some_and(|group| {
+                    group.act_effect.iter().any(|nested| {
+                        nested.fight_step.as_ref().and_then(|skill| skill.act_id) == Some(30830161)
+                    })
+                })
+            })
+        })
+        .expect("stage 104 sync runs 30830161");
+    let channel_release_at = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.fight_step.as_ref().and_then(|child| child.act_id) == Some(30830131)
+            })
+        })
+        .expect("channel resolution releases 30830131 in its own step");
+
+    assert!(power_clear_at < sync_104_at);
+    assert!(sync_104_at < channel_release_at);
+    assert!(!managers.buff.has_buff_id(10, 30830131));
+    assert!(managers.hp.current(-1) < 5_000);
+    assert_eq!(managers.hp.current(-2), 9_000);
+}
+
+#[test]
 fn voiceless_switches_afflatus_weakness_after_recovery() {
     init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
@@ -387,6 +637,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
             resolved_heal: None,
             redirected: None,
             injury_bank: Vec::new(),
+            pending_leech: None,
             changes: HpChanges {
                 origin: CommandOrigin { domain, key },
                 source_uid: 10,
@@ -395,6 +646,7 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                 publishes_hit: true,
                 damage: None,
                 fake_hp_consumed: None,
+                team_shared_shield_present: false,
                 team_shared_shield_absorbed: None,
                 team_shared_shield_removed: None,
                 shield_broken: None,
@@ -427,6 +679,8 @@ fn round_start_capacity_uses_only_exact_raspberry_loss_instances() {
                     assassinate: false,
                     effect_type: 0,
                     display_amount: None,
+                    hurt_merge_flag: 0,
+                    deadly_poison: None,
                 }),
                 requested_loss: None,
                 toughness: None,
@@ -538,6 +792,119 @@ fn defender_round_start_expires_the_previous_status_before_alternating_setup() {
         .collect::<Vec<_>>();
     assert_eq!(active.len(), 1);
     assert_eq!(active[0].from_uid, Some(-2));
+}
+
+#[test]
+fn v7_defender_round_start_runs_45104_after_power_clear_in_standalone_frame() {
+    init_config();
+    let entity = |uid, model_id, passive_skill, buffs| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(2),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        passive_skill,
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(crate::engine::fight::versions::FightVersion::V7.as_i32()),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    -2,
+                    900016101,
+                    vec![811453],
+                    vec![BuffInfo {
+                        uid: Some(1076),
+                        buff_id: Some(2112021),
+                        from_uid: Some(-2),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                ),
+                entity(-3, 900016102, Vec::new(), Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let round1_defender = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 2,
+                defender_start_round: Some(1),
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_buff_id(-2, 2112021));
+    assert!(managers.buff.has_buff_id(-3, 2112021));
+    let action_phase_idx = round1_defender
+        .frames
+        .iter()
+        .position(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::RoundPhase(RoundPhase::ActionPhaseStart { team: 2 })
+            )
+        })
+        .expect("defender action phase start frame");
+    let setup_side_idx = round1_defender
+        .frames
+        .iter()
+        .position(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::SetupSide(crate::engine::runtime::record::SetupSide::Defender)
+            )
+        })
+        .expect("standalone post-duration defender SetupSide frame for 45104");
+    assert!(
+        action_phase_idx < setup_side_idx,
+        "45104 defender setup must run in a standalone frame after ActionPhaseStart"
+    );
+
+    let round2_defender = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 3,
+                defender_start_round: Some(2),
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+
+    assert!(managers.buff.has_buff_id(-2, 2112021));
+    assert!(!managers.buff.has_buff_id(-3, 2112021));
+    assert!(round2_defender.frames.iter().any(|frame| matches!(
+        frame.owner,
+        FrameOwner::SetupSide(crate::engine::runtime::record::SetupSide::Defender)
+    )));
 }
 
 #[test]

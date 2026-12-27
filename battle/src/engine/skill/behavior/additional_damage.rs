@@ -45,9 +45,15 @@ impl BehaviorHandler for Handler {
         {
             return None;
         }
+        let bound_buff = context
+            .managers
+            .buff
+            .buff_id_amount(context.source_uid, *buff_id)
+            == 0;
         let modifier = AdditionalDamageModifier {
             origin: super::command_origin(behavior)?,
             buff_id: *buff_id,
+            bound_buff,
         };
         context.modifiers.additional_damage.push(modifier);
         Some(vec![RuleOp::Command(BattleCommand::Buff(

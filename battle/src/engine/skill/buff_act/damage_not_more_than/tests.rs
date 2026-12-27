@@ -38,6 +38,7 @@ fn hit(target_uid: i64) -> BattleEvent {
         amount: 100,
         resolved_damage: 100,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
         typed_attack: None,

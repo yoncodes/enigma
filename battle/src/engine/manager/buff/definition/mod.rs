@@ -246,6 +246,11 @@ impl BuffDefinition {
         &self.exclude_status_ids
     }
 
+    pub(in crate::engine::manager::buff) fn is_pure_exclusion_carrier(&self) -> bool {
+        !self.has_features
+            && (!self.exclude_type_ids.is_empty() || !self.exclude_status_ids.is_empty())
+    }
+
     pub(super) fn features(&self) -> &[ResolvedBuffFeature] {
         &self.features
     }
@@ -316,7 +321,8 @@ impl BuffDefinition {
         self.features
             .iter()
             .filter(|feature| {
-                !mutates_max_hp(feature)
+                !(mutates_max_hp(feature)
+                    || self.is_layer_type() && feature.kind == Some(BuffActKind::Dot))
                     && (!transaction_owns_marker(feature, transaction_event)
                         || (command_owns_attribute_markers
                             && feature.kind == Some(BuffActKind::Attr)))
@@ -327,11 +333,12 @@ impl BuffDefinition {
 
     pub(super) fn command_owns_attribute_refresh_markers(&self) -> bool {
         self.has_initial_state_refresh_projection()
-            || (self
-                .features
-                .iter()
-                .any(|feature| feature.kind == Some(BuffActKind::RealHarmFix))
-                && !self.features.iter().any(mutates_max_hp))
+            || (self.features.iter().any(|feature| {
+                matches!(
+                    feature.kind,
+                    Some(BuffActKind::RealHarmFix | BuffActKind::RealHurtFix)
+                )
+            }) && !self.features.iter().any(mutates_max_hp))
     }
 
     fn has_initial_state_refresh_projection(&self) -> bool {
@@ -415,23 +422,34 @@ impl BuffDefinition {
         before_params: Option<&str>,
         after_params: Option<&str>,
     ) -> i32 {
-        if effect_type != sonettobuf::effect_type_enum::EffectType::Expointoverflowbank as i32
-            || !self.features.iter().any(|feature| {
-                feature.kind
-                    == Some(
-                        crate::engine::skill::buff_act::registry::BuffActKind::ExPointOverflowBank,
-                    )
-            })
+        use crate::engine::skill::buff_act::registry::BuffActKind;
+
+        if effect_type == sonettobuf::effect_type_enum::EffectType::Expointoverflowbank as i32
+            && self
+                .features
+                .iter()
+                .any(|feature| feature.kind == Some(BuffActKind::ExPointOverflowBank))
         {
-            return 0;
+            let state = |params: Option<&str>| {
+                params
+                    .and_then(|raw| raw.rsplit('#').next())
+                    .and_then(|value| value.parse::<i32>().ok())
+                    .unwrap_or_default()
+            };
+            return state(after_params) - state(before_params);
         }
-        let state = |params: Option<&str>| {
-            params
-                .and_then(|raw| raw.rsplit('#').next())
+        if effect_type == sonettobuf::effect_type_enum::EffectType::Storageinjury as i32
+            && self
+                .features
+                .iter()
+                .any(|feature| feature.kind == Some(BuffActKind::InjuryBank))
+        {
+            return after_params
+                .and_then(|raw| raw.split('#').nth(1))
                 .and_then(|value| value.parse::<i32>().ok())
-                .unwrap_or_default()
-        };
-        state(after_params) - state(before_params)
+                .unwrap_or_default();
+        }
+        0
     }
 
     pub(super) fn fanout_wire_markers(
@@ -510,6 +528,17 @@ impl BuffDefinition {
                         )?,
                         String::new(),
                         team_type,
+                    ),
+                    BuffActInitialStateRule::BattleSelection => (
+                        feature
+                            .values
+                            .get(1..)?
+                            .iter()
+                            .copied()
+                            .chain(std::iter::once(0))
+                            .collect(),
+                        String::new(),
+                        0,
                     ),
                     BuffActInitialStateRule::ButterflyAllowedSkillKinds => (
                         feature.values.get(3..)?.to_vec(),
@@ -761,6 +790,7 @@ impl BuffDefinition {
 
     pub(super) fn reserves_child_before_reapply(&self) -> bool {
         self.count > 0
+            && self.has_include_type(BuffIncludeType::ReplaceExisting)
             && self
                 .features
                 .iter()
@@ -839,7 +869,9 @@ impl BuffDefinition {
             || (before_layer != Some(1)
                 && !self.is_no_show
                 && self.cannot_remove
-                && self.has_include_type(BuffIncludeType::Stacked))
+                && (self.has_include_type(BuffIncludeType::Stacked)
+                    || (self.has_include_type(BuffIncludeType::TimedIndependentStacks)
+                        && self.duration == 0)))
     }
 
     pub(super) fn uses_typed_count(&self) -> bool {
@@ -904,6 +936,7 @@ impl BuffDefinition {
         if self.is_no_show
             && self.duration == 1
             && self.replaces_existing_copy()
+            && !self.reapplies_as_new()
             && self.features.iter().any(|feature| {
                 feature.kind
                     == Some(crate::engine::skill::buff_act::registry::BuffActKind::EmitterNumChange)
@@ -979,11 +1012,14 @@ impl BuffDefinition {
             || self.capped_separate_copy_limit().is_some()
             || self.reapplies_consumable_charge()
             || (!self.uses_stack_layer()
-                && !self.is_no_show
-                && self.duration > 0
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
-                && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy))
+                && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
+                && (((!self.is_no_show || self.has_include_type(BuffIncludeType::ReapplyReserve))
+                    && self.duration > 0)
+                    || (self.has_include_type(BuffIncludeType::ReapplyReserve)
+                        && (!self.exclude_type_ids.is_empty()
+                            || !self.exclude_status_ids.is_empty()))))
     }
 
     pub(super) fn replaces_timed_rank(&self) -> bool {
@@ -1000,6 +1036,15 @@ impl BuffDefinition {
 
     pub(super) fn stacks_as_copies(&self) -> bool {
         self.has_include_type(BuffIncludeType::Stacked14)
+    }
+
+    pub(super) fn expands_reapply_reserve_as_copies(&self) -> bool {
+        !self.uses_stack_layer()
+            && self.duration > 0
+            && self.count == 0
+            && self.has_include_type(BuffIncludeType::ReapplyReserve)
+            && !self.has_include_type(BuffIncludeType::ReplaceExisting)
+            && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
     }
 
     pub(super) fn repeats_as_individual_grants(&self) -> bool {
@@ -1084,6 +1129,17 @@ impl BuffDefinition {
             && !self.blocks_type(self.effective_type_id())
     }
 
+    pub(super) fn retains_existing_timed_hidden_counter(&self) -> bool {
+        self.status == BuffStatus::Counter
+            && self.is_no_show
+            && self.duration > 0
+            && self.count == 0
+            && self.include_entries.is_empty()
+            && self.stack_transition().is_none()
+            && !self.blocks_status_id(self.status_id)
+            && !self.blocks_type(self.effective_type_id())
+    }
+
     pub(super) fn retains_existing_permanent_buff(&self) -> bool {
         // A self-excluding buff deletes its own copy on grant, so keeping would drop it.
         self.duration == 0
@@ -1114,10 +1170,16 @@ impl BuffDefinition {
                 .all(|feature| self.features.contains(feature))
             && incoming.features.iter().any(|feature| {
                 feature.kind == Some(BuffActKind::AddPassiveSkills)
-                    && feature.values.get(1).is_some_and(|skill_id| {
-                        self.features.iter().any(|resident| {
-                            resident.kind == Some(BuffActKind::AddPassiveSkills)
-                                && resident.values.get(1) == Some(skill_id)
+                    && feature.arguments_supported
+                    && feature.values.get(1..).is_some_and(|incoming_skills| {
+                        incoming_skills.iter().any(|skill_id| {
+                            self.features.iter().any(|resident| {
+                                resident.kind == Some(BuffActKind::AddPassiveSkills)
+                                    && resident.arguments_supported
+                                    && resident.values.get(1..).is_some_and(|resident_skills| {
+                                        resident_skills.contains(skill_id)
+                                    })
+                            })
                         })
                     })
             })

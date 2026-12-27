@@ -3,7 +3,10 @@ use rand::{SeedableRng, rngs::StdRng};
 use sonettobuf::{CardInfo, Fight};
 
 use crate::engine::manager::card::{
-    ai::{generate_ai_deck, generated_ai_action_count, resolve_configured_targets_with_rng},
+    ai::{
+        generate_ai_deck_with_enemy_floor, generated_ai_action_count_with_enemy_floor,
+        resolve_configured_targets_with_rng,
+    },
     draw::{draw_guaranteed_by_uid, same_card},
     pool::{
         active_enemy_entities, active_player_uids, card_for, normal_player_candidate_pool_with,
@@ -11,7 +14,7 @@ use crate::engine::manager::card::{
 };
 
 const CARDS_PER_HERO: i32 = 16;
-const MAX_NORMAL_HAND_SIZE: usize = 8;
+pub(super) const MAX_NORMAL_HAND_SIZE: usize = 8;
 
 pub fn deck_size(fight: &Fight) -> i32 {
     let normal_uids =
@@ -228,6 +231,7 @@ pub fn start_decks_from_fight(
             ex_point,
             eureka,
             extra_actions: extra_ai_actions,
+            enemy_count_floor: 0,
             prepared: &[],
         },
         seed_value,
@@ -287,6 +291,7 @@ pub(crate) fn configured_start_decks(
             ex_point: &managers.ex_point,
             eureka: &managers.eureka,
             extra_actions: extra_ai_actions,
+            enemy_count_floor: managers.card.next_round_defender_action_floor(),
             prepared: &prepared,
         },
         seed_value,
@@ -313,10 +318,32 @@ pub(crate) fn configured_start_decks(
     Ok(decks)
 }
 
+pub(crate) fn configured_next_round_ai_deck(
+    fight: &Fight,
+    managers: &crate::engine::manager::BattleManagers,
+    skill_catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    determinism: &crate::engine::runtime::determinism::RoundDeterminism,
+    extra_ai_actions: i32,
+    seed_value: i32,
+    captured: Option<Vec<CardInfo>>,
+) -> Result<Vec<CardInfo>, String> {
+    Ok(configured_start_decks(
+        fight,
+        managers,
+        skill_catalog,
+        determinism,
+        extra_ai_actions,
+        seed_value,
+        captured.map(CapturedDeckSeed::NextAi),
+    )?
+    .ai)
+}
+
 struct AiDeckSetup<'a> {
     ex_point: &'a crate::engine::manager::ex_point::ExPointManager,
     eureka: &'a crate::engine::manager::eureka::EurekaManager,
     extra_actions: i32,
+    enemy_count_floor: usize,
     prepared: &'a [CardInfo],
 }
 
@@ -332,6 +359,7 @@ fn start_decks_from(
         ex_point,
         eureka,
         extra_actions: extra_ai_actions,
+        enemy_count_floor,
         prepared,
     } = ai_setup;
     let required_uids = active_player_uids(fight);
@@ -355,8 +383,13 @@ fn start_decks_from(
         };
         let mut captured_candidates = player_candidates(false);
         captured_candidates.extend(player_candidates(true));
-        let expected_ai_count =
-            generated_ai_action_count(fight, ex_point, eureka, extra_ai_actions) + prepared.len();
+        let expected_ai_count = generated_ai_action_count_with_enemy_floor(
+            fight,
+            ex_point,
+            eureka,
+            extra_ai_actions,
+            enemy_count_floor,
+        ) + prepared.len();
         let mut ai_candidates = active_enemy_entities(fight)
             .into_iter()
             .flat_map(|entity| {
@@ -386,7 +419,14 @@ fn start_decks_from(
                 .any(|candidate| same_card(card, candidate))
         });
         ai_candidates.extend_from_slice(prepared);
-        let ai_valid = captured_ai.len() == expected_ai_count && prepared_present && ordinary_valid;
+        let ai_len = captured_ai.len();
+        let next_ai_only = captured_player.is_none();
+        let ai_count_valid = if next_ai_only {
+            ai_len <= expected_ai_count && (ai_len > 0 || expected_ai_count == 0)
+        } else {
+            ai_len == expected_ai_count
+        };
+        let ai_valid = ai_count_valid && prepared_present && ordinary_valid;
         let ai = ai_valid
             .then(|| {
                 captured_ai
@@ -439,7 +479,14 @@ fn start_decks_from(
             && player_size_valid
             && let Some(player) = player
         {
-            let mut ai = generate_ai_deck(fight, ex_point, eureka, extra_ai_actions, &mut rng);
+            let mut ai = generate_ai_deck_with_enemy_floor(
+                fight,
+                ex_point,
+                eureka,
+                extra_ai_actions,
+                enemy_count_floor,
+                &mut rng,
+            );
             ai.extend_from_slice(prepared);
             return ConfiguredStartDecks {
                 ai,
@@ -452,7 +499,14 @@ fn start_decks_from(
 
     let candidates = player_candidates(false);
     let player = draw_guaranteed_by_uid(&candidates, &required_uids, hand_size, &mut rng);
-    let mut ai = generate_ai_deck(fight, ex_point, eureka, extra_ai_actions, &mut rng);
+    let mut ai = generate_ai_deck_with_enemy_floor(
+        fight,
+        ex_point,
+        eureka,
+        extra_ai_actions,
+        enemy_count_floor,
+        &mut rng,
+    );
     ai.extend_from_slice(prepared);
     ConfiguredStartDecks {
         ai,

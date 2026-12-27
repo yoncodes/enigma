@@ -111,3 +111,89 @@ fn nested_extra_action_reduces_only_the_cooldown_marker_granted_by_the_paid_assi
         assert_eq!(managers.assist_cooldown.remaining(), remaining);
     }
 }
+
+#[test]
+fn deferred_heat_scale_use_skill_skips_stale_second_cast_below_threshold() {
+    crate::test_support::init_config();
+    let entity = |uid, team| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            attack: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                buffs: vec![BuffInfo {
+                    uid: Some(1004),
+                    buff_id: Some(31_340_005),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..entity(10, 1)
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-3, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [31_340_151], [31_340_005]);
+    let origin = CommandOrigin {
+        domain: RuleDomain::BuffAct,
+        key: DefinitionKey::new(1050, "HeatScaleUseSkill"),
+    };
+    for operation in [
+        GaugeOperation::Enable { max: Some(200) },
+        GaugeOperation::AccumulateProgress {
+            raw_amount: 150_000,
+        },
+    ] {
+        managers
+            .gauge
+            .execute_command(GaugeCommand::new(origin, lingering_glow::key(1), operation))
+            .unwrap();
+    }
+    let subscriber = crate::engine::skill::subscriber::for_active_buffs(
+        &managers,
+        crate::engine::event::kind::EventKind::AllyAction,
+    )
+    .into_iter()
+    .find(|sub| sub.buff_id == 31_340_005)
+    .expect("HeatScaleUseSkill subscriber");
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [
+            RuleOp::HeatScaleUseSkill(Box::new(subscriber.clone())),
+            RuleOp::HeatScaleUseSkill(Box::new(subscriber)),
+        ],
+    )
+    .unwrap();
+    let cast_count = result
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                BattleEvent::AllyAction(action) if action.skill_id == 31_340_151
+            )
+        })
+        .count();
+    assert_eq!(cast_count, 1);
+}

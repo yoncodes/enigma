@@ -101,6 +101,7 @@ fn conduit_activation_reactions_settle_before_ally_action_reactions() {
         ..Default::default()
     };
     let fight = Fight {
+        version: Some(7),
         attacker: Some(FightTeam {
             entitys: vec![
                 FightEntityInfo {
@@ -218,7 +219,7 @@ fn conduit_activation_reactions_settle_before_ally_action_reactions() {
         })
         .unwrap();
 
-    assert!(activated < action_completed);
+    assert!(action_completed < activated);
     assert!(!managers.buff.has_buff_id(11, 31450142));
 
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
@@ -252,21 +253,27 @@ fn conduit_activation_reactions_settle_before_ally_action_reactions() {
                 && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31450142)
         })
         .unwrap();
-    for hero_reaction in [31440141, 31450141] {
-        let position = skill
-            .act_effect
-            .iter()
-            .position(|effect| {
-                effect.fight_step.as_ref().and_then(|step| step.act_id) == Some(hero_reaction)
-            })
-            .unwrap();
-        assert!(position < mend_removed);
-    }
+    let everecho_reaction = skill
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().and_then(|step| step.act_id) == Some(31450141)
+        })
+        .unwrap();
+    let coppelia_reaction = skill
+        .act_effect
+        .iter()
+        .position(|effect| {
+            effect.fight_step.as_ref().and_then(|step| step.act_id) == Some(31440141)
+        })
+        .unwrap();
     let psychube_reaction = skill
         .act_effect
         .iter()
         .position(|effect| effect.fight_step.as_ref().and_then(|step| step.act_id) == Some(437311))
         .unwrap();
 
+    assert!(everecho_reaction < mend_removed);
     assert!(mend_removed < psychube_reaction);
+    assert!(psychube_reaction < coppelia_reaction);
 }

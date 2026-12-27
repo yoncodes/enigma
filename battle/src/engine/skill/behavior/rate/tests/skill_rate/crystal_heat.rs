@@ -2,26 +2,69 @@ use super::*;
 
 #[test]
 fn heat_scale_rate_uses_the_configured_scale_and_limit() {
-    assert_eq!(heat_scale_skill_rate(12, &[1000, 20, 9999]), 240);
-    assert_eq!(heat_scale_skill_rate(20, &[10000, 350, 9999]), 700);
+    use crate::engine::{
+        manager::gauge::{GaugeCommand, GaugeManager, GaugeOperation},
+        mechanic::lingering_glow,
+        skill::{
+            action::SkillRateAmount,
+            rule::{CommandOrigin, DefinitionKey, RuleDomain},
+        },
+    };
+
+    let key = lingering_glow::key(1);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
+    };
+    let mut gauges = GaugeManager::default();
+    gauges
+        .execute_command(GaugeCommand::new(
+            origin,
+            key,
+            GaugeOperation::Enable { max: Some(9999) },
+        ))
+        .unwrap();
+    gauges
+        .execute_command(GaugeCommand::new(
+            origin,
+            key,
+            GaugeOperation::ChangeValue { delta: 12 },
+        ))
+        .unwrap();
+    assert_eq!(
+        SkillRateAmount::gauge_scaled(key, 9999, 20, 1000).resolve(&gauges),
+        240
+    );
+    gauges
+        .execute_command(GaugeCommand::new(
+            origin,
+            key,
+            GaugeOperation::ChangeValue { delta: 8 },
+        ))
+        .unwrap();
+    assert_eq!(
+        SkillRateAmount::gauge_scaled(key, 9999, 350, 10000).resolve(&gauges),
+        700
+    );
 }
 
 #[test]
-fn caster_targeted_heat_scale_rate_applies_to_the_whole_attack() {
+fn caster_targeted_heat_scale_rate_stays_live_across_freeze_until_damage() {
     use crate::engine::{
         manager::gauge::{GaugeCommand, GaugeOperation},
         mechanic::lingering_glow,
         skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
     };
 
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
+    };
     let mut managers = BattleManagers::default();
     managers
         .gauge
         .execute_command(GaugeCommand::new(
-            CommandOrigin {
-                domain: RuleDomain::Behavior,
-                key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
-            },
+            origin,
             lingering_glow::key(1),
             GaugeOperation::Enable { max: Some(9999) },
         ))
@@ -29,10 +72,7 @@ fn caster_targeted_heat_scale_rate_applies_to_the_whole_attack() {
     managers
         .gauge
         .execute_command(GaugeCommand::new(
-            CommandOrigin {
-                domain: RuleDomain::Behavior,
-                key: DefinitionKey::new(60255, "HeatScaleAddSkillRate"),
-            },
+            origin,
             lingering_glow::key(1),
             GaugeOperation::ChangeValue { delta: 12 },
         ))
@@ -62,7 +102,20 @@ fn caster_targeted_heat_scale_rate_applies_to_the_whole_attack() {
         Some(ops) if ops.is_empty()
     ));
     assert_eq!(modifiers.rates[0].target_uid, 0);
-    assert_eq!(modifiers.rates[0].fixed_value(), Some(240));
+    assert_eq!(modifiers.rates[0].fixed_value(), None);
+
+    // Pre-buff freeze (used by 60243 GaugeCurrent) must not snapshot 60255 GaugeScaled.
+    modifiers.freeze_rate_amounts(&managers.gauge);
+    assert_eq!(modifiers.rates[0].fixed_value(), None);
+    managers
+        .gauge
+        .execute_command(GaugeCommand::new(
+            origin,
+            lingering_glow::key(1),
+            GaugeOperation::ChangeValue { delta: 11 },
+        ))
+        .unwrap();
+    assert_eq!(modifiers.rates[0].amount.resolve(&managers.gauge), 460);
 }
 
 #[test]
@@ -169,6 +222,80 @@ fn crystal_focus_prefers_the_first_enemy_tied_for_the_highest_halo() {
     assert_eq!(
         first_enemy_with_highest_buff_amount(&pool, &managers, 10, 31340001),
         Some(-2)
+    );
+}
+
+#[test]
+fn crystal_focus_breaks_tied_halo_by_boss_and_lowest_current_hp_skipping_dead() {
+    crate::test_support::init_config();
+    let enemy = |uid, model_id, hp, layer| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(2),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        buffs: vec![BuffInfo {
+            uid: Some(-uid),
+            buff_id: Some(31340001),
+            from_uid: Some(10),
+            layer: Some(layer),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let attacker = FightEntityInfo {
+        uid: Some(10),
+        team_type: Some(1),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+
+    // Boss model (900022101) beats tied non-boss (900022103) even when non-boss appears earlier
+    // and has lower HP.
+    let boss_fight = Fight {
+        battle_id: Some(9000221),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![attacker.clone()],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-2, 900022103, 200, 6), enemy(-4, 900022101, 500, 6)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let boss_managers = BattleManagers::seeded(&boss_fight);
+    let boss_pool = TargetPool::from_fight(&boss_fight);
+    assert_eq!(
+        first_enemy_with_highest_buff_amount(&boss_pool, &boss_managers, 10, 31340001),
+        Some(-4)
+    );
+
+    // Among tied non-boss enemies, lowest living current HP wins and dead enemies are skipped.
+    let hp_fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![attacker],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                enemy(-1, 900030301, 0, 10),
+                enemy(-2, 900030301, 600, 6),
+                enemy(-3, 900030301, 300, 6),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let hp_managers = BattleManagers::seeded(&hp_fight);
+    let hp_pool = TargetPool::from_fight(&hp_fight);
+    assert_eq!(
+        first_enemy_with_highest_buff_amount(&hp_pool, &hp_managers, 10, 31340001),
+        Some(-3)
     );
 }
 

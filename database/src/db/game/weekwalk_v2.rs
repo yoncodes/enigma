@@ -12,8 +12,11 @@ pub use settlement::mark_previous_settlement_shown;
 mod tests;
 
 pub use state::{
-    WeekwalkV2BattleSeed, WeekwalkV2LayerSeed, WeekwalkV2Seed, ensure_weekwalk_v2_state,
-    mark_layer_finished_shown, replace_snapshot_skills, set_battle_group, unlocked_layer_ids,
+    WeekwalkV2BattleCompletion, WeekwalkV2BattleSeed, WeekwalkV2BattleSelection,
+    WeekwalkV2CompletionResult, WeekwalkV2HeroBattleStat, WeekwalkV2LayerSeed, WeekwalkV2Seed,
+    complete_battle, ensure_weekwalk_v2_state, locked_layer_hero_ids, mark_layer_finished_shown,
+    mark_pop_rule, replace_snapshot_skills, reset_layer, select_battle, set_battle_group,
+    unlocked_layer_ids,
 };
 
 pub async fn get_weekwalk_v2_info(
@@ -52,6 +55,127 @@ pub async fn get_weekwalk_v2_info(
         pop_rule: Some(info.pop_rule),
         prev_settle: Some(prev_settle),
         snapshot_infos: snapshot_infos.into_iter().map(Into::into).collect(),
+    })
+}
+
+pub async fn get_layer_info(
+    pool: &SqlitePool,
+    user_id: i64,
+    layer_id: i32,
+) -> Result<Option<sonettobuf::WeekwalkVer2LayerInfo>> {
+    let Some(layer) = sqlx::query_as::<_, WeekwalkV2Layer>(
+        "SELECT layer_id, scene_id, all_pass, finished, unlock, show_finished, params
+         FROM user_weekwalk_v2_layers WHERE user_id = ? AND layer_id = ?",
+    )
+    .bind(user_id)
+    .bind(layer_id)
+    .fetch_optional(pool)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let battle_infos = get_layer_battles(pool, user_id, layer.layer_id).await?;
+    let element_infos = get_layer_elements(pool, user_id, layer.layer_id).await?;
+    Ok(Some(sonettobuf::WeekwalkVer2LayerInfo {
+        id: Some(layer.layer_id),
+        scene_id: Some(layer.scene_id),
+        all_pass: Some(layer.all_pass),
+        finished: Some(layer.finished),
+        unlock: Some(layer.unlock),
+        show_finished: Some(layer.show_finished),
+        battle_infos,
+        element_infos: element_infos.into_iter().map(Into::into).collect(),
+        params: (!layer.params.is_empty()).then_some(layer.params),
+    }))
+}
+
+pub async fn get_settle_info(
+    pool: &SqlitePool,
+    user_id: i64,
+) -> Result<sonettobuf::WeekwalkVer2SettleInfo> {
+    let layers = get_layer_infos(pool, user_id).await?;
+    let layer_infos = layers
+        .into_iter()
+        .map(|layer| sonettobuf::WeekwalkVer2SettleLayerInfo {
+            layer_id: layer.id,
+            battle_infos: layer
+                .battle_infos
+                .into_iter()
+                .map(|battle| sonettobuf::WeekwalkVer2SettleBattleInfo {
+                    battle_id: battle.battle_id,
+                    cup_infos: battle.cup_infos,
+                })
+                .collect(),
+        })
+        .collect();
+
+    let rows: Vec<(i32, i64, i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT hero_id,
+                SUM(harm) AS all_harm,
+                MAX(single_high_harm) AS single_high_harm,
+                SUM(hurt) AS all_hurt,
+                SUM(heal) AS all_heal,
+                SUM(healed) AS all_healed,
+                COUNT(*) AS battle_num
+         FROM user_weekwalk_v2_battle_hero_stats
+         WHERE user_id = ?
+         GROUP BY hero_id
+         ORDER BY hero_id",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+
+    let heroes = rows
+        .into_iter()
+        .map(
+            |(hero_id, all_harm, single_high_harm, all_hurt, all_heal, all_healed, battle_num)| {
+                sonettobuf::WeekwalkVer2SettleHeroInfo {
+                    hero_id: Some(hero_id),
+                    all_harm: Some(all_harm),
+                    single_high_harm: Some(single_high_harm),
+                    all_hurt: Some(all_hurt),
+                    all_heal: Some(all_heal),
+                    all_healed: Some(all_healed),
+                    battle_num: Some(i32::try_from(battle_num).unwrap_or(i32::MAX)),
+                }
+            },
+        )
+        .collect::<Vec<_>>();
+
+    let harm_hero = heroes
+        .iter()
+        .max_by_key(|hero| {
+            (
+                hero.all_harm.unwrap_or_default(),
+                hero.hero_id.unwrap_or_default(),
+            )
+        })
+        .cloned();
+    let heal_hero = heroes
+        .iter()
+        .max_by_key(|hero| {
+            (
+                hero.all_heal.unwrap_or_default(),
+                hero.hero_id.unwrap_or_default(),
+            )
+        })
+        .cloned();
+    let hurt_hero = heroes
+        .iter()
+        .max_by_key(|hero| {
+            (
+                hero.all_hurt.unwrap_or_default(),
+                hero.hero_id.unwrap_or_default(),
+            )
+        })
+        .cloned();
+
+    Ok(sonettobuf::WeekwalkVer2SettleInfo {
+        layer_infos,
+        harm_hero,
+        heal_hero,
+        hurt_hero,
     })
 }
 

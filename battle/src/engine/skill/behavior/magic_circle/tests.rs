@@ -517,6 +517,57 @@ fn wangqi_update_emits_one_config_derived_level_transaction() {
 }
 
 #[test]
+fn wangqi_update_refreshes_duration_at_max_level() {
+    crate::test_support::init_config();
+    let origin = crate::engine::manager::buff::CommandOrigin {
+        domain: crate::engine::skill::rule::RuleDomain::Behavior,
+        key: crate::engine::skill::rule::DefinitionKey::new(50019, "AddMagicCircle"),
+    };
+    let mut managers = BattleManagers::default();
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 42004,
+                    duration: 2,
+                },
+                create_uid: -1,
+                initial_level: 0,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    let behavior = ParsedBehavior::new(60270, "UpdateWangQiMagicCircle", vec![1]);
+    assert!(matches!(
+        update_wangqi_rule_ops(&behavior, 7, 1, &managers).as_deref(),
+        Some([RuleOp::Command(BattleCommand::Field(FieldCommand {
+            team: 1,
+            operation: FieldOperation::ChangeDuration { delta: 2 },
+            ..
+        }))])
+    ));
+
+    // Applying the refresh restores duration to 4; another update at full duration is a no-op.
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin,
+            team: 1,
+            operation: FieldOperation::ChangeDuration { delta: 2 },
+        })
+        .unwrap();
+    assert_eq!(managers.field.get(1).unwrap().definition.duration, 4);
+    assert_eq!(
+        update_wangqi_rule_ops(&behavior, 7, 1, &managers),
+        Some(Vec::new())
+    );
+}
+
+#[test]
 fn parse_initial_electric_field_args_requires_two_add_magic_circle_arguments() {
     assert_eq!(
         parse_initial_electric_field_args(&ParsedBehavior::new(

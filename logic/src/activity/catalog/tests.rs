@@ -20,18 +20,30 @@ fn current_schedule_replaces_the_expired_catalog() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
 
-    assert!(!is_activity_online(ActivityId::V3a6Dungeon.id()));
-    assert!(!is_activity_online(138502));
-    assert!(!is_activity_online(138512));
-    assert!(!is_activity_online(138508));
-    assert!(is_activity_online(14001));
-    assert!(is_activity_online(14228));
+    let v4a0_phase1_ms = 1_797_691_800_000;
+    assert!(!is_activity_online_at(
+        ActivityId::V3a6Dungeon.id(),
+        v4a0_phase1_ms
+    ));
+    assert!(!is_activity_online_at(138502, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(138512, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(138508, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(13801, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(13805, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(13901, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(13905, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(13913, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(13930, v4a0_phase1_ms));
+    assert!(is_activity_online_at(14001, v4a0_phase1_ms));
+    assert!(is_activity_online_at(14033, v4a0_phase1_ms));
+    assert!(!is_activity_online_at(14228, v4a0_phase1_ms));
+    assert!(is_activity_online_at(14228, 1_798_106_400_000));
     assert_eq!(
-        catalog_infos()
+        catalog_infos_at(v4a0_phase1_ms)
             .iter()
             .filter(|info| info.online == Some(true))
             .count(),
-        178
+        133
     );
 }
 
@@ -94,16 +106,26 @@ fn empty_param_request_keeps_the_catalog_and_current_act125() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
 
-    let mut infos = catalog_infos();
+    let phase1_ms = 1_797_691_800_000;
+    let phase2_ms = 1_800_525_600_000;
+    assert_eq!(act125_activity_ids_at(phase1_ms), vec![14033]);
+    assert_eq!(act125_activity_ids_at(phase2_ms), vec![14042, 14033]);
+
+    let mut infos = catalog_infos_at(phase1_ms);
     apply_act125_activity(&mut infos);
 
     assert!(infos.iter().any(|info| info.id.is_some()));
-    assert_eq!(default_act125_activity_id(), Some(14042));
-    assert!(infos.iter().any(|info| info.id == Some(14042)));
     assert!(
         infos
             .iter()
-            .any(|info| info.id == default_act125_activity_id().map(|id| id as u32))
+            .any(|info| info.id == Some(14033) && info.online == Some(true))
+    );
+    assert_eq!(
+        infos
+            .iter()
+            .find(|info| info.id == Some(13907))
+            .and_then(|info| info.online),
+        Some(false)
     );
     assert_eq!(
         infos
@@ -125,7 +147,7 @@ fn empty_param_request_keeps_the_catalog_and_current_act125() {
 fn current_act125_claim_has_material_reward() {
     let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
     let _ = config::init(&data_dir);
-    let activity_id = default_act125_activity_id().unwrap();
+    let activity_id = act125_activity_ids_at(1_797_691_800_000)[0];
     let row = config::configs::get()
         .activity125
         .iter()

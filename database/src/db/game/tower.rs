@@ -14,6 +14,8 @@ pub async fn get_tower_info(
     Vec<sonettobuf::TowerNo>,
     Vec<AssistBossInfo>,
 )> {
+    ensure_tower_info(pool, user_id).await?;
+
     // Get main info
     let mut info =
         sqlx::query_as::<_, UserTowerInfo>("SELECT * FROM user_tower_info WHERE user_id = ?")
@@ -37,6 +39,27 @@ pub async fn get_tower_info(
     let assist_bosses = get_assist_bosses(pool, user_id).await?;
 
     Ok((info, tower_opens, towers, assist_bosses))
+}
+
+async fn ensure_tower_info(pool: &SqlitePool, user_id: i64) -> Result<()> {
+    let has_info: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_tower_info WHERE user_id = ?)")
+            .bind(user_id)
+            .fetch_one(pool)
+            .await?;
+    let has_permanent: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM user_towers WHERE user_id = ? AND tower_type = ? AND tower_id = 0)",
+    )
+    .bind(user_id)
+    .bind(TowerType::Normal.id())
+    .fetch_one(pool)
+    .await?;
+    if !has_info || !has_permanent {
+        let mut tx = pool.begin().await?;
+        crate::db::starter_data::load_tower_info(&mut tx, user_id).await?;
+        tx.commit().await?;
+    }
+    Ok(())
 }
 
 pub fn tower_open_schedule(tables: &config::GameDB, now: i64) -> Vec<TowerOpen> {
@@ -778,4 +801,154 @@ pub async fn update_tower_pass_layer(
     .await?;
 
     Ok(())
+}
+
+pub struct TowerVictoryRecord {
+    pub layer: Option<sonettobuf::LayerNo>,
+    pub history_high_score: i32,
+    pub first_clear: bool,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn record_battle_victory(
+    pool: &SqlitePool,
+    user_id: i64,
+    tower_type: i32,
+    tower_id: i32,
+    layer_id: i32,
+    difficulty: i32,
+    episode_id: i32,
+    assist_boss_id: i32,
+    required_episode_ids: &[i32],
+) -> Result<TowerVictoryRecord> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query(
+        "INSERT OR IGNORE INTO user_towers
+         (user_id, tower_type, tower_id, pass_layer_id, history_high_score, params)
+         VALUES (?, ?, ?, 0, 0, '')",
+    )
+    .bind(user_id)
+    .bind(tower_type)
+    .bind(tower_id)
+    .execute(&mut *tx)
+    .await?;
+
+    let first_clear = if tower_type == TowerType::Boss.id() && layer_id == 0 && difficulty > 0 {
+        let inserted = sqlx::query(
+            "INSERT OR IGNORE INTO user_tower_pass_teaches
+             (user_id, tower_type, tower_id, teach_id)
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(difficulty)
+        .execute(&mut *tx)
+        .await?;
+        inserted.rows_affected() > 0
+    } else {
+        let previous_pass_layer_id: i32 = sqlx::query_scalar(
+            "SELECT pass_layer_id FROM user_towers
+             WHERE user_id = ? AND tower_type = ? AND tower_id = ?",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        let previously_cleared: Vec<i32> = sqlx::query_scalar(
+            "SELECT episode_id FROM user_tower_episodes
+             WHERE user_id = ? AND tower_type = ? AND tower_id = ? AND layer_id = ? AND status = 1",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT OR IGNORE INTO user_tower_layers
+             (user_id, tower_type, tower_id, layer_id, curr_high_score, history_high_score)
+             VALUES (?, ?, ?, ?, 0, 0)",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .execute(&mut *tx)
+        .await?;
+
+        sqlx::query(
+            "INSERT INTO user_tower_episodes
+             (user_id, tower_type, tower_id, layer_id, episode_id, status, assist_boss_id)
+             VALUES (?, ?, ?, ?, ?, 1, ?)
+             ON CONFLICT(user_id, tower_type, tower_id, layer_id, episode_id)
+             DO UPDATE SET status = 1, assist_boss_id = excluded.assist_boss_id",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .bind(episode_id)
+        .bind(assist_boss_id)
+        .execute(&mut *tx)
+        .await?;
+
+        let cleared: Vec<i32> = sqlx::query_scalar(
+            "SELECT episode_id FROM user_tower_episodes
+             WHERE user_id = ? AND tower_type = ? AND tower_id = ? AND layer_id = ? AND status = 1",
+        )
+        .bind(user_id)
+        .bind(tower_type)
+        .bind(tower_id)
+        .bind(layer_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
+        let layer_completed = if required_episode_ids.is_empty() {
+            layer_id > 0
+        } else {
+            required_episode_ids
+                .iter()
+                .all(|required| cleared.contains(required))
+        };
+        let was_completed = previous_pass_layer_id >= layer_id
+            || (!required_episode_ids.is_empty()
+                && required_episode_ids
+                    .iter()
+                    .all(|required| previously_cleared.contains(required)));
+        if layer_completed && layer_id > 0 {
+            sqlx::query(
+                "UPDATE user_towers
+                 SET pass_layer_id = MAX(pass_layer_id, ?)
+                 WHERE user_id = ? AND tower_type = ? AND tower_id = ?",
+            )
+            .bind(layer_id)
+            .bind(user_id)
+            .bind(tower_type)
+            .bind(tower_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        layer_completed && layer_id > 0 && !was_completed
+    };
+
+    tx.commit().await?;
+
+    let layer = if layer_id > 0 {
+        layer_info(pool, user_id, tower_type, tower_id, layer_id).await?
+    } else {
+        None
+    };
+    let history_high_score = tower_history_high_score(pool, user_id, tower_type, tower_id)
+        .await?
+        .unwrap_or_default();
+    Ok(TowerVictoryRecord {
+        layer,
+        history_high_score,
+        first_clear,
+    })
 }

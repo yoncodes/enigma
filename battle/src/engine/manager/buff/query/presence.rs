@@ -12,6 +12,13 @@ fn stack_layer(active: &super::super::ActiveBuff) -> i32 {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CopiedStatusBuff {
+    pub buff_id: i32,
+    pub amount: Option<i32>,
+    pub duration: Option<i32>,
+}
+
 impl BuffManager {
     pub(crate) fn has_force_field(&self, owner_uid: i64) -> bool {
         self.buffs
@@ -43,7 +50,11 @@ impl BuffManager {
         })
     }
 
-    pub(crate) fn buffs_with_status(&self, owner_uid: i64, status: BuffStatus) -> Vec<(i32, i32)> {
+    pub(crate) fn buffs_with_status(
+        &self,
+        owner_uid: i64,
+        status: BuffStatus,
+    ) -> Vec<CopiedStatusBuff> {
         self.buffs
             .iter()
             .filter(|active| active.effective)
@@ -55,10 +66,21 @@ impl BuffManager {
                         .is_some_and(|definition| definition.status == status)
             })
             .filter_map(|active| {
-                Some((
-                    active.buff.buff_id?,
-                    super::super::count_or_layer_from(&active.buff, active.definition.as_ref()),
-                ))
+                let amount = match active.definition.as_ref() {
+                    Some(definition) if definition.stacks_as_copies() => None,
+                    Some(definition) if definition.uses_stack_layer() => active.buff.layer,
+                    Some(definition) if definition.uses_typed_count() => active.buff.count,
+                    _ => active
+                        .buff
+                        .count
+                        .filter(|count| *count > 0)
+                        .or_else(|| active.buff.layer.filter(|layer| *layer > 0)),
+                };
+                Some(CopiedStatusBuff {
+                    buff_id: active.buff.buff_id?,
+                    amount,
+                    duration: active.buff.duration.filter(|duration| *duration > 0),
+                })
             })
             .collect()
     }
@@ -390,6 +412,27 @@ impl BuffManager {
         })
     }
 
+    pub fn status_category_layer_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
+        self.buffs
+            .iter()
+            .filter_map(|active| {
+                let definition = active.definition.as_ref()?;
+                (active.effective
+                    && uids.contains(&active.owner_uid)
+                    && status_ids
+                        .iter()
+                        .any(|status_id| definition.matches_type_category(*status_id)))
+                .then(|| {
+                    if definition.uses_stack_layer() {
+                        stack_layer(active).max(0)
+                    } else {
+                        1
+                    }
+                })
+            })
+            .sum()
+    }
+
     pub(crate) fn status_category_type_count(&self, uids: &[i64], statuses: &[BuffStatus]) -> i32 {
         self.distinct_buff_types(uids, |definition| statuses.contains(&definition.status))
     }
@@ -480,4 +523,83 @@ impl BuffManager {
     pub fn has_buff_type(&self, uid: i64, type_id: i32) -> bool {
         self.has_buff_id_or_type(uid, type_id)
     }
+
+    pub(crate) fn dispellable_type_ids(
+        &self,
+        target_uid: i64,
+        statuses: &[BuffStatus],
+        excluded_ids_or_types: &[i32],
+    ) -> Vec<i32> {
+        let mut type_ids = Vec::new();
+        for active in &self.buffs {
+            let Some(definition) = active.definition.as_ref() else {
+                continue;
+            };
+            if active.owner_uid != target_uid
+                || definition.cannot_remove
+                || excluded_ids_or_types
+                    .iter()
+                    .any(|id| active.buff.buff_id == Some(*id) || active.type_id == *id)
+                || !statuses.contains(&definition.status)
+                || active.buff.uid.is_none()
+            {
+                continue;
+            }
+            if !type_ids.contains(&active.type_id) {
+                type_ids.push(active.type_id);
+            }
+        }
+        type_ids
+    }
+
+    pub(crate) fn status_category_instances(
+        &self,
+        owner_uid: i64,
+        status: BuffStatus,
+    ) -> Vec<StatusCategoryBuffInstance> {
+        self.buffs
+            .iter()
+            .filter_map(|active| {
+                let definition = active.definition.as_ref()?;
+                let buff_uid = active.buff.uid?;
+                let buff_id = active.buff.buff_id?;
+                if !active.effective
+                    || active.owner_uid != owner_uid
+                    || definition.cannot_remove
+                    || definition.status != status
+                {
+                    return None;
+                }
+                let amount = if definition.stacks_as_copies() {
+                    None
+                } else if definition.uses_stack_layer() {
+                    active.buff.layer
+                } else if definition.uses_typed_count() {
+                    active.buff.count
+                } else {
+                    active
+                        .buff
+                        .count
+                        .filter(|count| *count > 0)
+                        .or_else(|| active.buff.layer.filter(|layer| *layer > 0))
+                };
+                Some(StatusCategoryBuffInstance {
+                    buff_uid,
+                    buff_id,
+                    source_uid: active.buff.from_uid.filter(|uid| *uid != 0),
+                    amount,
+                    duration: active.buff.duration.filter(|duration| *duration > 0),
+                })
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct StatusCategoryBuffInstance {
+    pub buff_uid: i64,
+    pub buff_id: i32,
+    pub source_uid: Option<i64>,
+    pub amount: Option<i32>,
+    pub duration: Option<i32>,
 }

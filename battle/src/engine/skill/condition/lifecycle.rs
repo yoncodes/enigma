@@ -10,13 +10,6 @@ pub fn battle_start(_: i32, _: &str, _: &[String]) -> Option<ParsedConditionKind
     Some(ParsedConditionKind::Lifecycle(LifecycleMode::BattleStart))
 }
 
-pub fn round_interval(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
-    Some(ParsedConditionKind::RoundInterval {
-        start_round: first_i32(args)?,
-        period: args.get(1).and_then(|arg| parse_i32(arg)).unwrap_or(0),
-    })
-}
-
 pub fn after_round(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     (args.len() == 1).then_some(())?;
     Some(ParsedConditionKind::RoundInterval {
@@ -58,7 +51,7 @@ pub fn period_then_start(_: i32, _: &str, args: &[String]) -> Option<ParsedCondi
         return None;
     }
 
-    Some(ParsedConditionKind::RoundInterval {
+    Some(ParsedConditionKind::HeroRoundInterval {
         period: first_i32(args)?,
         start_round: parse_i32(args.get(1)?)?,
     })

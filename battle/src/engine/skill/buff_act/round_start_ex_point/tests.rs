@@ -161,3 +161,61 @@ fn exact_rule_keeps_round_start_and_runtime_marker() {
         &[EffectType::Expointadd as i32]
     );
 }
+
+#[test]
+fn round_start_508_ex_point_add_registers_effect_time_102_and_emits_add_marker() {
+    let definition = registry::find(508, "ExPointAdd").expect("508 ExPointAdd is registered");
+    assert!(definition.runtime.subscription.effect_time_subscription);
+    assert_eq!(definition.runtime.subscription.event_override, None);
+    assert_eq!(
+        registry::runtime_event(508, "ExPointAdd", 102),
+        Some(EventKind::RoundStart)
+    );
+    let supports = definition.supports.unwrap();
+    for amount in [1, 2, 3] {
+        assert!(supports(&[amount]));
+    }
+    for invalid in [vec![], vec![0], vec![-1], vec![1, 2]] {
+        assert!(!supports(&invalid));
+    }
+    let wire = definition.wire.unwrap();
+    assert_eq!(
+        wire.markers(buff_act::wire::WirePhase::Add),
+        &[EffectType::Expointadd as i32]
+    );
+    assert!(wire.markers(buff_act::wire::WirePhase::Refresh).is_empty());
+
+    let subscriber = BuffActSubscriber {
+        owner_uid: -3,
+        source_uid: -3,
+        buff_uid: 1129,
+        buff_id: 104331112,
+        team_type: 2,
+        owner_alive: true,
+        amount: 1,
+        key: SubscriptionKey::new(EventKind::RoundStart, DefinitionKey::new(508, "ExPointAdd")),
+        act_type: "ExPointAdd".to_owned(),
+        effect_time: 102,
+        effect_condition: 0,
+        args: vec![2],
+        raw: "508#2".to_owned(),
+    };
+    assert!(matches!(
+        round_start_rule_ops(&subscriber, &BattleEvent::RoundStart).as_deref(),
+        Some([RuleOp::Command(BattleCommand::ExPoint(
+            ExPointCommand::Change(ExPointChange {
+                source_uid: -3,
+                target_uid: -3,
+                delta: 2,
+                config_effect: 0,
+                effect_type,
+                ..
+            })
+        ))]) if *effect_type == EffectType::Expointchange as i32
+    ));
+    assert!(
+        round_start_rule_ops(&subscriber, &BattleEvent::Kind(EventKind::RoundStartCard))
+            .unwrap()
+            .is_empty()
+    );
+}

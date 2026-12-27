@@ -93,6 +93,17 @@ pub(super) fn condition_repeat_count(
                 / (*divisor).max(1))
             .clamp(0, *max_count)
         }),
+        ParsedConditionKind::PerBuffStatusLayerCount {
+            status_ids,
+            divisor,
+            max_count,
+        } => managers.map(|managers| {
+            (managers
+                .buff
+                .status_category_layer_count(condition_targets, status_ids)
+                / (*divisor).max(1))
+            .clamp(0, *max_count)
+        }),
         ParsedConditionKind::PerFieldAllyStatusTypeCount {
             statuses,
             divisor,
@@ -274,7 +285,7 @@ pub(super) fn condition_repeat_count(
                 })
                 .unwrap_or_default(),
         ),
-        ParsedConditionKind::BurnOverflow => Some(context.buff_overflow_amount),
+        ParsedConditionKind::BurnOverflow => Some(context.buff_overflow_amount.saturating_mul(2)),
         ParsedConditionKind::MainBurnOverflow => Some(context.main_burn_overflow.saturating_mul(2)),
         ParsedConditionKind::AccTeamEnemyBuffLayers { type_id, threshold } => {
             Some(super::super::buff::team_enemy_layer_repeats(

@@ -104,12 +104,18 @@ pub(crate) async fn apply_in_transaction(
     rewards.equips.retain(|(_, count)| *count > 0);
     rewards.power_items.retain(|(_, count)| *count > 0);
     rewards.insight_items.retain(|(_, count)| *count > 0);
+    rewards.expire_items.retain(|(_, count)| *count > 0);
+    rewards.talent_items.retain(|(_, count)| *count > 0);
     let equip_uids =
         equipment::add_equipments_in_transaction(tx, player_id, &rewards.equips).await?;
     let power_item_ids =
         items::add_power_items_in_transaction(tx, player_id, &rewards.power_items).await?;
     let insight_item_ids =
         items::add_insight_items_in_transaction(tx, player_id, &rewards.insight_items).await?;
+    let expire_item_ids =
+        items::add_expire_items_in_transaction(tx, player_id, &rewards.expire_items).await?;
+    let talent_item_ids =
+        items::add_talent_items_in_transaction(tx, player_id, &rewards.talent_items).await?;
     let mut skin_gains = Vec::new();
     for (skin_id, count) in rewards.skins {
         if count > 0 {
@@ -184,6 +190,8 @@ pub(crate) async fn apply_in_transaction(
         power_item_ids,
         antiques,
         insight_item_ids,
+        expire_item_ids,
+        talent_item_ids,
         bp_scores,
         room_buildings,
         block_packages,
@@ -206,6 +214,8 @@ fn validate_grants(rewards: &RewardSet) -> Result<(), AppError> {
             &rewards.special_blocks,
             &rewards.antiques,
             &rewards.insight_items,
+            &rewards.expire_items,
+            &rewards.talent_items,
             &rewards.bp_scores,
         ]
         .into_iter()
@@ -301,6 +311,8 @@ fn ensure_dungeon_rewards_supported(rewards: &RewardSet) -> Result<(), AppError>
         && rewards.special_blocks.is_empty()
         && rewards.antiques.is_empty()
         && rewards.insight_items.is_empty()
+        && rewards.expire_items.is_empty()
+        && rewards.talent_items.is_empty()
         && rewards.bp_scores.is_empty()
     {
         Ok(())

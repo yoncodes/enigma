@@ -76,25 +76,33 @@ pub fn run_impromptu_resolved(
     context: TargetContext,
     resolution: ImpromptuResolution,
 ) -> Result<DrainResult, DrainError> {
-    drain::run_command_group(
+    let mut ops = vec![RuleOp::SkillLifecycle(
+        crate::engine::skill::action::SkillLifecycle::EmitterSkillEnded {
+            source_uid: resolution.emitter_uid,
+        },
+    )];
+    ops.extend(impromptu::resolved_rule_ops(
         managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        [
-            RuleOp::SkillLifecycle(
-                crate::engine::skill::action::SkillLifecycle::EmitterSkillEnded {
-                    source_uid: resolution.emitter_uid,
-                },
-            ),
-            RuleOp::Publish(BattleEvent::ImpromptuResolved {
+        resolution.team,
+        resolution.emitter_uid,
+    ));
+    let mut result = drain::run_command_group(managers, pool, catalog, determinism, context, ops)?;
+    append(
+        &mut result,
+        drain::run_command_group(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            [RuleOp::Publish(BattleEvent::ImpromptuResolved {
                 team: resolution.team,
                 emitter_uid: resolution.emitter_uid,
                 critical_action_count: resolution.critical_action_count,
-            }),
-        ],
-    )
+            })],
+        )?,
+    );
+    Ok(result)
 }
 
 /// Resolves the configured Impromptu mechanic after player actions settle.
@@ -108,6 +116,27 @@ pub fn run_impromptu(
     emitter_uid: i64,
 ) -> Result<ImpromptuResult, DrainError> {
     let mut result = DrainResult::default();
+    let enemies = pool.enemies(emitter_uid, false);
+    let all_enemies_defeated = !enemies.is_empty()
+        && enemies
+            .iter()
+            .all(|target| managers.hp.current(target.uid) <= 0);
+    if all_enemies_defeated && impromptu::build_plan(managers, team, emitter_uid).is_some() {
+        let mut ops = vec![RuleOp::Command(BattleCommand::Card(
+            CardCommand::ClearEnergy {
+                origin: CARD_ENERGY_CLEAR_ORIGIN,
+            },
+        ))];
+        ops.extend(impromptu::resolved_rule_ops(managers, team, emitter_uid));
+        append(
+            &mut result,
+            drain::run_command_group(managers, pool, catalog, determinism, context, ops)?,
+        );
+        return Ok(ImpromptuResult {
+            drain: result,
+            card_energy_finalized: true,
+        });
+    }
     if impromptu::build_plan(managers, team, emitter_uid).is_some() {
         append(
             &mut result,
@@ -197,7 +226,7 @@ pub fn run_impromptu(
                 )
                 .map(crate::engine::skill::action::SkillLifecycle::EmitterAttackStarted)
                 .map(RuleOp::SkillLifecycle);
-            let attack = drain::run_action(
+            let attack = drain::run_round_action(
                 drain::BattleAccess::new(managers, pool, catalog, determinism, cast_context),
                 prelude,
                 None,

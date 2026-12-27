@@ -27,6 +27,7 @@ use crate::engine::{
 pub(super) struct Handler;
 
 mod opening_might;
+pub(crate) mod target_buff_type;
 
 impl BehaviorHandler for Handler {
     fn emit_ops(
@@ -150,24 +151,49 @@ impl BehaviorHandler for Handler {
             return Some(Vec::new());
         }
         if behavior.spec.kind == BehaviorKind::HeatScaleAddSkillRate {
-            let current = context
-                .managers
-                .gauge
-                .get(crate::engine::mechanic::lingering_glow::key(
-                    context.source_team,
-                ))
-                .map(|state| state.current)
-                .unwrap_or_default();
-            let delta = heat_scale_skill_rate(current, &behavior.args);
-            if context.active_skill_id != 0 && delta != 0 {
-                context.modifiers.rates.push(SkillRateModifier::fixed(
+            let [divisor, rate, limit] = behavior.args.as_slice() else {
+                return None;
+            };
+            if context.active_skill_id != 0 && *divisor > 0 && *rate > 0 && *limit > 0 {
+                context.modifiers.rates.push(SkillRateModifier::new(
                     if context.target_uid == context.source_uid {
                         0
                     } else {
                         context.target_uid
                     },
                     behavior.spec.key.opcode,
-                    delta,
+                    crate::engine::skill::action::SkillRateAmount::gauge_scaled(
+                        crate::engine::mechanic::lingering_glow::key(context.source_team),
+                        *limit,
+                        *rate,
+                        *divisor,
+                    ),
+                    true,
+                ));
+            }
+            return Some(Vec::new());
+        }
+        if behavior.spec.kind == BehaviorKind::SkillRateUpBySelfBuffType
+            && behavior
+                .spec
+                .is(crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY)
+        {
+            let [buff_type, rate] = behavior.args.as_slice() else {
+                return None;
+            };
+            if context.active_skill_id != 0 && *buff_type > 0 && *rate > 0 {
+                context.modifiers.rates.push(SkillRateModifier::new(
+                    if context.target_uid == context.source_uid {
+                        0
+                    } else {
+                        context.target_uid
+                    },
+                    behavior.spec.key.opcode,
+                    crate::engine::skill::action::SkillRateAmount::self_buff_type_amount(
+                        context.source_uid,
+                        *buff_type,
+                        *rate,
+                    ),
                     true,
                 ));
             }
@@ -291,7 +317,21 @@ impl BehaviorHandler for Handler {
         true
     }
 
+    fn validate_slot(
+        slot: &SkillEffectSlot,
+        _: &str,
+    ) -> Result<(), crate::engine::skill::behavior::registry::BehaviorConfigError> {
+        if round_start::supports_slot(slot) {
+            Ok(())
+        } else {
+            Err(crate::engine::skill::behavior::registry::BehaviorConfigError::Unsupported)
+        }
+    }
+
     fn supports_slot(slot: &SkillEffectSlot) -> bool {
+        if !round_start::supports_slot(slot) {
+            return false;
+        }
         slot.behavior.spec.kind != BehaviorKind::ConsumeExPointAddAttr
             || (slot.target.code == crate::engine::skill::target::request::SOURCE_TARGET_CODE
                 && slot.condition_target.code
@@ -371,15 +411,22 @@ pub struct RateRuntime<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ModifierRoute {
     SourceHit,
+    ActiveSourceHit,
     IncomingTarget,
     InjuryOpening,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PassiveHitScope<'a> {
+    pub(crate) active_attack_targets: &'a [i64],
+    pub(crate) opening_target_buffs: Option<&'a OpeningTargetBuffs>,
 }
 
 #[derive(Clone, Copy)]
 struct ModifierOwner<'a> {
     uid: i64,
     skill_id: i32,
-    opening_target_buffs: Option<&'a OpeningTargetBuffs>,
+    hit_scope: PassiveHitScope<'a>,
 }
 
 pub fn emit(
@@ -455,19 +502,6 @@ pub fn emit(
             ) =>
         {
             behavior.arg(0).unwrap_or_default()
-        }
-        BehaviorKind::SkillRateUpBySelfBuffType
-            if behavior.spec.is(
-                crate::engine::skill::behavior::registry::SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY,
-            ) =>
-        {
-            let [buff_type, rate] = behavior.args.as_slice() else {
-                return true;
-            };
-            let count = managers
-                .map(|managers| managers.buff.buff_type_amount(source_uid, *buff_type))
-                .unwrap_or_default();
-            rate * count
         }
         BehaviorKind::SkillRateUpByQteActionCount
             if behavior.spec.is(
@@ -569,9 +603,21 @@ fn first_enemy_with_highest_buff_amount(
     source_uid: i64,
     buff_id: i32,
 ) -> Option<i64> {
-    pool.enemies(source_uid, false)
-        .iter()
-        .map(|enemy| (enemy.uid, managers.buff.buff_id_amount(enemy.uid, buff_id)))
+    pool.field_enemies(source_uid)
+        .into_iter()
+        .filter_map(|enemy| {
+            let current_hp = managers.hp.current(enemy.uid);
+            (current_hp > 0).then(|| {
+                (
+                    enemy.uid,
+                    (
+                        managers.buff.buff_id_amount(enemy.uid, buff_id),
+                        pool.is_boss_model(enemy.model_id),
+                        std::cmp::Reverse(current_hp),
+                    ),
+                )
+            })
+        })
         .reduce(|best, candidate| {
             if candidate.1 > best.1 {
                 candidate
@@ -634,16 +680,16 @@ pub(super) fn supports_crystal_skill_rate(behavior: &ParsedBehavior) -> bool {
             && *buff_layer > 0)
 }
 
-fn heat_scale_skill_rate(current: i32, args: &[i32]) -> i32 {
-    let [divisor, rate, limit] = args else {
-        return 0;
-    };
-    if *divisor <= 0 || *rate <= 0 || *limit <= 0 {
-        return 0;
-    }
-    (i64::from(current.clamp(0, *limit)) * i64::from(*rate) * 1000 / i64::from(*divisor))
-        .try_into()
-        .unwrap_or(i32::MAX)
+pub(super) fn supports_crystal_card_rank(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 3)
+        && matches!(
+            behavior.args.as_slice(),
+            [all_rate, focus_rate, crystal_type]
+                if *all_rate > 0
+                    && *focus_rate > 0
+                    && crate::engine::manager::emanation::EmanationKind::from_id(*crystal_type)
+                        .is_some()
+        )
 }
 
 fn status_skill_rate(
@@ -726,9 +772,11 @@ pub(crate) use injury_count::consume as consume_team_injury_count;
 mod conduit;
 mod ex_point;
 mod passive_hit;
+mod round_start;
 
 pub(crate) use attack_modifier::active_modifiers;
 use attack_modifier::collect_attack_modifier_slot;
+pub(crate) use attack_modifier::collect_incoming_target_attack_modifiers;
 pub use attack_modifier::emit_active_target_attack_attributes;
 pub use attack_modifier::emit_passive_attack_attributes;
 pub(crate) use attack_modifier::incoming_target_attack_modifiers;
@@ -738,3 +786,4 @@ pub(super) use conduit::supports_conduit_rate;
 use ex_point::consume_ex_point_ops;
 pub(super) use ex_point::supports_consume_ex_point_add_attr;
 pub(crate) use passive_hit::emit_passive_hit_attributes;
+pub(crate) use round_start::{damage_heal_attribute_delta, is_round_start_attribute_slot};

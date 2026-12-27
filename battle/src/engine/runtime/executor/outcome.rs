@@ -1,6 +1,6 @@
 use super::*;
 
-mod hp_changes;
+pub(crate) mod hp_changes;
 
 pub(crate) enum RuleOutcome {
     PublishedEvent,
@@ -17,6 +17,7 @@ pub(crate) enum RuleOutcome {
     BuffBatch(Vec<BuffChanges>),
     BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult),
     EffectMarker(crate::engine::skill::rule::output::EffectMarker),
+    EffectMarkers(Vec<crate::engine::skill::rule::output::EffectMarker>),
     CopyPreview {
         target_uid: i64,
     },
@@ -37,6 +38,7 @@ pub(crate) enum RuleOutcome {
     HitMoxieAward(HitMoxieSettlement),
     Eureka(EurekaChanges),
     AssistCooldown(i32),
+    AssistBossSkillChange(Box<crate::engine::manager::assist_cooldown::AssistBossSkillChange>),
     Gauge(GaugeChange),
     RawGaugeContribution,
     RawGaugeBatch(GaugeBatchChanges),
@@ -56,6 +58,10 @@ pub(crate) enum RuleOutcome {
     Conduit(ConduitChange),
     Contract(ContractChange),
     Qte(QteChange),
+    Clue {
+        clues: crate::engine::manager::clue::ClueChanges,
+        ex_point: Option<ExPointChanges>,
+    },
     Field(FieldChange),
     FightProgress(FightProgressChange),
     FightProgressValue(FightProgressValueChange),
@@ -152,15 +158,29 @@ impl RuleOutcome {
     }
 
     pub(crate) fn applied_damage(&self) -> i32 {
+        let primary_damage = |execution: &HpExecution| {
+            let damage_from = execution
+                .changes
+                .damage
+                .as_ref()
+                .map(|damage| damage.hurt.damage_from)
+                .or_else(|| {
+                    execution
+                        .changes
+                        .hp
+                        .as_ref()
+                        .and_then(|hp| hp.hurt)
+                        .map(|hurt| hurt.damage_from)
+                });
+            if damage_from == Some(crate::engine::manager::hp::HurtDamageFromType::AbsorbHurt) {
+                0
+            } else {
+                execution.changes.applied_damage()
+            }
+        };
         match self {
-            Self::Hp(execution) => execution
-                .parts()
-                .map(|hit| hit.changes.applied_damage())
-                .sum(),
-            Self::HpBatch(changes) => changes
-                .iter()
-                .map(|execution| execution.changes.applied_damage())
-                .sum(),
+            Self::Hp(execution) => primary_damage(execution),
+            Self::HpBatch(changes) => changes.iter().map(primary_damage).sum(),
             _ => 0,
         }
     }
@@ -285,6 +305,11 @@ impl RuleOutcome {
                 .collect(),
             Self::BuffFeatureMarker(change) => vec![BattleChange::BuffFeatureMarker(*change)],
             Self::EffectMarker(change) => vec![BattleChange::EffectMarker(change.clone())],
+            Self::EffectMarkers(changes) => changes
+                .iter()
+                .cloned()
+                .map(BattleChange::EffectMarker)
+                .collect(),
             Self::CopyPreview { target_uid } => vec![BattleChange::CopyPreview {
                 target_uid: *target_uid,
             }],
@@ -300,18 +325,34 @@ impl RuleOutcome {
             Self::Hp(execution) => hp_changes::committed(execution).collect(),
             Self::HpBatch(changes) => changes.iter().flat_map(hp_changes::committed).collect(),
             Self::Injury(change) => vec![BattleChange::Injury(change.clone())],
-            Self::Revive(changes) => changes
-                .hp
-                .iter()
-                .map(|change| BattleChange::Hp(change.clone()))
-                .chain(
+            Self::Revive(changes) => {
+                if changes.buff_frame.is_some() {
                     changes
-                        .buffs
+                        .activation
+                        .into_iter()
+                        .map(BattleChange::BuffFeatureMarker)
+                        .chain(
+                            changes
+                                .hp
+                                .iter()
+                                .map(|change| BattleChange::Hp(change.clone())),
+                        )
+                        .collect()
+                } else {
+                    changes
+                        .hp
                         .iter()
-                        .cloned()
-                        .map(|change| BattleChange::Buff(Box::new(change))),
-                )
-                .collect(),
+                        .map(|change| BattleChange::Hp(change.clone()))
+                        .chain(
+                            changes
+                                .buffs
+                                .iter()
+                                .cloned()
+                                .map(|change| BattleChange::Buff(Box::new(change))),
+                        )
+                        .collect()
+                }
+            }
             Self::Shield(changes) => vec![BattleChange::Shield(changes.clone())],
             Self::ExPoint(change) => vec![BattleChange::ExPoint(*change)],
             Self::HitMoxieAward(settlement) => settlement
@@ -328,6 +369,9 @@ impl RuleOutcome {
                 .collect(),
             Self::Eureka(change) => vec![BattleChange::Eureka(change.clone())],
             Self::AssistCooldown(remaining) => vec![BattleChange::AssistCooldown(*remaining)],
+            Self::AssistBossSkillChange(change) => {
+                vec![BattleChange::AssistBossSkillChange(change.clone())]
+            }
             Self::Gauge(change) => vec![BattleChange::Gauge(*change)],
             Self::RawGaugeContribution => Vec::new(),
             Self::RawGaugeBatch(changes) => vec![BattleChange::Gauge(changes.combined)],
@@ -337,14 +381,17 @@ impl RuleOutcome {
             Self::ReservesCleared(change) => vec![BattleChange::ReservesCleared(change.clone())],
             Self::Entity(change) => vec![BattleChange::Entity(change.clone())],
             Self::MoveFront(change) => vec![BattleChange::MoveFront(change.clone())],
-            Self::MoveBack(change) => vec![BattleChange::MoveBack(*change)],
+            Self::MoveBack(change) => vec![BattleChange::MoveBack(change.clone())],
             Self::MonsterChange(changes) => {
                 vec![BattleChange::Entity(Box::new(changes.entity.clone()))]
             }
             Self::MonsterChangeCleanup(_) => Vec::new(),
             Self::Card(change)
-                if change.kind
-                    == crate::engine::manager::card::CardChangeKind::InitialSovereignBoost =>
+                if matches!(
+                    change.kind,
+                    crate::engine::manager::card::CardChangeKind::InitialSovereignBoost
+                        | crate::engine::manager::card::CardChangeKind::HeroCardAppended
+                ) =>
             {
                 Vec::new()
             }
@@ -361,6 +408,13 @@ impl RuleOutcome {
             Self::Conduit(change) => vec![BattleChange::Conduit(change.clone())],
             Self::Contract(change) => vec![BattleChange::Contract(change.clone())],
             Self::Qte(change) => vec![BattleChange::Qte(change.clone())],
+            Self::Clue { clues, ex_point } => {
+                let mut changes = vec![BattleChange::Clue(clues.clone())];
+                if let Some(ex_point) = ex_point {
+                    changes.push(BattleChange::ExPoint(*ex_point));
+                }
+                changes
+            }
             Self::Field(change) => vec![BattleChange::Field(*change)],
             Self::FightProgress(change) => vec![BattleChange::FightProgress(*change)],
             Self::FightProgressValue(change) => vec![BattleChange::FightProgressValue(*change)],
@@ -415,7 +469,7 @@ impl RuleOutcome {
                     )))
                     .collect()
             }
-            Self::Summon(change) => vec![BattleChange::Summon(*change)],
+            Self::Summon(change) => vec![BattleChange::Summon(change.clone())],
             Self::Upgrade(change) => vec![BattleChange::Upgrade(change.clone())],
             Self::ToughnessRecovered(change) => vec![BattleChange::ToughnessRecovered(*change)],
             Self::ThresholdSkills(_) => Vec::new(),

@@ -23,6 +23,12 @@ pub struct CommandPostBonusAllClaim {
     pub material_changes: Vec<(u32, u32, i32)>,
 }
 
+pub struct CommandPostFinishEventClaim {
+    pub reply: FinishCommandPostEventReply,
+    pub rewards: reward::AppliedRewards,
+    pub material_changes: Vec<(u32, u32, i32)>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct CommandPostManager {
     player_id: i64,
@@ -85,7 +91,7 @@ impl CommandPostManager {
         &self,
         db: &SqlitePool,
         id: Option<i32>,
-    ) -> Result<FinishCommandPostEventReply, AppError> {
+    ) -> Result<CommandPostFinishEventClaim, AppError> {
         finish_command_post_event(db, self.player_id, id).await
     }
 }
@@ -214,7 +220,24 @@ async fn command_post_dispatch(
     }
 
     let start_time = common::time::ServerTime::now_ms();
-    let end_time = start_time + i64::from(event.all_time.max(0)) * 1000;
+    let bonus_hero_ids = event
+        .cha_id
+        .as_ref()
+        .and_then(|value| value.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_i64().and_then(|id| i32::try_from(id).ok()))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let duration_secs = dispatch_duration_secs(
+        event.all_time,
+        event.reduce_time,
+        &bonus_hero_ids,
+        &hero_ids,
+    );
+    let end_time = start_time + i64::from(duration_secs) * 1000;
     let event = command_post::dispatch_command_post_event(
         db, player_id, event_id, &hero_ids, start_time, end_time,
     )
@@ -225,22 +248,52 @@ async fn command_post_dispatch(
     })
 }
 
+fn dispatch_duration_secs(
+    all_time: i32,
+    reduce_time: i32,
+    bonus_hero_ids: &[i32],
+    dispatched_hero_ids: &[i32],
+) -> i32 {
+    let has_bonus_hero = bonus_hero_ids
+        .iter()
+        .any(|hero_id| dispatched_hero_ids.contains(hero_id));
+    if has_bonus_hero {
+        (all_time - reduce_time).max(0)
+    } else {
+        all_time.max(0)
+    }
+}
+
 async fn finish_command_post_event(
     db: &SqlitePool,
     player_id: i64,
     id: Option<i32>,
-) -> Result<FinishCommandPostEventReply, AppError> {
-    if let Some(id) = id {
-        command_post::finish_command_post_event(
-            db,
+) -> Result<CommandPostFinishEventClaim, AppError> {
+    let mut rewards = reward::RewardSet::default();
+    let mut tx = db.begin().await?;
+    if let Some(id) = id
+        && command_post::finish_command_post_event_in_transaction(
+            &mut tx,
             player_id,
             id,
             COMMAND_POST_EVENT_STATE_GET_REWARD,
         )
-        .await?;
+        .await?
+        && let Some(event) = config::configs::get().copost_event.get(id)
+        && !event.bonus.trim().is_empty()
+    {
+        rewards = reward::parse(&event.bonus);
     }
 
-    Ok(FinishCommandPostEventReply { id })
+    let material_changes = rewards.material_changes();
+    let rewards = reward::apply_in_transaction(&mut tx, db, player_id, rewards).await?;
+    tx.commit().await?;
+
+    Ok(CommandPostFinishEventClaim {
+        reply: FinishCommandPostEventReply { id },
+        rewards,
+        material_changes,
+    })
 }
 
 fn claimable_bonus_id(id: i32, catch_num: i32) -> Option<i32> {
@@ -275,4 +328,21 @@ fn command_post_current_version() -> i32 {
         .get(COMMAND_POST_CURRENT_VERSION_CONST_ID)
         .map(|row| row.value)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dispatch_duration_secs;
+
+    #[test]
+    fn dispatch_duration_applies_reduce_time_once_when_bonus_hero_matches() {
+        assert_eq!(
+            dispatch_duration_secs(10, 5, &[3020, 3033, 3055], &[3020, 3033, 3055, 3072]),
+            5
+        );
+        assert_eq!(dispatch_duration_secs(10, 5, &[3023], &[3023, 3072]), 5);
+        assert_eq!(dispatch_duration_secs(10, 5, &[3023], &[3072, 3073]), 10);
+        assert_eq!(dispatch_duration_secs(10, 5, &[], &[3072, 3073]), 10);
+        assert_eq!(dispatch_duration_secs(3, 5, &[3023], &[3023]), 0);
+    }
 }

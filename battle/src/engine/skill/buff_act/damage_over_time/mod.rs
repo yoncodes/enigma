@@ -7,17 +7,19 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{BuffAmount, BuffCommand, BuffRemove, BuffRemoveSelector, BuffSetAmount},
-        hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
+        hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
     },
     runtime::determinism::RoundDeterminism,
     skill::{
+        behavior::{magic_circle, rate::RateRuntime},
         buff_act::{
             self,
             registry::{self, BuffActKind},
         },
+        effect::SkillEffectCatalog,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
-        target::TargetPool,
+        target::{TargetContext, TargetPool},
     },
 };
 
@@ -88,31 +90,37 @@ pub fn matches(subscriber: &BuffActSubscriber) -> bool {
     DamageOverTimeKind::from_subscriber(subscriber).is_some()
 }
 
-pub fn damage_rule_ops(
-    managers: &BattleManagers,
-    pool: &TargetPool,
-    determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
-) -> Vec<RuleOp> {
-    let Some(damage) = damage_rule_op(managers, pool, determinism, subscriber, false) else {
-        return Vec::new();
-    };
-    let mut ops = Vec::new();
-    if let Some(effect_type) =
-        super::wire::find(subscriber.key.definition.opcode, &subscriber.act_type).and_then(|wire| {
+fn marker_op(subscriber: &BuffActSubscriber) -> Option<RuleOp> {
+    let effect_type = super::wire::find(subscriber.key.definition.opcode, &subscriber.act_type)
+        .and_then(|wire| {
             wire.markers(super::wire::WirePhase::Static)
                 .first()
                 .or_else(|| wire.markers(super::wire::WirePhase::Add).first())
-        })
-    {
-        ops.push(RuleOp::BuffFeatureMarker(
-            crate::engine::manager::buff::BuffMarkerResult::new(
-                subscriber.owner_uid,
-                *effect_type,
-                subscriber.buff_id,
-                subscriber.key.definition.opcode,
-            ),
-        ));
+        })?;
+    Some(RuleOp::BuffFeatureMarker(
+        crate::engine::manager::buff::BuffMarkerResult::new(
+            subscriber.owner_uid,
+            *effect_type,
+            subscriber.buff_id,
+            subscriber.key.definition.opcode,
+        ),
+    ))
+}
+
+pub fn damage_rule_ops(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+) -> Vec<RuleOp> {
+    let Some(damage) = damage_rule_op(managers, pool, catalog, determinism, subscriber, false)
+    else {
+        return Vec::new();
+    };
+    let mut ops = Vec::new();
+    if let Some(marker) = marker_op(subscriber) {
+        ops.push(marker);
     }
     ops.push(damage);
     ops
@@ -121,24 +129,168 @@ pub fn damage_rule_ops(
 pub fn layered_damage_rule_ops(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Vec<RuleOp> {
     let mut layer = subscriber.clone();
     layer.amount = 1;
     (0..subscriber.amount.max(1))
-        .flat_map(|_| damage_rule_ops(managers, pool, determinism, &layer))
+        .flat_map(|_| damage_rule_ops(managers, pool, catalog, determinism, &layer))
         .collect()
+}
+
+pub fn poison_damage_rule_ops(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+) -> Vec<RuleOp> {
+    if !subscriber.owner_alive
+        || !matches!(
+            DamageOverTimeKind::from_subscriber(subscriber),
+            Some(DamageOverTimeKind::Poison)
+        )
+    {
+        return Vec::new();
+    }
+    let Some(stacks) = managers.buff.dot_stack_damages_for_owner(
+        subscriber.owner_uid,
+        subscriber.key.definition.opcode,
+        subscriber.buff_uid,
+    ) else {
+        return Vec::new();
+    };
+    let mut ops = Vec::new();
+    for base_amount in stacks {
+        let Some(damage) = build_damage_rule_op(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            subscriber,
+            DamageOverTimeKind::Poison,
+            base_amount,
+            |determinism, source_uid, chance| {
+                determinism.roll_hidden_crit(
+                    subscriber.buff_id,
+                    source_uid,
+                    subscriber.owner_uid,
+                    chance,
+                )
+            },
+        ) else {
+            continue;
+        };
+        if let Some(marker) = marker_op(subscriber) {
+            ops.push(marker);
+        }
+        ops.push(damage);
+    }
+    ops
 }
 
 pub(crate) fn damage_rule_op(
     managers: &BattleManagers,
     pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
     subscriber: &BuffActSubscriber,
     remaining_duration: bool,
 ) -> Option<RuleOp> {
+    damage_rule_op_with_crit(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        remaining_duration,
+        |determinism, source_uid, chance| {
+            determinism.roll_hidden_crit(
+                subscriber.buff_id,
+                source_uid,
+                subscriber.owner_uid,
+                chance,
+            )
+        },
+    )
+}
+
+pub(crate) fn scheduled_damage_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    cast_skill_id: i32,
+) -> Option<RuleOp> {
+    damage_rule_op_with_crit(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        false,
+        |determinism, source_uid, chance| {
+            determinism.roll_scheduled_dot_crit(
+                cast_skill_id,
+                source_uid,
+                subscriber.owner_uid,
+                chance,
+            )
+        },
+    )
+}
+
+pub(crate) fn detonated_damage_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    cast_skill_id: i32,
+) -> Option<RuleOp> {
     let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
+    if !subscriber.owner_alive || !matches!(kind, DamageOverTimeKind::Poison) {
+        return None;
+    }
+    let amount = managers.buff.dot_remaining_damage_for_owner(
+        subscriber.owner_uid,
+        subscriber.key.definition.opcode,
+        subscriber.buff_uid,
+    )?;
+    build_detonated_poison_rule_op(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        amount,
+        |determinism, source_uid, chance| {
+            determinism.roll_scheduled_dot_crit(
+                cast_skill_id,
+                source_uid,
+                subscriber.owner_uid,
+                chance,
+            )
+        },
+    )
+}
+
+fn damage_rule_op_with_crit(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    remaining_duration: bool,
+    roll_crit: impl FnOnce(&mut RoundDeterminism, i64, i32) -> bool,
+) -> Option<RuleOp> {
+    let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
+    if !subscriber.owner_alive {
+        return None;
+    }
     if matches!(kind, DamageOverTimeKind::Burn)
         && holder_acts(managers, subscriber.owner_uid, BuffActKind::ImmunityBurn)
             .next()
@@ -146,13 +298,12 @@ pub(crate) fn damage_rule_op(
     {
         return None;
     }
-    let origin = super::command_origin(subscriber)?;
     let source_uid = if subscriber.source_uid != 0 {
         subscriber.source_uid
     } else {
         subscriber.owner_uid
     };
-    let mut amount = match (kind, subscriber.args.as_slice()) {
+    let amount = match (kind, subscriber.args.as_slice()) {
         (DamageOverTimeKind::Poison, _) if remaining_duration => {
             managers.buff.dot_remaining_damage_for_owner(
                 subscriber.owner_uid,
@@ -205,12 +356,40 @@ pub(crate) fn damage_rule_op(
         }
         _ => return None,
     };
+    build_damage_rule_op(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        subscriber,
+        kind,
+        amount,
+        roll_crit,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_damage_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    kind: DamageOverTimeKind,
+    base_amount: i32,
+    roll_crit: impl FnOnce(&mut RoundDeterminism, i64, i32) -> bool,
+) -> Option<RuleOp> {
+    let origin = super::command_origin(subscriber)?;
+    let source_uid = if subscriber.source_uid != 0 {
+        subscriber.source_uid
+    } else {
+        subscriber.owner_uid
+    };
     let is_crit = matches!(kind, DamageOverTimeKind::Poison)
         && poison_can_crit(managers, pool, source_uid)
-        && determinism.roll_hidden_crit(
-            subscriber.buff_id,
+        && roll_crit(
+            determinism,
             source_uid,
-            subscriber.owner_uid,
             damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers, &[]),
         );
     let crit_multiplier = if is_crit {
@@ -219,7 +398,7 @@ pub(crate) fn damage_rule_op(
         1000
     };
     let mut formula = DamageFormulaInput::genesis(
-        amount,
+        base_amount,
         1_000,
         crate::engine::damage::modifiers::genesis_multiplier(
             managers,
@@ -231,6 +410,9 @@ pub(crate) fn damage_rule_op(
     if matches!(kind, DamageOverTimeKind::Poison) {
         formula.poison_multiplier = Some(poison_damage_multiplier(
             managers,
+            pool,
+            catalog,
+            determinism,
             source_uid,
             subscriber.owner_uid,
         ));
@@ -238,7 +420,7 @@ pub(crate) fn damage_rule_op(
     formula.crit_multiplier = crit_multiplier;
     formula.is_crit = is_crit;
     let trace = calculate_genesis(formula);
-    amount = trace.amount;
+    let mut amount = trace.amount;
     if matches!(kind, DamageOverTimeKind::Burn) {
         amount = super::burn_real_hurt_fix::adjusted_amount(managers, subscriber.owner_uid, amount);
     }
@@ -251,14 +433,18 @@ pub(crate) fn damage_rule_op(
             subscriber.owner_uid,
         );
     }
-    (amount > 0).then_some(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-        HpLoss {
+    (amount > 0 || matches!(kind, DamageOverTimeKind::Burn)).then_some(RuleOp::Command(
+        BattleCommand::Hp(HpCommand::Damage(HpDamage {
             origin,
             source_uid,
             target_uid: subscriber.owner_uid,
             amount,
             config_effect: 0,
-            hurt: Some(HurtInfoData {
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
                 from_uid: source_uid,
                 is_crit,
                 career_restraint: false,
@@ -273,24 +459,131 @@ pub(crate) fn damage_rule_op(
                 } else {
                     EffectType::Origindamage as i32
                 },
-                display_amount: Some(amount),
-            }),
+                display_amount: None,
+            },
+            leech: None,
+        })),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_detonated_poison_rule_op(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    subscriber: &BuffActSubscriber,
+    base_amount: i32,
+    roll_crit: impl FnOnce(&mut RoundDeterminism, i64, i32) -> bool,
+) -> Option<RuleOp> {
+    let origin = super::command_origin(subscriber)?;
+    let source_uid = if subscriber.source_uid != 0 {
+        subscriber.source_uid
+    } else {
+        subscriber.owner_uid
+    };
+    let is_crit = poison_can_crit(managers, pool, source_uid)
+        && roll_crit(
+            determinism,
+            source_uid,
+            damage::crit_chance(source_uid, subscriber.owner_uid, pool, managers, &[]),
+        );
+    let crit_multiplier = if is_crit {
+        damage::crit_damage_multiplier(source_uid, subscriber.owner_uid, pool, managers)
+    } else {
+        1000
+    };
+    let mut formula = DamageFormulaInput::genesis(
+        base_amount,
+        1_000,
+        crate::engine::damage::modifiers::genesis_multiplier(
+            managers,
+            source_uid,
+            subscriber.owner_uid,
+            crate::engine::damage::modifiers::GenesisSource::Periodic,
+        ),
+    );
+    formula.poison_multiplier = Some(poison_damage_multiplier(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        source_uid,
+        subscriber.owner_uid,
+    ));
+    formula.crit_multiplier = crit_multiplier;
+    formula.is_crit = is_crit;
+    let amount = calculate_genesis(formula).amount;
+    Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+        HpDamage {
+            origin,
+            source_uid,
+            target_uid: subscriber.owner_uid,
+            amount,
+            config_effect: 0,
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: source_uid,
+                is_crit,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Buff,
+                buff_act_id: subscriber.key.definition.opcode,
+                buff_uid: subscriber.buff_uid,
+                hurt_effect_type: if is_crit {
+                    EffectType::Origincrit as i32
+                } else {
+                    EffectType::Origindamage as i32
+                },
+                display_amount: None,
+            },
+            leech: None,
         },
     ))))
 }
 
 pub(super) fn poison_damage_multiplier(
     managers: &BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
     source_uid: i64,
     target_uid: i64,
 ) -> i32 {
-    let value = |uid, attr_id| {
+    let mut value = |uid, other_uid, attr_id| {
+        let mut field_attributes = Vec::new();
+        magic_circle::emit_attributes(
+            &mut field_attributes,
+            uid,
+            0,
+            RateRuntime {
+                effects: catalog,
+                managers,
+                pool,
+                context: TargetContext {
+                    runtime_target_uid: other_uid,
+                    ..Default::default()
+                },
+            },
+            determinism,
+            Some(attr_id),
+        );
+        let field_passive: i32 = field_attributes.into_iter().map(|(_, delta)| delta).sum();
         managers.attribute.get(uid, attr_id)
             + managers.buff.attribute_delta(uid, attr_id)
             + super::attr_from_entity::active_delta(managers, uid, attr_id)
+            + managers
+                .field
+                .attribute_delta(managers.catalog(), uid, attr_id, pool)
+            + field_passive
     };
-    (1_000 + value(source_uid, AttrId::PoisonDmgBonus)
-        - value(target_uid, AttrId::PoisonDmgTakenReduction))
+    (1_000 + value(source_uid, target_uid, AttrId::PoisonDmgBonus)
+        - value(target_uid, source_uid, AttrId::PoisonDmgTakenReduction))
     .max(0)
 }
 
@@ -333,6 +626,9 @@ pub fn settlement_rule_op(
     subscriber: &BuffActSubscriber,
 ) -> Option<RuleOp> {
     let kind = DamageOverTimeKind::from_subscriber(subscriber)?;
+    if !subscriber.owner_alive {
+        return None;
+    }
     if matches!(kind, DamageOverTimeKind::Burn)
         && holder_acts(managers, subscriber.owner_uid, BuffActKind::LockBurn)
             .any(|args| args == [subscriber.buff_id])

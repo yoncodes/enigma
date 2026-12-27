@@ -7,7 +7,7 @@ use crate::engine::{
         modifiers::{GenesisSource, genesis_multiplier},
     },
     entity::attr::AttrId,
-    manager::hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
+    manager::hp::{DamageEffectKind, HpCommand, HpDamage, HurtDamageFromType, HurtInfoData},
     skill::{
         behavior::magic_circle,
         buff_act::registry::{ParsedBuffAct, RuntimeContext},
@@ -93,14 +93,18 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
     } else {
         EffectType::Origindamage
     };
-    Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-        HpLoss {
+    Some(vec![RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+        HpDamage {
             origin: super::command_origin(subscriber)?,
             source_uid,
             target_uid,
             amount,
             config_effect: 0,
-            hurt: Some(HurtInfoData {
+            effect_kind: DamageEffectKind::Genesis,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
                 from_uid: source_uid,
                 is_crit: formula.is_crit,
                 career_restraint: false,
@@ -111,8 +115,9 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<RuleOp>> {
                 buff_act_id: subscriber.key.definition.opcode,
                 buff_uid: subscriber.buff_uid,
                 hurt_effect_type: hurt_effect as i32,
-                display_amount: Some(amount),
-            }),
+                display_amount: None,
+            },
+            leech: None,
         },
     )))])
 }

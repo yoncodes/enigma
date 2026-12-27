@@ -1,16 +1,25 @@
-use crate::engine::manager::ex_point::{ExPointChange, ExPointCommand};
+use crate::engine::manager::{
+    eureka::EurekaCommand,
+    ex_point::{ExPointChange, ExPointCommand},
+};
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ActionPayment {
-    pub cost: ExPointCommand,
-    pub composition: Vec<ExPointChange>,
+pub enum ActionPayment {
+    ExPoint {
+        cost: ExPointCommand,
+        composition: Vec<ExPointChange>,
+    },
+    AssistPower(EurekaCommand),
 }
 
 impl ActionPayment {
-    pub fn spent(&self) -> i32 {
-        match &self.cost {
-            ExPointCommand::Spend(change) => change.delta.saturating_neg().max(0),
-            _ => 0,
+    pub fn moxie_spent(&self) -> Option<i32> {
+        match self {
+            Self::ExPoint { cost, .. } => Some(match cost {
+                ExPointCommand::Spend(change) => change.delta.saturating_neg().max(0),
+                _ => 0,
+            }),
+            Self::AssistPower(_) => None,
         }
     }
 }

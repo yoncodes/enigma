@@ -100,10 +100,68 @@ impl BattleManagers {
         if let Some(attacker) = fight.attacker.as_mut() {
             attacker.heat_scale = self.heat_scale_snapshot(1, &features);
             attacker.qte_info = self.qte.wire_info(1);
+            attacker.clue_area = self.clue.wire_info(1);
         }
         if let Some(defender) = fight.defender.as_mut() {
             defender.heat_scale = self.heat_scale_snapshot(2, &features);
             defender.qte_info = self.qte.wire_info(2);
+            defender.clue_area = self.clue.wire_info(2);
+        }
+    }
+
+    pub fn sync_reconnect_fight(&self, fight: &mut Fight) {
+        self.sync_entities(fight);
+        for entity in entities_mut(fight) {
+            self.summon.sync_entity(entity);
+        }
+        self.indicator.sync_fight(fight);
+        self.field.sync_fight(fight);
+        let inspiration_energy = self
+            .gauge
+            .get(crate::engine::mechanic::impromptu::inspiration_key(
+                emitter::UID,
+            ))
+            .map(|state| state.current);
+        self.emitter.sync_fight(fight, inspiration_energy);
+        for (team_type, team) in [(1, fight.attacker.as_mut()), (2, fight.defender.as_mut())] {
+            let Some(team) = team else { continue };
+            for special in team
+                .player_entity
+                .iter_mut()
+                .chain(team.emitter.iter_mut())
+                .chain(team.vorpalith.iter_mut())
+                .chain(team.sp_fight_entities.iter_mut())
+            {
+                self.project_entity_state(special);
+                self.summon.sync_entity(special);
+                if let Some(uid) = special.uid {
+                    self.eureka.sync_entity(uid, special);
+                }
+            }
+            team.blood_pool = self
+                .gauge
+                .get(gauge::GaugeKey {
+                    kind: gauge::GaugeKind::Bloodtithe,
+                    owner: gauge::GaugeOwner::Team(team_type),
+                })
+                .map(|state| sonettobuf::FightBloodPool {
+                    value: Some(state.current),
+                    max: Some(state.max.unwrap_or_default()),
+                });
+            if let Some(energy) = self.gauge.get(gauge::GaugeKey {
+                kind: gauge::GaugeKind::TeamEnergy,
+                owner: gauge::GaugeOwner::Team(team_type),
+            }) {
+                team.energy = Some(energy.current);
+            }
+        }
+        if let Some(attacker) = fight.attacker.as_mut() {
+            attacker.power = Some(self.player.power());
+            self.cloth_skill.project(&mut attacker.skill_infos);
+            attacker.card_deck_size = Some(self.card.draw_pile().len() as i32);
+        }
+        if fight.cur_wave.is_some() || self.wave.current_wave() > 1 {
+            fight.cur_wave = Some(self.wave.current_wave());
         }
     }
 
@@ -209,7 +267,11 @@ impl BattleManagers {
             )
     }
 
-    pub(crate) fn hero_sp_attributes(&self, fight: &Fight) -> Vec<FightHeroSpAttributeInfo> {
+    pub(crate) fn hero_sp_attributes(
+        &self,
+        fight: &Fight,
+        wire_schema: crate::engine::fight::versions::FightWireSchema,
+    ) -> Vec<FightHeroSpAttributeInfo> {
         use crate::engine::entity::attr::AttrId;
 
         let fight_version = self.fight_version;
@@ -252,11 +314,11 @@ impl BattleManagers {
                 attribute.device_skill_rate = (fight_version == FightVersion::V7)
                     .then(|| field_adjusted(AttrId::ConduitMight));
                 let qte_skill_dmg_add = field_adjusted(AttrId::PursuitDmgBonus);
-                if qte_skill_dmg_add != 0 {
+                if wire_schema.includes_qte_skill_dmg() || qte_skill_dmg_add != 0 {
                     attribute.qte_skill_dmg_add = Some(qte_skill_dmg_add);
                 }
                 let qte_skill_dmg_reduce = field_adjusted(AttrId::PursuitDmgReduction);
-                if qte_skill_dmg_reduce != 0 {
+                if wire_schema.includes_qte_skill_dmg() || qte_skill_dmg_reduce != 0 {
                     attribute.qte_skill_dmg_reduce = Some(qte_skill_dmg_reduce);
                 }
                 Some(FightHeroSpAttributeInfo {

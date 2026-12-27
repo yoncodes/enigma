@@ -453,7 +453,6 @@ impl BuffChanges {
 fn refresh_increases_effect_value(change: &BuffUpdateResult) -> bool {
     change.before.buff_id != change.after.buff_id
         || change.after.layer.unwrap_or_default() > change.before.layer.unwrap_or_default()
-        || change.after.count.unwrap_or_default() > change.before.count.unwrap_or_default()
         || change.before.act_common_params != change.after.act_common_params
         || change.before.act_info != change.after.act_info
 }
