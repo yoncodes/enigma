@@ -21,22 +21,35 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         &[subscriber.owner_uid],
     )
     .into_iter()
-    .filter(|poison| buff_act::subscriber_kind(poison) == Some(BuffActKind::Poison))
+    .filter(|poison| {
+        matches!(
+            buff_act::subscriber_kind(poison),
+            Some(BuffActKind::Poison | BuffActKind::PowerfulPoison)
+        )
+    })
     .collect::<Vec<_>>();
 
     let mut ops = Vec::new();
     for _ in 0..subscriber.amount {
         for poison in &poisons {
-            let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) =
-                damage_rule_op(
+            let op = match buff_act::subscriber_kind(poison) {
+                Some(BuffActKind::PowerfulPoison) => buff_act::powerful_poison::repeat_damage_op(
+                    context.managers,
+                    context.pool,
+                    context.catalog,
+                    context.determinism,
+                    poison,
+                ),
+                _ => damage_rule_op(
                     context.managers,
                     context.pool,
                     context.catalog,
                     context.determinism,
                     poison,
                     false,
-                )
-            else {
+                ),
+            };
+            let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) = op else {
                 continue;
             };
             damage.origin = origin;

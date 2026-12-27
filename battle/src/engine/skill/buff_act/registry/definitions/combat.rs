@@ -198,6 +198,10 @@ buff_act_definitions! {
     (803 as POISON_KEY, "Poison") => Poison, stat_read: OnGrant,
         runtime: |context| Some(buff_act::damage_over_time::poison_damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(POISON_KEY, &[EffectType::Poison as i32]));
+    (1105 as POWERFUL_POISON_KEY, "PowerfulPoison") => PowerfulPoison, stat_read: OnGrant,
+        runtime: buff_act::powerful_poison::rule_ops,
+        supports: buff_act::powerful_poison::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::add(POWERFUL_POISON_KEY, &[EffectType::None as i32]));
     (1110, "SettleDotAndCostDotDuration") => RepeatPoison, event: EventKind::RoundEnd,
         scoped_runtime: buff_act::repeat_poison::rule_ops,
         supports: |args| matches!(args, [1, 1]), effect_route: (302, 0), description_required: true,

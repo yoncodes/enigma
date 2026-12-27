@@ -74,6 +74,32 @@ impl BuffManager {
             .retain(|(_, act_id), _| *act_id != key.opcode);
     }
 
+    pub(crate) fn advance_active_act_values(
+        &mut self,
+        key: crate::engine::skill::rule::DefinitionKey,
+    ) {
+        let active_uids: Vec<i64> = self
+            .buffs
+            .iter()
+            .filter_map(|active| {
+                let buff_uid = active.buff.uid?;
+                active
+                    .definition
+                    .as_ref()?
+                    .features()
+                    .iter()
+                    .any(|feature| {
+                        feature.values.first().copied() == Some(key.opcode)
+                            && feature.act_type == key.type_name
+                    })
+                    .then_some(buff_uid)
+            })
+            .collect();
+        for buff_uid in active_uids {
+            *self.act_values.entry((buff_uid, key.opcode)).or_default() += 1;
+        }
+    }
+
     pub(super) fn plan_grant_values(
         &self,
         definition: &BuffDefinition,
@@ -159,6 +185,11 @@ impl BuffManager {
         let stacks = definition
             .layer(args.layer, args.layer_specified, args.count)
             .max(1);
+        let converted_layers = if args.layer_specified && args.layer > 0 {
+            args.layer
+        } else {
+            stacks
+        };
         definition
             .features()
             .iter()
@@ -175,6 +206,9 @@ impl BuffManager {
                 let (source_attribute, permille, stacks) = match (feature.kind, args) {
                     (Some(BuffActKind::Poison), [permille, ..]) => {
                         (source_attack?, *permille, stacks)
+                    }
+                    (Some(BuffActKind::PowerfulPoison), [permille, _]) => {
+                        (source_attack?, *permille, converted_layers)
                     }
                     (Some(BuffActKind::Dot), [0, attr_id, permille]) => {
                         match crate::engine::entity::attr::AttrId::from_raw(*attr_id) {

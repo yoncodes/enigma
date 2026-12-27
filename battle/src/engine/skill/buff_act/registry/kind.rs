@@ -146,6 +146,7 @@ pub enum BuffActKind {
     DuduBoneContinueChannel,
     DyingHealDisperse1,
     DeadlyPoison,
+    PowerfulPoison,
     Disarm,
     Dizzy,
     EmitterCardAllocateChange,

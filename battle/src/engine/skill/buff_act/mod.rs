@@ -153,6 +153,7 @@ mod owner_attack_expiry;
 pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
+pub mod powerful_poison;
 pub(crate) mod probability_status_grant;
 pub mod qte_ally_add_buff;
 pub mod qte_cost_modify;
