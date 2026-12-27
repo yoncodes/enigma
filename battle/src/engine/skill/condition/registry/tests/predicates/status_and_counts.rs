@@ -128,6 +128,31 @@ fn distinct_status_type_count_keeps_its_exact_predicate_route() {
 }
 
 #[test]
+fn incoming_distinct_status_type_count_keeps_its_exact_modifier_route() {
+    let definition = find_key(85204, "PerBuffTypeCountGroupByTypeId").unwrap();
+
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::BuffChanged]);
+    assert_eq!(
+        definition.attack_modifier_side,
+        Some(AttackModifierSide::IncomingTarget)
+    );
+    assert_eq!(
+        definition.required_behaviors,
+        &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]
+    );
+    assert_eq!(
+        (definition.parse)(85204, "PerBuffTypeCountGroupByTypeId", &["1,3,5".into()]),
+        Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+            status_ids: vec![1, 3, 5],
+            divisor: 1,
+            max_count: i32::MAX,
+        })
+    );
+    assert!(find_key(85204, "PerBuffTypeCountGroupByTypeIdLimit").is_none());
+}
+
+#[test]
 fn distinct_status_type_count_with_limit_keeps_its_exact_predicate_route() {
     let definition = find_key(503203, "PerBuffTypeCountGroupByTypeIdLimit").unwrap();
 
