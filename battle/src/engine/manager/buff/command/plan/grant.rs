@@ -396,6 +396,7 @@ impl BuffManager {
                         | GrantInput::CopiedChildUid { .. }
                         | GrantInput::ChildInstance { .. }
                         | GrantInput::TriggeredChildInstance { .. }
+                        | GrantInput::ConvertedDot { .. }
                 ) || policy.uid.allocation.uses_child_for_apply(args),
                 0,
                 0,
@@ -412,6 +413,7 @@ impl BuffManager {
                                 | GrantInput::CopiedChildUid { .. }
                                 | GrantInput::ChildInstance { .. }
                                 | GrantInput::TriggeredChildInstance { .. }
+                                | GrantInput::ConvertedDot { .. }
                         )
                         || (!force_normal_uid
                             && (policy.uid.allocation.uses_child_for_apply(args)

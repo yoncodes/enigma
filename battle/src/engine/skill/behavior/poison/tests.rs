@@ -254,6 +254,27 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
         managers.buff.dot_damage_for_owner(-1, 1105, output_uid),
         Some(1_500)
     );
+    let second = managers
+        .execute_buff(BuffCommand::GrantConvertedDot {
+            grant: BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(
+                        60284,
+                        "PoisonConvertToPowerfulPoisonBuff",
+                    ),
+                },
+                source_uid: 10,
+                target_uid: -1,
+                buff_id: 31420003,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+            dot_stacks: 2,
+        })
+        .unwrap();
+    assert_eq!(second.change.added.unwrap().buff.uid, Some(output_uid + 1));
 }
 
 #[test]
