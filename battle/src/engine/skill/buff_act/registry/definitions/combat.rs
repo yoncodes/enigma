@@ -215,7 +215,11 @@ buff_act_definitions! {
     (1110, "SettleDotAndCostDotDuration") => RepeatPoison, event: EventKind::RoundEnd,
         scoped_runtime: buff_act::repeat_poison::rule_ops,
         supports: |args| matches!(args, [1, 1]), effect_route: (302, 0), description_required: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1110, "SettleDotAndCostDotDuration"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1110, "SettleDotAndCostDotDuration"),
+            &[EffectType::None as i32],
+        )
+        .with_untagged_grant_marker());
     (810, "LockPoison") => LockPoison,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(810, "LockPoison"), &[EffectType::Lockpoison as i32])

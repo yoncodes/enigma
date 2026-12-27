@@ -109,3 +109,14 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
         assert_eq!(managers.buff.snapshot(-1, uid).unwrap().duration, Some(2));
     }
 }
+
+#[test]
+fn repeat_poison_1110_emits_untagged_none_marker_on_grant() {
+    use crate::engine::skill::buff_act::wire::{WirePhase, find};
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let wire = find(1110, "SettleDotAndCostDotDuration").unwrap();
+    assert_eq!(wire.markers(WirePhase::Add), &[EffectType::None as i32]);
+    assert!(wire.markers(WirePhase::Refresh).is_empty());
+    assert!(wire.markers(WirePhase::Static).is_empty());
+}
