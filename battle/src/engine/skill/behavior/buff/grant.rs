@@ -174,16 +174,16 @@ pub(super) fn random_pool_grant_commands(
     };
     let mut candidates = entries
         .into_iter()
-        .map(|entry| entry.id)
-        .filter(|buff_id| match definition.kind {
+        .filter(|entry| match definition.kind {
             BehaviorKind::AddBuffRanId => !context
                 .managers
                 .buff
-                .has_buff_id(context.target_uid, *buff_id),
+                .has_buff_id(context.target_uid, entry.id),
             BehaviorKind::AddBuffRanTypeId => true,
             _ => false,
         })
         .collect::<Vec<_>>();
+    let candidate_ids = candidates.iter().map(|entry| entry.id).collect::<Vec<_>>();
     let mut ops = Vec::new();
     let count = count.min(candidates.len());
     let mut observed = context
@@ -197,22 +197,26 @@ pub(super) fn random_pool_grant_commands(
             context.source_uid,
             context.target_uid,
             count,
-            &candidates,
+            &candidate_ids,
         )
         .unwrap_or_default()
         .into_iter();
     for _ in 0..count {
+        let candidate_ids = candidates.iter().map(|entry| entry.id).collect::<Vec<_>>();
         let index = observed
             .next()
-            .or_else(|| context.determinism.take_random_buff(&candidates))
+            .or_else(|| context.determinism.take_random_buff(&candidate_ids))
             .and_then(|buff_id| {
                 candidates
                     .iter()
-                    .position(|candidate| *candidate == buff_id)
+                    .position(|candidate| candidate.id == buff_id)
             })
             .or_else(|| context.determinism.lua_random_index(candidates.len()))?;
-        let buff_id = candidates.remove(index);
-        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+        let entry = candidates.remove(index);
+        let amount = (entry.stacks > 1)
+            .then(|| i32::try_from(entry.stacks).ok())
+            .flatten();
+        ops.push(RuleOp::Command(stacks_as_copies(BuffCommand::Grant(
             BuffGrant {
                 origin: CommandOrigin {
                     domain: RuleDomain::Behavior,
@@ -220,8 +224,8 @@ pub(super) fn random_pool_grant_commands(
                 },
                 source_uid: context.source_uid,
                 target_uid: context.target_uid,
-                buff_id,
-                amount: None,
+                buff_id: entry.id,
+                amount,
                 occurrences: 1,
                 child_uid_reservations: 0,
             },

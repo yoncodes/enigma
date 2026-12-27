@@ -46,7 +46,10 @@ pub(crate) fn occurrences(
         .into_iter()
         .find(|feature| {
             feature.owner_uid == subscriber.owner_uid
-                && feature.values.get(1) == Some(&subscriber.skill_id)
+                && feature
+                    .values
+                    .get(1..)
+                    .is_some_and(|skill_ids| skill_ids.contains(&subscriber.skill_id))
                 && (feature.buff_id == selector
                     || managers.catalog().buff_type_id(feature.buff_id) == selector)
         })?;

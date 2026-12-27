@@ -7,6 +7,7 @@ pub struct PlayerPhaseResult {
     pub drain: DrainResult,
     pub(crate) refill_slots: RefillSlots,
     pub(crate) next_action_index: i32,
+    pub(crate) extra_round_card_index: Option<i32>,
     pub(crate) canceled_plays: Vec<i32>,
 }
 
@@ -243,6 +244,7 @@ pub(super) struct QueuedPlayerAction {
     grant_after_action: bool,
     composed_owners: Vec<(i64, i32)>,
     before_rewards: Vec<(i64, i32)>,
+    assist_payment: Option<EurekaCommand>,
     prelude: Vec<RuleOp>,
 }
 
@@ -251,6 +253,7 @@ pub(super) struct ActiveActionRequest {
     pub(super) grants_ex_point: bool,
     pub(super) grant_after_action: bool,
     pub(super) composition_rewards: Vec<ExPointChange>,
+    pub(super) assist_payment: Option<EurekaCommand>,
     pub(super) prelude: Vec<RuleOp>,
 }
 
@@ -267,6 +270,7 @@ pub(super) fn run_active_action(
         grants_ex_point,
         grant_after_action,
         composition_rewards,
+        assist_payment,
         prelude,
     } = request;
     let mut result = DrainResult::default();
@@ -274,11 +278,23 @@ pub(super) fn run_active_action(
         skill.mode = crate::engine::skill::action::SkillExecutionMode::Active;
     }
     let source_uid = skill.plan.source_uid;
+    let live_pool = pool.runtime_view(managers);
     if let Some(target_uid) = crate::engine::skill::target::resolve::provoke_target(
         source_uid,
-        pool,
+        &live_pool,
         catalog.is_attack(skill.plan.skill_id),
     ) {
+        skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+    } else if skill.card_index > 0
+        && let Some(target_uid) = crate::engine::skill::target::resolve::confused_target(
+            source_uid,
+            skill.plan.skill_id,
+            skill.card_index,
+            &live_pool,
+            catalog,
+            determinism,
+        )
+    {
         skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
     }
     let is_ultimate = pool.entity(source_uid).is_some_and(|entity| {
@@ -305,6 +321,11 @@ pub(super) fn run_active_action(
                     crate::engine::skill::cost::moxie(managers, entity, skill.plan.skill_id)
                 })
                 .unwrap_or(current_resource)
+        } else if crate::engine::manager::ex_point::ExPointKind::from_wire(
+            managers.ex_point.kind(source_uid),
+        ) == crate::engine::manager::ex_point::ExPointKind::Clue
+        {
+            0
         } else {
             current_resource
         }
@@ -347,7 +368,7 @@ pub(super) fn run_active_action(
     let (composition_delta, payment) = if ultimate_moxie > 0 {
         (
             0,
-            Some(crate::engine::skill::action::ActionPayment {
+            Some(crate::engine::skill::action::ActionPayment::ExPoint {
                 cost: ExPointCommand::Spend(ExPointChange {
                     origin: CARD_PLAY_ORIGIN,
                     source_uid,
@@ -365,15 +386,16 @@ pub(super) fn run_active_action(
                 .into_iter()
                 .map(|change| change.delta)
                 .fold(0, i32::saturating_add),
-            None,
+            assist_payment.map(crate::engine::skill::action::ActionPayment::AssistPower),
         )
     };
-    let pre_action_delta = composition_delta.saturating_add(
-        resource_delta
-            .filter(|_| !grant_after_action)
-            .unwrap_or_default(),
-    );
-    if pre_action_delta > 0 {
+    for delta in [
+        (composition_delta > 0).then_some(composition_delta),
+        resource_delta.filter(|&delta| !grant_after_action && delta > 0),
+    ]
+    .into_iter()
+    .flatten()
+    {
         append(
             &mut result,
             drain::run(
@@ -387,7 +409,7 @@ pub(super) fn run_active_action(
                         origin: CARD_PLAY_ORIGIN,
                         source_uid,
                         target_uid: source_uid,
-                        delta: pre_action_delta,
+                        delta,
                         config_effect: 0,
                         effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
                     }),
@@ -395,15 +417,36 @@ pub(super) fn run_active_action(
             )?,
         );
     }
-    append(
-        &mut result,
-        drain::run_round_action(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            prelude,
-            payment,
-            skill,
-        )?,
+    let current_pool = pool.runtime_view(managers);
+    let tracked_action_order = skill.mode
+        == crate::engine::skill::action::SkillExecutionMode::Active
+        && !drain::attack_has_no_target(
+            &skill,
+            catalog,
+            &current_pool,
+            managers,
+            determinism,
+            context,
+        )
+        && current_pool.team_type(source_uid).is_some_and(|team_type| {
+            managers.action_order.begin_action(
+                team_type,
+                source_uid,
+                skill.plan.skill_id,
+                skill.card_index,
+            );
+            true
+        });
+    let round_action = drain::run_round_action(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        prelude,
+        payment,
+        skill,
     );
+    if tracked_action_order {
+        managers.action_order.end_action();
+    }
+    append(&mut result, round_action?);
     if let Some(delta) = resource_delta.filter(|_| grant_after_action) {
         append(
             &mut result,
@@ -443,5 +486,6 @@ pub(super) use card_ops::run_card_composition_rewards;
 use card_ops::run_player_card_ops;
 pub use conduit::run_conduit_phase;
 use queue::player_ops_from_commands;
+#[cfg(test)]
 pub(super) use queue::run_action_queue_committed;
 pub use queue::run_player_action_queue;

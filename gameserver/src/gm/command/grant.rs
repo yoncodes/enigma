@@ -115,8 +115,9 @@ pub(super) async fn grant(
         }
     }
 
-    send_material_push(state, data.user_id, data.rewards.iter().cloned()).await?;
+    data.deduplicate();
     send_snapshot_pushes(state, &data).await?;
+    send_material_push(state, data.user_id, data.rewards.iter().cloned()).await?;
 
     Ok(GmResponse::ok_data(
         format!("granted {amount} of {}#{id} to {player_id}", kind.id()),

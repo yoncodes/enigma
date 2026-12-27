@@ -311,6 +311,56 @@ fn transform_reset_mode_removes_carried_buffs_from_manager_state() {
 }
 
 #[test]
+fn transform_non_reset_preserves_attr_max_hp_bonus_and_keeps_base_attr_hp() {
+    crate::test_support::init_config();
+    let mut original =
+        crate::engine::fight::defender::Defender::test_monster(900043102, -6, 1, 2).unwrap();
+    let base_hp = original.base_attr.unwrap().hp.unwrap();
+    let boosted_hp = base_hp + base_hp * 100 / 1_000;
+    original.attr.as_mut().unwrap().hp = Some(boosted_hp);
+    original.current_hp = Some(boosted_hp - 1_000);
+    original.buffs.push(BuffInfo {
+        buff_id: Some(1261002311),
+        uid: Some(1194),
+        from_uid: Some(-6),
+        layer: Some(10),
+        ..Default::default()
+    });
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![original],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let changes = managers
+        .execute_entity(crate::engine::manager::entity::EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(40008, "MonsterChangeClearSelfCard"),
+            },
+            source_uid: -1,
+            target_uid: -6,
+            operation: crate::engine::manager::entity::EntityOperation::Transform {
+                model_id: 900043103,
+                parameters: [0, 0],
+            },
+        })
+        .unwrap();
+
+    let attr = changes.entity.attr.unwrap();
+    let base_attr = changes.entity.base_attr.unwrap();
+    assert_eq!(base_attr.hp, Some(base_hp));
+    assert_eq!(attr.hp, Some(boosted_hp));
+    assert_eq!(changes.entity.current_hp, Some(boosted_hp - 1_000));
+    assert_eq!(managers.hp.base_max(-6), base_hp);
+    assert_eq!(managers.hp.max(-6), boosted_hp);
+    assert_eq!(managers.hp.current(-6), boosted_hp - 1_000);
+}
+
+#[test]
 fn entity_projection_includes_passive_skills_linked_by_active_buffs() {
     crate::test_support::init_config();
     let mut fight = Fight {

@@ -599,7 +599,11 @@ pub async fn on_get_153_infos(
     req: ClientPacket,
 ) -> Result<(), AppError> {
     let msg = Get153InfosRequest::decode(&req.data[..])?;
-    let reply = ctx.player_mut()?.activity.act153_infos(msg.activity_id);
+    let reply = ctx
+        .player()?
+        .activity
+        .act153_infos(ctx.state.db, msg.activity_id)
+        .await?;
     ctx.send_reply(CmdId::Get153InfosCmd, reply, 0, req.up_tag)
         .await
 }

@@ -130,6 +130,8 @@ fn run_owned_buff_act_groups(
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)
                 | RuleOp::ConvertAndUse { .. }
+                | RuleOp::ScheduledDot(_)
+                | RuleOp::HeatScaleUseSkill(_)
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion
                 | RuleOp::DeathSettlement(_)
@@ -152,6 +154,7 @@ fn run_owned_buff_act_groups(
                 | RuleOp::ExpandActiveSkillTargets { .. }
                 | RuleOp::FreezeActiveSkillRates
                 | RuleOp::ApplyOpeningMight { .. }
+                | RuleOp::ApplyActionStartAttackAttribute { .. }
                 | RuleOp::NuoDiKaHit(_) => (Some(buff_act.clone()), None, skill_trigger.clone()),
                 // A skill cast by a buff act is an active cast, also during a setup stage.
                 RuleOp::Skill(_) => (None, Some(buff_act.clone()), SkillOpTrigger::Active),

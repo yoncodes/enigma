@@ -112,6 +112,40 @@ impl CardPacket {
                 team_type: Some(team_type),
                 ..Default::default()
             },
+            CardChange::DeviceCardRemove { index, team_type } => {
+                crate::engine::packet::effect::EffectPacket::card_remove_for_team(
+                    &[index],
+                    crate::engine::packet::effect::CardRemoval::DeviceRemove,
+                    team_type,
+                )
+            }
+            CardChange::DeviceDiscardAddHand {
+                card,
+                skill_id,
+                team_type,
+            } => ActEffect {
+                target_id: Some(0),
+                effect_type: Some(EffectType::Addhandcard as i32),
+                effect_num: Some(skill_id),
+                config_effect: Some(0),
+                buff_act_id: Some(0),
+                reserve_id: Some(0),
+                card_info: Some(wire_card(card)),
+                team_type: Some(team_type),
+                effect_num1: Some(0),
+                ..Default::default()
+            },
+            CardChange::UnreadyUltimateRemove {
+                owner_uid,
+                index,
+                team_type,
+            } => ActEffect {
+                target_id: Some(owner_uid),
+                effect_type: Some(EffectType::Cardremove2 as i32),
+                reserve_str: Some(card_indices(vec![index])),
+                team_type: Some(team_type),
+                ..Default::default()
+            },
             CardChange::TuningPrecast { card, team_type } => ActEffect {
                 target_id: card.uid,
                 effect_type: Some(EffectType::Masteraddhandcard as i32),
@@ -131,6 +165,23 @@ impl CardPacket {
                 reserve_id,
                 team_type,
             } => Self::sp_card_add(target_uid, skill_id, reserve_id, team_type),
+            CardChange::SpHandCardAdd {
+                target_uid,
+                skill_id,
+                config_effect,
+                source_skill_id,
+                reserve_id,
+                card,
+                team_type,
+            } => Self::sp_hand_card_add(
+                target_uid,
+                skill_id,
+                config_effect,
+                source_skill_id,
+                reserve_id,
+                card,
+                team_type,
+            ),
             CardChange::ChangeToTemp {
                 target_uid,
                 reserve_str,
@@ -383,6 +434,29 @@ impl CardPacket {
             effect_num: Some(skill_id),
             reserve_id: Some(reserve_id),
             team_type: Some(team_type),
+            ..Default::default()
+        }
+    }
+
+    pub fn sp_hand_card_add(
+        target_uid: i64,
+        skill_id: i32,
+        config_effect: i32,
+        source_skill_id: i32,
+        reserve_id: i64,
+        card: CardInfo,
+        team_type: i32,
+    ) -> ActEffect {
+        ActEffect {
+            target_id: Some(target_uid),
+            effect_type: Some(EffectType::Addsphandcard as i32),
+            effect_num: Some(skill_id),
+            config_effect: Some(config_effect),
+            buff_act_id: Some(0),
+            reserve_id: Some(reserve_id),
+            card_info: Some(wire_card(card)),
+            team_type: Some(team_type),
+            effect_num1: Some(source_skill_id),
             ..Default::default()
         }
     }

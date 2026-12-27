@@ -73,11 +73,7 @@ fn run() -> anyhow::Result<()> {
         if let Some(parent) = output.parent() {
             fs::create_dir_all(parent)?;
         }
-        let output_value = if original.get("startDungeonReply").is_some() {
-            serde_json::json!({ "startDungeonReply": output_value })
-        } else {
-            output_value
-        };
+        let output_value = wrap_start_reply(&input, &original, output_value);
         fs::write(
             &output,
             preview_output_text(&output_value, &original, original_text)?,
@@ -152,6 +148,29 @@ fn captured_start_reply(value: &serde_json::Value) -> &serde_json::Value {
     value.get("startDungeonReply").unwrap_or(value)
 }
 
+fn wrap_start_reply(
+    input: &Path,
+    original: &serde_json::Value,
+    output_value: serde_json::Value,
+) -> serde_json::Value {
+    if original.get("startDungeonReply").is_none() {
+        return output_value;
+    }
+    let mut wrapped = serde_json::Map::new();
+    wrapped.insert("startDungeonReply".to_owned(), output_value);
+    if let Ok(request_text) =
+        fs::read_to_string(input.with_file_name("StartTowerBattleRequest.json"))
+        && let Ok(request) = serde_json::from_str::<serde_json::Value>(&request_text)
+    {
+        for key in ["type", "towerId", "layerId", "difficulty", "talentPlanId"] {
+            if let Some(value) = request.get(key).and_then(serde_json::Value::as_i64) {
+                wrapped.insert(key.to_owned(), serde_json::json!(value));
+            }
+        }
+    }
+    serde_json::Value::Object(wrapped)
+}
+
 fn generate_reply(
     db: &'static config::GameDB,
     path: &Path,
@@ -180,7 +199,11 @@ fn generate_reply(
     let (ex_attributes, sp_attributes) =
         preview_attributes(&fight, path, StartRequestSource::Discover)?;
     let loadout = loadout_diffs(&fight, path)?;
-    let determinism = opening_determinism(db, &fight, &captured_round).map_err(io::Error::other)?;
+    let mut determinism =
+        opening_determinism(db, &fight, &captured_round).map_err(io::Error::other)?;
+    if let Some(opening_hand) = battle_preview::solve_opening_ai_hand(&fight, &captured_round) {
+        determinism.enqueue_opening_ai_hand(opening_hand);
+    }
     let mut runtime = ReplayBattle::new(
         battle::catalog::BattleCatalog::new(db),
         fight,
@@ -364,6 +387,52 @@ mod tests {
         assert_eq!(
             start_inputs(&root, vec!["Activity/Battle1".to_owned()]).unwrap(),
             vec![reply]
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn tower_start_reply_wrapper_echoes_request_metadata() {
+        let root = std::env::temp_dir().join(format!(
+            "enigma-start-preview-tower-wrapper-{}",
+            std::process::id()
+        ));
+        let battle = root.join("Tower/Battle1");
+        let reply = battle.join("StartTowerBattleReply.json");
+        let request = battle.join("StartTowerBattleRequest.json");
+        fs::create_dir_all(&battle).unwrap();
+        fs::write(
+            &request,
+            r#"{"startDungeonRequest":{"fightGroup":{"heroList":["263620440"]}},"type":1,"towerId":0,"layerId":22,"difficulty":0,"talentPlanId":302}"#,
+        )
+        .unwrap();
+
+        let wrapped = wrap_start_reply(
+            &reply,
+            &serde_json::json!({ "startDungeonReply": {} }),
+            serde_json::json!({ "fight": {} }),
+        );
+        assert_eq!(
+            wrapped,
+            serde_json::json!({
+                "startDungeonReply": { "fight": {} },
+                "type": 1,
+                "towerId": 0,
+                "layerId": 22,
+                "difficulty": 0,
+                "talentPlanId": 302,
+            })
+        );
+
+        fs::remove_file(&request).unwrap();
+        let fallback = wrap_start_reply(
+            &reply,
+            &serde_json::json!({ "startDungeonReply": {} }),
+            serde_json::json!({ "fight": {} }),
+        );
+        assert_eq!(
+            fallback,
+            serde_json::json!({ "startDungeonReply": { "fight": {} } })
         );
         fs::remove_dir_all(root).unwrap();
     }

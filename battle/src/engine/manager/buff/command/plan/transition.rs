@@ -184,10 +184,6 @@ impl BuffManager {
         let policy = BuffPolicy::configured(self.catalog().game_data(), replacement_id_or_type)
             .map_err(BuffCommandError::InvalidPolicy)?;
         let excluded_uids = self.exclusion_uids(target_uid, &policy);
-        let child_uid_reservations = excluded_uids
-            .len()
-            .try_into()
-            .map_err(|_| BuffCommandError::InvalidReplace)?;
         let mut replacement_state = self.clone();
         for buff_uid in &removed_uids {
             replacement_state.delete(target_uid, *buff_uid);
@@ -203,7 +199,7 @@ impl BuffManager {
                     layer_specified: true,
                 },
                 occurrences: 1,
-                child_uid_reservations,
+                child_uid_reservations: 0,
                 uid_mode: GrantUidMode::Configured,
             },
             inputs,
@@ -215,6 +211,20 @@ impl BuffManager {
             grant,
             expire_removed: false,
         })
+    }
+
+    pub(crate) fn is_no_op_exclusion_carrier(&self, target_uid: i64, buff_id: i32) -> bool {
+        let game = self.catalog().game_data();
+        let Some(definition) = BuffDefinition::configured(game, buff_id) else {
+            return false;
+        };
+        if !definition.is_pure_exclusion_carrier() {
+            return false;
+        }
+        let Ok(policy) = BuffPolicy::configured(game, buff_id) else {
+            return false;
+        };
+        self.exclusion_uids(target_uid, &policy).is_empty()
     }
 
     pub(super) fn exclusion_uids(&self, target_uid: i64, policy: &BuffPolicy) -> Vec<i64> {
@@ -305,7 +315,7 @@ impl BuffManager {
             .filter_map(|active| {
                 let definition = active.definition.as_ref()?;
                 if active.owner_uid != dispel.target_uid
-                    || definition.cannot_remove
+                    || (!dispel.force && definition.cannot_remove)
                     || dispel
                         .excluded_ids_or_types
                         .iter()

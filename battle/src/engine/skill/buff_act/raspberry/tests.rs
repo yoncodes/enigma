@@ -272,7 +272,7 @@ fn queued_add_count_reads_the_source_after_the_previous_commit() {
 }
 
 #[test]
-fn max_hp_grant_uses_one_caster_value_for_both_allies() {
+fn max_hp_grant_reads_updated_caster_max_hp_for_subsequent_allies() {
     crate::test_support::init_config();
     let entity = |uid, buff_uid, hp| FightEntityInfo {
         uid: Some(uid),
@@ -316,7 +316,7 @@ fn max_hp_grant_uses_one_caster_value_for_both_allies() {
     }
 
     assert_eq!(managers.hp.max(11), 20_600);
-    assert_eq!(managers.hp.max(12), 10_600);
+    assert_eq!(managers.hp.max(12), 10_618);
 }
 
 #[test]

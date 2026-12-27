@@ -62,6 +62,7 @@ mod activity_pass;
 mod activity_rewards;
 mod activity_store;
 mod arcade;
+mod collection;
 mod exploration;
 mod milestone;
 mod progression;

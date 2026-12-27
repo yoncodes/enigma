@@ -18,11 +18,14 @@ struct Settlement {
 }
 
 #[derive(Default)]
-pub(in crate::engine::runtime::drain) struct Settlements(Vec<Settlement>);
+pub(in crate::engine::runtime::drain) struct Settlements {
+    scopes: Vec<Settlement>,
+    published_deaths: Vec<PendingDeath>,
+}
 
 impl Settlements {
     pub(in crate::engine::runtime::drain) fn enter(&mut self, pending: &[PendingDeath]) {
-        self.0.push(Settlement {
+        self.scopes.push(Settlement {
             pending: pending.to_vec(),
             recovered: Vec::new(),
             redefeated: Vec::new(),
@@ -30,14 +33,38 @@ impl Settlements {
     }
 
     pub(in crate::engine::runtime::drain) fn leave(&mut self) -> Vec<PendingDeath> {
-        self.0
+        self.scopes
             .pop()
             .map(|scope| scope.redefeated)
             .unwrap_or_default()
     }
 
+    pub(in crate::engine::runtime::drain) fn record_published_death(
+        &mut self,
+        death: PendingDeath,
+    ) {
+        if !self.published_deaths.contains(&death) {
+            self.published_deaths.push(death);
+        }
+    }
+
+    pub(in crate::engine::runtime::drain) fn take_published_death(
+        &mut self,
+        death: PendingDeath,
+    ) -> bool {
+        let Some(index) = self
+            .published_deaths
+            .iter()
+            .position(|published| *published == death)
+        else {
+            return false;
+        };
+        self.published_deaths.remove(index);
+        true
+    }
+
     fn recovering(&self, target_uid: i64) -> Option<usize> {
-        self.0.iter().rposition(|scope| {
+        self.scopes.iter().rposition(|scope| {
             scope
                 .recovered
                 .iter()
@@ -65,23 +92,30 @@ impl Settlements {
             let Some(index) = self.recovering(death.transition().target_uid) else {
                 return true;
             };
-            self.0[index].redefeated.push(death);
+            self.scopes[index].redefeated.push(death);
             false
         });
     }
 
     pub(in crate::engine::runtime::drain) fn in_progress(&self) -> bool {
-        !self.0.is_empty()
+        !self.scopes.is_empty()
+    }
+
+    pub(in crate::engine::runtime::drain) fn current_pending_deaths(&self) -> &[PendingDeath] {
+        self.scopes
+            .last()
+            .map(|scope| scope.pending.as_slice())
+            .unwrap_or(&[])
     }
 
     pub(in crate::engine::runtime::drain) fn is_primary(&self, death: PendingDeath) -> bool {
-        self.0
+        self.scopes
             .first()
             .is_none_or(|scope| scope.pending.contains(&death))
     }
 
     fn pending(&self, event: &EntityDiedEvent) -> Option<(usize, PendingDeath)> {
-        for (index, scope) in self.0.iter().enumerate().rev() {
+        for (index, scope) in self.scopes.iter().enumerate().rev() {
             let mut matches = scope.pending.iter().copied().filter(|death| {
                 let transition = death.transition();
                 transition.source_uid == event.source_uid
@@ -124,7 +158,7 @@ impl Settlements {
                 .hp
                 .is_some_and(|change| change.before == 0 && change.after > 0)
         {
-            self.0[index].recovered.push(death);
+            self.scopes[index].recovered.push(death);
         }
     }
 
@@ -139,7 +173,7 @@ impl Settlements {
                 trigger,
                 SkillOpTrigger::Event(BattleEvent::EntityDied(event))
                     if hp.current(event.target_uid) > 0 && self.pending(event).is_some_and(|(index, death)| {
-                        self.0[index].recovered.contains(&death)
+                        self.scopes[index].recovered.contains(&death)
                     })
             )
     }

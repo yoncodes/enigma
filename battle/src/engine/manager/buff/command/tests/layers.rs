@@ -395,6 +395,58 @@ fn version_seven_reserves_only_the_first_capped_attempt_per_carrier_in_a_transac
 }
 
 #[test]
+fn version_seven_reserves_each_capped_layer_echo_in_a_transaction() {
+    crate::test_support::init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(1111),
+                    buff_id: Some(4150001),
+                    from_uid: Some(10),
+                    layer: Some(30),
+                    duration: Some(0),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let grant = || {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60059, "AddBurnBySkillAddBurnCount"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 4150001,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    manager.begin_transaction();
+    for expected_uid in [1112, 1113, 1114] {
+        let plan = manager.plan(&HpManager::default(), grant()).unwrap();
+        assert_eq!(
+            grant_plan(&plan).layer_refresh_uid.unwrap().uid,
+            expected_uid
+        );
+        manager.commit(&HpManager::default(), plan);
+    }
+    manager.end_transaction();
+}
+
+#[test]
 fn configured_max_layer_modifier_raises_its_target_buff_cap_for_allies() {
     crate::test_support::init_config();
     let fight = Fight {

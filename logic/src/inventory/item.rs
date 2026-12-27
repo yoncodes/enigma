@@ -14,10 +14,7 @@ pub(super) async fn use_items(
     ),
     AppError,
 > {
-    if let Some(target_uid) = target_id.filter(|target_id| *target_id != 0) {
-        if entries.len() != 1 {
-            return Err(AppError::InvalidRequest);
-        }
+    if entries.len() == 1 {
         let entry = &entries[0];
         let item_id = entry.material_id.ok_or(AppError::InvalidRequest)?;
         let quantity = entry.quantity.unwrap_or(1);
@@ -25,7 +22,51 @@ pub(super) async fn use_items(
             .item
             .get(item_id as i32)
             .ok_or(AppError::InvalidRequest)?;
-        if item.sub_type == ItemSubType::EquipmentLevelUp as i32 {
+        if matches!(
+            item.sub_type,
+            sub_type
+                if sub_type == ItemSubType::DestinyStone as i32
+                    || sub_type == ItemSubType::NewDestinyStone as i32
+        ) {
+            if quantity != 1 {
+                return Err(AppError::InvalidRequest);
+            }
+            if let Some(target_stone_id) = target_id.filter(|target_id| *target_id != 0) {
+                let hero_id =
+                    use_destiny_stone_item(db, player_id, item_id, target_stone_id, &item.effect)
+                        .await?;
+                let changed = reward::AppliedRewards {
+                    hero_ids: vec![hero_id],
+                    ..Default::default()
+                };
+                return Ok((
+                    UseItemReply {
+                        entry: entries,
+                        target_id,
+                    },
+                    changed,
+                    vec![item_id],
+                    Vec::new(),
+                ));
+            }
+            if item.sub_type == ItemSubType::NewDestinyStone as i32 {
+                let (changed, consumed_items, material_changes) =
+                    convert_maxed_destiny_stone_item(db, player_id, item_id, &item.effect).await?;
+                return Ok((
+                    UseItemReply {
+                        entry: entries,
+                        target_id,
+                    },
+                    changed,
+                    consumed_items,
+                    material_changes,
+                ));
+            }
+            return Err(AppError::InvalidRequest);
+        }
+        if let Some(target_uid) = target_id.filter(|target_id| *target_id != 0)
+            && item.sub_type == ItemSubType::EquipmentLevelUp as i32
+        {
             if quantity != 1 {
                 return Err(AppError::InvalidRequest);
             }
@@ -44,6 +85,23 @@ pub(super) async fn use_items(
                 vec![item_id],
                 Vec::new(),
             ));
+        }
+    } else if target_id.is_some_and(|target_id| target_id != 0) {
+        for entry in &entries {
+            let item_id = entry.material_id.ok_or(AppError::InvalidRequest)?;
+            let item = config::configs::get()
+                .item
+                .get(item_id as i32)
+                .ok_or(AppError::InvalidRequest)?;
+            if matches!(
+                item.sub_type,
+                sub_type
+                    if sub_type == ItemSubType::EquipmentLevelUp as i32
+                        || sub_type == ItemSubType::DestinyStone as i32
+                        || sub_type == ItemSubType::NewDestinyStone as i32
+            ) {
+                return Err(AppError::InvalidRequest);
+            }
         }
     }
 
@@ -170,46 +228,32 @@ pub(super) fn item_rewards(
         .get(item_id)
         .ok_or(AppError::InvalidRequest)?;
 
-    let mut rewards =
-        if item.sub_type == ItemSubType::EquipmentLevelUp as i32 && target_id == Some(0) {
-            reward::parse(&item.effect)
-        } else if let Some(target_id) = target_id {
-            target_item_rewards(&item.effect, target_id as i32).unwrap_or_else(|| {
-                let mut selected = reward::RewardSet::default();
-                selected.items.push((target_id as u32, 1));
-                selected
-            })
-        } else {
-            reward::parse(&item.effect)
-        };
+    if item.sub_type == ItemSubType::RandomGift as i32 {
+        return random_gift_rewards(item, quantity);
+    }
 
-    for (_, amount) in rewards.items.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.currencies.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.block_packages.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.heroes.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.equips.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.power_items.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.room_buildings.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.special_blocks.iter_mut() {
-        *amount *= quantity;
-    }
-    for (_, amount) in rewards.insight_items.iter_mut() {
-        *amount *= quantity;
-    }
+    let mut rewards = if item.sub_type == ItemSubType::CommonGift as i32
+        || (item.sub_type == ItemSubType::EquipmentLevelUp as i32 && target_id == Some(0))
+    {
+        reward::parse(&item.effect)
+    } else if item.sub_type == ItemSubType::OptionalGift as i32 {
+        optional_gift_rewards(item, target_id)?
+    } else if item.sub_type == ItemSubType::SpecifiedGift as i32 {
+        let target_id = target_id.ok_or(AppError::InvalidRequest)?;
+        target_item_rewards(&item.effect, target_id as i32).ok_or(AppError::InvalidRequest)?
+    } else if let Some(target_id) = target_id {
+        if let Some(selected) = target_item_rewards(&item.effect, target_id as i32) {
+            selected
+        } else if target_id == 0 {
+            reward::parse(&item.effect)
+        } else {
+            return Err(AppError::InvalidRequest);
+        }
+    } else {
+        reward::parse(&item.effect)
+    };
+
+    item_effect::scale_reward_set(&mut rewards, quantity);
 
     if rewards.is_empty() {
         Err(AppError::InvalidRequest)

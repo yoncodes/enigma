@@ -202,7 +202,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let hit = |target_uid| {
+    let hit = |target_uid, damage_from| {
         BattleEvent::Hit(HitEvent {
             origin: CommandOrigin {
                 domain: RuleDomain::Skill,
@@ -214,8 +214,9 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             amount: 1,
             resolved_damage: 1,
             shield_absorbed: 0,
+            is_crit: false,
             career_restraint: false,
-            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            damage_from,
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
@@ -226,13 +227,31 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
     };
 
     let mut managers = BattleManagers::seeded(&fight);
+    for secondary in [
+        crate::engine::manager::hp::HurtDamageFromType::Additional,
+        crate::engine::manager::hp::HurtDamageFromType::SkillEffect,
+    ] {
+        let ignored = super::super::rule_ops(
+            &managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
+            &subscriber,
+            Some(&hit(10, secondary)),
+        )
+        .unwrap();
+        assert!(ignored.is_empty());
+    }
     let ops = super::super::rule_ops(
         &managers,
         &pool,
         &SkillEffectCatalog::default(),
         &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
         &subscriber,
-        Some(&hit(10)),
+        Some(&hit(
+            10,
+            crate::engine::manager::hp::HurtDamageFromType::Skill,
+        )),
     )
     .unwrap();
 
@@ -247,15 +266,6 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
                     buff_act_id: 305,
                     ..
                 }),
-                source: super::super::BuffActFrameSource::Owner,
-                ..
-            },
-            super::super::BuffActRuleOp {
-                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-                    target_uid: -1,
-                    selector: BuffRemoveSelector::ExactId(500112),
-                    ..
-                }))),
                 source: super::super::BuffActFrameSource::Owner,
                 ..
             },
@@ -286,12 +296,14 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
             .collect::<Vec<_>>()
     };
     let first = apply();
-    let first_uid = first[1].change.added.as_ref().unwrap().buff.uid.unwrap();
+    let first_uid = first[0].change.added.as_ref().unwrap().buff.uid.unwrap();
     let second = apply();
-    let second_added = second[1].change.added.as_ref().unwrap();
+    let second_added = second[0].change.added.as_ref().unwrap();
 
     assert_eq!(second[0].change.removed.len(), 1);
     assert_eq!(second[0].change.removed[0].buff.uid, Some(first_uid));
+    assert_eq!(second[0].change.removed[0].buff.duration, Some(0));
+    assert_eq!(second[0].change.removed[0].config_effect, 0);
     assert_ne!(second_added.buff.uid, Some(first_uid));
     assert_eq!(second_added.source_uid, 10);
     assert_eq!(second_added.buff.from_uid, Some(10));
@@ -307,7 +319,7 @@ fn add_to_attacker_grants_the_counter_buff_to_the_entity_that_hit_the_owner() {
         rule_ops(
             &managers,
             &subscriber,
-            &hit(11),
+            &hit(11, crate::engine::manager::hp::HurtDamageFromType::Skill),
             &SkillEffectCatalog::default(),
             &pool,
         ),
@@ -370,6 +382,7 @@ fn frames_come_from_applier_and_grants_from_carrier() {
         amount: 1,
         resolved_damage: 1,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         typed_attack: None,

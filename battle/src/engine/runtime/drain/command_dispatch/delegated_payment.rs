@@ -51,7 +51,6 @@ impl Payment {
         let paid = change.applied_delta.saturating_neg().max(0);
         let refund = paid.min(self.refund_cap);
         if change.kind == ExPointKind::Common {
-            cast.additional_moxie = paid - refund;
             cast.moxie_spent = paid;
         }
         if refund > 0 {

@@ -8,7 +8,7 @@ use crate::engine::{
 pub(super) fn emit(
     invocation: &SkillInvocation,
     context: &EmissionContext<'_>,
-    prepared: &Prepared<'_>,
+    prepared: &mut Prepared<'_>,
     determinism: &mut RoundDeterminism,
     execution: &mut SkillExecution,
     mut outputs: Vec<SkillEmissionOp>,
@@ -28,6 +28,7 @@ pub(super) fn emit(
         has_row_damage,
         ..
     } = *prepared;
+    let mut resume_targets = prepared.resume_targets.take();
     let mut fired_rules = Vec::new();
     let action_start_managers = execution.action_start_managers.clone();
     for (slot_index, slot) in effect.slots.iter().enumerate().skip(resume_slot) {
@@ -241,11 +242,14 @@ pub(super) fn emit(
             invocation.plan.source_uid,
         );
         let behavior_target_order = if slot.target_from_condition {
-            crate::engine::skill::condition::registry::behavior_target_order(&conditions)
+            crate::engine::skill::condition::registry::behavior_target_order(&slot.conditions)
         } else {
             None
         };
-        let per_target_conditions = behavior_target_order.is_some();
+        let per_target_conditions = slot.target_from_condition
+            && crate::engine::skill::condition::registry::conditions_filter_behavior_targets(
+                &conditions,
+            );
         let repeats_per_behavior_target =
             crate::engine::skill::condition::recipient_buff_count::applies(
                 &slot.condition_target,
@@ -258,22 +262,24 @@ pub(super) fn emit(
                 PooledMoxie::receives(event, invocation.plan.source_uid, pool)
             }))
         } else {
-            let resource_count = selected_event.and_then(resource_event).and_then(|event| {
-                resource_fire_count(
-                    &slot.conditions,
-                    invocation.plan.skill_id,
-                    ResourceConditionContext {
-                        event,
-                        source_uid: invocation.plan.source_uid,
-                        condition_targets: &condition_targets,
-                        condition_target_code: slot.condition_target.code,
-                        managers,
-                        pool,
-                        random_roll: None,
-                    },
-                    determinism,
-                )
-            });
+            let resource_count = selected_event
+                .and_then(|event| resource_event(event, managers))
+                .and_then(|event| {
+                    resource_fire_count(
+                        &slot.conditions,
+                        invocation.plan.skill_id,
+                        ResourceConditionContext {
+                            event,
+                            source_uid: invocation.plan.source_uid,
+                            condition_targets: &condition_targets,
+                            condition_target_code: slot.condition_target.code,
+                            managers,
+                            pool,
+                            random_roll: None,
+                        },
+                        determinism,
+                    )
+                });
             resource_count.unwrap_or_else(|| {
                 let mut context = execution.context;
                 if let Some(random) =
@@ -404,12 +410,17 @@ pub(super) fn emit(
             })
             .map(|definition| definition.behavior_target_source)
             .unwrap_or_default();
-        let inherits_action_targets = slot.target.code == 0 && !slot.target_from_condition;
+        let inherits_action_targets = !slot.target_from_condition
+            && (slot.target.code == 0
+                || crate::engine::skill::target::resolve::uses_active_attack_targets(
+                    slot.target.code,
+                ));
         let condition_uses_active_skill_targets = behavior_target_source
             .uses_active_skill_targets(inherits_action_targets)
             || crate::engine::skill::condition::registry::conditions_use_active_skill_targets(
                 &conditions,
-                inherits_action_targets,
+                inherits_action_targets
+                    && (condition_key.is_none() || invocation.phase == Some(SkillPhase::AfterHit)),
             );
         let condition_uses_hit_targets = behavior_target_source
             == crate::engine::skill::condition::registry::BehaviorTargetSource::HitTargets
@@ -452,7 +463,10 @@ pub(super) fn emit(
                     && slot.target.code == ALL_ENEMIES_TARGET_CODE
                     && slot.target.raw.is_empty()
                     && managers.fight_version() == FightVersion::V7));
-        let event_targets = if condition_uses_hit_targets && slot.target.code != SOURCE_TARGET_CODE
+        let uses_attack_targets = !slot.target_from_condition
+            && crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code);
+        let event_targets = if (condition_uses_hit_targets || uses_attack_targets)
+            && slot.target.code != SOURCE_TARGET_CODE
         {
             selected_event.and_then(active_skill_hit_targets)
         } else if condition_uses_active_skill_targets && uses_action_targets {
@@ -460,11 +474,33 @@ pub(super) fn emit(
         } else {
             None
         };
-        let targets_are_hits = condition_uses_hit_targets
-            && definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
-            && (event_targets.is_some() || uses_committed_hits);
-        let mut targets =
-            if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Owner {
+        let reactive_after_damage_attack_targets = condition_uses_active_skill_targets
+            && event_targets.is_some()
+            && selected_event.is_some_and(|event| {
+                event.skill_action_event().is_some_and(|action| {
+                    action.is_attack && action.phase == SkillPhase::AfterDamage
+                })
+            });
+        let targets_are_hits = definition.target_emission_mode
+            != behavior::registry::TargetEmissionMode::Owner
+            && ((condition_uses_hit_targets && (event_targets.is_some() || uses_committed_hits))
+                || (active_phase == Some(SkillPhase::AfterDamage)
+                    && has_row_damage
+                    && uses_action_targets));
+        let uses_living_hits = (targets_are_hits
+            && invocation.phase == Some(SkillPhase::AfterDamage))
+            || (definition.target_emission_mode != behavior::registry::TargetEmissionMode::Owner
+                && reactive_after_damage_attack_targets);
+        let settles_each_target =
+            definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
+        let targets = if slot_index == resume_slot
+            && let Some(saved_targets) = resume_targets.take()
+        {
+            saved_targets
+        } else {
+            let mut targets = if definition.target_emission_mode
+                == behavior::registry::TargetEmissionMode::Owner
+            {
                 vec![invocation.plan.source_uid]
             } else if let Some(subject_uid) = event_subject {
                 vec![subject_uid]
@@ -501,11 +537,13 @@ pub(super) fn emit(
                     {
                         targets.retain(|uid| managers.hp.current(*uid) > 0);
                     }
-                    // Each slot's own random-ally draw uses one seeded choice, as the action draw does in setup.
+                    // Each slot's own random-target draw uses one seeded choice, as the action draw does in setup.
                     if slot.target.code != execution.context.logic_target
-                        && crate::engine::skill::target::resolve::is_random_ally_by_rng(
+                        && (crate::engine::skill::target::resolve::is_random_ally_by_rng(
                             slot.target.code,
-                        )
+                        ) || crate::engine::skill::target::resolve::is_random_enemy_by_rng(
+                            slot.target.code,
+                        ))
                     {
                         let _ = determinism.take_skill_target_choice(
                             invocation.plan.skill_id,
@@ -516,36 +554,36 @@ pub(super) fn emit(
                     targets
                 })
             };
-        let uses_living_hits =
-            targets_are_hits && invocation.phase == Some(SkillPhase::AfterDamage);
-        let settles_each_target =
-            definition.target_emission_mode == behavior::registry::TargetEmissionMode::EachSettled;
-        if uses_living_hits && !settles_each_target {
-            targets.retain(|target_uid| managers.hp.current(*target_uid) > 0);
-        }
-        if let Some(target_order) = behavior_target_order {
-            TargetResolver::order_behavior_candidates(&mut targets, target_order, managers);
-            targets.retain(|target_uid| {
-                conditions.iter().all(|condition| {
-                    conditions_match(
-                        std::slice::from_ref(condition),
-                        invocation.plan.source_uid,
-                        std::slice::from_ref(target_uid),
-                        Some(managers),
-                        pool,
-                        execution.context,
-                    )
-                })
-            });
-        }
-        if let Some(repeat) = &ultimate_repeat
-            && let Some(event) = selected_event
-        {
-            targets = repeat.select_targets(invocation.plan, event, targets, determinism);
-        }
-        if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Once {
-            targets.truncate(1);
-        }
+            if uses_living_hits && !settles_each_target {
+                targets.retain(|target_uid| managers.hp.current(*target_uid) > 0);
+            }
+            if let Some(target_order) = behavior_target_order {
+                TargetResolver::order_behavior_candidates(&mut targets, target_order, managers);
+            }
+            if per_target_conditions {
+                targets.retain(|target_uid| {
+                    conditions.iter().all(|condition| {
+                        conditions_match(
+                            std::slice::from_ref(condition),
+                            invocation.plan.source_uid,
+                            std::slice::from_ref(target_uid),
+                            Some(managers),
+                            pool,
+                            execution.context,
+                        )
+                    })
+                });
+            }
+            if let Some(repeat) = &ultimate_repeat
+                && let Some(event) = selected_event
+            {
+                targets = repeat.select_targets(invocation.plan, event, targets, determinism);
+            }
+            if definition.target_emission_mode == behavior::registry::TargetEmissionMode::Once {
+                targets.truncate(1);
+            }
+            targets
+        };
         super::super::trace::targets(
             invocation,
             slot,
@@ -574,8 +612,9 @@ pub(super) fn emit(
         } else {
             0
         };
-        for (target_index, target_uid) in targets.iter().copied().enumerate().skip(target_start) {
-            if uses_living_hits && settles_each_target && managers.hp.current(target_uid) <= 0 {
+        for target_index in target_start..target_count {
+            let target_uid = targets[target_index];
+            if settles_each_target && target_uid != 0 && managers.hp.current(target_uid) <= 0 {
                 continue;
             }
             let target_outputs_before = outputs.len();
@@ -630,6 +669,9 @@ pub(super) fn emit(
                 behavior::registry::FireCountMode::Transfer => (1, fire_count),
             };
             for _ in 0..emissions {
+                if !matches!(trigger, SkillOpTrigger::Event(_)) {
+                    execution.context.active_skill_primary_target = execution.primary_target_uid;
+                }
                 let mut behavior_ops = behavior::registry::emit_runtime_ops(
                     definition,
                     BehaviorOpContext {
@@ -700,6 +742,7 @@ pub(super) fn emit(
                 }
                 execution.resume_slot = slot_index;
                 execution.resume_target = target_index + 1;
+                execution.resume_targets = Some(targets);
                 let mut continuation = invocation.clone();
                 continuation.phase = active_phase.or(invocation.phase);
                 continuation.additional_moxie = execution.context.additional_moxie;

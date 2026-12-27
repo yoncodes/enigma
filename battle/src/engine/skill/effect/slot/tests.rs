@@ -245,10 +245,16 @@ fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
 
     assert_eq!(
         slot.compiled_subscriptions().unwrap(),
-        vec![SubscriptionKey::new(
-            EventKind::EntityEntered,
-            crate::engine::skill::rule::DefinitionKey::new(55, "None"),
-        )]
+        vec![
+            SubscriptionKey::new(
+                EventKind::EntityEntered,
+                crate::engine::skill::rule::DefinitionKey::new(55, "None"),
+            ),
+            SubscriptionKey::new(
+                EventKind::EntityTransformed,
+                crate::engine::skill::rule::DefinitionKey::new(55, "None"),
+            ),
+        ]
     );
     assert_eq!(
         slot.compiled_setup_keys(SetupStage::EnterBattleStatic, 0)

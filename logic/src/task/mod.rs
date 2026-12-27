@@ -52,6 +52,16 @@ impl TaskManager {
         Ok(tasks)
     }
 
+    pub async fn sync_act229(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<Vec<UserTask>, AppError> {
+        let tasks = task_db::sync_act229_tasks(db, self.player_id, Some(activity_id)).await?;
+        self.cache_tasks(&tasks);
+        Ok(tasks)
+    }
+
     pub async fn activity_info(&self, db: &SqlitePool) -> Result<Vec<TaskActivityInfo>, AppError> {
         Ok(task_db::list_activity(db, self.player_id, Vec::new())
             .await?
@@ -80,6 +90,26 @@ impl TaskManager {
         }
         if db_type_ids.is_empty() || db_type_ids.contains(&task_db::TaskType::WeekWalk.id()) {
             task_db::sync_weekwalk_tasks(db, self.player_id).await?;
+        }
+        if db_type_ids.is_empty() || db_type_ids.contains(&task_db::TaskType::WeekWalkVer2.id()) {
+            task_db::sync_weekwalk_v2_tasks(db, self.player_id).await?;
+        }
+        if db_type_ids.is_empty() || db_type_ids.contains(&task_db::TaskType::Activity229.id()) {
+            task_db::sync_act229_tasks(db, self.player_id, None).await?;
+        }
+        if db_type_ids.is_empty() || db_type_ids.contains(&task_db::TaskType::StoreLinkPackage.id())
+        {
+            task_db::reconcile_store_link_package_tasks(db, self.player_id).await?;
+        }
+        for task_type in [
+            task_db::TaskType::Activity109,
+            task_db::TaskType::Explore,
+            task_db::TaskType::Tower,
+            task_db::TaskType::TowerCompose,
+        ] {
+            if db_type_ids.is_empty() || db_type_ids.contains(&task_type.id()) {
+                task_db::ensure_tasks_for_type(db, self.player_id, task_type).await?;
+            }
         }
         let tasks = task_db::list_by_types(db, self.player_id, db_type_ids.clone()).await?;
         self.cache_tasks(&tasks);
@@ -349,10 +379,19 @@ fn task_red_dot_route(type_id: i32) -> Option<(task_db::TaskType, i32)> {
     match task_db::TaskType::from_id(type_id)? {
         task_db::TaskType::Daily => Some((task_db::TaskType::Daily, RedDotId::DailyTask.id())),
         task_db::TaskType::Weekly => Some((task_db::TaskType::Weekly, RedDotId::WeeklyTask.id())),
+        task_db::TaskType::Novice => Some((task_db::TaskType::Novice, RedDotId::NoviceTask.id())),
+        task_db::TaskType::Odyssey => {
+            Some((task_db::TaskType::Odyssey, RedDotId::OdysseyTask.id()))
+        }
         task_db::TaskType::VersionActivity => Some((
             task_db::TaskType::VersionActivity,
             RedDotId::CommandStationTaskNormal.id(),
         )),
+        task_db::TaskType::CopostCatch => Some((
+            task_db::TaskType::CopostCatch,
+            RedDotId::CommandStationTaskCatch.id(),
+        )),
+        task_db::TaskType::Sonnet => Some((task_db::TaskType::Sonnet, RedDotId::SonnetTask.id())),
         _ => None,
     }
 }

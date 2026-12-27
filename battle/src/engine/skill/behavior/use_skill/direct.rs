@@ -5,6 +5,7 @@ use crate::engine::{
     skill::{
         action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillStart, SkillTarget},
         behavior::BehaviorOpContext,
+        condition::extra::{ExtraSkillKind, skill_kind_from_is_extra},
         effect::{SkillEffectCatalog, SkillEffectSlot},
         rule::output::RuleOp,
         target::{
@@ -57,8 +58,16 @@ pub(super) fn aim(
     inherited
 }
 
+fn is_incoming_hit(context: &BehaviorOpContext<'_>) -> bool {
+    matches!(
+        context.event,
+        Some(BattleEvent::Hit(hit)) if hit.target_uid == context.source_uid
+    )
+}
+
 pub(super) fn invocation(
     context: &BehaviorOpContext<'_>,
+    catalog: Option<&SkillEffectCatalog>,
     skill_id: i32,
     target: i64,
 ) -> SkillInvocation {
@@ -70,15 +79,46 @@ pub(super) fn invocation(
     invocation.target = SkillTarget::Explicit(target);
     invocation.mode = SkillExecutionMode::Active;
     invocation.frame_target = Some(target);
+    let default_kind = if is_incoming_hit(context) {
+        ExtraSkillKind::Riposte
+    } else {
+        ExtraSkillKind::ExtraAction
+    };
+    invocation.extra_skill_kind = context
+        .managers
+        .entity
+        .skill_kind(context.source_uid, skill_id)
+        .or_else(|| {
+            catalog
+                .map(|catalog| catalog.extra_kind(skill_id))
+                .or_else(|| {
+                    context
+                        .pool
+                        .try_catalog()
+                        .and_then(|catalog| catalog.skill_extra_kind(skill_id))
+                })
+                .and_then(skill_kind_from_is_extra)
+        })
+        .or(Some(default_kind));
     invocation
 }
 
-pub(super) fn cast(context: &BehaviorOpContext<'_>, skill_id: i32, target: i64) -> RuleOp {
-    let mut invocation = invocation(context, skill_id, target);
-    if !matches!(
-        context.event,
-        Some(BattleEvent::FieldChanged(change)) if change.kind == FieldChangeKind::Replacing
-    ) {
+pub(super) fn cast(
+    context: &BehaviorOpContext<'_>,
+    catalog: Option<&SkillEffectCatalog>,
+    skill_id: i32,
+    target: i64,
+) -> RuleOp {
+    let mut invocation = invocation(context, catalog, skill_id, target);
+    let runs_immediately = match context.event {
+        Some(BattleEvent::FieldChanged(change)) => change.kind == FieldChangeKind::Replacing,
+        Some(BattleEvent::Hit(hit)) => hit.target_uid == context.source_uid,
+        Some(BattleEvent::EntityTransformed { target_uid, .. }) => {
+            *target_uid == context.source_uid
+        }
+        _ => false,
+    };
+    if !runs_immediately {
         invocation.start = SkillStart::AfterCurrentAction;
     }
     RuleOp::Skill(invocation)

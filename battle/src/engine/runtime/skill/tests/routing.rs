@@ -839,10 +839,13 @@ fn cast_local_modifier_flows_into_later_origin_damage() {
         ),
         Ok(ops) if matches!(
             ops.as_slice(),
-            [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(HpLoss {
-                amount: 150,
-                ..
-            })))]
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(
+                crate::engine::manager::hp::HpDamage {
+                    amount: 150,
+                    effect_kind: crate::engine::manager::hp::DamageEffectKind::Genesis,
+                    ..
+                }
+            )))]
         )
     ));
 }
@@ -904,4 +907,75 @@ fn nights_command_grants_war_simulation_per_active_bullet_type_after_hit() {
     .collect::<Vec<_>>();
 
     assert_eq!(grants, vec![(10, 3)]);
+}
+
+#[test]
+fn main_allies_skill_replaces_defeated_selected_frame_target_with_living_ally() {
+    crate::test_support::init_config();
+    let entity = |uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-2, 100), entity(-3, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let base_pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+            TargetRequest {
+                code: 101,
+                raw: Vec::new(),
+            },
+        )],
+    });
+    catalog.insert_logic_target(100, 101);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: -3,
+        skill_id: 100,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-2);
+
+    let mut living_execution = SkillExecution::new(TargetContext::default());
+    let living_emission = emit_ops(
+        invocation.clone(),
+        &managers,
+        &base_pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut living_execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(living_emission.target_uid, Some(-2));
+    assert!(!living_execution.configured_target_replaces(invocation.target, -3, &base_pool));
+
+    assert_eq!(managers.hp.lose(-2, 100, 0, None).unwrap().delta, -100);
+    let live_pool = base_pool.runtime_view(&managers);
+    let mut defeated_execution = SkillExecution::new(TargetContext::default());
+    let defeated_emission = emit_ops(
+        invocation.clone(),
+        &managers,
+        &live_pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut defeated_execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(defeated_emission.target_uid, Some(-3));
+    assert!(defeated_execution.configured_target_replaces(invocation.target, -3, &live_pool));
 }

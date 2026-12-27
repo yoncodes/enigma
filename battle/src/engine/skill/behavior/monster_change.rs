@@ -10,13 +10,32 @@ use crate::engine::{
 
 pub(super) struct Handler;
 
-fn is_supported_transform(behavior: &ParsedBehavior) -> bool {
-    let valid_trailing_cell = !behavior
+fn transform_parameters(behavior: &ParsedBehavior) -> Option<(i32, [i32; 2])> {
+    let has_empty_trailing = behavior
         .raw_args
-        .last()
-        .is_some_and(|cell| cell.trim().is_empty())
-        || behavior.raw_args.len() == 4;
-    valid_trailing_cell && matches!(behavior.args.as_slice(), [model_id, _, _] if *model_id > 0)
+        .get(3)
+        .is_some_and(|trailing| trailing.trim().is_empty());
+    let valid_three_arg = behavior.raw_args.is_empty()
+        || matches!(behavior.raw_args.as_slice(), [_, _, _])
+        || (matches!(behavior.raw_args.as_slice(), [_, _, _, _]) && has_empty_trailing);
+    if valid_three_arg
+        && let [model_id, parameter1, parameter2] = behavior.args.as_slice()
+        && *model_id > 0
+    {
+        return Some((*model_id, [*parameter1, *parameter2]));
+    }
+    if behavior.spec.kind == BehaviorKind::MonsterChange
+        && (behavior.raw_args.is_empty() || matches!(behavior.raw_args.as_slice(), [_, _, _, _]))
+        && let [model_id, 1000, 1, 1000] = behavior.args.as_slice()
+        && *model_id > 0
+    {
+        return Some((*model_id, [1000, 1]));
+    }
+    None
+}
+
+fn is_supported_transform(behavior: &ParsedBehavior) -> bool {
+    transform_parameters(behavior).is_some()
 }
 
 pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
@@ -30,14 +49,27 @@ pub(super) fn supports_clear_self_card(behavior: &ParsedBehavior) -> bool {
 
 impl BehaviorHandler for Handler {
     fn unsupported_args(behavior: &ParsedBehavior) -> bool {
-        if behavior.spec.kind != BehaviorKind::MonsterChangeClearSelfCard {
+        if behavior.raw_args.iter().any(|cell| cell.trim().is_empty()) {
             return false;
         }
-        match (behavior.raw_arity, behavior.args.as_slice()) {
-            (3, [model_id, 0..=1000, 0 | 1]) => {
-                *model_id > 0 && !supports_clear_self_card(behavior)
+        match behavior.spec.kind {
+            BehaviorKind::MonsterChange => match (behavior.raw_arity, behavior.args.as_slice()) {
+                (2, [model_id, 0..=1000]) => *model_id > 0,
+                (4, [model_id, 0..=1000, 0 | 1, 0..=1000]) => {
+                    *model_id > 0 && !is_supported_transform(behavior)
+                }
+                (5, [model_id, 0..=1000, 0 | 1, 0..=1000, 0..=1000]) => *model_id > 0,
+                _ => false,
+            },
+            BehaviorKind::MonsterChangeClearSelfCard => {
+                match (behavior.raw_arity, behavior.args.as_slice()) {
+                    (3, [model_id, 0..=1000, 0 | 1]) => {
+                        *model_id > 0 && !supports_clear_self_card(behavior)
+                    }
+                    (5, [model_id, 0..=1000, 0 | 1, 0..=1000, 0..=1000]) => *model_id > 0,
+                    _ => false,
+                }
             }
-            (5, [model_id, 0..=1000, 0 | 1, _, _]) => *model_id > 0,
             _ => false,
         }
     }
@@ -50,30 +82,24 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        let [model_id, parameter1, parameter2] = behavior.args.as_slice() else {
-            return None;
-        };
-        (*model_id > 0).then(|| {
-            vec![RuleOp::Command(BattleCommand::MonsterChange(
-                MonsterChangeCommand {
-                    cleanup: match behavior.spec.kind {
-                        BehaviorKind::MonsterChangeClearSelfCard => {
-                            TransformCleanup::ClearSelfCards
-                        }
-                        _ => TransformCleanup::OnStateReset,
-                    },
-                    entity: EntityCommand {
-                        origin: super::command_origin(behavior).expect("registered behavior"),
-                        source_uid: context.source_uid,
-                        target_uid: context.target_uid,
-                        operation: EntityOperation::Transform {
-                            model_id: *model_id,
-                            parameters: [*parameter1, *parameter2],
-                        },
+        let (model_id, parameters) = transform_parameters(behavior)?;
+        Some(vec![RuleOp::Command(BattleCommand::MonsterChange(
+            MonsterChangeCommand {
+                cleanup: match behavior.spec.kind {
+                    BehaviorKind::MonsterChangeClearSelfCard => TransformCleanup::ClearSelfCards,
+                    _ => TransformCleanup::OnStateReset,
+                },
+                entity: EntityCommand {
+                    origin: super::command_origin(behavior).expect("registered behavior"),
+                    source_uid: context.source_uid,
+                    target_uid: context.target_uid,
+                    operation: EntityOperation::Transform {
+                        model_id,
+                        parameters,
                     },
                 },
-            ))]
-        })
+            },
+        ))])
     }
 }
 

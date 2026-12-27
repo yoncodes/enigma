@@ -5,7 +5,8 @@ use crate::engine::{
         buff::{BuffCommand, BuffConsume, BuffManager, BuffSelector, DepletedBuff},
     },
     skill::{
-        rule::output::{BattleCommand, RuleOp},
+        action::{SkillActionEvent, SkillPhase},
+        rule::{CommandOrigin, DefinitionKey, RuleDomain, output::RuleOp},
         subscriber::BuffActSubscriber,
     },
 };
@@ -16,45 +17,149 @@ use super::{
     registry::{BuffActKind, RuntimeContext},
 };
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AttackChargeSettlement {
+    pub owner_uid: i64,
+    pub source_uid: i64,
+    pub buff_uid: i64,
+    pub buff_id: i32,
+    pub key: DefinitionKey,
+    pub command: BuffCommand,
+}
+
 pub(crate) fn add_to_target(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
     let subscriber = context.subscriber;
     let event = context.event?;
-    let counted = context
-        .managers
-        .catalog()
-        .buff_has_effect_count(subscriber.buff_id)
-        && context.managers.buff.buff_has_act(
-            subscriber.owner_uid,
-            subscriber.buff_uid,
-            BuffActKind::Bullet,
-        );
-    let recipients = recipients(context.managers, subscriber, counted);
-    let mut ops = super::add_to_target::scoped_rule_ops(
+    let recipients = target_scope(context.managers, subscriber);
+    super::add_to_target::scoped_rule_ops(
         context.managers,
         subscriber,
         event,
         context.catalog,
         context.pool,
         recipients,
-    )?;
-    if let BattleEvent::SkillAction(action) = event
-        && action.source_uid == subscriber.owner_uid
-        && action.is_attack
-        && counted
-    {
-        ops.push(BuffActRuleOp::causing(RuleOp::Publish(
-            BattleEvent::BuffFeatureTriggered(BuffFeatureTriggeredEvent {
-                action_skill_id: action.skill_id,
-                owner_uid: subscriber.owner_uid,
-                source_uid: subscriber.source_uid,
-                target_uid: action.target_uid,
-                buff_uid: subscriber.buff_uid,
-                buff_id: subscriber.buff_id,
-                act_id: subscriber.key.definition.opcode,
-            }),
-        )));
+    )
+}
+
+pub(crate) fn before_attack_add_to_target(
+    context: &mut RuntimeContext<'_>,
+) -> Option<Vec<BuffActRuleOp>> {
+    let subscriber = context.subscriber;
+    let event = context.event?;
+    if let BattleEvent::SkillAction(action) = event {
+        if !action.is_attack {
+            return Some(Vec::new());
+        }
+        let scope = target_scope(context.managers, subscriber);
+        let raw_targets = match scope {
+            RecipientScope::Primary if action.target_uid == 0 => &[][..],
+            RecipientScope::Primary => std::slice::from_ref(&action.target_uid),
+            RecipientScope::Action if action.target_uids.is_empty() => {
+                std::slice::from_ref(&action.target_uid)
+            }
+            RecipientScope::Action => action.target_uids.as_slice(),
+        };
+        let buff_ids = subscriber.args.get(1..)?;
+        let has_effective_grant = raw_targets
+            .iter()
+            .copied()
+            .filter(|&uid| {
+                uid != 0
+                    && context.pool.source_is_attacker(uid)
+                        != context.pool.source_is_attacker(subscriber.owner_uid)
+            })
+            .any(|target_uid| {
+                buff_ids.iter().copied().any(|buff_id| {
+                    buff_id > 0
+                        && !context
+                            .managers
+                            .buff
+                            .is_no_op_exclusion_carrier(target_uid, buff_id)
+                })
+            });
+        if !has_effective_grant {
+            return Some(Vec::new());
+        }
     }
-    Some(ops)
+    add_to_target(context)
+}
+
+fn target_scope(managers: &BattleManagers, subscriber: &BuffActSubscriber) -> RecipientScope {
+    let counted = managers.catalog().buff_has_effect_count(subscriber.buff_id)
+        && managers.buff.buff_has_act(
+            subscriber.owner_uid,
+            subscriber.buff_uid,
+            BuffActKind::Bullet,
+        );
+    recipients(managers, subscriber, counted)
+}
+
+pub(crate) fn counted_attack_charge_settlements(
+    managers: &BattleManagers,
+    action: &SkillActionEvent,
+) -> Vec<AttackChargeSettlement> {
+    if action.phase != SkillPhase::HitPassives
+        || !action.is_attack
+        || managers.hp.current(action.source_uid) <= 0
+    {
+        return Vec::new();
+    }
+    managers
+        .buff
+        .active_for(action.source_uid)
+        .filter_map(|buff| {
+            let buff_uid = buff.uid?;
+            let buff_id = buff.buff_id?;
+            if buff.count.unwrap_or_default() <= 0
+                || !managers.catalog().buff_has_effect_count(buff_id)
+                || !managers
+                    .buff
+                    .buff_has_act(action.source_uid, buff_uid, BuffActKind::Bullet)
+                || !(managers.buff.buff_has_act(
+                    action.source_uid,
+                    buff_uid,
+                    BuffActKind::AddToTarget,
+                ) || managers.buff.buff_has_act(
+                    action.source_uid,
+                    buff_uid,
+                    BuffActKind::AttrOnlyCalDamageInExtra,
+                ))
+            {
+                return None;
+            }
+            let key = managers
+                .buff
+                .definition_features(buff_id)
+                .into_iter()
+                .find_map(|feature| {
+                    let act_id = feature.act_id()?;
+                    super::registry::find(act_id, &feature.act_type)
+                        .filter(|definition| definition.kind == BuffActKind::Bullet)
+                        .map(|definition| definition.key)
+                })?;
+            let source_uid = buff
+                .from_uid
+                .filter(|&uid| uid != 0)
+                .unwrap_or(action.source_uid);
+            Some(AttackChargeSettlement {
+                owner_uid: action.source_uid,
+                source_uid,
+                buff_uid,
+                buff_id,
+                key,
+                command: BuffCommand::ConsumeAttackCharge(BuffConsume {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::BuffAct,
+                        key,
+                    },
+                    target_uid: action.source_uid,
+                    selector: BuffSelector::Uid(buff_uid),
+                    amount: 1,
+                    depleted: DepletedBuff::Remove,
+                }),
+            })
+        })
+        .collect()
 }
 
 fn recipients(
@@ -83,28 +188,6 @@ fn recipients(
 pub(crate) fn reaction(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
     let subscriber = context.subscriber;
     let event = context.event?;
-    if let BattleEvent::BuffFeatureTriggered(trigger) = event {
-        if trigger.buff_uid != subscriber.buff_uid {
-            return Some(Vec::new());
-        }
-        let Some(definition) = super::registry::find(trigger.act_id, "AddToTarget") else {
-            return Some(Vec::new());
-        };
-        let origin = crate::engine::skill::rule::CommandOrigin {
-            domain: crate::engine::skill::rule::RuleDomain::BuffAct,
-            key: definition.key,
-        };
-        let consume = BuffCommand::ConsumeAttackCharge(BuffConsume {
-            origin,
-            target_uid: subscriber.owner_uid,
-            selector: BuffSelector::Uid(subscriber.buff_uid),
-            amount: 1,
-            depleted: DepletedBuff::Remove,
-        });
-        return Some(vec![BuffActRuleOp::separate_subscriber_from_owner(
-            RuleOp::Command(BattleCommand::Buff(consume)),
-        )]);
-    }
     rule_ops(subscriber, event).map(|ops| {
         ops.into_iter()
             .map(BuffActRuleOp::subscriber_from_applier)

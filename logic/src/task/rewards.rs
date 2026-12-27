@@ -80,6 +80,10 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .task_weekwalk
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::WeekWalkVer2) => tables
+            .task_weekwalk_ver2
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::Activity106) => tables
             .activity106_task
             .get(task_id)
@@ -90,6 +94,27 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::ActivityDungeon) => tables
             .activity113_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Activity109) => tables
+            .activity109_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Explore) => tables
+            .task_explore
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Tower) => tables
+            .tower_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::StoreLinkPackage) => tables
+            .store_charge_conditional
+            .iter()
+            .find(|task| task.goods_id == task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::TowerCompose) => tables
+            .tower_compose_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::Activity119) => tables
@@ -140,6 +165,10 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .activity220_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Activity229) => tables
+            .activity229_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::MiniParty) => tables
             .activity223_task
             .get(task_id)
@@ -152,8 +181,16 @@ fn task_bonus(type_id: i32, task_id: i32) -> Option<String> {
             .turnback_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::CopostCatch) => tables
+            .copost_catch_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::NecrologistStory) => tables
             .hero_story_task
+            .get(task_id)
+            .map(|task| task.bonus.clone()),
+        Some(task_db::TaskType::Sonnet) => tables
+            .sonnet_task
             .get(task_id)
             .map(|task| task.bonus.clone()),
         Some(task_db::TaskType::BattlePass)

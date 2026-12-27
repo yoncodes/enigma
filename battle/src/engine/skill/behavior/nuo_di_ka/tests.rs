@@ -133,3 +133,90 @@ fn descriptor_reports_single_and_mass_buffs() {
 
     assert_eq!(references(&behavior).buffs, vec![101, 102]);
 }
+
+#[test]
+fn seeded_skill_target_choice_drives_random_hit_sequence() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        team_type: Some(team_type),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(1_000),
+            defense: Some(0),
+            mdefense: Some(0),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 20_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 20_000), entity(-2, 2, 20_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .nuo_di_ka
+        .execute(NuoDiKaCommand::Set {
+            owner_uid: 10,
+            points: 3,
+            bloodtithe_consumed: 6,
+            max_points: 30,
+        })
+        .unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_skill_target_choices([
+        crate::engine::runtime::determinism::SkillTargetChoice {
+            skill_id: 31200173,
+            source_uid: 10,
+            target_code: 0,
+            targets: vec![-2, -1, -2],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        },
+    ]);
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60209, "NuoDiKaDamage"),
+        vec![31200135, 1000, 31200132, 1000, 100],
+        Vec::new(),
+    );
+
+    let ops = emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31200173,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+        Some(crate::engine::skill::effect::catalog::global()),
+    )
+    .unwrap();
+
+    let random_targets = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::NuoDiKaHit(hit) if !hit.mass => Some(hit.target_uid),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(random_targets, vec![-2, -1, -2]);
+}

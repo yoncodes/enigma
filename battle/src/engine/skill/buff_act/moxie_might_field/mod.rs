@@ -9,7 +9,7 @@ use crate::engine::{
         hp::HpManager,
     },
     skill::{
-        action::SkillPhase,
+        action::{SkillExecutionMode, SkillPhase},
         buff_act::{
             BuffActRuleOp,
             registry::{BuffActKind, RuntimeContext},
@@ -83,7 +83,8 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> 
         }
         BattleEvent::SkillEffectsPrepared(action)
             if action.phase == SkillPhase::Immediate
-                && action.mode.publishes_completion()
+                && (action.mode.publishes_completion()
+                    || action.mode == SkillExecutionMode::Cloth)
                 && context.pool.team_type(action.source_uid) == Some(subscriber.team_type)
                 && current > 0 =>
         {

@@ -36,7 +36,6 @@ pub const fn definition(
         reaction_frame_target: metadata.reaction_frame_target,
         reaction_frame_scope: metadata.reaction_frame_scope,
         shows_empty_cast: metadata.shows_empty_cast,
-        shares_limit_with_equal_threshold: metadata.shares_limit_with_equal_threshold,
         opens_field_level_grant: metadata.opens_field_level_grant,
         skill_action_observer: metadata.skill_action_observer,
         skill_action_trigger: metadata.skill_action_trigger,
@@ -83,7 +82,6 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
         shows_empty_cast: false,
-        shares_limit_with_equal_threshold: false,
         opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
@@ -139,7 +137,6 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
         shows_empty_cast: false,
-        shares_limit_with_equal_threshold: false,
         opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
@@ -190,7 +187,6 @@ pub const fn setup_route(
         reaction_frame_target: ReactionFrameTarget::Counterparty,
         reaction_frame_scope: ReactionFrameScope::Subscriber,
         shows_empty_cast: false,
-        shares_limit_with_equal_threshold: false,
         opens_field_level_grant: false,
         skill_action_observer: SkillActionObserver::Actor,
         skill_action_trigger: SkillActionTriggerPolicy::Default,
@@ -305,6 +301,11 @@ pub const fn after_skill(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata
 }
 
+pub(super) const fn after_each_hit(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.publication = PublicationPhase::AfterEachHit;
+    metadata
+}
+
 pub(super) const fn cast_psychube(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_timing = ReactionTimingPolicy::CastPsychube;
     metadata
@@ -361,11 +362,7 @@ pub const fn late_ally_action(mut metadata: ConditionMetadata) -> ConditionMetad
 }
 
 pub const fn psychube_after_action(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_timing = ReactionTimingPolicy::ByPassiveSource {
-        psychube: ReactionTiming::AfterAction,
-        battle_rule: ReactionTiming::Immediate,
-        fallback: ReactionTiming::Immediate,
-    };
+    metadata.reaction_timing = ReactionTimingPolicy::PsychubeAfterActionV6;
     metadata
 }
 
@@ -400,6 +397,11 @@ pub const fn attack_only(mut metadata: ConditionMetadata) -> ConditionMetadata {
 
 pub const fn actions_only(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.skill_action_trigger = SkillActionTriggerPolicy::ActionsOnly;
+    metadata
+}
+
+pub const fn active_actions_only(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_trigger = SkillActionTriggerPolicy::ActiveActionsOnly;
     metadata
 }
 
@@ -447,6 +449,11 @@ pub const fn repeats_per_share_recipient(mut metadata: ConditionMetadata) -> Con
 
 pub const fn filters_behavior_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.filters_behavior_targets = true;
+    metadata.behavior_target_order = BehaviorTargetOrder::EntityIdentityMap;
+    metadata
+}
+
+pub const fn orders_behavior_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.behavior_target_order = BehaviorTargetOrder::EntityIdentityMap;
     metadata
 }
@@ -570,13 +577,6 @@ pub const fn opens_field_level_grant(mut metadata: ConditionMetadata) -> Conditi
     metadata
 }
 
-pub const fn shares_limit_with_equal_threshold(
-    mut metadata: ConditionMetadata,
-) -> ConditionMetadata {
-    metadata.shares_limit_with_equal_threshold = true;
-    metadata
-}
-
 pub const fn shows_empty_cast(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.shows_empty_cast = true;
     metadata
@@ -584,13 +584,6 @@ pub const fn shows_empty_cast(mut metadata: ConditionMetadata) -> ConditionMetad
 
 pub const fn in_event_sibling_frame(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.reaction_frame_scope = ReactionFrameScope::EventSibling;
-    metadata
-}
-
-pub const fn ally_of_attacked_target_observes(
-    mut metadata: ConditionMetadata,
-) -> ConditionMetadata {
-    metadata.skill_action_observer = SkillActionObserver::AllyOfAttackedTarget;
     metadata
 }
 

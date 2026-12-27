@@ -62,12 +62,17 @@ pub enum SetupStage {
 
 pub mod setup_priority {
     pub const DEFAULT: i32 = 0;
+    pub const ROUND_START_CHANNEL_CLOCK: i32 = -3;
     pub const OPENING_TUNING: i32 = -2;
     pub const EARLY_ROUND_START: i32 = -1;
     pub const ROUND_START_SKILL: i32 = 1;
     pub const ROUND_START_BUFF_ACT: i32 = 2;
     pub const ROUND_START_POST_SYNC: i32 = 3;
     pub const ROUND_START_THRESHOLD: i32 = 4;
+    pub const ROUND_START_POST_SYNC_FOLLOWUP: i32 = 5;
+    pub const ROUND_START_INTERVAL: i32 = 6;
+    pub const AFTER_ROUND_START_SETTLEMENT: i32 = 1;
+    pub const CONDITION_ACTION_PHASE_PREP: i32 = 99;
     pub const CONDITION_OPENING: i32 = 100;
     pub const CONDITION_ACTOR_DURATION: i32 = 101;
     pub const CONDITION_BEFORE_DURATION: i32 = 102;

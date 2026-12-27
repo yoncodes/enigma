@@ -14,6 +14,8 @@ use crate::engine::{
 };
 
 const RAW_LINGERING_GLOW_PER_LAYER: i32 = 5_000;
+const DEFAULT_MAX_AMOUNT: i32 = 750;
+const DEFAULT_RAW_MAX_AMOUNT: i32 = 75_000;
 
 pub(crate) struct Handler;
 
@@ -242,6 +244,7 @@ pub struct HeatScaleCast {
 pub struct HeatScaleCastSelection {
     pub threshold: i32,
     pub skill_id: i32,
+    pub target_buff_id: Option<i32>,
     pub consume_buff_id: Option<i32>,
 }
 
@@ -262,6 +265,10 @@ pub fn ready_cast_selection(
     let parts = raw.split('#').collect::<Vec<_>>();
     let base_threshold = parts.get(1)?.parse::<i32>().ok()? / 1000;
     let skills = referenced_skills(raw).collect::<Vec<_>>();
+    let target_buff_id = parts
+        .get(3)
+        .and_then(|value| value.parse::<i32>().ok())
+        .filter(|id| *id > 0);
     let threshold_buff_id = parts.get(5)?.parse::<i32>().ok()?;
     let has_threshold_buff = has_buff(threshold_buff_id);
     let threshold_delta = parts.get(6)?.parse::<i32>().ok()? / 1000;
@@ -279,6 +286,7 @@ pub fn ready_cast_selection(
     Some(HeatScaleCastSelection {
         threshold,
         skill_id: *skills.get(green_count.min(skills.len().saturating_sub(1)))?,
+        target_buff_id,
         consume_buff_id: has_threshold_buff.then_some(threshold_buff_id),
     })
 }
@@ -473,7 +481,7 @@ pub fn creation_specs(
         if tag.team_type == 0 || !tag.owner_alive || !is_kind(tag, BuffActKind::HeatScaleTag) {
             continue;
         }
-        let Some((amount, raw_amount)) = features
+        let (amount, raw_amount) = features
             .iter()
             .filter(|feature| {
                 feature.team_type == tag.team_type
@@ -482,9 +490,7 @@ pub fn creation_specs(
             })
             .filter_map(|feature| linked_heat_scale_amount(feature, catalog))
             .max_by_key(|(amount, _)| *amount)
-        else {
-            continue;
-        };
+            .unwrap_or((DEFAULT_MAX_AMOUNT, DEFAULT_RAW_MAX_AMOUNT));
         let create = HeatScaleCreate {
             team: tag.team_type,
             amount,

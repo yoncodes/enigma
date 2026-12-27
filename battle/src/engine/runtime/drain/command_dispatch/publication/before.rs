@@ -123,7 +123,6 @@ pub(in super::super) fn prepare(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -178,7 +177,6 @@ pub(in super::super) fn prepare(
             ancestor_reactive_skills,
         },
         ReactionSelection {
-            include_attack_consumption: matches!(outcome, RuleOutcome::HpBatch(_)),
             execute_unscoped_after_action: context.current_round > 0,
             publication_phase: crate::engine::event::subscription::PublicationPhase::BeforePublish,
             owner_uids: None,
@@ -215,7 +213,6 @@ pub(in super::super) fn prepare(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: matches!(outcome, RuleOutcome::HpBatch(_)),
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,
@@ -285,7 +282,6 @@ pub(in super::super) fn prepare(
                 ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -302,20 +298,6 @@ pub(in super::super) fn prepare(
         action_scope,
         std::mem::take(&mut pending_hit_skills.before_publish),
     );
-    if releases_hit_passive_skills
-        && let target_hit_reactions = state.take_target_hit_reactions(action_scope)
-        && !target_hit_reactions.is_empty()
-    {
-        drain_nested_queue(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            target_hit_reactions.into(),
-            result,
-            state,
-        )?;
-    }
     let (immediate_before_publish, reactive_before_publish) = if paying_attack.is_none()
         && (super::super::super::reactive_skill::is_reactive_skill_frame(
             &result.frames,

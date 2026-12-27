@@ -38,6 +38,7 @@ impl BuffManager {
                 if changes.change.rejected.is_none() && (refresh || changes.change.added.is_some())
                 {
                     changes.burn_application = burn.map(|application| {
+                        let application = application.with_committed_add_layer(&changes.change);
                         if origin.domain == crate::engine::skill::rule::RuleDomain::Behavior
                             && origin.key == crate::engine::skill::behavior::registry::ADD_BUFF_KEY
                         {
@@ -418,6 +419,11 @@ impl BuffManager {
         {
             self.attach_array_owner(added, owner);
         }
+        if let Some(added) = changes.change.added.as_ref()
+            && let Some(buff_id) = added.buff.buff_id
+        {
+            self.record_triggered_buff_addition(added.target_uid, buff_id);
+        }
         self.reconcile_transition_progress();
         changes
             .with_depletion(plan.depletion)
@@ -449,8 +455,8 @@ impl BuffManager {
         let records_transaction_stack_progress = plan.definition.is_stackable_type()
             && (matches!(plan.layer_refresh, Some(LayerRefreshPlan::Update { .. }))
                 || matches!(plan.action, GrantAction::Reject(reason) if reason != BuffRejection::Resisted));
-        let records_capped_stack_attempt =
-            matches!(plan.layer_refresh, Some(LayerRefreshPlan::Echo { .. }));
+        let records_capped_stack_attempt = plan.definition.is_stackable_type()
+            && matches!(plan.layer_refresh, Some(LayerRefreshPlan::Echo { .. }));
         let mut immunity_change = plan
             .immunity_action
             .map(|(owner_uid, action)| self.commit_consume_action(owner_uid, action))

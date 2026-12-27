@@ -30,13 +30,13 @@ impl AttributeManager {
                 ),
             );
         }
-        for entity in fight
-            .attacker
-            .iter()
-            .chain(fight.defender.iter())
-            .filter_map(|team| team.assist_boss.as_ref())
-        {
-            self.register_with_catalog(catalog, entity);
+        for team in fight.attacker.iter().chain(fight.defender.iter()) {
+            if let Some(entity) = team.assist_boss.as_ref()
+                && let Some(target) =
+                    TargetEntity::from_assist_boss_with_catalog(catalog, entity, team)
+            {
+                self.register_values(&target);
+            }
         }
     }
 

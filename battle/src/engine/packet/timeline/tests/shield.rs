@@ -34,6 +34,7 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
             },
         }),
         fake_hp_consumed: None,
+        team_shared_shield_present: false,
         team_shared_shield_absorbed: None,
         team_shared_shield_removed: None,
         shield_broken: None,
@@ -103,6 +104,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
             buff_uid: 1072,
             consumed: 0,
         }),
+        team_shared_shield_present: false,
         team_shared_shield_absorbed: None,
         team_shared_shield_removed: None,
         shield_broken: None,
@@ -208,6 +210,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
                 },
             }),
             fake_hp_consumed: None,
+            team_shared_shield_present: true,
             team_shared_shield_absorbed: Some(
                 crate::engine::manager::hp::TeamSharedShieldAbsorption {
                     buff_uid: 77,
@@ -270,6 +273,7 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
         publishes_hit: true,
         damage: None,
         fake_hp_consumed: None,
+        team_shared_shield_present: false,
         team_shared_shield_absorbed: None,
         team_shared_shield_removed: None,
         shield_broken: None,
@@ -301,6 +305,8 @@ fn reduce_hp_wire_value_is_gated_by_fight_protocol_version() {
             assassinate: false,
             effect_type: 0,
             display_amount: Some(40),
+            hurt_merge_flag: 0,
+            deadly_poison: None,
         }),
         requested_loss: None,
         toughness: None,
@@ -610,5 +616,154 @@ fn depleted_team_shared_shield_projects_its_committed_removal() {
     assert_eq!(
         effects.last().and_then(|effect| effect.effect_type),
         Some(EffectType::Buffdel as i32)
+    );
+}
+
+#[test]
+fn partial_personal_shield_projects_incoming_skill_damage_without_mutating_hp_change() {
+    let base = HpChanges {
+        origin: CommandOrigin {
+            domain: RuleDomain::Skill,
+            key: DefinitionKey::new(123, "SkillDamage"),
+        },
+        source_uid: 1,
+        target_uid: 10,
+        damage_immunity: None,
+        publishes_hit: true,
+        damage: Some(DamageRecord {
+            amount: 100,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 123,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Damage as i32,
+                display_amount: None,
+            },
+        }),
+        fake_hp_consumed: None,
+        team_shared_shield_present: false,
+        team_shared_shield_absorbed: None,
+        team_shared_shield_removed: None,
+        shield_broken: None,
+        post_damage_expiry: None,
+        shared_hurt: None,
+        shield_absorbed: Some(ShieldChange {
+            target_uid: 10,
+            buff_uid: 77,
+            before: 30,
+            absorbed: 30,
+            after: 0,
+        }),
+        shield_granted: None,
+        max_hp: None,
+        hp: Some(HpChange {
+            target_uid: 10,
+            before: 200,
+            delta: -70,
+            after: 130,
+            max: 200,
+            config_effect: -1,
+            hurt: Some(HurtInfoData {
+                from_uid: 1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: -70,
+                effect_id: 0,
+                skill_id: 123,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: EffectType::Damage as i32,
+                display_amount: Some(70),
+            }),
+            assassinate: false,
+            effect_type: 0,
+            display_amount: Some(70),
+            hurt_merge_flag: 0,
+            deadly_poison: None,
+        }),
+        requested_loss: None,
+        toughness: None,
+        kill: None,
+        death: None,
+        next_segment: None,
+        leech: None,
+    };
+
+    let effects = project_change_for_test(&BattleChange::Hp(Box::new(base.clone()))).unwrap();
+    let dmg = effects
+        .iter()
+        .find(|effect| effect.hurt_info.is_some())
+        .unwrap();
+    assert_eq!(dmg.effect_num, Some(70));
+    assert_eq!(dmg.hurt_info.as_ref().unwrap().damage, Some(100));
+    assert_eq!(
+        crate::engine::packet::timeline::projected_hurt_display_amount(&base),
+        Some(100)
+    );
+
+    for damage_from in [HurtDamageFromType::SkillEffect, HurtDamageFromType::Buff] {
+        let mut from_other = base.clone();
+        from_other.damage.as_mut().unwrap().hurt.damage_from = damage_from;
+        from_other
+            .hp
+            .as_mut()
+            .unwrap()
+            .hurt
+            .as_mut()
+            .unwrap()
+            .damage_from = damage_from;
+        let effects =
+            project_change_for_test(&BattleChange::Hp(Box::new(from_other.clone()))).unwrap();
+        let dmg = effects
+            .iter()
+            .find(|effect| effect.hurt_info.is_some())
+            .unwrap();
+        assert_eq!(dmg.effect_num, Some(70));
+        assert_eq!(dmg.hurt_info.as_ref().unwrap().damage, Some(100));
+        assert_eq!(
+            crate::engine::packet::timeline::projected_hurt_display_amount(&from_other),
+            Some(100)
+        );
+    }
+
+    let mut team_shield_present = base.clone();
+    team_shield_present.team_shared_shield_present = true;
+    assert_eq!(
+        crate::engine::packet::timeline::projected_hurt_display_amount(&team_shield_present),
+        Some(70)
+    );
+
+    let mut accumulated = base.clone();
+    accumulated.publishes_hit = false;
+    assert_eq!(
+        crate::engine::packet::timeline::projected_hurt_display_amount(&accumulated),
+        Some(70)
+    );
+
+    let mut authored = base.clone();
+    authored.damage.as_mut().unwrap().hurt.display_amount = Some(85);
+    authored
+        .hp
+        .as_mut()
+        .unwrap()
+        .hurt
+        .as_mut()
+        .unwrap()
+        .display_amount = Some(85);
+    assert_eq!(
+        crate::engine::packet::timeline::projected_hurt_display_amount(&authored),
+        Some(85)
     );
 }

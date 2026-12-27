@@ -307,14 +307,27 @@ impl BuffManager {
                 result.rejected = Some(self.reject_grant(route, definition, args, reason, uid));
             }
             GrantAction::RefreshCount => {
-                result.refreshed = self.refresh_typed_count_using_uids(
-                    route.source_uid,
-                    route.target_uid,
-                    route.buff_id,
-                    definition,
-                    repeat,
-                    refresh_uids,
-                );
+                result.refreshed = if args.count > 0 && repeat == 1 {
+                    self.refresh_typed_count_once_using_uid(
+                        route.source_uid,
+                        route.target_uid,
+                        route.buff_id,
+                        definition,
+                        args.count,
+                        refresh_uids.first().copied(),
+                    )
+                    .into_iter()
+                    .collect()
+                } else {
+                    self.refresh_typed_count_using_uids(
+                        route.source_uid,
+                        route.target_uid,
+                        route.buff_id,
+                        definition,
+                        repeat,
+                        refresh_uids,
+                    )
+                };
             }
             GrantAction::RefreshLayer => {
                 result.refreshed = match layer_refresh {
@@ -479,11 +492,11 @@ impl BuffManager {
         }
     }
 
-    pub(super) fn blocking_buff_id(
+    pub(super) fn blocking_rejection(
         &self,
         target_uid: i64,
         definition: &BuffDefinition,
-    ) -> Option<i32> {
+    ) -> Option<BuffRejection> {
         self.buffs.iter().find_map(|active| {
             let resident_buff_id = active.buff.buff_id.unwrap_or_default();
             let resident = active.definition.as_ref()?;
@@ -495,11 +508,30 @@ impl BuffManager {
                     resident.effective_type_id(),
                     definition.effective_type_id(),
                 );
-            (active.owner_uid == target_uid
-                && !incoming_blocks_resident
-                && resident_blocks_incoming)
-                .then_some(resident_buff_id)
+            if active.owner_uid != target_uid
+                || incoming_blocks_resident
+                || !resident_blocks_incoming
+            {
+                return None;
+            }
+            Some(Self::rejection_for_blocker(resident_buff_id, resident))
         })
+    }
+
+    fn rejection_for_blocker(buff_id: i32, resident: &BuffDefinition) -> BuffRejection {
+        if resident.is_visible()
+            && let Some(act) = resident.features().iter().find_map(|feature| {
+                if feature.kind != Some(BuffActKind::Immunity) {
+                    return None;
+                }
+                let act_id = *feature.values.first()?;
+                crate::engine::skill::buff_act::registry::find(act_id, &feature.act_type)
+                    .map(|definition| definition.key)
+            })
+        {
+            return BuffRejection::Immunity { buff_id, act };
+        }
+        BuffRejection::Blocked(buff_id)
     }
 
     // "A chance to resist that status based on their resistance to the status", in permille;
@@ -546,8 +578,11 @@ impl BuffManager {
                 let action = match feature.kind {
                     Some(BuffActKind::Immunity)
                         if active.owner_uid == target_uid
-                            && incoming_status == BuffStatus::Control =>
+                            && definition.exclude_type_ids().is_empty()
+                            && definition.exclude_status_ids().is_empty()
+                            && incoming_status.is_bad() =>
                     {
+                        reason = Self::rejection_for_blocker(buff_id, definition);
                         command::ConsumeAction::Noop
                     }
                     Some(BuffActKind::ImmunityTimes)
@@ -598,6 +633,40 @@ impl BuffManager {
                 };
                 Some((reason, active.owner_uid, action))
             })
+        })
+    }
+
+    fn refresh_typed_count_once_using_uid(
+        &mut self,
+        source_uid: i64,
+        target_uid: i64,
+        buff_id: i32,
+        definition: &BuffDefinition,
+        intent_count: i32,
+        planned_uid: Option<uid_policy::UidAllocationPlan>,
+    ) -> Option<BuffUpdateResult> {
+        if !definition.uses_typed_count() {
+            return None;
+        }
+        let index = self.buffs.iter().position(|active| {
+            active.owner_uid == target_uid && active.buff.buff_id == Some(buff_id)
+        })?;
+        if let Some(plan) = planned_uid {
+            uid_policy::commit(self, target_uid, plan);
+        }
+        let delta = definition.count(intent_count);
+        let active = &mut self.buffs[index];
+        let before = active.buff.clone();
+        active.buff.count = Some(before.count.unwrap_or_default() + delta);
+        active.buff.duration = Some(before.duration.unwrap_or_default().max(definition.duration));
+        let after = active.buff.clone();
+        let added_totals = self.record_added(target_uid, buff_id, delta);
+        Some(BuffUpdateResult {
+            source_uid,
+            target_uid,
+            before,
+            after,
+            added_totals,
         })
     }
 
@@ -677,7 +746,7 @@ impl BuffManager {
         plan: LayerRefreshPlan,
         promoted_uid: Option<i64>,
     ) -> Option<BuffUpdateResult> {
-        let (index, next_layer, next_duration) = match plan {
+        let (index, next_layer, next_duration, requested_added) = match plan {
             LayerRefreshPlan::NoChange { acquisition } => {
                 if let Some(buff_id) = acquisition {
                     self.record_acquisition(target_uid, buff_id);
@@ -700,23 +769,25 @@ impl BuffManager {
                 buff_id,
                 next_layer,
                 next_duration,
+                requested_added,
             } => {
                 let index = self.buffs.iter().position(|active| {
                     active.owner_uid == target_uid
                         && active.buff.buff_id == Some(buff_id)
                         && active.buff.uid.is_none()
                 })?;
-                (index, next_layer, next_duration)
+                (index, next_layer, next_duration, requested_added)
             }
             LayerRefreshPlan::Update {
                 buff_uid,
                 next_layer,
                 next_duration,
+                requested_added,
             } => {
                 let index = self.buffs.iter().position(|active| {
                     active.owner_uid == target_uid && active.buff.uid == Some(buff_uid)
                 })?;
-                (index, next_layer, next_duration)
+                (index, next_layer, next_duration, requested_added)
             }
         };
         let active = &mut self.buffs[index];
@@ -727,7 +798,8 @@ impl BuffManager {
         active.buff.layer = Some(next_layer);
         active.buff.duration = Some(next_duration);
         let after = active.buff.clone();
-        let added = after.layer.unwrap_or_default() - before.layer.unwrap_or_default();
+        let added =
+            requested_added.max(after.layer.unwrap_or_default() - before.layer.unwrap_or_default());
         let added_totals = self.record_added(target_uid, after.buff_id.unwrap_or_default(), added);
         Some(BuffUpdateResult {
             source_uid,

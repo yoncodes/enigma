@@ -54,10 +54,18 @@ fn attack(skill: i32, target: i64, granted: bool) -> FightStep {
     }
 }
 
+fn empty_owner_state<'a>(moxie_max: Option<i32>) -> OwnerMoxieState<'a> {
+    OwnerMoxieState {
+        moxie_max,
+        passives: &[],
+        initial_buffs: Vec::new(),
+    }
+}
+
 #[test]
 fn bullet_chance_imports_only_unique_witnessed_reactions() {
     crate::init_test_config();
-    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], []);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], [31260151]);
     let mut round = FightRound {
         fight_step: vec![
             attack(31260171, -1, true),
@@ -67,7 +75,7 @@ fn bullet_chance_imports_only_unique_witnessed_reactions() {
         ..Default::default()
     };
     let charge_keys = |round: &FightRound| {
-        choices(&catalog, round, true, |_| None)
+        observed_choices(&catalog, round, true, |_| empty_owner_state(None))
             .into_iter()
             .map(|choice| {
                 (
@@ -94,7 +102,7 @@ fn bullet_chance_imports_only_unique_witnessed_reactions() {
 #[test]
 fn repeated_bullet_spends_distinguish_observable_misses_from_capped_rewards() {
     crate::init_test_config();
-    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], []);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], [31260151]);
     let wound = |layer| ActEffect {
         target_id: Some(10),
         effect_type: Some(EffectType::Buffupdate as i32),
@@ -143,14 +151,14 @@ fn repeated_bullet_spends_distinguish_observable_misses_from_capped_rewards() {
         ..Default::default()
     };
     let rolls = |round: &FightRound| {
-        choices(&catalog, round, true, |_| None)
+        observed_choices(&catalog, round, true, |_| empty_owner_state(None))
             .iter()
             .map(|choice| (choice.remaining_count, choice.reaction.roll))
             .collect::<Vec<_>>()
     };
 
     assert_eq!(rolls(&round), [(Some(2), 0), (Some(1), 999)]);
-    assert!(choices(&catalog, &round, false, |_| None).is_empty());
+    assert!(observed_choices(&catalog, &round, false, |_| empty_owner_state(None)).is_empty());
     round.fight_step[1] = attack_at(1, 20, 21, false);
     assert_eq!(rolls(&round), [(Some(2), 0)]);
     round.fight_step[1] = attack_at(1, 11, 21, false);
@@ -166,7 +174,7 @@ fn repeated_bullet_spends_distinguish_observable_misses_from_capped_rewards() {
 #[test]
 fn imports_missed_bullet_moxie_only_with_a_witness_and_room() {
     crate::init_test_config();
-    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], []);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], [31260151]);
     let attack_at = |skill, count, grant| {
         let mut step = attack(skill, -1, grant);
         let bullet = step.act_effect[0].fight_step.as_mut().unwrap().act_effect[0]
@@ -194,7 +202,7 @@ fn imports_missed_bullet_moxie_only_with_a_witness_and_room() {
         ..Default::default()
     };
     let rolls = |round: &FightRound, max, version_7| {
-        choices(&catalog, round, version_7, |_| Some(max))
+        observed_choices(&catalog, round, version_7, |_| empty_owner_state(Some(max)))
             .iter()
             .map(|choice| (choice.remaining_count, choice.reaction.roll))
             .collect::<Vec<_>>()
@@ -227,4 +235,83 @@ fn imports_missed_bullet_moxie_only_with_a_witness_and_room() {
     assert_eq!(rolls(&round, 5, true), [(Some(4), 0)]);
     round.fight_step[1] = attack_at(31260171, 4, false);
     assert!(rolls(&round, 5, true).is_empty());
+}
+
+#[test]
+fn imports_cross_target_terminal_and_zero_pass_bullet_moxie_misses() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31260161], [31260151]);
+    let attack_target = |target, count, grant| {
+        let mut step = attack(31260171, target, grant);
+        let bullet = step.act_effect[0].fight_step.as_mut().unwrap().act_effect[0]
+            .buff
+            .as_mut()
+            .unwrap();
+        bullet.uid = Some(54);
+        bullet.count = Some(count);
+        step
+    };
+    let terminal_cross_target = FightRound {
+        is_finish: Some(true),
+        fight_step: vec![attack_target(-1, 5, false), attack_target(-2, 4, true)],
+        ex_point_info: vec![FightExPointInfo {
+            uid: Some(10),
+            ex_point: Some(2),
+            current_hp: Some(100),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let cross_target_rolls = observed_choices(&catalog, &terminal_cross_target, true, |_| {
+        empty_owner_state(Some(5))
+    })
+    .into_iter()
+    .map(|choice| {
+        (
+            choice.charge.target_uid,
+            choice.remaining_count,
+            choice.reaction.roll,
+        )
+    })
+    .collect::<Vec<_>>();
+    assert_eq!(cross_target_rolls, [(-2, None, 0), (-1, Some(5), 999)]);
+
+    let zero_pass = FightRound {
+        is_finish: Some(true),
+        fight_step: vec![attack_target(-1, 5, false), attack_target(-2, 4, false)],
+        ex_point_info: vec![FightExPointInfo {
+            uid: Some(10),
+            ex_point: Some(1),
+            current_hp: Some(100),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let zero_pass_rolls = |passives: &[i32], initial_buffs: &[i32]| {
+        observed_choices(&catalog, &zero_pass, true, |_| OwnerMoxieState {
+            moxie_max: Some(5),
+            passives,
+            initial_buffs: initial_buffs.to_vec(),
+        })
+        .into_iter()
+        .map(|choice| {
+            (
+                choice.charge.target_uid,
+                choice.remaining_count,
+                choice.reaction.skill_id,
+                choice.reaction.opcode,
+                choice.reaction.roll,
+            )
+        })
+        .collect::<Vec<_>>()
+    };
+    assert!(zero_pass_rolls(&[], &[]).is_empty());
+    assert_eq!(
+        zero_pass_rolls(&[31260161], &[31260151, 31260201]),
+        [
+            (-2, Some(4), 31260161, 552210, 999),
+            (-1, Some(5), 31260161, 552210, 999),
+        ]
+    );
+    assert!(zero_pass_rolls(&[31260161], &[31260201, 999_999]).is_empty());
 }

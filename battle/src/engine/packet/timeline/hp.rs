@@ -1,13 +1,39 @@
 use sonettobuf::{ActEffect, fight_hurt_info::ImmunityFromType};
 
 use crate::engine::{
-    fight::versions::{AbsorbHurtMapLayout, FightVersion, FightWireSchema, WireProfile},
+    fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
     manager::{
         hp::{DamageImmunity, HpChanges, HpSegmentAdvance},
         shield::ShieldChanges,
     },
     packet::effect::EffectPacket,
 };
+
+pub(crate) fn projected_hurt_display_amount(changes: &HpChanges) -> Option<i32> {
+    let hurt = changes.hp?.hurt?;
+    if changes.fake_hp_consumed.is_none()
+        && !changes.team_shared_shield_present
+        && changes
+            .shared_hurt
+            .as_ref()
+            .is_none_or(|shared| shared.shares.is_empty())
+        && changes.publishes_hit
+        && let Some(damage) = changes.damage
+        && damage.hurt.display_amount.is_none()
+        && matches!(
+            damage.hurt.damage_from,
+            crate::engine::manager::hp::HurtDamageFromType::Skill
+                | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+                | crate::engine::manager::hp::HurtDamageFromType::Buff
+        )
+        && changes
+            .shield_absorbed
+            .is_some_and(|shield| (1..damage.amount).contains(&shield.before))
+    {
+        return Some(damage.amount);
+    }
+    hurt.display_amount
+}
 
 pub(super) fn project_hp(
     changes: &HpChanges,
@@ -30,7 +56,7 @@ pub(super) fn project_hp(
     }
     if let Some(shield) = changes
         .shield_absorbed
-        .filter(|_| wire.version == FightVersion::V6)
+        .filter(|shield| wire.version == FightVersion::V6 && shield.absorbed > 0)
     {
         effects.push(EffectPacket::shield(
             shield.target_uid,
@@ -48,7 +74,10 @@ pub(super) fn project_hp(
         ));
     }
     let hp_effect = if let Some(hp) = changes.hp {
-        let hp = apply_hp_wire_layout(hp, writes_reduce_hp);
+        let mut hp = apply_hp_wire_layout(hp, writes_reduce_hp);
+        if let Some(hurt) = &mut hp.hurt {
+            hurt.display_amount = projected_hurt_display_amount(changes);
+        }
         Some(
             hp.hurt
                 .filter(|hurt| {
@@ -83,7 +112,13 @@ pub(super) fn project_hp(
         })
     };
     if let Some(mut effect) = hp_effect {
-        if wire.schema == FightWireSchema::V3_9
+        if wire.schema.includes_buff_act_heal_id()
+            && changes.hp.is_some_and(|hp| hp.hurt.is_none())
+            && changes.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
+        {
+            effect.buff_act_id = Some(changes.origin.key.opcode);
+        }
+        if wire.schema.includes_immunity_from_type()
             && let Some(hurt) = &mut effect.hurt_info
         {
             hurt.immunity_from_type = Some(match changes.damage_immunity {

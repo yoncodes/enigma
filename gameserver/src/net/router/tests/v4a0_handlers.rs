@@ -248,21 +248,35 @@ async fn act245_info_and_summon_routes_work() {
     )
     .await;
     let mut got_info = false;
+    let mut got_info_currency_push = false;
+    let mut got_info_material_push = false;
     while let Ok(pkt) = packets.try_recv() {
-        if let CommandPacket::Reply {
-            cmd_id: CmdId::Act245GetInfoCmd,
-            body,
-            result_code: 0,
-            up_tag: 21,
-            ..
-        } = pkt
-        {
-            let reply = Act245GetInfoReply::decode(&*body).unwrap();
-            assert_eq!(reply.activity_id, Some(14021));
-            got_info = true;
+        match pkt {
+            CommandPacket::Push {
+                cmd_id: CmdId::CurrencyChangePushCmd,
+                ..
+            } => got_info_currency_push = true,
+            CommandPacket::Push {
+                cmd_id: CmdId::MaterialChangePushCmd,
+                ..
+            } => got_info_material_push = true,
+            CommandPacket::Reply {
+                cmd_id: CmdId::Act245GetInfoCmd,
+                body,
+                result_code: 0,
+                up_tag: 21,
+                ..
+            } => {
+                let reply = Act245GetInfoReply::decode(&*body).unwrap();
+                assert_eq!(reply.activity_id, Some(14021));
+                got_info = true;
+            }
+            _ => {}
         }
     }
     assert!(got_info);
+    assert!(got_info_currency_push);
+    assert!(!got_info_material_push);
 
     send_empty_or_msg(
         &mut ctx,
@@ -277,12 +291,17 @@ async fn act245_info_and_summon_routes_work() {
     .await;
     let mut got_summon = false;
     let mut got_currency_push = false;
+    let mut got_summon_material_push = false;
     while let Ok(pkt) = packets.try_recv() {
         match pkt {
             CommandPacket::Push {
                 cmd_id: CmdId::CurrencyChangePushCmd,
                 ..
             } => got_currency_push = true,
+            CommandPacket::Push {
+                cmd_id: CmdId::MaterialChangePushCmd,
+                ..
+            } => got_summon_material_push = true,
             CommandPacket::Reply {
                 cmd_id: CmdId::Act245SummonCmd,
                 body,
@@ -300,6 +319,7 @@ async fn act245_info_and_summon_routes_work() {
     }
     assert!(got_summon);
     assert!(got_currency_push);
+    assert!(!got_summon_material_push);
 }
 
 #[tokio::test]

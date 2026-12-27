@@ -183,10 +183,12 @@ pub async fn reset_daily_counters(pool: &SqlitePool, user_id: i64) -> Result<Vec
         .execute(pool)
         .await?;
 
-    sqlx::query("UPDATE player_state SET power_buy_count = 0 WHERE player_id = ?")
-        .bind(user_id)
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "UPDATE player_state SET power_buy_count = 0, main_thumbnail = 0 WHERE player_id = ?",
+    )
+    .bind(user_id)
+    .execute(pool)
+    .await?;
 
     // Reset hero touch count
     let touch_count = config::configs::get()
@@ -215,6 +217,13 @@ pub async fn reset_weekly_counters(pool: &SqlitePool, user_id: i64) -> Result<Ve
     let game_data = config::configs::get();
 
     let reset_task_ids = tasks::reset_weekly_tasks(pool, user_id).await?;
+
+    sqlx::query(
+        "UPDATE player_state SET hero_story_week_progress = 0, hero_story_week_has_get = 0 WHERE player_id = ?",
+    )
+    .bind(user_id)
+    .execute(pool)
+    .await?;
 
     let weekly_store_goods: Vec<i32> = game_data
         .store_goods
@@ -673,6 +682,49 @@ pub async fn claim_month_card_bonus_in_transaction(
     .await?;
 
     Ok(result.rows_affected() > 0)
+}
+
+pub async fn claim_active_month_card_bonuses_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: i64,
+    now_ms: i64,
+) -> Result<Vec<i32>> {
+    let now_sec = (now_ms / 1000) as i32;
+    let active_card_ids: Vec<i32> = sqlx::query_scalar(
+        r#"
+        SELECT DISTINCT card_id
+        FROM user_month_card_history
+        WHERE user_id = ? AND end_time > ?
+        ORDER BY card_id
+        "#,
+    )
+    .bind(user_id)
+    .bind(now_sec)
+    .fetch_all(&mut **tx)
+    .await?;
+    if active_card_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let server_day = ServerTime::server_day(now_ms);
+    let day_of_month = ServerTime::day_of_month(now_ms);
+    let result = sqlx::query(
+        r#"
+        INSERT OR IGNORE INTO user_month_card_days (user_id, server_day, day_of_month)
+        VALUES (?, ?, ?)
+        "#,
+    )
+    .bind(user_id)
+    .bind(server_day)
+    .bind(day_of_month)
+    .execute(&mut **tx)
+    .await?;
+
+    if result.rows_affected() > 0 {
+        Ok(active_card_ids)
+    } else {
+        Ok(Vec::new())
+    }
 }
 
 pub async fn purchase_month_card_attachment(

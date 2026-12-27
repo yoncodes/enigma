@@ -7,9 +7,9 @@ use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
 
 #[test]
 fn exact_dodge_argument_domains_are_distinct() {
-    assert!(supports_skill_slots(&[1, 2]));
-    assert!(!supports_skill_slots(&[1, 2, 3]));
-    assert!(!supports_skill_slots(&[]));
+    assert!(supports_non_ultimate_damage_types(&[1, 2]));
+    assert!(!supports_non_ultimate_damage_types(&[1, 2, 3]));
+    assert!(!supports_non_ultimate_damage_types(&[]));
     assert!(supports_damage_types(&[1, 2, 3]));
     assert!(!supports_damage_types(&[3]));
     assert!(!supports_damage_types(&[2, 3]));
@@ -17,7 +17,7 @@ fn exact_dodge_argument_domains_are_distinct() {
 }
 
 #[test]
-fn skill_slot_and_damage_type_dodges_are_not_collapsed() {
+fn dodge_spec_skill_and_damage_type_dodges_are_not_collapsed() {
     crate::test_support::init_config();
     let entity = |uid, buff_id| FightEntityInfo {
         uid: Some(uid),
@@ -49,13 +49,131 @@ fn skill_slot_and_damage_type_dodges_are_not_collapsed() {
     };
     let managers = BattleManagers::seeded(&fight);
 
-    assert!(avoidance(&managers, -1, 1, EntityDamageType::Mental).is_some());
-    assert!(avoidance(&managers, -1, 3, EntityDamageType::Reality).is_none());
-    assert!(avoidance(&managers, -2, 2, EntityDamageType::Reality).is_some());
-    assert!(avoidance(&managers, -2, 1, EntityDamageType::Mental).is_none());
-    assert!(avoidance(&managers, -2, 3, EntityDamageType::Reality).is_none());
-    assert!(avoidance(&managers, -3, 1, EntityDamageType::Mental).is_some());
-    assert!(avoidance(&managers, -4, 3, EntityDamageType::Reality).is_some());
+    assert!(avoidance(&managers, -1, false, EntityDamageType::Mental).is_some());
+    assert!(avoidance(&managers, -1, false, EntityDamageType::Reality).is_some());
+    assert!(avoidance(&managers, -1, true, EntityDamageType::Reality).is_none());
+    assert!(avoidance(&managers, -1, false, EntityDamageType::Unknown).is_none());
+    assert!(avoidance(&managers, -2, false, EntityDamageType::Reality).is_some());
+    assert!(avoidance(&managers, -2, false, EntityDamageType::Mental).is_none());
+    assert!(avoidance(&managers, -2, true, EntityDamageType::Reality).is_none());
+    assert!(avoidance(&managers, -3, false, EntityDamageType::Mental).is_some());
+    assert!(avoidance(&managers, -4, true, EntityDamageType::Reality).is_some());
+}
+
+#[test]
+fn riot_and_roll_dodges_non_card_non_ultimate_attack_and_not_ultimate() {
+    use crate::engine::{
+        runtime::{determinism::RoundDeterminism, drain},
+        skill::{
+            action::{SkillInvocation, SkillRequest, SkillTarget},
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                model_id: Some(3003),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    defense: Some(500),
+                    mdefense: Some(500),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(200),
+                    buff_id: Some(710601),
+                    duration: Some(1),
+                    from_uid: Some(-3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                model_id: Some(117371020),
+                entity_type: Some(2),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    attack: Some(2_000),
+                    defense: Some(500),
+                    mdefense: Some(500),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = crate::engine::skill::effect::catalog::global();
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext {
+        current_round: 4,
+        ..Default::default()
+    };
+
+    assert_eq!(pool.skill_slot(&managers, -5, 117371023), -1);
+    let mut non_card_attack: SkillInvocation = SkillRequest {
+        source_uid: -5,
+        skill_id: 117371023,
+    }
+    .into();
+    non_card_attack.target = SkillTarget::Explicit(-2);
+    let result = drain::run(
+        &mut managers,
+        &pool,
+        catalog,
+        &mut determinism,
+        context,
+        [RuleOp::Skill(non_card_attack)],
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-2), 10_000);
+    assert!(result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::AttackAvoided {
+            source_uid: -5,
+            target_uid: -2,
+        }
+    )));
+
+    let mut ultimate_attack: SkillInvocation = SkillRequest {
+        source_uid: -5,
+        skill_id: 117371035,
+    }
+    .into();
+    ultimate_attack.target = SkillTarget::Explicit(-2);
+    let ult_result = drain::run(
+        &mut managers,
+        &pool,
+        catalog,
+        &mut determinism,
+        context,
+        [RuleOp::Skill(ultimate_attack)],
+    )
+    .unwrap();
+    assert!(managers.hp.current(-2) < 10_000);
+    assert!(!ult_result.events.iter().any(|event| matches!(
+        event,
+        BattleEvent::AttackAvoided {
+            source_uid: -5,
+            target_uid: -2,
+        }
+    )));
 }
 
 #[test]
@@ -112,18 +230,26 @@ fn exact_dodge_acts_keep_distinct_wire_markers() {
 }
 
 #[test]
-fn temporary_dodge_expires_only_after_its_owner_acts() {
+fn temporary_dodge_expires_when_its_owner_starts_an_active_skill() {
+    use crate::engine::{
+        event::payload::SkillEffectStartedEvent,
+        skill::{
+            action::{SkillActionEvent, SkillPhase},
+            buff_act::{BuffActFrameOwner, BuffActFrameScope},
+        },
+    };
+
     let managers = BattleManagers::default();
     let subscriber = BuffActSubscriber {
         owner_uid: 10,
-        source_uid: 10,
+        source_uid: 11,
         buff_uid: 20,
         buff_id: 710601,
         team_type: 1,
         owner_alive: true,
         amount: 1,
         key: SubscriptionKey::new(
-            EventKind::AllyAction,
+            EventKind::SkillEffectStarted,
             DefinitionKey::new(505, "DodgeSpecSkill"),
         ),
         act_type: "DodgeSpecSkill".to_owned(),
@@ -132,31 +258,257 @@ fn temporary_dodge_expires_only_after_its_owner_acts() {
         args: vec![1, 2],
         raw: "505#1#2".to_owned(),
     };
-    let action = |source_uid| {
-        BattleEvent::AllyAction(ActionEvent {
-            source_uid,
-            ..Default::default()
+    let started = |source_uid, target_uid, skill_id, phase| {
+        BattleEvent::SkillEffectStarted(SkillEffectStartedEvent {
+            action: Box::new(SkillActionEvent {
+                attack_afflatus: Default::default(),
+                trigger: Default::default(),
+                source_uid,
+                card_index: 0,
+                skill_id,
+                target_uid,
+                target_uids: vec![target_uid],
+                attacked_target_uids: Vec::new(),
+                phase,
+                skill_slot: 0,
+                is_attack: true,
+                rank: 1,
+                skill_type: 1,
+                effect_tag: 0,
+                assassinate: false,
+                ignore_riposte: false,
+                damage_amount: 0,
+                kill_count: 0,
+                crit_count: 0,
+                guard_break_count: 0,
+                additional_moxie: 0,
+                extra_skill_kind: 0,
+                mode: Default::default(),
+                teammate_injury_count: 0,
+                teammate_injury_count_not_reset: 0,
+                team_injury_count_round: 0,
+                card_enchants: Vec::new(),
+                buff_additions: Box::new([]),
+            }),
+            hand_settlement: None,
         })
     };
 
     assert!(
-        rule_ops(&managers, &subscriber, &action(11))
-            .unwrap()
-            .is_empty()
+        rule_ops(
+            &managers,
+            &subscriber,
+            &BattleEvent::AllyAction(ActionEvent {
+                source_uid: 10,
+                ..Default::default()
+            })
+        )
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        rule_ops(
+            &managers,
+            &subscriber,
+            &started(11, -5, 30250122, SkillPhase::Immediate)
+        )
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        rule_ops(
+            &managers,
+            &subscriber,
+            &started(10, -5, 30250122, SkillPhase::AfterHit)
+        )
+        .unwrap()
+        .is_empty()
     );
     assert!(matches!(
-        rule_ops(&managers, &subscriber, &action(10))
-            .unwrap()
-            .as_slice(),
-        [scoped] if matches!(
-            &scoped.op,
-            RuleOp::Command(BattleCommand::Buff(
-                crate::engine::manager::buff::BuffCommand::ExpireAction(remove)
-            )) if remove.target_uid == 10
-            && remove.selector
-                == crate::engine::manager::buff::BuffRemoveSelector::Uid(20)
+        rule_ops(
+            &managers,
+            &subscriber,
+            &started(10, -5, 30250122, SkillPhase::Immediate)
         )
+        .unwrap()
+        .as_slice(),
+        [scoped]
+            if scoped.scope == BuffActFrameScope::ActionFrame
+                && scoped.frame_owner
+                    == BuffActFrameOwner::SkillActionEffect {
+                        source_uid: 10,
+                        target_uid: -5,
+                        skill_id: 30250122,
+                    }
+                && matches!(
+                    &scoped.op,
+                    RuleOp::Command(BattleCommand::Buff(
+                        crate::engine::manager::buff::BuffCommand::ExpireAction(remove)
+                    )) if remove.target_uid == 10
+                        && remove.selector
+                            == crate::engine::manager::buff::BuffRemoveSelector::Uid(20)
+                )
     ));
+}
+
+#[test]
+fn riot_and_roll_survives_granting_cast_and_dispels_at_next_skill_start() {
+    use crate::engine::{
+        fight::versions::WireProfile,
+        packet::timeline::project,
+        runtime::{
+            determinism::RoundDeterminism,
+            drain,
+            record::{FrameItem, FrameOwner},
+        },
+        skill::{
+            action::{SkillInvocation, SkillRequest, SkillTarget},
+            effect::SkillEffectCatalog,
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-3),
+                model_id: Some(3025),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ex_point: Some(5),
+                ex_skill: Some(30250131),
+                skill_group2: vec![30250122],
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    defense: Some(500),
+                    mdefense: Some(500),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                model_id: Some(117371010),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    attack: Some(500),
+                    defense: Some(500),
+                    mdefense: Some(500),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext {
+        current_round: 1,
+        ..Default::default()
+    };
+
+    let mut grant_cast: SkillInvocation = SkillRequest {
+        source_uid: -3,
+        skill_id: 30250131,
+    }
+    .into();
+    grant_cast.target = SkillTarget::Explicit(-5);
+    drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        [RuleOp::Skill(grant_cast)],
+    )
+    .unwrap();
+    assert!(
+        managers.buff.has_buff_id(-3, 710601),
+        "granting cast must not dispel 710601 from the caster"
+    );
+
+    let mut next_cast: SkillInvocation = SkillRequest {
+        source_uid: -3,
+        skill_id: 30250122,
+    }
+    .into();
+    next_cast.target = SkillTarget::Explicit(-5);
+    let result = drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        [RuleOp::Skill(next_cast)],
+    )
+    .unwrap();
+    assert!(
+        !managers.buff.has_buff_id(-3, 710601),
+        "subsequent active skill must dispel 710601"
+    );
+
+    let skill_frame = result
+        .frames
+        .iter()
+        .find(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::Skill {
+                    skill_id: 30250122,
+                    ..
+                }
+            )
+        })
+        .expect("next cast emits a skill frame");
+    let first_child = skill_frame.items.first().expect("skill frame has items");
+    assert!(matches!(
+        first_child,
+        FrameItem::Child(child)
+            if child.owner
+                == FrameOwner::SkillActionEffect {
+                    source_uid: -3,
+                    target_uid: -5,
+                    skill_id: 30250122,
+                }
+    ));
+
+    let steps = project(&result.frames, WireProfile::default()).unwrap();
+    let first_effect = steps[0].act_effect.first().expect("rendered first effect");
+    let nested = first_effect
+        .fight_step
+        .as_ref()
+        .expect("first effect wraps a child fight step");
+    assert_eq!(
+        nested.act_type,
+        Some(sonettobuf::fight_step::ActType::Effect as i32)
+    );
+    assert_eq!(nested.from_id, Some(-3));
+    assert_eq!(nested.to_id, Some(-5));
+    assert_eq!(nested.act_id, Some(30250122));
+    assert_eq!(
+        nested.act_effect[0].effect_type,
+        Some(EffectType::Buffdel as i32)
+    );
+    assert_eq!(
+        nested.act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(710601)
+    );
 }
 
 #[test]

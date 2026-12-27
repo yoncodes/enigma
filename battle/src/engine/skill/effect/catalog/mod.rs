@@ -219,35 +219,8 @@ impl SkillEffectCatalog {
             .or_else(|| self.effects.get(&skill_id))
     }
 
-    pub(crate) fn rule_limit_owner(&self, skill_id: i32, slot_index: usize) -> RuleLimitOwner {
-        let Some(effect) = self.get(skill_id) else {
-            return RuleLimitOwner::from_slot(slot_index);
-        };
-        let Some(slot) = effect.slots.get(slot_index) else {
-            return RuleLimitOwner::from_slot(slot_index);
-        };
-        if slot.limit <= 0 && slot.round_limit <= 0 {
-            return RuleLimitOwner::from_slot(slot_index);
-        }
-        let Some(threshold) = alternative_life_less_threshold(slot) else {
-            return RuleLimitOwner::from_slot(slot_index);
-        };
-        let owner = effect.slots[..slot_index]
-            .iter()
-            .position(|candidate| {
-                candidate.limit == slot.limit
-                    && candidate.round_limit == slot.round_limit
-                    && candidate.behavior.spec == slot.behavior.spec
-                    && candidate.behavior.args == slot.behavior.args
-                    && candidate.behavior.raw_args == slot.behavior.raw_args
-                    && candidate.behavior.config_effect == slot.behavior.config_effect
-                    && candidate.condition_target == slot.condition_target
-                    && candidate.target == slot.target
-                    && candidate.target_from_condition == slot.target_from_condition
-                    && alternative_life_less_threshold(candidate) == Some(threshold)
-            })
-            .unwrap_or(slot_index);
-        RuleLimitOwner::from_slot(owner)
+    pub(crate) fn rule_limit_owner(&self, _skill_id: i32, slot_index: usize) -> RuleLimitOwner {
+        RuleLimitOwner::from_slot(slot_index)
     }
 
     pub fn random_self_conduit_ex_point_skills(&self) -> Vec<(i32, i32)> {
@@ -333,6 +306,45 @@ impl SkillEffectCatalog {
             })
             .collect::<Vec<_>>();
         marks.sort_unstable();
+        marks
+    }
+
+    // (skill, trigger_skill_id, random opcode, mark) for "active cast of specific skill, chance to add a mark" reactions.
+    pub fn active_use_skill_id_chance_marks(&self) -> Vec<(i32, i32, i32, i32)> {
+        let mut marks = self
+            .effects
+            .values()
+            .map(|entry| &entry.parsed)
+            .flat_map(|effect| {
+                effect.slots.iter().flat_map(move |slot| {
+                    let trigger_ids = query::find(&slot.conditions, &|condition| {
+                        matches!(condition.kind, ParsedConditionKind::ActiveSkillId(_))
+                    })
+                    .and_then(|condition| {
+                        if let ParsedConditionKind::ActiveSkillId(ids) = &condition.kind {
+                            Some(ids.as_slice())
+                        } else {
+                            None
+                        }
+                    });
+                    let random = query::find(&slot.conditions, &query::is_random);
+                    let buff_id = (slot.behavior.spec.kind == BehaviorKind::AddBuff)
+                        .then(|| slot.behavior.arg(0).filter(|id| *id > 0))
+                        .flatten();
+                    if let (Some(ids), Some(random), Some(buff_id)) = (trigger_ids, random, buff_id)
+                    {
+                        ids.iter()
+                            .copied()
+                            .map(|trigger_id| (effect.skill_id, trigger_id, random.opcode, buff_id))
+                            .collect::<Vec<_>>()
+                    } else {
+                        Vec::new()
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        marks.sort_unstable();
+        marks.dedup();
         marks
     }
 
@@ -451,10 +463,14 @@ impl SkillEffectCatalog {
     ) -> Option<i32> {
         let mut target_codes = self.get(skill_id)?.slots.iter().filter_map(|slot| {
             let definition = crate::engine::skill::behavior::registry::find(&slot.behavior)?;
-            (definition.kind == BehaviorKind::DirectUseSkill
-                && (definition.references)(&slot.behavior)
-                    .skills
-                    .contains(&child_skill_id))
+            (matches!(
+                definition.kind,
+                BehaviorKind::DirectUseSkill
+                    | BehaviorKind::DirectUseSkill2
+                    | BehaviorKind::ConsumePowerDirectUseSkill
+            ) && (definition.references)(&slot.behavior)
+                .skills
+                .contains(&child_skill_id))
             .then_some(slot.target.code)
         });
         let target_code = target_codes.next()?;
@@ -773,27 +789,10 @@ impl SkillEffectCatalog {
     }
 }
 
-fn alternative_life_less_threshold(slot: &SkillEffectSlot) -> Option<i32> {
-    let [condition] = slot.conditions.as_slice() else {
-        return None;
-    };
-    if !crate::engine::skill::condition::registry::find_key(condition.opcode, &condition.type_name)
-        .is_some_and(|definition| definition.shares_limit_with_equal_threshold)
-    {
-        return None;
-    }
-    match condition.kind {
-        ParsedConditionKind::HpPermille {
-            compare: crate::engine::skill::condition::ConditionCompare::LessThan,
-            threshold,
-        } => Some(threshold),
-        _ => None,
-    }
-}
-
 mod build;
 mod parse;
 
+pub(crate) use parse::has_configured_behaviors;
 pub use parse::{configured_extra_kind, configured_is_attack, configured_is_big_skill, global};
 #[cfg(test)]
 use parse::{parse_i32_list, parse_target};

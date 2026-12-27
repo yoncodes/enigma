@@ -206,6 +206,331 @@ fn target_status_type_count_repeats_once_per_distinct_type() {
 }
 
 #[test]
+fn status_layer_count_with_limit_sums_neg_status_layers_and_clamps_to_max() {
+    init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(4150001),
+                            uid: Some(1),
+                            layer: Some(6),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(4081),
+                            uid: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(4081),
+                            uid: Some(3),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31110143),
+                            uid: Some(4),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(4021),
+                            uid: Some(5),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(100),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(4150001),
+                        uid: Some(6),
+                        layer: Some(14),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = ParsedCondition {
+        opcode: 706203,
+        type_name: "PerBuffLayerCountWithLimit".into(),
+        kind: ParsedConditionKind::PerBuffStatusLayerCount {
+            status_ids: vec![6],
+            divisor: 1,
+            max_count: 10,
+        },
+        raw_args: vec!["6".into(), "1".into(), "10".into()],
+    };
+
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[-1],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        9
+    );
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[-2],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        10
+    );
+    assert_eq!(
+        conditions_fire_count(
+            &[condition],
+            10,
+            &[-3],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+}
+
+#[test]
+fn have_trigger_buff_matches_only_other_unit_additions_in_current_scope() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3111),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = ParsedCondition {
+        opcode: 7042032,
+        type_name: "HaveTriggerBuff".into(),
+        kind: ParsedConditionKind::HaveTriggerBuff(31110141),
+        raw_args: vec!["31110141".into()],
+    };
+
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+
+    managers.buff.record_triggered_buff_addition(10, 31110141);
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+
+    managers.buff.record_triggered_buff_addition(-1, 31110141);
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        1
+    );
+
+    managers.buff.clear_triggered_buff_additions();
+    assert_eq!(
+        conditions_fire_count(
+            &[condition],
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+}
+
+#[test]
+fn have_trigger_buff_clears_on_reaction_round_and_subsequent_active_skill() {
+    use crate::engine::{
+        manager::buff::{BuffCommand, BuffGrant},
+        runtime::{
+            determinism::RoundDeterminism,
+            drain::{BattleAccess, run_action},
+        },
+        skill::{
+            action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
+            effect::SkillEffectCatalog,
+            rule::{CommandOrigin, DefinitionKey, RuleDomain},
+        },
+    };
+
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3111),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = ParsedCondition {
+        opcode: 704100,
+        type_name: "HaveTriggerBuff".into(),
+        kind: ParsedConditionKind::HaveTriggerBuff(31110141),
+        raw_args: vec!["31110141".into()],
+    };
+    let grant_spotlight = || {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            buff_id: 31110141,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    managers.execute_buff(grant_spotlight()).unwrap();
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        1
+    );
+
+    managers.begin_reaction_round();
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+
+    managers.execute_buff(grant_spotlight()).unwrap();
+    assert_eq!(
+        conditions_fire_count(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        1
+    );
+
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31110121], []);
+    let mut determinism = RoundDeterminism::default();
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31110121,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-1);
+    invocation.mode = SkillExecutionMode::Active;
+    run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+    assert_eq!(
+        conditions_fire_count(
+            &[condition],
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        0
+    );
+}
+
+#[test]
 fn visible_status_thresholds_evaluate_targets_without_team_aggregation() {
     init_config();
     let buffs = |ids: &[i32], uid_offset| {

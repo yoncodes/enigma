@@ -30,6 +30,13 @@ pub struct WeekwalkBattleSelection {
     pub battle_id: i32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WeekwalkBattleHeroes<'a> {
+    pub hero_ids: &'a [i32],
+    pub record_cd: bool,
+    pub show_select_cd: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WeekwalkElementState {
     pub current_index: i32,
@@ -130,7 +137,7 @@ pub async fn select_battle(
           AND element.map_id = battle.map_id
           AND element.element_id = battle.element_id
          WHERE battle.user_id = ? AND battle.map_id = ? AND battle.element_id = ?
-           AND map.is_finished = 0 AND element.is_finish = FALSE AND element.visible = TRUE",
+           AND map.is_finish = 0 AND element.is_finish = FALSE AND element.visible = TRUE",
     )
     .bind(user_id)
     .bind(map_id)
@@ -165,15 +172,40 @@ pub async fn set_hero_group_selection(
         == 1)
 }
 
+pub async fn hero_ids_in_cd(pool: &SqlitePool, user_id: i64, map_id: i32) -> Result<Vec<i32>> {
+    Ok(sqlx::query_scalar(
+        "SELECT hero_id FROM user_weekwalk_heroes
+         WHERE user_id = ? AND map_id = ? AND cd > 0
+         ORDER BY hero_id",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .fetch_all(pool)
+    .await?)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WeekwalkBattleCompletion<'a> {
+    pub star: i32,
+    pub fight_id: i64,
+    pub reveal_element_id: Option<i32>,
+    pub state: WeekwalkElementState,
+    pub heroes: WeekwalkBattleHeroes<'a>,
+}
+
 pub async fn complete_battle(
     pool: &SqlitePool,
     user_id: i64,
     selection: WeekwalkBattleSelection,
-    star: i32,
-    fight_id: i64,
-    reveal_element_id: Option<i32>,
-    state: WeekwalkElementState,
+    completion: WeekwalkBattleCompletion<'_>,
 ) -> Result<Option<Vec<UserTask>>> {
+    let WeekwalkBattleCompletion {
+        star,
+        fight_id,
+        reveal_element_id,
+        state,
+        heroes,
+    } = completion;
     let mut tx = pool.begin().await?;
     let changed = sqlx::query(
         "UPDATE user_weekwalk_battles
@@ -183,7 +215,7 @@ pub async fn complete_battle(
                SELECT 1 FROM user_weekwalk_maps map
                WHERE map.user_id = user_weekwalk_battles.user_id
                  AND map.map_id = user_weekwalk_battles.map_id
-                 AND map.is_finished = 0
+                 AND map.is_finish = 0
            )
            AND EXISTS (
                SELECT 1 FROM user_weekwalk_elements element
@@ -220,6 +252,46 @@ pub async fn complete_battle(
     .execute(&mut *tx)
     .await?;
 
+    let mut unique_heroes = Vec::new();
+    for &hero_id in heroes.hero_ids {
+        if hero_id > 0 && !unique_heroes.contains(&hero_id) {
+            unique_heroes.push(hero_id);
+        }
+    }
+    sqlx::query(
+        "DELETE FROM user_weekwalk_battle_heroes
+         WHERE user_id = ? AND map_id = ? AND battle_id = ?",
+    )
+    .bind(user_id)
+    .bind(selection.map_id)
+    .bind(selection.battle_id)
+    .execute(&mut *tx)
+    .await?;
+    for &hero_id in &unique_heroes {
+        sqlx::query(
+            "INSERT INTO user_weekwalk_battle_heroes (user_id, map_id, battle_id, hero_id)
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(user_id)
+        .bind(selection.map_id)
+        .bind(selection.battle_id)
+        .bind(hero_id)
+        .execute(&mut *tx)
+        .await?;
+        if heroes.record_cd {
+            sqlx::query(
+                "INSERT INTO user_weekwalk_heroes (user_id, map_id, hero_id, cd)
+                 VALUES (?, ?, ?, 1)
+                 ON CONFLICT(user_id, map_id, hero_id) DO UPDATE SET cd = 1",
+            )
+            .bind(user_id)
+            .bind(selection.map_id)
+            .bind(hero_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+
     if let Some(element_id) = reveal_element_id {
         sqlx::query(
             "UPDATE user_weekwalk_elements SET visible = TRUE
@@ -231,11 +303,211 @@ pub async fn complete_battle(
         .execute(&mut *tx)
         .await?;
     }
-    finish_map_if_complete(&mut tx, user_id, selection.map_id, state.next_map).await?;
+    let map_completed =
+        finish_map_if_complete(&mut tx, user_id, selection.map_id, state.next_map).await?;
+    let show_select_cd = !map_completed && heroes.show_select_cd && !unique_heroes.is_empty();
+    sqlx::query(
+        "UPDATE user_weekwalk_maps SET is_show_select_cd = ?
+         WHERE user_id = ? AND map_id = ?",
+    )
+    .bind(show_select_cd)
+    .bind(user_id)
+    .bind(selection.map_id)
+    .execute(&mut *tx)
+    .await?;
     let task_updates = tasks::sync_weekwalk_tasks_in_transaction(&mut tx, user_id).await?;
     battle::finish_fight_instance_in_transaction(&mut tx, user_id, fight_id).await?;
     tx.commit().await?;
     Ok(Some(task_updates))
+}
+
+pub async fn reset_layer(
+    pool: &SqlitePool,
+    user_id: i64,
+    map_id: i32,
+    keep_up_to_battle_id: Option<i32>,
+    encounters: &[WeekwalkEncounterSeed],
+    record_cd: bool,
+) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM user_weekwalk_maps WHERE user_id = ? AND map_id = ?)",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !exists {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+
+    let start_index = match keep_up_to_battle_id.filter(|&id| id > 0) {
+        None => 0,
+        Some(battle_id) => {
+            let Some(pos) = encounters
+                .iter()
+                .position(|encounter| encounter.battle_id == battle_id)
+            else {
+                tx.rollback().await?;
+                return Ok(false);
+            };
+            pos + 1
+        }
+    };
+    if start_index >= encounters.len() {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+
+    for (offset, encounter) in encounters[start_index..].iter().enumerate() {
+        let visible = offset == 0 || encounter.visible;
+        sqlx::query(
+            "UPDATE user_weekwalk_battles SET star = 0
+             WHERE user_id = ? AND map_id = ? AND battle_id = ?",
+        )
+        .bind(user_id)
+        .bind(map_id)
+        .bind(encounter.battle_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM user_weekwalk_battle_heroes
+             WHERE user_id = ? AND map_id = ? AND battle_id = ?",
+        )
+        .bind(user_id)
+        .bind(map_id)
+        .bind(encounter.battle_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE user_weekwalk_elements SET is_finish = FALSE, index_num = 0, visible = ?
+             WHERE user_id = ? AND map_id = ? AND element_id = ?",
+        )
+        .bind(visible)
+        .bind(user_id)
+        .bind(map_id)
+        .bind(encounter.element_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "DELETE FROM user_weekwalk_element_history
+             WHERE user_id = ? AND map_id = ? AND element_id = ?",
+        )
+        .bind(user_id)
+        .bind(map_id)
+        .bind(encounter.element_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+
+    sqlx::query("DELETE FROM user_weekwalk_heroes WHERE user_id = ? AND map_id = ?")
+        .bind(user_id)
+        .bind(map_id)
+        .execute(&mut *tx)
+        .await?;
+    if record_cd {
+        sqlx::query(
+            "INSERT INTO user_weekwalk_heroes (user_id, map_id, hero_id, cd)
+             SELECT DISTINCT user_id, map_id, hero_id, 1
+             FROM user_weekwalk_battle_heroes
+             WHERE user_id = ? AND map_id = ?",
+        )
+        .bind(user_id)
+        .bind(map_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE user_weekwalk_maps SET is_finish = 0, is_show_select_cd = FALSE
+         WHERE user_id = ? AND map_id = ?",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+pub async fn mark_show_buff(pool: &SqlitePool, user_id: i64, map_id: i32) -> Result<bool> {
+    Ok(sqlx::query(
+        "UPDATE user_weekwalk_maps SET is_show_buff = FALSE
+         WHERE user_id = ? AND map_id = ?",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+pub async fn mark_pop_deep_rule(pool: &SqlitePool, user_id: i64) -> Result<()> {
+    sqlx::query(
+        "UPDATE user_weekwalk_info SET is_pop_deep_rule = FALSE
+         WHERE user_id = ?",
+    )
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn clear_hero_cd(
+    pool: &SqlitePool,
+    user_id: i64,
+    map_id: i32,
+    hero_ids: &[i32],
+) -> Result<bool> {
+    let mut tx = pool.begin().await?;
+    let map_exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM user_weekwalk_maps WHERE user_id = ? AND map_id = ?)",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if !map_exists {
+        tx.rollback().await?;
+        return Ok(false);
+    }
+    for &hero_id in hero_ids {
+        let deleted = sqlx::query(
+            "DELETE FROM user_weekwalk_heroes
+             WHERE user_id = ? AND map_id = ? AND hero_id = ? AND cd > 0",
+        )
+        .bind(user_id)
+        .bind(map_id)
+        .bind(hero_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if deleted == 0 {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+    }
+    sqlx::query(
+        "UPDATE user_weekwalk_maps SET is_show_select_cd = FALSE
+         WHERE user_id = ? AND map_id = ?",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+pub async fn has_map(pool: &SqlitePool, user_id: i64, map_id: i32) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM user_weekwalk_maps WHERE user_id = ? AND map_id = ?)",
+    )
+    .bind(user_id)
+    .bind(map_id)
+    .fetch_one(pool)
+    .await?)
 }
 
 pub async fn advance_element(
@@ -324,7 +596,7 @@ async fn finish_map_if_complete(
     user_id: i64,
     map_id: i32,
     next_map: Option<WeekwalkMapSeed>,
-) -> Result<()> {
+) -> Result<bool> {
     let complete: bool = sqlx::query_scalar(
         "SELECT NOT EXISTS(
             SELECT 1 FROM user_weekwalk_battles battle
@@ -349,6 +621,21 @@ async fn finish_map_if_complete(
         .bind(map_id)
         .execute(&mut **tx)
         .await?;
+        if let Some(map_cfg) = config::configs::get()
+            .weekwalk
+            .get(map_id)
+            .filter(|map| map.issue_id > 0)
+        {
+            sqlx::query(
+                "UPDATE user_player_card_info
+                 SET weekwalk_deep_layer_id = MAX(weekwalk_deep_layer_id, ?)
+                 WHERE user_id = ?",
+            )
+            .bind(map_cfg.layer)
+            .bind(user_id)
+            .execute(&mut **tx)
+            .await?;
+        }
         if let Some(next_map) = next_map {
             let has_next_map: bool = sqlx::query_scalar(
                 "SELECT EXISTS(
@@ -386,7 +673,7 @@ async fn finish_map_if_complete(
             .await?;
         }
     }
-    Ok(())
+    Ok(complete)
 }
 
 async fn insert_map(

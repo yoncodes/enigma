@@ -272,28 +272,36 @@ fn attack_leech_rate_heals_from_each_hit() {
         managers.hp.current(10),
         100 + crate::engine::damage::scale_permille(dealt, 300)
     );
-    let kinds = result
-        .outcomes
-        .iter()
-        .filter_map(|outcome| match outcome {
-            crate::engine::runtime::executor::RuleOutcome::HpBatch(batch) => Some(batch),
-            _ => None,
-        })
-        .flat_map(|batch| batch.iter())
-        .map(|execution| {
-            execution
-                .changes
-                .leech
-                .as_ref()
-                .and_then(|leech| leech.hp)
-                .map(|hp| hp.effect_type)
-        })
-        .collect::<Vec<_>>();
+    fn collect_bloodlust(
+        frames: &[crate::engine::runtime::record::SemanticFrame],
+        out: &mut Vec<i32>,
+    ) {
+        for frame in frames {
+            for item in &frame.items {
+                match item {
+                    crate::engine::runtime::record::FrameItem::Change(change) => {
+                        if let crate::engine::runtime::change::BattleChange::Hp(hp) =
+                            change.as_ref()
+                            && hp.target_uid == 10
+                            && let Some(change) = hp.hp
+                            && change.delta > 0
+                        {
+                            out.push(change.effect_type);
+                        }
+                    }
+                    crate::engine::runtime::record::FrameItem::Child(child) => {
+                        collect_bloodlust(std::slice::from_ref(child), out);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut kinds = Vec::new();
+    collect_bloodlust(&result.frames, &mut kinds);
     assert_eq!(
         kinds,
-        [Some(
-            sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
-        )]
+        [sonettobuf::effect_type_enum::EffectType::Bloodlust as i32]
     );
 }
 
@@ -494,6 +502,27 @@ fn authored_guaranteed_crit_marks_only_the_actual_damage_targets() {
             .iter()
             .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
             .unwrap();
+        let hit_kinds = match &result.outcomes[hits] {
+            RuleOutcome::HpBatch(batch) => batch
+                .iter()
+                .filter_map(|change| {
+                    change
+                        .changes
+                        .damage
+                        .as_ref()
+                        .map(|damage| (change.changes.target_uid, damage.effect_kind))
+                })
+                .collect::<Vec<_>>(),
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            hit_kinds,
+            [
+                (-1, crate::engine::manager::hp::DamageEffectKind::Critical),
+                (-2, crate::engine::manager::hp::DamageEffectKind::Avoided),
+                (-3, crate::engine::manager::hp::DamageEffectKind::Critical),
+            ]
+        );
         assert!(
             matches!(markers.as_slice(), [(first, 10, Some(-1)), (last, 10, Some(-3))] if first < last && *last < hits)
         );
@@ -770,6 +799,8 @@ fn an_assassination_adds_the_holders_force_field_damage_only_on_marked_targets()
             ops.damage,
             ops.additional_damage
                 .into_iter()
+                .flat_map(|batch| batch.hits)
+                .filter_map(|hit| hit.resolve(&pool, &managers))
                 .flat_map(|hit| hit.commands)
                 .collect::<Vec<_>>(),
         )
@@ -798,4 +829,228 @@ fn an_assassination_adds_the_holders_force_field_damage_only_on_marked_targets()
     assert!(critical_linked > linked);
     assert_eq!(hits(1_000, true), (main * 7 / 6, critical_linked));
     assert!(additional_damage(false, 1_000, false).1.is_empty());
+}
+
+#[test]
+fn passive_must_crit_60069_forces_critical_and_emits_marker() {
+    use crate::engine::runtime::executor::RuleOutcome;
+
+    crate::test_support::init_config();
+    let run_with_bullet = |with_bullet: bool| {
+        let mut attacker =
+            crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
+        attacker.passive_skill = vec![22301941];
+        attacker.attr.as_mut().unwrap().technic = Some(0);
+        if with_bullet {
+            attacker.buffs.push(BuffInfo {
+                uid: Some(1001),
+                buff_id: Some(91130032),
+                from_uid: Some(10),
+                count: Some(1),
+                ..Default::default()
+            });
+        }
+        let mut defender =
+            crate::engine::fight::defender::Defender::test_monster(100108, -1, 1, 2).unwrap();
+        defender.attr.as_mut().unwrap().hp = Some(50_000);
+        defender.current_hp = Some(50_000);
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![attacker],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![defender],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_hidden_crits(22301911, 10, [false]);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 22301911,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let result = crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            crate::engine::skill::effect::catalog::global(),
+            &mut determinism,
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        let markers = result
+            .outcomes
+            .iter()
+            .enumerate()
+            .filter_map(|(index, outcome)| match outcome {
+                RuleOutcome::EffectMarker(marker)
+                    if marker.effect_type
+                        == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32 =>
+                {
+                    Some((index, marker.target_uid, marker.reserve_id))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let hits_index = result
+            .outcomes
+            .iter()
+            .position(|outcome| matches!(outcome, RuleOutcome::HpBatch(_)))
+            .unwrap();
+        let hit_kind = match &result.outcomes[hits_index] {
+            RuleOutcome::HpBatch(batch) => batch
+                .iter()
+                .find_map(|change| change.changes.damage.as_ref().map(|d| d.effect_kind))
+                .unwrap(),
+            _ => unreachable!(),
+        };
+        (markers, hits_index, hit_kind)
+    };
+
+    let (markers, hits_index, hit_kind) = run_with_bullet(true);
+    assert_eq!(
+        hit_kind,
+        crate::engine::manager::hp::DamageEffectKind::Critical
+    );
+    assert!(matches!(
+        markers.as_slice(),
+        [(index, 10, Some(-1))] if *index < hits_index
+    ));
+
+    let (markers_without, _, hit_kind_without) = run_with_bullet(false);
+    assert_eq!(
+        hit_kind_without,
+        crate::engine::manager::hp::DamageEffectKind::Normal
+    );
+    assert!(markers_without.is_empty());
+}
+
+#[test]
+fn target_conditional_must_crit_60069_marks_only_qualifying_hit() {
+    use crate::engine::runtime::executor::RuleOutcome;
+
+    crate::test_support::init_config();
+    // Incoming-target 60069 MustCrit on -1 only (57204 NoBuffId is an incoming_attack_modifier).
+    // Mass attack 109400101 hits both -1 and -2; only -1 has the passive.
+    let mut catalog = crate::engine::skill::effect::catalog::global().clone();
+    let incoming_must_crit = 99_960_069;
+    let condition =
+        crate::engine::skill::condition::parse_conditions(config::configs::get(), "57204#999999");
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(60069, "MustCrit"), Vec::new(), Vec::new()),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = condition;
+    slot.condition_target = TargetRequest::self_only();
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+        &slot.conditions,
+        Default::default(),
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: incoming_must_crit,
+        slots: vec![slot],
+    });
+
+    for other_target_natural_crit in [false, true] {
+        let mut attacker =
+            crate::engine::fight::defender::Defender::test_monster(100109, 10, 1, 1).unwrap();
+        attacker.attr.as_mut().unwrap().technic = Some(0);
+
+        let mut qualifying_enemy =
+            crate::engine::fight::defender::Defender::test_monster(100108, -1, 1, 2).unwrap();
+        qualifying_enemy.attr.as_mut().unwrap().hp = Some(50_000);
+        qualifying_enemy.current_hp = Some(50_000);
+        qualifying_enemy.passive_skill = vec![incoming_must_crit];
+
+        let mut other_enemy =
+            crate::engine::fight::defender::Defender::test_monster(100108, -2, 2, 2).unwrap();
+        other_enemy.attr.as_mut().unwrap().hp = Some(50_000);
+        other_enemy.current_hp = Some(50_000);
+
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![attacker],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![qualifying_enemy, other_enemy],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        determinism.enqueue_hidden_crits(109400101, 10, [false, other_target_natural_crit]);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 109400101,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(-1);
+        let result = crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        let markers = result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                RuleOutcome::EffectMarker(marker)
+                    if marker.effect_type
+                        == sonettobuf::effect_type_enum::EffectType::Mustcrit as i32 =>
+                {
+                    Some((marker.target_uid, marker.reserve_id))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let hits = result
+            .outcomes
+            .iter()
+            .find_map(|outcome| match outcome {
+                RuleOutcome::HpBatch(batch) => Some(
+                    batch
+                        .iter()
+                        .filter_map(|change| {
+                            change
+                                .changes
+                                .damage
+                                .as_ref()
+                                .map(|d| (change.changes.target_uid, d.effect_kind))
+                        })
+                        .collect::<Vec<_>>(),
+                ),
+                _ => None,
+            })
+            .unwrap();
+        let expected_other = if other_target_natural_crit {
+            crate::engine::manager::hp::DamageEffectKind::Critical
+        } else {
+            crate::engine::manager::hp::DamageEffectKind::Normal
+        };
+        assert_eq!(
+            hits,
+            vec![
+                (-1, crate::engine::manager::hp::DamageEffectKind::Critical),
+                (-2, expected_other),
+            ]
+        );
+        assert_eq!(markers, vec![(10, Some(-1))]);
+    }
 }

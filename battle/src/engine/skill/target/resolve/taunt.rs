@@ -6,7 +6,7 @@ pub(super) fn redirect_taunted_single_target(
     pool: &TargetPool,
     context: TargetContext,
 ) -> Vec<i64> {
-    if !context.active_skill_is_attack || targets.len() != 1 {
+    if !context.active_skill_is_attack || targets.len() != 1 || context.extra_skill_kind != 0 {
         return targets;
     }
     let taunted = pool
@@ -93,6 +93,37 @@ pub(crate) fn provoke_target(
         .then_some(provoke_source)
 }
 
+pub(crate) fn confused_target(
+    source_uid: i64,
+    skill_id: i32,
+    card_index: i32,
+    pool: &TargetPool,
+    catalog: &crate::engine::skill::effect::SkillEffectCatalog,
+    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
+) -> Option<i64> {
+    let source = pool.entity(source_uid)?;
+    if !source.has_buff_act_kind(crate::engine::skill::buff_act::registry::BuffActKind::Confusion) {
+        return None;
+    }
+    let target_limit = catalog.target_limit(skill_id);
+    let candidates: Vec<i64> = if target_limit == 2 {
+        pool.field_allies(source_uid)
+            .into_iter()
+            .filter(|entity| entity.current_hp > 0)
+            .map(|entity| entity.uid)
+            .collect()
+    } else if target_limit == 1 {
+        pool.field_enemies(source_uid)
+            .into_iter()
+            .filter(|entity| entity.current_hp > 0 && entity.can_receive_enemy_aim(pool.catalog()))
+            .map(|entity| entity.uid)
+            .collect()
+    } else {
+        return None;
+    };
+    determinism.choose_confused_target(source_uid, skill_id, card_index, &candidates)
+}
+
 pub(crate) fn preserves_selected_frame_target(
     code: i32,
     source_uid: i64,
@@ -100,6 +131,9 @@ pub(crate) fn preserves_selected_frame_target(
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
+    if pool.entity(selected_uid).is_none() {
+        return false;
+    }
     matches!(
         target_rule(code),
         Some(

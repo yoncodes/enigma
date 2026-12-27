@@ -311,6 +311,15 @@ impl CardDeck {
         rank_up: &HashMap<(i64, i32), i32>,
         can_compose: impl Fn(i64) -> bool,
     ) -> Vec<i64> {
+        self.compose_adjacent_tracking(rank_up, can_compose, |_, _| {})
+    }
+
+    pub(super) fn compose_adjacent_tracking(
+        &mut self,
+        rank_up: &HashMap<(i64, i32), i32>,
+        can_compose: impl Fn(i64) -> bool,
+        mut on_merge: impl FnMut(CardInstanceId, CardInstanceId),
+    ) -> Vec<i64> {
         let mut owners = Vec::new();
         let mut index = 0;
         let catalog = self.catalog();
@@ -320,7 +329,10 @@ impl CardDeck {
                 index += 1;
                 continue;
             }
+            let kept_id = self.hand_ids[index];
+            let removed_id = self.hand_ids[index + 1];
             if let Some(owner_uid) = self.compose_pair(index, catalog, rank_up) {
+                on_merge(kept_id, removed_id);
                 owners.push(owner_uid);
                 index = index.saturating_sub(1);
             } else {
@@ -606,7 +618,7 @@ impl CardDeck {
         }
     }
 
-    fn push_hand(&mut self, card: CardInfo) {
+    pub(super) fn push_hand(&mut self, card: CardInfo) {
         let card_id = self.allocate_hand_id();
         self.hand.push(card);
         self.hand_ids.push(card_id);
@@ -651,7 +663,10 @@ fn composable_next(
     {
         return None;
     }
-    rank_up.get(&(owner_uid, skill_id)).copied()
+    rank_up
+        .get(&(owner_uid, skill_id))
+        .copied()
+        .or_else(|| catalog.and_then(|catalog| catalog.skill_next_id(skill_id)))
 }
 
 pub(super) fn same_card(left: &CardInfo, right: &CardInfo) -> bool {

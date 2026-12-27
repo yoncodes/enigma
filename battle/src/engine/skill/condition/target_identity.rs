@@ -26,6 +26,28 @@ pub fn ex_skill_levels(_: i32, _: &str, args: &[String]) -> Option<ParsedConditi
     }
 }
 
+pub fn enter_fight_ex_skill_levels(
+    _: i32,
+    _: &str,
+    args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_levels] = args else {
+        return None;
+    };
+    if raw_levels.is_empty() {
+        return None;
+    }
+    let mut levels = Vec::new();
+    for token in raw_levels.split(',') {
+        let level: i32 = token.parse().ok()?;
+        if !(0..=5).contains(&level) || levels.last().is_some_and(|&previous| level <= previous) {
+            return None;
+        }
+        levels.push(level);
+    }
+    Some(ParsedConditionKind::ExSkillLevels(levels))
+}
+
 pub fn target_is_self(_: i32, _: &str, _: &[String]) -> Option<ParsedConditionKind> {
     identity(TargetIdentityMode::TargetIsSelf, 0)
 }

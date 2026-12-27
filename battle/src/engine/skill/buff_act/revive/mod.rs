@@ -1,8 +1,10 @@
 use crate::engine::{
     entity::attr::AttrId,
     event::payload::BattleEvent,
+    fight::versions::FightVersion,
     manager::{BattleManagers, buff::BuffStatus, revive::ReviveCommand},
     skill::{
+        buff_act::BuffActRuleOp,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
     },
@@ -20,16 +22,16 @@ pub fn supports_dying_heal(args: &[i32]) -> bool {
             && statuses.iter().all(|status| BuffStatus::from_id(*status).is_bad()))
 }
 
-pub fn rule_ops(
+fn build_command(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
-) -> Option<Vec<RuleOp>> {
+) -> Option<Option<ReviveCommand>> {
     let BattleEvent::EntityDied(death) = event else {
         return None;
     };
     if death.target_uid != subscriber.owner_uid || subscriber.owner_alive {
-        return Some(Vec::new());
+        return Some(None);
     }
     let source_uid = if subscriber.source_uid != 0 {
         subscriber.source_uid
@@ -77,18 +79,48 @@ pub fn rule_ops(
         return None;
     };
     let origin = super::command_origin(subscriber)?;
-    Some(if amount > 0 {
-        vec![RuleOp::Command(BattleCommand::Revive(ReviveCommand {
-            origin,
-            source_uid,
-            target_uid: subscriber.owner_uid,
-            amount,
-            buff_uid: subscriber.buff_uid,
-            dispel_statuses,
-        }))]
-    } else {
-        Vec::new()
-    })
+    Some((amount > 0).then_some(ReviveCommand {
+        origin,
+        source_uid,
+        target_uid: subscriber.owner_uid,
+        amount,
+        buff_uid: subscriber.buff_uid,
+        dispel_statuses,
+        activation_buff_id: None,
+    }))
+}
+
+pub fn rule_ops(
+    managers: &BattleManagers,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<RuleOp>> {
+    Some(
+        build_command(managers, subscriber, event)?
+            .map(|command| RuleOp::Command(BattleCommand::Revive(command)))
+            .into_iter()
+            .collect(),
+    )
+}
+
+pub fn cure_rule_ops(
+    managers: &BattleManagers,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<BuffActRuleOp>> {
+    let Some(mut command) = build_command(managers, subscriber, event)? else {
+        return Some(Vec::new());
+    };
+    let scoped = match managers.fight_version() {
+        FightVersion::V7 => {
+            command.activation_buff_id = Some(subscriber.buff_id);
+            BuffActRuleOp::causing(RuleOp::Command(BattleCommand::Revive(command)))
+        }
+        FightVersion::V6 => {
+            BuffActRuleOp::subscriber(RuleOp::Command(BattleCommand::Revive(command)))
+        }
+    };
+    Some(vec![scoped])
 }
 
 #[cfg(test)]

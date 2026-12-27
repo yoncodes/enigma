@@ -25,6 +25,9 @@ impl CatapultSpec {
         if definition.kind != BehaviorKind::CatapultBuff {
             return None;
         }
+        if !behavior.raw_args.is_empty() && behavior.raw_args.len() != 6 {
+            return None;
+        }
         let &[
             reserved_children,
             duration,
@@ -100,7 +103,7 @@ pub(super) fn emit(
     }
 
     let mut ops = Vec::new();
-    for (target_uid, instances) in deliveries {
+    for &(target_uid, instances) in &deliveries {
         ops.push(RuleOp::Command(BattleCommand::Buff(
             BuffCommand::ReserveChildUids(BuffChildUidReservation {
                 origin,
@@ -122,6 +125,22 @@ pub(super) fn emit(
             )))
         }));
     }
+    ops.extend(
+        deliveries
+            .into_iter()
+            .enumerate()
+            .map(|(index, (target_uid, instances))| {
+                RuleOp::EffectMarker(
+                    crate::engine::skill::rule::output::EffectMarker::new(
+                        target_uid,
+                        sonettobuf::effect_type_enum::EffectType::Catapultbuff as i32,
+                        (index + 1) as i32,
+                        0,
+                    )
+                    .with_reserve_id(i64::from(instances)),
+                )
+            }),
+    );
     Some(ops)
 }
 

@@ -39,9 +39,15 @@ pub(super) fn amount(
     } else {
         1000
     };
+    let basis = managers.origin_attribute(basis_uid, attr_id);
+    let (input_basis, input_rate) = if managers.fight_version() == FightVersion::V7 {
+        (scale_permille(basis, *rate), 1_000)
+    } else {
+        (basis, *rate)
+    };
     let mut formula = DamageFormulaInput::genesis(
-        managers.origin_attribute(basis_uid, attr_id),
-        *rate,
+        input_basis,
+        input_rate,
         genesis_multiplier(managers, source_uid, target_uid, runtime),
     );
     formula.crit_multiplier = crit_multiplier;

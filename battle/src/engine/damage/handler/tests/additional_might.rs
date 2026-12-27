@@ -68,10 +68,9 @@ fn attribute_replacement_hit_reads_credited_injury_history() {
         .buff
         .add(&managers.hp, credited_uid, credited_uid, 308801711, 0)
         .unwrap();
-    let (feature, spec) = additional_damage::active_features(&managers, credited_uid)
-        .into_iter()
-        .find(|(feature, _)| feature.buff_id == 308801711)
-        .unwrap();
+    let (feature, spec) =
+        additional_damage::configured(managers.catalog(), 308801711, credited_uid, credited_uid)
+            .unwrap();
     let (command, records) = crate::engine::damage::export::collect(|| {
         resolve_additional_damage_command(
             DamageRequest {

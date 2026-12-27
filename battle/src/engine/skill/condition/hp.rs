@@ -38,6 +38,10 @@ pub fn per_lost_hp(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
     (interval_permille > 0).then_some(ParsedConditionKind::PerLostHp { interval_permille })
 }
 
+pub fn zero_hurt(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    args.is_empty().then_some(ParsedConditionKind::ZeroHurt)
+}
+
 pub fn hit_damage_percent_more_than(
     _: i32,
     _: &str,

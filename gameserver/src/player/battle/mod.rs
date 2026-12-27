@@ -7,17 +7,26 @@ use prost::Message;
 use serde::{Deserialize, Serialize};
 use sonettobuf::{
     Act229HeroNo, BeginRoundReply, BeginRoundRequest, CardInfo, CardInfoPush, EnterQteRoundReply,
-    FightEntityInfo, FightReason, FightRoundOperRecord, ReconnectFightReply, RedealCardInfoPush,
-    ResetRoundReply, StartDungeonReply, StartDungeonRequest, UseClothSkillOperRecord,
-    UseClothSkillReply, UseClothSkillRequest, UseQteSkillReply, UseQteSkillRequest, fight_reason,
+    FightEntityInfo, FightReason, FightRoundOperRecord, FightWavePush, ReconnectFightReply,
+    RedealCardInfoPush, ResetRoundReply, StartDungeonReply, StartDungeonRequest,
+    UseClothSkillOperRecord, UseClothSkillReply, UseClothSkillRequest, UseQteSkillReply,
+    UseQteSkillRequest, fight_reason,
 };
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use std::io::Read;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PendingBattlelessDungeon {
+    pub chapter_id: i32,
+    pub episode_id: i32,
+    pub multiplier: i32,
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct BattleState {
     active: Option<ActiveBattle>,
     pending_record: Option<PendingDungeonRecord>,
+    pending_battleless: Option<PendingBattlelessDungeon>,
 }
 
 impl BattleState {
@@ -41,6 +50,7 @@ impl BattleState {
     }
 
     pub fn restore_active(&mut self, active: ActiveBattle) {
+        self.pending_battleless = None;
         self.active = Some(active);
     }
 
@@ -59,7 +69,17 @@ impl BattleState {
 
     pub fn start_active(&mut self, active: ActiveBattle) {
         self.pending_record = None;
+        self.pending_battleless = None;
         self.active = Some(active);
+    }
+
+    pub fn start_battleless(&mut self, pending: PendingBattlelessDungeon) {
+        self.pending_record = None;
+        self.pending_battleless = Some(pending);
+    }
+
+    pub fn take_battleless(&mut self) -> Option<PendingBattlelessDungeon> {
+        self.pending_battleless.take()
     }
 
     pub fn clear_active(&mut self) {
@@ -69,10 +89,6 @@ impl BattleState {
     pub fn complete_active(&mut self, pending_record: Option<PendingDungeonRecord>) {
         self.pending_record = pending_record;
         self.active = None;
-    }
-
-    pub fn clear_pending_record(&mut self) {
-        self.pending_record = None;
     }
 
     pub fn take_pending_record(&mut self) -> Option<PendingDungeonRecord> {
@@ -126,6 +142,12 @@ impl BattleState {
             .unwrap_or_default()
     }
 
+    pub fn reconnect_card_info_push(&self) -> Option<CardInfoPush> {
+        self.active
+            .as_ref()
+            .map(ActiveBattle::reconnect_card_info_push)
+    }
+
     pub fn replay_episode_id(&self) -> Result<i32, AppError> {
         self.active
             .as_ref()
@@ -142,10 +164,18 @@ pub struct PendingDungeonRecord {
     pub record: database::db::game::dungeons::PreparedDungeonRecord,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) enum PendingQteOper {
+    Enter,
+    UseSkill { from_id: i64, to_id: i64 },
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct CommittedRound {
     request: BeginRoundRequest,
     cloth_skill_opers: Vec<UseClothSkillRequest>,
+    #[serde(default)]
+    qte_opers: Vec<PendingQteOper>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -158,9 +188,13 @@ struct BattleCheckpoint {
     #[serde(default)]
     weekwalk_context: Option<logic::weekwalk::WeekwalkBattleContext>,
     #[serde(default)]
+    weekwalk_v2_context: Option<logic::exploration::WeekwalkV2BattleContext>,
+    #[serde(default)]
     rounds: Vec<CommittedRound>,
     #[serde(default)]
     pending_cloth_skill_opers: Vec<UseClothSkillRequest>,
+    #[serde(default)]
+    pending_qte_opers: Vec<PendingQteOper>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -197,8 +231,10 @@ pub struct ActiveBattle {
     pub(crate) tower_context: Option<crate::logic::battle_setup::tower::BattleContext>,
     pub(crate) act229_context: Option<Act229BattleContext>,
     pub(crate) weekwalk_context: Option<logic::weekwalk::WeekwalkBattleContext>,
+    pub(crate) weekwalk_v2_context: Option<logic::exploration::WeekwalkV2BattleContext>,
     pub(crate) rounds: Vec<CommittedRound>,
     pub(crate) pending_cloth_skill_opers: Vec<UseClothSkillRequest>,
+    pub(crate) pending_qte_opers: Vec<PendingQteOper>,
 }
 
 #[cfg(test)]
@@ -228,8 +264,10 @@ impl Default for ActiveBattle {
             tower_context: None,
             act229_context: None,
             weekwalk_context: None,
+            weekwalk_v2_context: None,
             rounds: Vec::new(),
             pending_cloth_skill_opers: Vec::new(),
+            pending_qte_opers: Vec::new(),
         }
     }
 }
@@ -265,6 +303,7 @@ impl ActiveBattle {
     pub fn enter_qte_round(&mut self) -> Result<EnterQteRoundReply, AppError> {
         let mut next = self.clone();
         let round = next.runtime.enter_qte_round().map_err(AppError::Custom)?;
+        next.pending_qte_opers.push(PendingQteOper::Enter);
         *self = next;
         Ok(EnterQteRoundReply { round: Some(round) })
     }
@@ -280,6 +319,8 @@ impl ActiveBattle {
             .runtime
             .use_qte_skill(from_id, to_id)
             .map_err(AppError::Custom)?;
+        next.pending_qte_opers
+            .push(PendingQteOper::UseSkill { from_id, to_id });
         *self = next;
         Ok(UseQteSkillReply { round: Some(round) })
     }
@@ -313,6 +354,45 @@ impl ActiveBattle {
         Self::prepare_from_built(request, built, None, None, Some(seed))
     }
 
+    pub async fn prepare_weekwalk_v2(
+        pool: &SqlitePool,
+        player_id: i64,
+        episode_id: i32,
+        request: StartDungeonRequest,
+        context: logic::exploration::WeekwalkV2BattleContext,
+    ) -> Result<Self, AppError> {
+        let use_record = request.use_record.unwrap_or(false);
+        let fight_group = request
+            .fight_group
+            .as_ref()
+            .ok_or(AppError::InvalidRequest)?;
+        let mut built = crate::logic::battle_setup::dungeon::build_fight(
+            pool,
+            player_id,
+            episode_id,
+            context.battle_id,
+            fight_group,
+            ::battle::dungeon::FightOptions {
+                is_balance: request.is_balance.unwrap_or(false),
+                use_record,
+            },
+            request.params.as_deref(),
+        )
+        .await?;
+        ::battle::dungeon::apply_weekwalk_v2(
+            ::battle::catalog::BattleCatalog::new(config::configs::get()),
+            &mut built,
+            context.layer_id,
+            context.fight_type,
+            &context.default_rules,
+            &context.choose_skill_rules,
+        )?;
+        let seed = initial_battle_seed(pool, player_id, episode_id, use_record).await?;
+        let mut active = Self::prepare_from_built(request, built, None, None, Some(seed))?;
+        active.weekwalk_v2_context = Some(context);
+        Ok(active)
+    }
+
     pub async fn from_built(
         pool: &SqlitePool,
         player_id: i64,
@@ -342,9 +422,15 @@ impl ActiveBattle {
 
     pub fn prepare_act229(
         request: StartDungeonRequest,
-        built: ::battle::dungeon::BuiltFight,
+        mut built: ::battle::dungeon::BuiltFight,
         context: Act229BattleContext,
     ) -> Result<Self, AppError> {
+        let select_skill_ids = parse_act229_choose_skill_ids(request.params.as_deref());
+        ::battle::dungeon::apply_act229(
+            ::battle::catalog::BattleCatalog::new(config::configs::get()),
+            &mut built,
+            &select_skill_ids,
+        )?;
         Self::prepare_from_built(request, built, None, Some(context), None)
     }
 
@@ -418,7 +504,11 @@ impl ActiveBattle {
         pool: &SqlitePool,
         player_id: i64,
         episode: &config::episode::Episode,
-    ) -> Result<ConsumedRewards, AppError> {
+    ) -> Result<(), AppError> {
+        if self.fight_id.is_some() {
+            return Err(AppError::InvalidRequest);
+        }
+
         let mut tx = pool.begin().await?;
         let cost = crate::dungeon::entry::cost(
             &mut tx,
@@ -427,7 +517,26 @@ impl ActiveBattle {
             self.multiplication.unwrap_or(1).max(1),
         )
         .await?;
-        self.commit_activation(tx, player_id, &cost).await
+        reward::RewardManager::new(player_id)
+            .check_affordable(&mut tx, &cost)
+            .await?;
+        let checkpoint = self.checkpoint_json()?;
+        let fight_id = battle::create_fight_instance_in_transaction(
+            &mut tx,
+            battle::NewFightInstance {
+                user_id: player_id,
+                episode_id: self.episode_id,
+                battle_id: self.battle_id,
+                multiplication: self.multiplication.unwrap_or(1).max(1),
+                entry_cost: "{}",
+                checkpoint: &checkpoint,
+                created_at: ServerTime::now_ms(),
+            },
+        )
+        .await?;
+        tx.commit().await?;
+        self.fight_id = Some(fight_id);
+        Ok(())
     }
 
     async fn commit_activation(
@@ -520,8 +629,10 @@ impl ActiveBattle {
             tower_context,
             act229_context,
             weekwalk_context: None,
+            weekwalk_v2_context: None,
             rounds: Vec::new(),
             pending_cloth_skill_opers: Vec::new(),
+            pending_qte_opers: Vec::new(),
         })
     }
 
@@ -548,7 +659,7 @@ impl ActiveBattle {
                 AppError::InvalidBattleCheckpoint("start request has no fight group".into())
             })?;
         let use_record = checkpoint.start_request.use_record.unwrap_or(false);
-        let built = if let Some(context) = checkpoint.tower_context {
+        let mut built = if let Some(context) = checkpoint.tower_context {
             crate::logic::battle_setup::tower::build_fight(
                 pool,
                 player_id,
@@ -577,6 +688,25 @@ impl ActiveBattle {
             )
             .await?
         };
+        if let Some(ref context) = checkpoint.weekwalk_v2_context {
+            ::battle::dungeon::apply_weekwalk_v2(
+                ::battle::catalog::BattleCatalog::new(config::configs::get()),
+                &mut built,
+                context.layer_id,
+                context.fight_type,
+                &context.default_rules,
+                &context.choose_skill_rules,
+            )?;
+        }
+        if checkpoint.act229_context.is_some() {
+            let select_skill_ids =
+                parse_act229_choose_skill_ids(checkpoint.start_request.params.as_deref());
+            ::battle::dungeon::apply_act229(
+                ::battle::catalog::BattleCatalog::new(config::configs::get()),
+                &mut built,
+                &select_skill_ids,
+            )?;
+        }
         let mut active = Self::from_built_with_seed(
             episode_id,
             record.battle_id,
@@ -588,8 +718,12 @@ impl ActiveBattle {
         )?;
         active.fight_id = Some(record.id);
         active.weekwalk_context = checkpoint.weekwalk_context;
-        active
-            .replay_committed_progress(&checkpoint.rounds, &checkpoint.pending_cloth_skill_opers)?;
+        active.weekwalk_v2_context = checkpoint.weekwalk_v2_context;
+        active.replay_committed_progress(
+            &checkpoint.rounds,
+            &checkpoint.pending_cloth_skill_opers,
+            &checkpoint.pending_qte_opers,
+        )?;
         Ok(active)
     }
 
@@ -601,8 +735,10 @@ impl ActiveBattle {
             tower_context: self.tower_context,
             act229_context: self.act229_context,
             weekwalk_context: self.weekwalk_context,
+            weekwalk_v2_context: self.weekwalk_v2_context.clone(),
             rounds: self.rounds.clone(),
             pending_cloth_skill_opers: self.pending_cloth_skill_opers.clone(),
+            pending_qte_opers: self.pending_qte_opers.clone(),
         })?)
     }
 
@@ -635,6 +771,102 @@ impl ActiveBattle {
             }),
             fight_group: self.fight_group.clone(),
         }
+    }
+
+    pub fn attacker_hero_ids(&self) -> Vec<i32> {
+        let mut hero_ids = Vec::new();
+        if let Some(group) = self.fight_group.as_ref() {
+            for uid in group.hero_list.iter().chain(&group.sub_hero_list) {
+                if let Some(hero_id) = self
+                    .runtime
+                    .entity_info(*uid)
+                    .and_then(|entity| entity.model_id)
+                    .filter(|&id| id > 0)
+                    && !hero_ids.contains(&hero_id)
+                {
+                    hero_ids.push(hero_id);
+                }
+            }
+            if !hero_ids.is_empty() {
+                return hero_ids;
+            }
+        }
+        let (fight, _) = self.runtime.reconnect_state();
+        if let Some(team) = fight.attacker {
+            for entity in team.entitys.into_iter().chain(team.sub_entitys) {
+                if let Some(hero_id) = entity.model_id.filter(|&id| id > 0)
+                    && !hero_ids.contains(&hero_id)
+                {
+                    hero_ids.push(hero_id);
+                }
+            }
+        }
+        hero_ids
+    }
+
+    pub fn finished_fight_task_ids(&self) -> Vec<i32> {
+        let (fight, _) = self.runtime.reconnect_state();
+        fight
+            .fight_task_box
+            .map(|task_box| {
+                task_box
+                    .tasks
+                    .into_iter()
+                    .filter(|task| {
+                        task.status == Some(3)
+                            || (!task.values.is_empty()
+                                && task.values.iter().all(|value| value.finished == Some(true)))
+                    })
+                    .filter_map(|task| task.task_id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn weekwalk_v2_hero_stats(
+        &self,
+    ) -> Vec<database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat> {
+        let mut stats: Vec<database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat> = Vec::new();
+        for entry in self.runtime.attack_statistics() {
+            let Some(uid) = entry.hero_uid.filter(|&uid| uid > 0) else {
+                continue;
+            };
+            let Some(hero_id) = self
+                .runtime
+                .entity_info(uid)
+                .and_then(|entity| entity.model_id)
+                .filter(|&id| id > 0)
+            else {
+                continue;
+            };
+            let harm = entry.harm.unwrap_or_default().max(0);
+            let hurt = entry.hurt.unwrap_or_default().max(0);
+            let heal = entry.heal.unwrap_or_default().max(0);
+            if let Some(existing) = stats.iter_mut().find(|item| item.hero_id == hero_id) {
+                existing.harm += harm;
+                existing.single_high_harm = existing.single_high_harm.max(harm);
+                existing.hurt += hurt;
+                existing.heal += heal;
+            } else {
+                stats.push(database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat {
+                    hero_id,
+                    harm,
+                    single_high_harm: harm,
+                    hurt,
+                    heal,
+                    healed: 0,
+                });
+            }
+        }
+        if stats.is_empty() {
+            for hero_id in self.attacker_hero_ids() {
+                stats.push(database::db::game::weekwalk_v2::WeekwalkV2HeroBattleStat {
+                    hero_id,
+                    ..Default::default()
+                });
+            }
+        }
+        stats
     }
 
     pub fn act229_heroes(&self) -> Vec<Act229HeroNo> {
@@ -688,8 +920,12 @@ impl ActiveBattle {
         self.runtime.card_info_push()
     }
 
+    pub fn reconnect_card_info_push(&self) -> CardInfoPush {
+        self.runtime.reconnect_card_info_push()
+    }
+
     pub fn begin_round(&mut self, request: BeginRoundRequest) -> Result<BeginRoundReply, AppError> {
-        let (next, reply) = self.clone().advance_round_candidate(request)?;
+        let (next, reply, _) = self.clone().advance_round_candidate(request)?;
         *self = next;
         Ok(reply)
     }
@@ -697,18 +933,25 @@ impl ActiveBattle {
     pub fn advance_round_candidate(
         mut self,
         request: BeginRoundRequest,
-    ) -> Result<(Self, BeginRoundReply), AppError> {
+    ) -> Result<(Self, BeginRoundReply, Option<FightWavePush>), AppError> {
+        let prev_wave = self.runtime.current_wave();
         let reply = ::battle::dungeon::begin_round_candidate(&mut self.runtime, request.clone())
             .map_err(AppError::Custom)?;
+        let wave_push = (self.runtime.current_wave() > prev_wave).then(|| {
+            let (mut fight, _) = self.runtime.reconnect_state();
+            fight.is_record = self.is_replay;
+            FightWavePush { fight: Some(fight) }
+        });
         self.record_round(request);
         let reply = compress_round_steps(reply)?;
-        Ok((self, reply))
+        Ok((self, reply, wave_push))
     }
 
     fn record_round(&mut self, request: BeginRoundRequest) {
         self.rounds.push(CommittedRound {
             request,
             cloth_skill_opers: std::mem::take(&mut self.pending_cloth_skill_opers),
+            qte_opers: std::mem::take(&mut self.pending_qte_opers),
         });
     }
 
@@ -716,6 +959,7 @@ impl ActiveBattle {
         &mut self,
         rounds: &[CommittedRound],
         pending_cloth_skill_opers: &[UseClothSkillRequest],
+        pending_qte_opers: &[PendingQteOper],
     ) -> Result<(), AppError> {
         let replay_cloth = |active: &mut Self, request: &UseClothSkillRequest| {
             active
@@ -727,9 +971,26 @@ impl ActiveBattle {
                     ))
                 })
         };
+        let replay_qte = |active: &mut Self, oper: &PendingQteOper| {
+            let result = match *oper {
+                PendingQteOper::Enter => active.enter_qte_round().map(|_| ()),
+                PendingQteOper::UseSkill { from_id, to_id } => active
+                    .use_qte_skill(UseQteSkillRequest {
+                        from_id: Some(from_id),
+                        to_id: Some(to_id),
+                    })
+                    .map(|_| ()),
+            };
+            result.map_err(|error| {
+                AppError::InvalidBattleCheckpoint(format!("committed qte replay failed: {error}"))
+            })
+        };
         for round in rounds {
             for request in &round.cloth_skill_opers {
                 replay_cloth(self, request)?;
+            }
+            for oper in &round.qte_opers {
+                replay_qte(self, oper)?;
             }
             self.begin_round(round.request.clone()).map_err(|error| {
                 AppError::InvalidBattleCheckpoint(format!(
@@ -739,6 +1000,9 @@ impl ActiveBattle {
         }
         for request in pending_cloth_skill_opers {
             replay_cloth(self, request)?;
+        }
+        for oper in pending_qte_opers {
+            replay_qte(self, oper)?;
         }
         Ok(())
     }
@@ -801,6 +1065,18 @@ fn compress_round_steps(mut reply: BeginRoundReply) -> Result<BeginRoundReply, A
     round.fight_step_bytes = Some(compressed);
     round.fight_step.clear();
     Ok(reply)
+}
+
+fn parse_act229_choose_skill_ids(params: Option<&str>) -> Vec<i32> {
+    #[derive(serde::Deserialize)]
+    struct Act229Params {
+        #[serde(rename = "chooseSkillIds", default)]
+        choose_skill_ids: Vec<i32>,
+    }
+    params
+        .and_then(|raw| serde_json::from_str::<Act229Params>(raw).ok())
+        .map(|parsed| parsed.choose_skill_ids)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

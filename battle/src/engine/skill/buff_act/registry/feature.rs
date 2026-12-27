@@ -74,7 +74,11 @@ pub(super) fn references_for_feature(
         }
     };
     match feature.kind {
-        Some(BuffActKind::GuardBreakReward | BuffActKind::OverflowPowerAddBuff) => {
+        Some(
+            BuffActKind::GuardBreakReward
+            | BuffActKind::OverflowPowerAddBuff
+            | BuffActKind::RadianceSettleCountAddBuff,
+        ) => {
             add_buff(&mut references, feature.args.first().copied());
         }
         Some(BuffActKind::HedoneCard) => {
@@ -117,8 +121,12 @@ pub(super) fn references_for_feature(
                 buff_act::consume_buff_layer_cast_channel::referenced_skills(&feature.args),
             );
         }
+        Some(BuffActKind::AddPassiveSkills) if feature.arguments_supported => {
+            for &skill_id in &feature.args {
+                add_skill(&mut references, Some(skill_id));
+            }
+        }
         Some(BuffActKind::AddCardByNoCard)
-        | Some(BuffActKind::AddPassiveSkills)
         | Some(BuffActKind::AddSpTempCard)
         | Some(BuffActKind::CastChannel)
         | Some(BuffActKind::ContinueChannel)
@@ -174,6 +182,40 @@ pub(super) fn references_for_feature(
                     .skills
                     .extend(skills.into_iter().filter(|skill_id| *skill_id > 0));
             }
+        }
+        Some(BuffActKind::ConsumeBuffAddSelfSkill3Card) => {
+            add_buff(
+                &mut references,
+                buff_act::consume_buff_add_skill3::referenced_buff(&feature.args),
+            );
+            add_skill(
+                &mut references,
+                buff_act::consume_buff_add_skill3::referenced_skill(&feature.args),
+            );
+        }
+        Some(BuffActKind::AddSelfSkill3Card) => {
+            add_skill(
+                &mut references,
+                buff_act::add_self_skill3_card::referenced_skill(&feature.args),
+            );
+        }
+        Some(BuffActKind::ColdSaturdayHurt) => {
+            add_buff(
+                &mut references,
+                buff_act::cold_saturday_hurt::referenced_return_buff(&feature.args),
+            );
+        }
+        Some(BuffActKind::ColdSaturdayPro) => {
+            add_skill(
+                &mut references,
+                buff_act::cold_saturday_hurt::referenced_pro_skill(&feature.args),
+            );
+        }
+        Some(BuffActKind::Seed) => {
+            add_buff(
+                &mut references,
+                buff_act::seed::referenced_ally_buff(&feature.args),
+            );
         }
         Some(BuffActKind::NuoDiKaCastChannel) => {
             references

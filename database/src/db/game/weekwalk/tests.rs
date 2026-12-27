@@ -103,10 +103,13 @@ async fn cycle_selects_front_then_rear_and_persists_next_map() {
             &pool,
             1,
             front_selection,
-            3,
-            fight(&pool, front_selection.battle_id).await,
-            Some(rear_seed.element_id),
-            finished(Some(next.clone())),
+            WeekwalkBattleCompletion {
+                star: 3,
+                fight_id: fight(&pool, front_selection.battle_id).await,
+                reveal_element_id: Some(rear_seed.element_id),
+                state: finished(Some(next.clone())),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
         )
         .await
         .unwrap()
@@ -121,10 +124,13 @@ async fn cycle_selects_front_then_rear_and_persists_next_map() {
             &pool,
             1,
             front_selection,
-            3,
-            0,
-            None,
-            finished(Some(next.clone()))
+            WeekwalkBattleCompletion {
+                star: 3,
+                fight_id: 0,
+                reveal_element_id: None,
+                state: finished(Some(next.clone())),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
         )
         .await
         .unwrap()
@@ -135,10 +141,13 @@ async fn cycle_selects_front_then_rear_and_persists_next_map() {
             &pool,
             1,
             rear,
-            2,
-            fight(&pool, rear.battle_id).await,
-            None,
-            finished(Some(next.clone())),
+            WeekwalkBattleCompletion {
+                star: 2,
+                fight_id: fight(&pool, rear.battle_id).await,
+                reveal_element_id: None,
+                state: finished(Some(next.clone())),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
         )
         .await
         .unwrap()
@@ -172,10 +181,21 @@ async fn hidden_rear_cannot_skip_the_front_encounter() {
         battle_id: rear(&first).battle_id,
     };
     assert!(
-        complete_battle(&pool, 1, forged_rear, 3, 0, None, finished(Some(next)))
-            .await
-            .unwrap()
-            .is_none()
+        complete_battle(
+            &pool,
+            1,
+            forged_rear,
+            WeekwalkBattleCompletion {
+                star: 3,
+                fight_id: 0,
+                reveal_element_id: None,
+                state: finished(Some(next)),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
+        )
+        .await
+        .unwrap()
+        .is_none()
     );
     let (_, maps) = get_weekwalk_info(&pool, 1).await.unwrap();
     assert_eq!(maps.len(), 1);
@@ -217,10 +237,13 @@ async fn shallow_map_unlocks_next_after_all_encounters_finish() {
                 &pool,
                 1,
                 selection,
-                2,
-                fight(&pool, selection.battle_id).await,
-                None,
-                finished(Some(next.clone())),
+                WeekwalkBattleCompletion {
+                    star: 2,
+                    fight_id: fight(&pool, selection.battle_id).await,
+                    reveal_element_id: None,
+                    state: finished(Some(next.clone())),
+                    heroes: WeekwalkBattleHeroes::default(),
+                },
             )
             .await
             .unwrap()
@@ -257,10 +280,13 @@ async fn current_deep_only_state_gains_the_first_shallow_map() {
             &pool,
             1,
             first,
-            2,
-            fight(&pool, first.battle_id).await,
-            Some(rear(&shallow).element_id),
-            finished(Some(deep.clone())),
+            WeekwalkBattleCompletion {
+                star: 2,
+                fight_id: fight(&pool, first.battle_id).await,
+                reveal_element_id: Some(rear(&shallow).element_id),
+                state: finished(Some(deep.clone())),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
         )
         .await
         .unwrap()
@@ -275,10 +301,13 @@ async fn current_deep_only_state_gains_the_first_shallow_map() {
             &pool,
             1,
             second,
-            2,
-            fight(&pool, second.battle_id).await,
-            None,
-            finished(Some(deep.clone())),
+            WeekwalkBattleCompletion {
+                star: 2,
+                fight_id: fight(&pool, second.battle_id).await,
+                reveal_element_id: None,
+                state: finished(Some(deep.clone())),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
         )
         .await
         .unwrap()
@@ -366,10 +395,13 @@ async fn expired_cycle_is_replaced_but_current_progress_is_kept() {
             &pool,
             1,
             selection,
-            3,
-            fight(&pool, selection.battle_id).await,
-            Some(rear(&first).element_id),
-            finished(None),
+            WeekwalkBattleCompletion {
+                star: 3,
+                fight_id: fight(&pool, selection.battle_id).await,
+                reveal_element_id: Some(rear(&first).element_id),
+                state: finished(None),
+                heroes: WeekwalkBattleHeroes::default(),
+            },
         )
         .await
         .unwrap()
@@ -437,4 +469,176 @@ async fn shallow_settlement_ack_is_idempotent_and_player_scoped() {
             .await
             .unwrap();
     assert_eq!(missing_rows, 0);
+}
+
+#[tokio::test]
+async fn deep_battle_records_hero_cd_and_partial_and_full_reset_restore_progress() {
+    let pool = pool().await;
+    let deep = map(9554, 11);
+    let next = map(9555, 12);
+    ensure_cycle(&pool, 1, 62, 100, 200, &deep).await.unwrap();
+
+    let front_sel = select_battle(&pool, 1, deep.map_id, front(&deep).element_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        complete_battle(
+            &pool,
+            1,
+            front_sel,
+            WeekwalkBattleCompletion {
+                star: 3,
+                fight_id: fight(&pool, front_sel.battle_id).await,
+                reveal_element_id: Some(rear(&deep).element_id),
+                state: finished(Some(next.clone())),
+                heroes: WeekwalkBattleHeroes {
+                    hero_ids: &[3123, 3124, 3105, 3109],
+                    record_cd: true,
+                    show_select_cd: false,
+                },
+            },
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+    assert_eq!(
+        hero_ids_in_cd(&pool, 1, deep.map_id).await.unwrap(),
+        vec![3105, 3109, 3123, 3124]
+    );
+
+    let rear_sel = select_battle(&pool, 1, deep.map_id, rear(&deep).element_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        complete_battle(
+            &pool,
+            1,
+            rear_sel,
+            WeekwalkBattleCompletion {
+                star: 2,
+                fight_id: fight(&pool, rear_sel.battle_id).await,
+                reveal_element_id: None,
+                state: finished(Some(next.clone())),
+                heroes: WeekwalkBattleHeroes {
+                    hero_ids: &[3001, 3002],
+                    record_cd: true,
+                    show_select_cd: false,
+                },
+            },
+        )
+        .await
+        .unwrap()
+        .is_some()
+    );
+
+    // Partial reset keeping front battle resets only rear battle and its heroes, while preserving max_star
+    assert!(
+        reset_layer(
+            &pool,
+            1,
+            deep.map_id,
+            Some(front_sel.battle_id),
+            &deep.encounters,
+            true,
+        )
+        .await
+        .unwrap()
+    );
+    let (_, maps) = get_weekwalk_info(&pool, 1).await.unwrap();
+    let updated = &maps[0];
+    assert_eq!(updated.is_finish, Some(0));
+    assert_eq!(updated.is_finished, Some(1));
+    assert_eq!(updated.battle_infos[0].star, Some(3));
+    assert_eq!(updated.battle_infos[0].max_star, Some(3));
+    assert_eq!(updated.battle_infos[1].star, Some(0));
+    assert_eq!(updated.battle_infos[1].max_star, Some(2));
+    assert_eq!(
+        hero_ids_in_cd(&pool, 1, deep.map_id).await.unwrap(),
+        vec![3105, 3109, 3123, 3124]
+    );
+    assert!(
+        select_battle(&pool, 1, deep.map_id, rear(&deep).element_id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    // Full reset clears all stars, battle heroes, and hero CDs
+    assert!(
+        reset_layer(&pool, 1, deep.map_id, Some(0), &deep.encounters, true)
+            .await
+            .unwrap()
+    );
+    let (_, maps) = get_weekwalk_info(&pool, 1).await.unwrap();
+    let updated = &maps[0];
+    assert_eq!(updated.battle_infos[0].star, Some(0));
+    assert_eq!(updated.battle_infos[0].max_star, Some(3));
+    assert!(updated.battle_infos[0].hero_ids.is_empty());
+    assert!(updated.hero_infos.is_empty());
+    assert!(
+        select_battle(&pool, 1, deep.map_id, front(&deep).element_id)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        select_battle(&pool, 1, deep.map_id, rear(&deep).element_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn select_not_cd_hero_clears_selected_heroes_and_flag() {
+    let pool = pool().await;
+    let shallow_hard = map(201, 6);
+    ensure_cycle(&pool, 1, 62, 100, 200, &shallow_hard)
+        .await
+        .unwrap();
+    let front_sel = select_battle(
+        &pool,
+        1,
+        shallow_hard.map_id,
+        front(&shallow_hard).element_id,
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    complete_battle(
+        &pool,
+        1,
+        front_sel,
+        WeekwalkBattleCompletion {
+            star: 3,
+            fight_id: fight(&pool, front_sel.battle_id).await,
+            reveal_element_id: Some(rear(&shallow_hard).element_id),
+            state: finished(None),
+            heroes: WeekwalkBattleHeroes {
+                hero_ids: &[3001, 3002, 3003],
+                record_cd: true,
+                show_select_cd: true,
+            },
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    let (_, maps) = get_weekwalk_info(&pool, 1).await.unwrap();
+    assert_eq!(maps[0].is_show_select_cd, Some(true));
+    assert!(
+        clear_hero_cd(&pool, 1, shallow_hard.map_id, &[3001, 3003])
+            .await
+            .unwrap()
+    );
+    let (_, maps) = get_weekwalk_info(&pool, 1).await.unwrap();
+    assert_eq!(maps[0].is_show_select_cd, Some(false));
+    assert_eq!(
+        hero_ids_in_cd(&pool, 1, shallow_hard.map_id).await.unwrap(),
+        vec![3002]
+    );
 }

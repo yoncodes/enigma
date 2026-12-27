@@ -30,7 +30,8 @@ pub(super) fn prepare(
                 && matches!(
                     hit.effect_kind,
                     hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
-                ) =>
+                )
+                || is_proven_skill_effect_genesis(&hit.origin, hit.hurt) =>
         {
             (
                 hit.target_uid,
@@ -39,6 +40,12 @@ pub(super) fn prepare(
                 false,
             )
         }
+        hp::HpCommand::Damage(hit) if is_proven_buff_genesis_dot(&hit.origin, hit.hurt) => (
+            hit.target_uid,
+            hit.amount,
+            other_mitigation(managers, hp, hit, target_count, shared_values, share_spent),
+            true,
+        ),
         hp::HpCommand::Lose(loss) if is_proven_buff_genesis_dot_loss(loss) => (
             loss.target_uid,
             loss.amount,
@@ -47,6 +54,16 @@ pub(super) fn prepare(
         ),
         _ => return Ok(Preparation::Unchanged),
     };
+    // Active LockHp (796) suppresses RippleBalance (1153) on Skill and SkillEffect Genesis hits
+    // even when incoming damage stays above the LockHp floor.
+    if !is_buff_loss
+        && managers
+            .buff
+            .has_buff_act_kind(target_uid, BuffActKind::LockHp)
+        && buff_act::lock_hp::max_loss(&managers.buff, hp, target_uid).is_some()
+    {
+        return Ok(Preparation::Unchanged);
+    }
     let Some(mitigation) = buff_act::ripple_balance::mitigate(managers, target_uid, amount)
         .map_err(|_| hp::HpCommandError::InvalidRippleBalance)?
     else {
@@ -56,7 +73,12 @@ pub(super) fn prepare(
         return Err(hp::HpCommandError::UnsupportedRippleInteraction(target_uid));
     }
     match command {
-        hp::HpCommand::Damage(hit) => hit.amount = mitigation.damage,
+        hp::HpCommand::Damage(hit) => {
+            hit.amount = mitigation.damage;
+            if hit.hurt.display_amount.is_some() {
+                hit.hurt.display_amount = Some(mitigation.damage);
+            }
+        }
         hp::HpCommand::Lose(loss) => {
             loss.amount = mitigation.damage;
             if let Some(hurt) = &mut loss.hurt {
@@ -85,18 +107,43 @@ pub(super) fn prepare(
     }
 }
 
+fn is_proven_skill_effect_genesis(
+    origin: &crate::engine::skill::rule::CommandOrigin,
+    hurt: hp::HurtInfoData,
+) -> bool {
+    origin.domain == crate::engine::skill::rule::RuleDomain::Behavior
+        && crate::engine::skill::behavior::classify::classify(
+            origin.key.opcode,
+            origin.key.type_name,
+        ) == crate::engine::skill::behavior::classify::BehaviorKind::OriginDamage
+        && hurt.damage_from == hp::HurtDamageFromType::SkillEffect
+        && matches!(
+            hurt.hurt_effect_type,
+            x if x == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
+                || x == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+        )
+}
+
+fn is_proven_buff_genesis_dot(
+    origin: &crate::engine::skill::rule::CommandOrigin,
+    hurt: hp::HurtInfoData,
+) -> bool {
+    origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
+        && matches!(
+            buff_act::registry::kind(origin.key.opcode, origin.key.type_name),
+            Some(BuffActKind::Dot | BuffActKind::DotNoLimit | BuffActKind::Poison)
+        )
+        && hurt.damage_from == hp::HurtDamageFromType::Buff
+        && matches!(
+            hurt.hurt_effect_type,
+            x if x == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
+                || x == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
+        )
+}
+
 fn is_proven_buff_genesis_dot_loss(loss: &hp::HpLoss) -> bool {
-    loss.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
-        && buff_act::registry::kind(loss.origin.key.opcode, loss.origin.key.type_name)
-            == Some(BuffActKind::Dot)
-        && loss.hurt.is_some_and(|hurt| {
-            hurt.damage_from == hp::HurtDamageFromType::Buff
-                && matches!(
-                    hurt.hurt_effect_type,
-                    x if x == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
-                        || x == sonettobuf::effect_type_enum::EffectType::Origincrit as i32
-                )
-        })
+    loss.hurt
+        .is_some_and(|hurt| is_proven_buff_genesis_dot(&loss.origin, hurt))
 }
 
 fn other_loss_mitigation(
@@ -122,11 +169,10 @@ fn other_mitigation(
 ) -> bool {
     let uid = hit.target_uid;
     let active = |kind| managers.buff.has_buff_act_kind(uid, kind);
-    hp.shield(uid) > 0
-        || managers
-            .team_shared_shield_for_hit(hp, uid, target_count, shared_values)
-            .and_then(|shield| shield.absorption(hit.amount))
-            .is_some()
+    managers
+        .team_shared_shield_for_hit(hp, uid, target_count, shared_values)
+        .and_then(|shield| shield.absorption(hit.amount))
+        .is_some()
         || (active(BuffActKind::ShareHurt)
             && buff_act::share_hurt::plan(&managers.buff, hp, &managers.entity, hit, share_spent)
                 .is_some())

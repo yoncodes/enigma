@@ -82,7 +82,26 @@ fn progress_value_change_projects_the_committed_delta_and_clamp_boundary() {
     assert_eq!(effect.target_id, Some(8));
     assert_eq!(effect.buff_act_id, Some(8));
     assert_eq!(effect.effect_num, Some(-100));
-    assert_eq!(effect.reserve_str.as_deref(), Some("0"));
+    assert_eq!(effect.reserve_str, None);
+
+    let [positive_behavior] = project_change_with_reduce_hp(
+        &BattleChange::FightProgressValue(FightProgressValueChange {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(100016, "ProgressChangeNew"),
+            },
+            before: FightProgressState { value: 0, ..state },
+            after: FightProgressState { value: 20, ..state },
+            delta: 20,
+        }),
+        true,
+    )
+    .unwrap()
+    .try_into()
+    .unwrap();
+
+    assert_eq!(positive_behavior.effect_num, Some(20));
+    assert_eq!(positive_behavior.reserve_str, None);
 
     let [effect] = project_change_with_reduce_hp(
         &BattleChange::FightProgressValue(FightProgressValueChange {

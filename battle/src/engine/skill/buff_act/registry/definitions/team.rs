@@ -68,7 +68,7 @@ buff_act_definitions! {
         supports: buff_act::must_crit_and_fix_temp_attr::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(860, "MustCritAndFixTempAttr"), &[EffectType::None as i32]));
     (863, "CreateAdditionalDamage") => CreateAdditionalDamage, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(863, "CreateAdditionalDamage"), &[EffectType::None as i32]));
     (865, "AddPassiveSkills") => AddPassiveSkills,
-        supports: |args| matches!(args, [skill_id] if *skill_id > 0), references: references_for_feature, state_consumer: true,
+        supports: |args| !args.is_empty() && args.iter().all(|skill_id| *skill_id > 0), references: references_for_feature, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(865, "AddPassiveSkills"), &[EffectType::None as i32]));
     (869, "ShellProcess") => ShellProcess, effect_time_subscription: false,
         events: [EventKind::ShellDeployed, EventKind::ShellRetrieved], frame: CausingFrame,
@@ -86,7 +86,7 @@ buff_act_definitions! {
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(873, "ShellLock"), &[EffectType::None as i32]));
     (875, "EmitterTag") => EmitterTag,
-        events: [EventKind::ActionQueueCommitted, EventKind::ImpromptuResolved],
+        events: [EventKind::ActionQueueCommitted],
         transactions: [EventKind::EurekaChanged],
         setup: [BattleStart(0)], independent_setup: [BattleStart(0, 0)],
         frame: CausingFrame,
@@ -133,6 +133,12 @@ buff_act_definitions! {
         runtime: |context| buff_act::be_attacked_from_use_skill::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::be_attacked_from_use_skill::supports, references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10010, "BeAttackedFromUseSkill"), &[EffectType::None as i32]));
+    (900, "RandomBuffByCasterDamage") => RandomBuffByCasterDamage, source: Applier,
+        runtime: |context| buff_act::random_buff_by_caster_damage::rule_ops(context.managers, context.determinism, context.subscriber, context.event?),
+        supports: buff_act::random_buff_by_caster_damage::supports,
+        parser: buff_act::random_buff_by_caster_damage::parse,
+        references: buff_act::random_buff_by_caster_damage::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(900, "RandomBuffByCasterDamage"), &[EffectType::None as i32]));
     (891, "AddSplitEmitterNum") => AddSplitEmitterNum,
         supports: buff_act::emitter_num_change::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(891, "AddSplitEmitterNum"), &[EffectType::Addsplitemitternum as i32]));

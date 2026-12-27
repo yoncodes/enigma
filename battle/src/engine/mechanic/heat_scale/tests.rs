@@ -378,6 +378,15 @@ fn creates_heat_scale_from_card_not_cal_size_linked_skill() {
             .create_from_features(std::slice::from_ref(&card), &catalog)
             .is_empty()
     );
+    assert_eq!(
+        creation_specs(std::slice::from_ref(&tag), &SkillEffectCatalog::default()),
+        vec![HeatScaleCreate {
+            team: 1,
+            amount: 750,
+            raw_amount: 75_000,
+            source_buff_id: 31340003,
+        }]
+    );
     let creates = heat_scale.create_from_features(&[tag, card], &catalog);
 
     assert_eq!(

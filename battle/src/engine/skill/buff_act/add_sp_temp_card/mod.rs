@@ -36,6 +36,11 @@ pub(crate) fn opening_duration(
             managers
                 .buff
                 .buff_has_act(timer.owner_uid, timer.buff_uid, BuffActKind::AddSpTempCard)
+                || managers.buff.buff_has_act(
+                    timer.owner_uid,
+                    timer.buff_uid,
+                    BuffActKind::CreateHeroCards,
+                )
         })
         .map(|timer| timer.buff_uid)
         .collect::<Vec<_>>();
@@ -64,6 +69,7 @@ pub fn rule_op(feature: &ActiveBuffFeature, target_uid: i64, reserve_id: i64) ->
             target_uid,
             skill_id: skill_id(feature)?,
             hero_id: None,
+            source_skill_id: None,
             reserve_id,
             team_type: feature.team_type,
             kind: TemporaryCardKind::ConfiguredSkill,
@@ -211,6 +217,7 @@ fn temporary_cards(
                 target_uid: subscriber.owner_uid,
                 skill_id,
                 hero_id,
+                source_skill_id: None,
                 reserve_id,
                 team_type: subscriber.team_type,
                 kind,

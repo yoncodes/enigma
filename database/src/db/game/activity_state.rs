@@ -66,6 +66,7 @@ pub enum ActivityStateKind {
     Act245Init,
     Act246Card,
     Act244State,
+    Act153Count,
 }
 
 impl ActivityStateKind {
@@ -123,6 +124,7 @@ impl ActivityStateKind {
             Self::Act245Init => 50,
             Self::Act246Card => 51,
             Self::Act244State => 52,
+            Self::Act153Count => 53,
         }
     }
 }

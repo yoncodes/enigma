@@ -336,14 +336,29 @@ pub(crate) fn configured_box(
     if episode.battle_tasks.trim().is_empty() {
         return Ok(FightTaskBox::default());
     }
-    let mut rows = Vec::new();
-    for raw_task_id in episode.battle_tasks.split('|') {
-        let task_id = raw_task_id.parse::<i32>().with_context(|| {
-            format!("teaching episode {episode_id} has invalid fight task id '{raw_task_id}'")
-        })?;
-        let row = game.fight_task.get(task_id).with_context(|| {
-            format!("teaching episode {episode_id} references missing fight task {task_id}")
-        })?;
+    let task_ids = episode
+        .battle_tasks
+        .split('|')
+        .map(|raw_task_id| {
+            raw_task_id.parse::<i32>().with_context(|| {
+                format!("teaching episode {episode_id} has invalid fight task id '{raw_task_id}'")
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    configured_box_for_ids(catalog, &task_ids)
+}
+
+pub(crate) fn configured_box_for_ids(
+    catalog: crate::catalog::BattleCatalog,
+    task_ids: &[i32],
+) -> Result<FightTaskBox> {
+    let game = catalog.game_data();
+    let mut rows = Vec::with_capacity(task_ids.len());
+    for &task_id in task_ids {
+        let row = game
+            .fight_task
+            .get(task_id)
+            .with_context(|| format!("missing fight task config {task_id}"))?;
         let rules = task_rules(row).with_context(|| format!("invalid fight task {task_id}"))?;
         let prerequisites = prerequisites::parse(&row.condition)
             .with_context(|| format!("invalid fight task condition {task_id}"))?;

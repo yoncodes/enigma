@@ -12,7 +12,7 @@ pub(super) fn collect_attack_modifier_slot(
     let ModifierOwner {
         uid: owner_uid,
         skill_id: owner_skill_id,
-        opening_target_buffs,
+        hit_scope,
     } = owner;
     let RateRuntime {
         managers,
@@ -39,14 +39,12 @@ pub(super) fn collect_attack_modifier_slot(
         .branches
         .iter()
         .filter_map(|branch| match branch.driver {
-            // An action-start trigger drives the same action's modifiers.
+            // An action-start trigger drives the same action's modifiers. Active-skill
+            // `SourceOpening` (201) slots delegated via `target_from_condition` collect here;
+            // passive `SourceOpening` slots execute via drain/opening_might and stay excluded.
             Some(crate::engine::skill::rule::route::ConditionDriver::Trigger(trigger))
                 if (trigger.event == crate::engine::event::kind::EventKind::SkillAction
-                    && matches!(
-                        trigger.phase,
-                        None | Some(crate::engine::skill::action::SkillPhase::Immediate)
-                            | Some(crate::engine::skill::action::SkillPhase::Damage)
-                    ))
+                    && accepts_skill_action_phase(route, trigger.phase))
                     || (matches!(
                         trigger.event,
                         crate::engine::event::kind::EventKind::SkillEffectStarted
@@ -79,7 +77,9 @@ pub(super) fn collect_attack_modifier_slot(
     let injury_at_opening = super::injury_count::uses_opening(slot);
     match route {
         ModifierRoute::InjuryOpening if !injury_at_opening => return None,
-        ModifierRoute::SourceHit if injury_at_opening => return None,
+        ModifierRoute::SourceHit | ModifierRoute::ActiveSourceHit if injury_at_opening => {
+            return None;
+        }
         _ => {}
     }
     for conditions in condition_sets {
@@ -115,37 +115,79 @@ pub(super) fn collect_attack_modifier_slot(
         if !applies_to_current_attack {
             continue;
         }
-        let condition_targets =
+        let evaluate_condition_targets =
+            |condition_targets: &[i64], condition_context: TargetContext| {
+                hit_scope
+                    .opening_target_buffs
+                    .and_then(|snapshot| snapshot.matches(slot, condition_targets))
+                    .map_or_else(
+                        || {
+                            conditions_fire_count(
+                                &conditions,
+                                owner_uid,
+                                condition_targets,
+                                Some(managers),
+                                pool,
+                                condition_context,
+                            )
+                        },
+                        i32::from,
+                    )
+            };
+        let is_source_runtime_condition = !incoming_side
+            && targets_owner
+            && !slot.target_from_condition
+            && slot.target.code == crate::engine::skill::target::request::SOURCE_TARGET_CODE;
+        let fire_count =
             if condition_registry::conditions_use_active_skill_target_group(&conditions) {
-                targets.clone()
+                evaluate_condition_targets(&targets, context)
             } else if uses_current_hit_target || slot.target_from_condition && targets_subject {
-                vec![modifier_subject.unwrap_or_default()]
+                evaluate_condition_targets(&[modifier_subject.unwrap_or_default()], context)
+            } else if is_source_runtime_condition
+                && crate::engine::skill::target::resolve::uses_active_attack_targets(
+                    slot.condition_target.code,
+                )
+                && !hit_scope.active_attack_targets.is_empty()
+            {
+                hit_scope
+                    .active_attack_targets
+                    .iter()
+                    .copied()
+                    .map(|attack_target_uid| {
+                        let mut candidate_context = context;
+                        candidate_context.hit_target_uid = attack_target_uid;
+                        candidate_context.runtime_target_uid = attack_target_uid;
+                        let candidate_targets = TargetResolver::resolve(
+                            &slot.condition_target,
+                            active_skill_id,
+                            owner_uid,
+                            pool,
+                            determinism,
+                            Some(managers),
+                            candidate_context,
+                        );
+                        evaluate_condition_targets(&candidate_targets, candidate_context)
+                    })
+                    .max()
+                    .unwrap_or(0)
             } else {
-                TargetResolver::resolve(
+                let mut condition_context = context;
+                if is_source_runtime_condition
+                    && let Some(primary_target_uid) = context.active_skill_primary_target
+                {
+                    condition_context.runtime_target_uid = primary_target_uid;
+                }
+                let condition_targets = TargetResolver::resolve(
                     &slot.condition_target,
                     active_skill_id,
                     owner_uid,
                     pool,
                     determinism,
                     Some(managers),
-                    context,
-                )
+                    condition_context,
+                );
+                evaluate_condition_targets(&condition_targets, condition_context)
             };
-        let fire_count = opening_target_buffs
-            .and_then(|snapshot| snapshot.matches(slot, &condition_targets))
-            .map_or_else(
-                || {
-                    conditions_fire_count(
-                        &conditions,
-                        owner_uid,
-                        &condition_targets,
-                        Some(managers),
-                        pool,
-                        context,
-                    )
-                },
-                i32::from,
-            );
         let collect_count =
             if let Some(has_committed) = definition.collect_attack_modifier_from_committed_state {
                 i32::from(has_committed(
@@ -250,7 +292,7 @@ pub fn emit_passive_attack_attributes(
         passive_skills,
         runtime,
         determinism,
-        None,
+        PassiveHitScope::default(),
     );
 }
 
@@ -275,14 +317,35 @@ pub fn emit_active_target_attack_attributes(
             ModifierOwner {
                 uid: source_uid,
                 skill_id: effect_skill_id,
-                opening_target_buffs: None,
+                hit_scope: PassiveHitScope::default(),
             },
             active_skill_id,
             slot,
             runtime,
             determinism,
-            ModifierRoute::SourceHit,
+            ModifierRoute::ActiveSourceHit,
         );
+    }
+}
+
+fn accepts_skill_action_phase(
+    route: ModifierRoute,
+    phase: Option<crate::engine::skill::action::SkillPhase>,
+) -> bool {
+    match route {
+        ModifierRoute::ActiveSourceHit => matches!(
+            phase,
+            None | Some(crate::engine::skill::action::SkillPhase::SourceOpening)
+                | Some(crate::engine::skill::action::SkillPhase::Immediate)
+                | Some(crate::engine::skill::action::SkillPhase::Damage)
+        ),
+        ModifierRoute::SourceHit | ModifierRoute::IncomingTarget | ModifierRoute::InjuryOpening => {
+            matches!(
+                phase,
+                None | Some(crate::engine::skill::action::SkillPhase::Immediate)
+                    | Some(crate::engine::skill::action::SkillPhase::Damage)
+            )
+        }
     }
 }
 
@@ -308,16 +371,22 @@ pub(crate) fn active_modifiers(
             ModifierOwner {
                 uid: source_uid,
                 skill_id,
-                opening_target_buffs: None,
+                hit_scope: PassiveHitScope::default(),
             },
             skill_id,
             slot,
             RateRuntime { context, ..runtime },
             &mut determinism,
-            ModifierRoute::SourceHit,
+            ModifierRoute::ActiveSourceHit,
         );
     }
     modifiers
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct IncomingTargetAttackModifiers {
+    pub modifiers: SkillModifiers,
+    pub attacker_attributes: Vec<(crate::engine::entity::attr::AttrId, i32)>,
 }
 
 pub(crate) fn incoming_target_attack_modifiers(
@@ -327,6 +396,23 @@ pub(crate) fn incoming_target_attack_modifiers(
     runtime: RateRuntime<'_>,
     determinism: &mut RoundDeterminism,
 ) -> SkillModifiers {
+    collect_incoming_target_attack_modifiers(
+        source_uid,
+        target_uid,
+        active_skill_id,
+        runtime,
+        determinism,
+    )
+    .modifiers
+}
+
+pub(crate) fn collect_incoming_target_attack_modifiers(
+    source_uid: i64,
+    target_uid: i64,
+    active_skill_id: i32,
+    runtime: RateRuntime<'_>,
+    determinism: &mut RoundDeterminism,
+) -> IncomingTargetAttackModifiers {
     let RateRuntime {
         effects,
         managers,
@@ -334,7 +420,7 @@ pub(crate) fn incoming_target_attack_modifiers(
         mut context,
     } = runtime;
     if pool.entity(target_uid).is_none() || pool.entity(source_uid).is_none() {
-        return SkillModifiers::default();
+        return IncomingTargetAttackModifiers::default();
     }
     context.hit_source_uid = source_uid;
     context.hit_target_uid = target_uid;
@@ -363,6 +449,7 @@ pub(crate) fn incoming_target_attack_modifiers(
         );
     }
     let mut modifiers = SkillModifiers::default();
+    let mut attacker_attributes = Vec::new();
     modifiers.attack_attributes.extend(
         crate::engine::skill::buff_act::hedone_fix_attr::incoming_attributes(
             managers,
@@ -394,7 +481,7 @@ pub(crate) fn incoming_target_attack_modifiers(
                 ModifierOwner {
                     uid: target_uid,
                     skill_id: passive_skill,
-                    opening_target_buffs: None,
+                    hit_scope: PassiveHitScope::default(),
                 },
                 active_skill_id,
                 slot,
@@ -407,6 +494,12 @@ pub(crate) fn incoming_target_attack_modifiers(
                 determinism,
                 ModifierRoute::IncomingTarget,
             );
+            if crate::engine::skill::target::resolve::targets_event_source(slot.target.code)
+                && modifiers.attack_attributes.len() > attribute_count_before
+            {
+                attacker_attributes
+                    .extend_from_slice(&modifiers.attack_attributes[attribute_count_before..]);
+            }
             if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage)
                 && (modifiers.attack_attributes.len() > attribute_count_before
                     || modifiers.career_ratio_bonus != career_ratio_before)
@@ -420,5 +513,8 @@ pub(crate) fn incoming_target_attack_modifiers(
             }
         }
     }
-    modifiers
+    IncomingTargetAttackModifiers {
+        modifiers,
+        attacker_attributes,
+    }
 }

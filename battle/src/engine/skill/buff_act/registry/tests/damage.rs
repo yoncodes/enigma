@@ -253,9 +253,9 @@ fn add_to_attacker_marks_only_the_runtime_trigger() {
         runtime_event(305, "AddToAttacker", 2091),
         Some(EventKind::BeAttacked)
     );
-    assert!(
-        wire.markers(super::super::super::wire::WirePhase::Add)
-            .is_empty()
+    assert_eq!(
+        wire.markers(super::super::super::wire::WirePhase::Add),
+        &[marker]
     );
     assert_eq!(
         wire.markers(super::super::super::wire::WirePhase::Static),
@@ -348,8 +348,6 @@ fn healing_taken_terms_are_declared_on_burn_injury_and_missing_hp_cure() {
     ));
     assert!(matches!(
         crate::engine::skill::buff_act::registry::healing_taken(1011, "CureUpByLostHp"),
-        Some(crate::engine::skill::buff_act::registry::HealingTaken::Sum(
-            _
-        ))
+        Some(crate::engine::skill::buff_act::registry::HealingTaken::MultiplierSum(_))
     ));
 }

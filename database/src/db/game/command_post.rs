@@ -215,6 +215,27 @@ pub async fn finish_command_post_event(
     Ok(())
 }
 
+pub async fn finish_command_post_event_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: i64,
+    event_id: i32,
+    state: i32,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE user_command_post_events
+         SET state = ?, is_read = 1
+         WHERE user_id = ? AND event_id = ? AND state != ?",
+    )
+    .bind(state)
+    .bind(user_id)
+    .bind(event_id)
+    .bind(state)
+    .execute(&mut **tx)
+    .await?;
+
+    Ok(result.rows_affected() != 0)
+}
+
 async fn get_command_post_event(
     pool: &SqlitePool,
     user_id: i64,

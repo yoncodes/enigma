@@ -40,6 +40,40 @@ fn natural_buff_expiry_rejects_other_removals() {
 }
 
 #[test]
+fn buff_removed_matches_both_exact_buff_id_and_buff_type_id() {
+    init_config();
+    let condition = exact_condition(49, "BuffIdDel", &["2130004"]);
+    let pool = target_pool();
+
+    assert!(conditions_match(
+        std::slice::from_ref(&condition),
+        -1,
+        &[-1],
+        None,
+        &pool,
+        TargetContext {
+            removed_buff_id: 2130033,
+            removed_buff_type_id: 2130004,
+            removed_buff_target_uid: -1,
+            ..Default::default()
+        },
+    ));
+    assert!(!conditions_match(
+        std::slice::from_ref(&condition),
+        -1,
+        &[-1],
+        None,
+        &pool,
+        TargetContext {
+            removed_buff_id: 2130033,
+            removed_buff_type_id: 9999999,
+            removed_buff_target_uid: -1,
+            ..Default::default()
+        },
+    ));
+}
+
+#[test]
 fn buff_category_condition_matches_only_the_added_status() {
     init_config();
     let condition = exact_condition(88, "BuffTypeAdd", &["4"]);

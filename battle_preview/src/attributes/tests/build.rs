@@ -248,3 +248,69 @@ fn sorted_updates_override_roster_build_metadata() {
     assert_eq!(heroes[&uid].talent, later.talent);
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn assist_talent_style_reconciles_to_unstyled_only_when_captured_attr_matches() {
+    crate::init_test_config();
+    let mut build = battle::tooling::entity::HeroBuildInput {
+        uid: 261_557_688,
+        user_id: 412_887_832,
+        hero_id: 3139,
+        skin: 313_902,
+        level: 180,
+        rank: 4,
+        ex_skill_level: 2,
+        talent: 13,
+        talent_style: 2,
+        talent_placements: vec![62, 15, 15, 11, 16, 16, 14, 14, 11, 19, 17, 17, 17, 18],
+        destiny_rank: 0,
+        destiny_stone: 0,
+        extra_str: String::new(),
+    };
+    let equips = [battle::tooling::entity::EquipmentBuildInput {
+        uid: 91_412_102,
+        equip_id: 1501,
+        level: 60,
+        break_level: 3,
+        refine_level: 1,
+    }];
+    let styled_stats = Stats::build_for_captured_loadout(&build, &equips);
+    let mut unstyled_build = build.clone();
+    unstyled_build.talent_style = 0;
+    let unstyled_stats = Stats::build_for_captured_loadout(&unstyled_build, &equips);
+    assert_ne!(styled_stats.hp, unstyled_stats.hp);
+    assert_ne!(
+        styled_stats.normal_skill_rate,
+        unstyled_stats.normal_skill_rate
+    );
+
+    let unstyled_entity = FightEntityInfo {
+        uid: Some(build.uid),
+        model_id: Some(build.hero_id),
+        attr: Some(unstyled_stats.base()),
+        ..Default::default()
+    };
+    let mut assist_build = build.clone();
+    let reconciled =
+        build_reconciled_stats(&unstyled_entity, true, &mut assist_build, &equips, None);
+    assert_eq!(assist_build.talent_style, 0);
+    assert_eq!(reconciled, unstyled_stats);
+
+    // Non-assist heroes never silently drop their configured talent_style.
+    let mut owned_build = build.clone();
+    let kept_owned =
+        build_reconciled_stats(&unstyled_entity, false, &mut owned_build, &equips, None);
+    assert_eq!(owned_build.talent_style, 2);
+    assert_eq!(kept_owned, styled_stats);
+
+    // Assist heroes whose styled stats already match entity.attr preserve talent_style.
+    let styled_entity = FightEntityInfo {
+        uid: Some(build.uid),
+        model_id: Some(build.hero_id),
+        attr: Some(styled_stats.base()),
+        ..Default::default()
+    };
+    let kept_assist = build_reconciled_stats(&styled_entity, true, &mut build, &equips, None);
+    assert_eq!(build.talent_style, 2);
+    assert_eq!(kept_assist, styled_stats);
+}

@@ -32,7 +32,7 @@ pub(super) fn finish(
             .modifiers
             .rates
             .iter()
-            .any(|modifier| modifier.fixed_value().is_none());
+            .any(|modifier| modifier.amount.freezes_before_post_immediate_buffs());
         let freeze = || SkillEmissionOp {
             op: RuleOp::FreezeActiveSkillRates,
             owner: behavior::registry::OutputOwner::Skill,
@@ -88,6 +88,7 @@ pub(super) fn finish(
         );
         outputs.extend(super::super::payment::settle(
             invocation,
+            managers,
             execution,
             phase_completed,
             prepared,
@@ -106,6 +107,8 @@ pub(super) fn finish(
             }
         }
     }
+    let mut has_damage_slots = false;
+    let mut has_additional_damage = false;
     let mut has_after_damage = false;
     let mut has_after_hit = false;
     for slot in &effect.slots {
@@ -125,6 +128,8 @@ pub(super) fn finish(
                 routed_phases.contains(&phase)
             }
         };
+        has_damage_slots |= runs_in(SkillPhase::Damage);
+        has_additional_damage |= runs_in(SkillPhase::AdditionalDamage);
         has_after_damage |= runs_in(SkillPhase::AfterDamage);
         has_after_hit |= runs_in(SkillPhase::AfterHit);
     }
@@ -141,6 +146,14 @@ pub(super) fn finish(
             &[invocation.plan.source_uid],
         )
         .map_err(SkillOpError::from)?;
+        has_damage_slots |= subscribers
+            .skills
+            .iter()
+            .any(|subscriber| subscriber.key.phase == Some(SkillPhase::Damage))
+            || subscribers
+                .buff_acts
+                .iter()
+                .any(|subscriber| subscriber.key.phase == Some(SkillPhase::Damage));
         has_after_damage |= subscribers
             .skills
             .into_iter()
@@ -216,9 +229,18 @@ pub(super) fn finish(
             frame_owner: damage_buff_act_frame_owner.clone(),
             frame_group: None,
         }));
-        if execution.modifiers.force_critical {
-            outputs.extend(authored_critical_markers(&damage.damage));
-        }
+        outputs.extend(
+            damage
+                .forced_critical_markers
+                .into_iter()
+                .map(|op| SkillEmissionOp {
+                    op,
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: None,
+                    frame_group: None,
+                }),
+        );
         if !damage.damage.is_empty() {
             outputs.push(SkillEmissionOp {
                 op: RuleOp::Command(BattleCommand::HpBatch(damage.damage)),
@@ -246,51 +268,6 @@ pub(super) fn finish(
                 }),
         );
     }
-    if active_phase == Some(crate::engine::skill::action::SkillPhase::AdditionalDamage) {
-        let additional_damage_commands = execution.take_additional_damage();
-        if !additional_damage_commands.is_empty() {
-            outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::LinkedDamage(additional_damage_commands)),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: None,
-                frame_group: None,
-            });
-        }
-        for additional in &execution.modifiers.additional_damage {
-            let (feature, _) = crate::engine::skill::buff_act::additional_damage::configured(
-                managers.catalog(),
-                additional.buff_id,
-                invocation.plan.source_uid,
-                invocation.plan.source_uid,
-            )
-            .ok_or(SkillOpError::MissingAdditionalDamageBuff(
-                additional.buff_id,
-            ))?;
-            let origin = crate::engine::skill::buff_act::feature_command_origin(&feature).ok_or(
-                SkillOpError::MissingAdditionalDamageBuff(additional.buff_id),
-            )?;
-            outputs.push(SkillEmissionOp {
-                op: RuleOp::Command(BattleCommand::Buff(BuffCommand::DeactivateCastLocalDamage(
-                    BuffRemove {
-                        origin,
-                        target_uid: invocation.plan.source_uid,
-                        selector: BuffRemoveSelector::ExactId(additional.buff_id),
-                    },
-                ))),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: Some(crate::engine::runtime::record::FrameOwner::BuffAct {
-                    owner_uid: feature.owner_uid,
-                    source_uid: feature.source_uid,
-                    buff_uid: feature.buff_uid,
-                    buff_id: feature.buff_id,
-                    key: origin.key,
-                }),
-                frame_group: None,
-            });
-        }
-    }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::AfterDamage) {
         let (after_damage_ops, frame_owner) = execution.take_after_damage_ops();
         outputs.extend(after_damage_ops.into_iter().map(|op| SkillEmissionOp {
@@ -305,8 +282,13 @@ pub(super) fn finish(
         Some(crate::engine::skill::action::SkillPhase::SourceOpening) => {
             Some(crate::engine::skill::action::SkillPhase::Immediate)
         }
-        Some(crate::engine::skill::action::SkillPhase::Immediate) if has_row_damage => {
+        Some(crate::engine::skill::action::SkillPhase::Immediate)
+            if has_row_damage || has_damage_slots =>
+        {
             Some(crate::engine::skill::action::SkillPhase::Damage)
+        }
+        Some(crate::engine::skill::action::SkillPhase::Immediate) if has_additional_damage => {
+            Some(crate::engine::skill::action::SkillPhase::AdditionalDamage)
         }
         Some(crate::engine::skill::action::SkillPhase::Immediate) if has_after_damage => {
             Some(crate::engine::skill::action::SkillPhase::AfterDamage)
@@ -350,9 +332,10 @@ pub(super) fn finish(
 
     if publishes_lifecycle && active_phase == Some(SkillPhase::SourceOpening) {
         let source_uid = invocation.plan.source_uid;
-        if managers
-            .card
-            .is_assist_action(source_uid, invocation.card_index)
+        if !execution.has_assist_payment()
+            && managers
+                .card
+                .is_assist_action(source_uid, invocation.card_index)
             && managers.assist_cooldown.starts_on_cast(source_uid)
         {
             outputs.push(SkillEmissionOp {
@@ -374,6 +357,15 @@ pub(super) fn finish(
             pool,
             execution,
             SkillPhase::SourceOpening,
+        ));
+    } else if publishes_lifecycle && active_phase == Some(SkillPhase::Damage) {
+        outputs.push(phase_completed_op(
+            invocation,
+            managers,
+            catalog,
+            pool,
+            execution,
+            SkillPhase::Damage,
         ));
     } else if publishes_lifecycle
         && active_phase == Some(SkillPhase::AdditionalDamage)
@@ -522,6 +514,7 @@ pub(super) fn finish(
                         kill_count: execution.context.action_kill_count,
                         crit_count: execution.context.action_crit_count,
                         direct_criticals: Default::default(),
+                        crit_progress_banked: false,
                         status_applications: None,
                         teammate_injury_count: execution.teammate_injury_count,
                         teammate_injury_count_not_reset: execution.teammate_injury_count,
@@ -542,32 +535,5 @@ pub(super) fn finish(
         fired_rules,
         continuation,
         target_uid: execution.primary_target_uid,
-    })
-}
-
-fn authored_critical_markers(
-    commands: &[crate::engine::manager::hp::HpCommand],
-) -> impl Iterator<Item = SkillEmissionOp> + '_ {
-    use crate::engine::manager::hp::{DamageEffectKind, HpCommand};
-
-    commands.iter().filter_map(|command| match command {
-        HpCommand::Damage(hit) if hit.effect_kind == DamageEffectKind::Critical => {
-            Some(SkillEmissionOp {
-                op: RuleOp::EffectMarker(
-                    crate::engine::skill::rule::output::EffectMarker::new(
-                        hit.source_uid,
-                        sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
-                        0,
-                        0,
-                    )
-                    .with_reserve_id(hit.target_uid),
-                ),
-                owner: behavior::registry::OutputOwner::Skill,
-                consequence: ConsequencePolicy::Default,
-                frame_owner: None,
-                frame_group: None,
-            })
-        }
-        _ => None,
     })
 }

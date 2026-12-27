@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn ally_action_settles_the_acting_owners_take_stage_buff() {
+fn ally_action_settles_acting_team_take_stage_buffs() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -31,6 +31,37 @@ fn ally_action_settles_the_acting_owners_take_stage_buff() {
                     ..Default::default()
                 },
             ],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(127200321),
+                    uid: Some(4),
+                    from_uid: Some(-1),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            assist_boss_info: Some(sonettobuf::AssistBossInfo {
+                curr_cd: Some(2),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(30940191),
+                    uid: Some(5),
+                    from_uid: Some(-2),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
             ..Default::default()
         }),
         ..Default::default()
@@ -61,12 +92,16 @@ fn ally_action_settles_the_acting_owners_take_stage_buff() {
     .unwrap();
 
     assert!(managers.buff.snapshot(10, 2).is_none());
-    assert!(managers.buff.snapshot(20, 3).is_some());
+    assert!(managers.buff.snapshot(20, 3).is_none());
+    assert!(managers.buff.snapshot(-1, 4).is_none());
+    assert!(managers.buff.snapshot(-2, 5).is_some());
     assert!(result.outcomes.iter().any(|outcome| matches!(
         outcome,
         RuleOutcome::Buff(changes)
             if changes.origin.key.opcode == 212
                 && changes.change.removed.iter().any(|removed| removed.buff.uid == Some(2))
+                && changes.change.removed.iter().any(|removed| removed.buff.uid == Some(3))
+                && changes.change.removed.iter().any(|removed| removed.buff.uid == Some(4))
     )));
 }
 

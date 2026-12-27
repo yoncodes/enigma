@@ -55,10 +55,16 @@ pub(crate) fn settlement(
     RECORDS.with_borrow_mut(|records| {
         let Some(records) = records else { return };
         let (amount, config_effect, hurt, effect_kind) = match command {
-            HpCommand::Damage(hit) | HpCommand::SettleAccumulatedDamage(hit) => {
+            HpCommand::Damage(hit)
+            | HpCommand::MergedDotDamage { damage: hit, .. }
+            | HpCommand::SettleAccumulatedDamage(hit) => {
                 (hit.amount, hit.config_effect, hit.hurt, Some(hit.effect_kind))
             }
-            HpCommand::Lose(loss) | HpCommand::OriginDamage(loss) | HpCommand::PayCost(loss) => match loss.hurt {
+            HpCommand::Lose(loss)
+            | HpCommand::MergedDotLoss { loss, .. }
+            | HpCommand::DeadlyPoisonLoss { loss, .. }
+            | HpCommand::OriginDamage(loss)
+            | HpCommand::PayCost(loss) => match loss.hurt {
                 Some(hurt) => (loss.amount, loss.config_effect, hurt, None),
                 None => return,
             },
@@ -88,7 +94,7 @@ pub(crate) fn settlement(
             "requested": amount,
             "input_reduce_hp": hurt.reduce_hp,
             "reduce_hp": settled_hurt.map(|hurt| hurt.reduce_hp),
-            "display_amount": settled_hurt.and_then(|hurt| hurt.display_amount),
+            "display_amount": crate::engine::packet::timeline::projected_hurt_display_amount(changes),
             "loss_limit": loss_limit,
             "team_shield_absorbed": changes.team_shared_shield_absorbed.map_or(0, |shield| shield.absorbed),
             "shield_absorbed": changes.shield_absorbed.map_or(0, |shield| shield.absorbed),

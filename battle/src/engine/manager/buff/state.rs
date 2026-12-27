@@ -290,6 +290,30 @@ impl BuffManager {
         )
     }
 
+    pub fn dot_stack_damages_for_owner(
+        &self,
+        owner_uid: i64,
+        act_id: i32,
+        triggering_buff_uid: i64,
+    ) -> Option<Vec<i32>> {
+        let active = self.buffs.iter().find(|active| {
+            active.owner_uid == owner_uid && active.buff.uid == Some(triggering_buff_uid)
+        })?;
+        let state = self.act_states.get(&(triggering_buff_uid, act_id))?;
+        let limit = active.buff.layer.unwrap_or(1).max(1) as usize;
+        let mut stacks = Vec::new();
+        for contribution in &state.contributions {
+            let count = contribution.stacks.max(0) as usize;
+            for _ in 0..count {
+                if stacks.len() >= limit {
+                    return Some(stacks);
+                }
+                stacks.push(contribution.damage_per_stack);
+            }
+        }
+        Some(stacks)
+    }
+
     pub fn dot_remaining_damage_for_owner(
         &self,
         owner_uid: i64,

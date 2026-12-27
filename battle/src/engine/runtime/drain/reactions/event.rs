@@ -19,11 +19,63 @@ pub(in crate::engine::runtime::drain) struct EventFrame<'a> {
 
 #[derive(Clone, Copy)]
 pub(in crate::engine::runtime::drain) struct ReactionSelection<'a> {
-    pub include_attack_consumption: bool,
     pub execute_unscoped_after_action: bool,
     pub publication_phase: crate::engine::event::subscription::PublicationPhase,
     pub owner_uids: Option<&'a [i64]>,
     pub lane: Option<ReactionLane>,
+}
+
+pub(in crate::engine::runtime::drain) fn queue_be_attacked_consumption(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    events: &[BattleEvent],
+    terminal_owner_uids: Option<&[i64]>,
+    is_big_skill: bool,
+    event_scope: &[usize],
+) -> Result<std::collections::VecDeque<QueuedOp>, DrainError> {
+    let mut inline_ops = std::collections::VecDeque::new();
+    for target_uid in ordered_hit_entities(events, |hit| hit.target_uid) {
+        if !terminal_owner_uids.is_none_or(|owners| owners.contains(&target_uid)) {
+            continue;
+        }
+        let Some(hit_event) = events.iter().find(|event| {
+            matches!(
+                event,
+                BattleEvent::Hit(hit) if hit.target_uid == target_uid && hit.defeat.is_none()
+            )
+        }) else {
+            continue;
+        };
+        let damage_types = events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::Hit(hit) if hit.target_uid == target_uid => {
+                    pool.entity(hit.source_uid).map(|_| {
+                        crate::engine::skill::buff_act::emitter_damage_type::source_type(
+                            hit.source_uid,
+                            pool,
+                            managers,
+                        )
+                    })
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for (feature, op) in crate::engine::skill::buff_act::be_attacked_consumption_rule_ops(
+            managers,
+            target_uid,
+            &damage_types,
+            is_big_skill,
+        ) {
+            inline_ops.push_back(queued_buff_act_feature_op(
+                feature,
+                op,
+                hit_event,
+                event_scope,
+            )?);
+        }
+    }
+    Ok(inline_ops)
 }
 
 const ULTIMATE_AVAILABILITY_ORIGIN: CommandOrigin = CommandOrigin {
@@ -77,6 +129,46 @@ pub(super) fn queued_entity_entry_followups(
             caster_frame: None,
         })
         .collect())
+}
+
+fn queued_get_buff_triggers(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+    parent_path: &[usize],
+) -> Vec<QueuedOp> {
+    let change = match event {
+        BattleEvent::BuffAdded(change) => change,
+        BattleEvent::BuffChanged(change) if change.after_amount > change.before_amount => change,
+        _ => return Vec::new(),
+    };
+    let target_model = managers.entity.model_id(change.target_uid);
+    let current_amount = managers
+        .buff
+        .buff_id_amount(change.target_uid, change.buff_id);
+    managers
+        .battle_trigger
+        .matching_get_buff_triggers(
+            change.target_uid,
+            target_model,
+            change.buff_id,
+            current_amount,
+        )
+        .into_iter()
+        .map(|trigger_id| QueuedOp {
+            op: RuleOp::Command(BattleCommand::FireBattleTrigger(
+                crate::engine::manager::battle_trigger::FireBattleTriggerCommand { trigger_id },
+            )),
+            trigger: SkillOpTrigger::Event(event.clone()),
+            skill_execution: None,
+            frame_path: None,
+            parent_path: Some(parent_path.to_vec()),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::EventRule),
+            subscriber: None,
+            caster_frame: None,
+        })
+        .collect()
 }
 
 fn queued_invalid_ultimate_removal(
@@ -222,21 +314,12 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
     } = selection;
     let mut all_events = event_groups.iter().flatten().cloned().collect::<Vec<_>>();
     drain_state.bind_shared_damage(action_path, &mut all_events);
-    let settled_defeating_charges = if selection.include_attack_consumption
-        && publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish
-        && !matches!(lane, Some(ReactionLane::Skills))
-    {
-        drain_state.defeating_hit_charges.settled_in(&all_events)
-    } else {
-        Vec::new()
-    };
     let batch_id = drain_state.next_event_batch_id();
     drain_state.team_exits.record(batch_id, &all_events);
     let mut state = EventBatchState {
         batch_id,
         field_transfer_owner,
         paid_assist_grants: drain_state.assist_actions.grants(parent_path).to_vec(),
-        settled_defeating_charges,
         ..Default::default()
     };
     let mut unscoped_reactions = super::super::state::ActionReactions::default();
@@ -258,7 +341,6 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_groups(
                 determinism,
             },
             events,
-            &all_events,
             frame,
             selection,
             &mut state,
@@ -325,7 +407,6 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
         ..
     } = frame;
     let ReactionSelection {
-        include_attack_consumption,
         execute_unscoped_after_action,
         publication_phase,
         owner_uids,
@@ -341,7 +422,6 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
             determinism,
         },
         &events,
-        &events,
         EventFrame {
             parent_path,
             reuse_path,
@@ -351,7 +431,6 @@ pub(in crate::engine::runtime::drain) fn dispatch_event_batch(
             ancestor_reactive_skills,
         },
         ReactionSelection {
-            include_attack_consumption,
             execute_unscoped_after_action,
             publication_phase,
             owner_uids,
@@ -369,8 +448,6 @@ struct EventBatchState<'a> {
     batch_id: u64,
     field_transfer_owner: Option<&'a [usize]>,
     paid_assist_grants: Vec<i64>,
-    queued_attack_consumption: bool,
-    settled_defeating_charges: Vec<i64>,
     hit_passives_pending: bool,
     fired_once_per_batch_target:
         std::collections::HashSet<crate::engine::event::dispatcher::OncePerTargetKey>,
@@ -382,7 +459,6 @@ fn dispatch_event_batch_inner(
     access: ReactionAccess<'_>,
 
     events: &[BattleEvent],
-    attack_events: &[BattleEvent],
     frame: EventFrame<'_>,
 
     selection: ReactionSelection<'_>,
@@ -405,7 +481,6 @@ fn dispatch_event_batch_inner(
         ancestor_reactive_skills,
     } = frame;
     let ReactionSelection {
-        include_attack_consumption,
         execute_unscoped_after_action,
         publication_phase,
         owner_uids,
@@ -416,12 +491,6 @@ fn dispatch_event_batch_inner(
     let current_skill_target = current_skill.and_then(|(_, _, target_uid)| target_uid);
     let after_publish =
         publication_phase == crate::engine::event::subscription::PublicationPhase::AfterPublish;
-    let runs_buff_acts = !matches!(lane, Some(ReactionLane::Skills));
-    let attacked_targets = if include_attack_consumption && after_publish && runs_buff_acts {
-        ordered_hit_entities(attack_events, |hit| hit.target_uid)
-    } else {
-        Vec::new()
-    };
     let mut reactions = ReactionBatch::default();
     for event in events {
         if after_publish
@@ -431,52 +500,13 @@ fn dispatch_event_batch_inner(
                     .target_uid()
                     .is_none_or(|target_uid| owners.contains(&target_uid))
             })
-            && let Some(sync) = queued_invalid_ultimate_removal(pool, managers, event, reuse_path)
         {
-            reactions.after_publish.push(sync);
-        }
-        if after_publish && !state.queued_attack_consumption && matches!(event, BattleEvent::Hit(_))
-        {
-            for target_uid in attacked_targets
-                .iter()
-                .filter(|uid| owner_uids.is_none_or(|owners| owners.contains(uid)))
-            {
-                let damage_types = attack_events
-                    .iter()
-                    .filter_map(|event| match event {
-                        BattleEvent::Hit(hit) if hit.target_uid == *target_uid => {
-                            pool.entity(hit.source_uid).map(|_| {
-                                crate::engine::skill::buff_act::emitter_damage_type::source_type(
-                                    hit.source_uid,
-                                    pool,
-                                    managers,
-                                )
-                            })
-                        }
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>();
-                for (feature, op) in
-                    crate::engine::skill::buff_act::be_attacked_consumption_rule_ops(
-                        managers,
-                        *target_uid,
-                        &damage_types,
-                        current_skill
-                            .is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id)),
-                    )
-                {
-                    if state.settled_defeating_charges.contains(&feature.buff_uid) {
-                        continue;
-                    }
-                    reactions.after_publish.push(queued_buff_act_feature_op(
-                        feature,
-                        op,
-                        event,
-                        parent_path,
-                    )?);
-                }
+            if let Some(sync) = queued_invalid_ultimate_removal(pool, managers, event, reuse_path) {
+                reactions.after_publish.push(sync);
             }
-            state.queued_attack_consumption = true;
+            reactions
+                .after_publish
+                .extend(queued_get_buff_triggers(managers, event, parent_path));
         }
         let reentry_skill = current_skill.filter(|_| {
             matches!(

@@ -154,6 +154,18 @@ pub(super) fn run_prelude_stages(
                     1,
                 )?,
             );
+            append(
+                result,
+                run_round_start_triggers(
+                    battle_catalog,
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    1,
+                )?,
+            );
         }
     }
     append(
@@ -372,9 +384,13 @@ pub(super) fn run_opening_card_setup(
             catalog,
             determinism,
             context,
-            SetupStage::CardSetup,
+            SetupStage::AfterRoundStart,
             setup_priority::DEFAULT,
         )?,
+    );
+    append(
+        result,
+        run_opening_ai_hand_compose(managers, pool, catalog, determinism, context)?,
     );
     Ok(OpeningCardDeal {
         hand_limit,
@@ -473,6 +489,18 @@ pub(super) fn run_opening_post_deal_tail(
             catalog,
             determinism,
             context,
+            SetupStage::CardSetup,
+            setup_priority::DEFAULT,
+        )?,
+    );
+    append(
+        result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
             SetupStage::EnterBattleStatic,
             setup_priority::DEFAULT,
         )?,
@@ -508,6 +536,58 @@ pub(super) fn run_opening_post_deal_tail(
         run_ai_preparation(managers, pool, catalog, determinism, context)?,
     );
     Ok(deal.dealt_cards)
+}
+
+fn run_opening_ai_hand_compose(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    if !managers.card.ai_hand_managed() {
+        return Ok(DrainResult::default());
+    }
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "OpeningAiHandCompose"),
+    };
+    let mut result = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::ComposeAiHand { origin },
+        ))],
+    )?;
+    let composed_owners = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
+        .map(|owner_uid| (owner_uid, 1))
+        .collect::<Vec<_>>();
+    for rewards in composed_owners.chunk_by(|left, right| left.0 == right.0) {
+        let ops = rewards.iter().copied().flat_map(|reward| {
+            super::card_rewards::changes(origin, [reward])
+                .into_iter()
+                .map(|change| {
+                    RuleOp::Command(BattleCommand::ExPoint(ExPointCommand::Change(change)))
+                })
+        });
+        append(
+            &mut result,
+            drain::run_command_group(managers, pool, catalog, determinism, context, ops)?,
+        );
+    }
+    Ok(result)
 }
 
 pub(super) fn start_action_phase(

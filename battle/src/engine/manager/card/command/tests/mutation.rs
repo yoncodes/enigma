@@ -295,6 +295,7 @@ fn temporary_card_and_energy_changes_share_one_command_path() {
             target_uid: 10,
             skill_id: 999,
             hero_id: None,
+            source_skill_id: None,
             reserve_id: 0,
             team_type: 1,
             kind: TemporaryCardKind::ConfiguredSkill,
@@ -372,6 +373,7 @@ fn generic_temporary_card_is_unowned_but_retains_operation_metadata() {
             target_uid: 10,
             skill_id: 999,
             hero_id: None,
+            source_skill_id: None,
             reserve_id: 3149,
             team_type: 1,
             kind: TemporaryCardKind::GenericSkill,
@@ -405,6 +407,7 @@ fn precast_card_is_unowned_but_retains_operation_metadata() {
             target_uid: 10,
             skill_id: 999,
             hero_id: None,
+            source_skill_id: Some(777),
             reserve_id: 3149,
             team_type: 1,
             kind: TemporaryCardKind::PrecastSkill,
@@ -412,19 +415,22 @@ fn precast_card_is_unowned_but_retains_operation_metadata() {
         .unwrap();
     let card = changes.added.as_ref().unwrap();
 
-    assert_eq!(changes.kind, CardChangeKind::TemporaryAdded);
+    assert_eq!(changes.kind, CardChangeKind::PrecastTemporaryAdded);
     assert_eq!(card.uid, Some(0));
     assert_eq!(card.skill_id, Some(999));
     assert_eq!(card.hero_id, Some(0));
     assert_eq!(card.card_type, Some(0));
     assert!(matches!(
         changes.operation,
-        Some(CardChange::SpCardAdd {
+        Some(CardChange::SpHandCardAdd {
             target_uid: 10,
             skill_id: 999,
+            config_effect: 60175,
+            source_skill_id: 777,
             reserve_id: 3149,
+            ref card,
             team_type: 1,
-        })
+        }) if card.skill_id == Some(999) && card.temp_card == Some(true)
     ));
 }
 

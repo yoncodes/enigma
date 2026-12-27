@@ -45,6 +45,7 @@ pub fn run_skill(
     let publishes_card_state =
         invocation.mode == crate::engine::skill::action::SkillExecutionMode::Synchronization;
     let source_uid = invocation.plan.source_uid;
+    managers.buff.clear_triggered_buff_additions();
     let mut queue = VecDeque::from([QueuedOp {
         op: RuleOp::Skill(invocation),
         trigger: SkillOpTrigger::Active,
@@ -112,6 +113,7 @@ pub(crate) fn settle_fight_tasks(
     }
 }
 
+#[cfg(test)]
 pub fn run_action(
     battle: BattleAccess<'_>,
     prelude: impl IntoIterator<Item = RuleOp>,
@@ -128,10 +130,12 @@ pub fn run_action(
     run_root_action(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         prelude,
-        action_cost.map(|cost| crate::engine::skill::action::ActionPayment {
-            cost,
-            composition: Vec::new(),
-        }),
+        action_cost.map(
+            |cost| crate::engine::skill::action::ActionPayment::ExPoint {
+                cost,
+                composition: Vec::new(),
+            },
+        ),
         invocation,
         RootAction::Standalone,
     )
@@ -201,6 +205,7 @@ fn run_root_action(
         return Ok(DrainResult::default());
     }
     let source_uid = invocation.plan.source_uid;
+    managers.buff.clear_triggered_buff_additions();
     let defender_card_action = root_action == RootAction::Round
         && invocation.card_index > 0
         && Side::Defender.is(current_pool.team_type(source_uid));
@@ -424,6 +429,7 @@ pub fn run_conduit_action(
         device_index,
         skill_position,
     };
+    managers.buff.clear_triggered_buff_additions();
     let mut execution = SkillExecution::new(context);
     execution.conduit_aim = determinism.take_conduit_aim(slot, Some(skill_id));
     queue.extend([

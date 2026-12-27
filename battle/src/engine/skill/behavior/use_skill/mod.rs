@@ -31,6 +31,7 @@ pub(super) struct Handler;
 mod defeat_counter;
 pub(super) mod delegated_ultimate;
 mod direct;
+pub(crate) mod direct_by_buff;
 mod free_ultimate;
 pub(super) mod no_action;
 mod paid_ultimate;
@@ -151,8 +152,8 @@ impl BehaviorHandler for Handler {
         if slot.behavior.spec.kind == BehaviorKind::DirectUseSkill {
             let skill_id = slot.behavior.arg(0)?;
             let target = direct::aim(&context, slot, catalog, skill_id);
-            let cast = defeat_counter::cast(&context, slot, skill_id, target)
-                .unwrap_or_else(|| direct::cast(&context, skill_id, target));
+            let cast = defeat_counter::cast(&context, catalog, slot, skill_id, target)
+                .unwrap_or_else(|| direct::cast(&context, Some(catalog), skill_id, target));
             return Some(vec![cast]);
         }
         let repeat = ultimate_repeat::UltimateRepeat::from_slot(slot);
@@ -492,6 +493,7 @@ impl BehaviorHandler for Handler {
             }
             BehaviorKind::DirectUseSkill => Some(vec![direct::cast(
                 &context,
+                None,
                 behavior.arg(0)?,
                 context.target_uid,
             )]),
@@ -646,6 +648,10 @@ impl BehaviorHandler for Handler {
                         skill_id: *skill_id,
                     }
                     .into();
+                if let Some(primary_target) = context.target.active_skill_primary_target {
+                    invocation.target =
+                        crate::engine::skill::action::SkillTarget::Explicit(primary_target);
+                }
                 invocation.extra_skill_kind = skill_kind_from_is_extra(
                     crate::engine::skill::effect::catalog::configured_extra_kind(*skill_id),
                 );
@@ -973,6 +979,9 @@ fn skill_from_group_and_star(
     if group == 3 {
         return (source.ex_skill > 0).then_some(source.ex_skill);
     }
+    if let Some(skill_id) = loadout_skill(pool, source_uid, group, star) {
+        return Some(skill_id);
+    }
     if pool
         .catalog()
         .game_data()
@@ -980,7 +989,7 @@ fn skill_from_group_and_star(
         .get(source.model_id)
         .is_some()
     {
-        return loadout_skill(pool, source_uid, group, star);
+        return None;
     }
     let configured = match group {
         1 => Skill::get_skill_groups_with_destiny(source.model_id, 0, None).0,

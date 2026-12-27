@@ -14,39 +14,118 @@ fn critical_technique_uses_the_targets_level_without_an_extra_scale() {
 }
 
 #[test]
-fn retribution_uses_one_baseline_and_sums_its_configured_bonuses() {
+fn life_attack_rate_terms_do_not_modify_skill_damage_rate() {
     let bonus = DamageRateTerm {
-        opcode: 1,
+        opcode: 1025,
         rate: 100,
         career_scaled: true,
-        composition: crate::engine::damage::DamageRateComposition::RetributionLane,
+        composition: crate::engine::damage::DamageRateComposition::LifeAttackRate,
     };
     let per_stack = DamageRateTerm {
         opcode: 1025,
         rate: 20,
         career_scaled: true,
-        composition: crate::engine::damage::DamageRateComposition::RetributionLane,
+        composition: crate::engine::damage::DamageRateComposition::LifeAttackRate,
     };
 
-    assert_eq!(composed_damage_rates(1300, &[bonus]), (2400, 0));
-    assert_eq!(composed_damage_rates(1300, &[bonus, per_stack]), (2420, 0));
+    assert_eq!(composed_damage_rates(1300, &[bonus]), (1300, 0));
+    assert_eq!(composed_damage_rates(1300, &[bonus, per_stack]), (1300, 0));
     assert_eq!(
         composed_damage_rates(750, &[per_stack, per_stack]),
-        (1790, 0)
+        (750, 0)
     );
 }
 
 #[test]
-fn linked_retribution_modifier_scales_the_existing_damage_producer() {
-    let linked = DamageRateTerm {
+fn life_attack_rate_scales_hp_attack_replacement_without_changing_skill_rate() {
+    use crate::engine::fight::versions::FightVersion;
+
+    init_config();
+    let resolve_damage = |source_buffs: Vec<BuffInfo>, rate_terms: Vec<DamageRateTerm>| {
+        let mut source = entity(10, 1, 1, 1_000, 0);
+        source.current_hp = Some(30_000);
+        source.attr.as_mut().unwrap().hp = Some(30_000);
+        source.buffs = source_buffs;
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![source],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2, 1, 0, 0)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        let command = resolve_attack_command(
+            &AttackPlan {
+                source_uid: 10,
+                target_uid: -1,
+                skill_id: 31260171,
+                rate: 1_300,
+                rate_terms,
+                attack_bonus: 0,
+                attack_attributes: Vec::new(),
+                career_ratio_bonus: 0,
+                attack_career: None,
+                additional_attack_career: None,
+                force_career_restraint: false,
+                critical_multiplier_remainder: 0,
+                is_conduit: false,
+                is_crit: false,
+                assassinate: false,
+                main_target: true,
+                extra_skill_kind: 0,
+                performs_extra_action: false,
+                additional_enabled: false,
+                additional_is_crit: None,
+            },
+            DamageRuntime {
+                fight_version: FightVersion::V7,
+                pool: &pool,
+                attributes: &managers.attribute,
+                buffs: &managers.buff,
+                target_buffs: &managers.buff,
+                hp: &managers.hp,
+                fields: None,
+                emitter: None,
+                team_inspiration: 0,
+            },
+            CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Skill,
+                key: crate::engine::skill::rule::DefinitionKey::new(31260171, "SkillDamage"),
+            },
+        )
+        .unwrap()
+        .command;
+        let crate::engine::manager::hp::HpCommand::Damage(hit) = command else {
+            panic!("expected direct damage command");
+        };
+        hit.amount
+    };
+
+    let retribution = vec![BuffInfo {
+        uid: Some(1),
+        buff_id: Some(31260111),
+        from_uid: Some(10),
+        count: Some(1),
+        ..Default::default()
+    }];
+    let bonus = vec![DamageRateTerm {
         opcode: 1025,
         rate: 100,
         career_scaled: true,
-        composition: crate::engine::damage::DamageRateComposition::ProducerMultiplier,
-    };
+        composition: crate::engine::damage::DamageRateComposition::LifeAttackRate,
+    }];
 
-    assert_eq!(composed_damage_rates(1200, &[linked]), (1320, 0));
-    assert_eq!(composed_damage_rates(750, &[linked]), (825, 0));
+    // 1022#200#0 alone: 20% of 30_000 = 6_000 ATK * 1300/1000 = 7_800.
+    assert_eq!(resolve_damage(retribution.clone(), Vec::new()), 7_800);
+    // 1022#200#0 + 1025#100: 30% of 30_000 = 9_000 ATK * 1300/1000 = 11_700.
+    assert_eq!(resolve_damage(retribution, bonus.clone()), 11_700);
+    // Without 1022, LifeAttackRate leaves StandardSkill (1_000 ATK * 1300/1000 = 1_300) unchanged.
+    assert_eq!(resolve_damage(Vec::new(), bonus), 1_300);
 }
 
 #[test]
@@ -405,4 +484,163 @@ fn scorch_reduces_healing_taken_like_burn_without_stacking() {
             "{buff_ids:?}"
         );
     }
+}
+
+#[test]
+fn noncritical_heal_on_entity_died_skips_healing_modifiers() {
+    use crate::engine::{
+        event::payload::{BattleEvent, EntityDiedEvent},
+        manager::hp::HpCommand,
+        runtime::determinism::RoundDeterminism,
+        skill::{
+            action::SkillModifiers,
+            rule::output::{BattleCommand, RuleOp},
+        },
+    };
+
+    crate::test_support::init_config();
+    let fight = healing_taken_fight(&[4150001]);
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let mut behavior = ParsedBehavior::new(20016, "HealCantCrit", vec![1, 101, 300]);
+    behavior.config_effect = 20016;
+
+    let emit_amount = |event: Option<&BattleEvent>| {
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: -1,
+                source_team: 2,
+                target_uid: -1,
+                active_skill_id: 22301843,
+                transfer_count: 1,
+                event,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut RoundDeterminism::default(),
+                modifiers: &mut SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+        match ops.as_slice() {
+            [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal)))] => heal.amount,
+            other => panic!("expected one Heal command, got {other:?}"),
+        }
+    };
+
+    // Regular non-death HealCantCrit applies Burn (-15% healing taken).
+    assert_eq!(emit_amount(None), 255);
+
+    // EntityDied HealCantCrit bypasses healing modifiers.
+    let died = BattleEvent::EntityDied(EntityDiedEvent {
+        source_uid: 10,
+        target_uid: -1,
+    });
+    assert_eq!(emit_amount(Some(&died)), 300);
+}
+
+#[test]
+fn injury_burn_and_cure_up_apply_in_exact_truncation_order_and_suppress_zero_heals() {
+    use crate::engine::{runtime::determinism::RoundDeterminism, skill::action::SkillModifiers};
+
+    crate::test_support::init_config();
+    let build_fight = |target_hp: i32, target_max_hp: i32, buff_ids: &[i32]| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(target_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(target_max_hp),
+                        ..Default::default()
+                    }),
+                    buffs: buff_ids
+                        .iter()
+                        .zip(20..)
+                        .map(|(&buff_id, uid)| BuffInfo {
+                            buff_id: Some(buff_id),
+                            uid: Some(uid),
+                            duration: Some(2),
+                            count: Some(1),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // ep=90002501 / battle=9000303: 726:Burn (-150) + 601#750 (-750) combine additively -> 100 permille.
+    let burn_and_injury =
+        BattleManagers::seeded(&build_fight(100_000, 385_422, &[4150001, 22301642]));
+    assert_eq!(
+        super::heal::modified(3_854, 10, 11, &burn_and_injury, &[]),
+        385
+    );
+    let burn_only = BattleManagers::seeded(&build_fight(100_000, 385_422, &[4150001]));
+    assert_eq!(super::heal::modified(3_854, 10, 11, &burn_only, &[]), 3_275);
+
+    // ep=21309 / ep=11320 odd intermediate: 2142 * 1120/1000 = 2399 -> * 500/1000 = 1199 -> * 1650/1000 = 1978.
+    let one_injury = BattleManagers::seeded(&build_fight(10_651, 27_291, &[31200124, 70021]));
+    assert_eq!(
+        super::heal::modified(2_142, 10, 11, &one_injury, &[(AttrId::HealingDone, 120)]),
+        1_978
+    );
+
+    // ep=21304 r2 odd intermediate: 6264 * 1120/1000 = 7015 -> * 500/1000 = 3507 -> * 1220/1000 = 4278.
+    let two_attr_control =
+        BattleManagers::seeded(&build_fight(11_641, 17_513, &[308801312, 70021]));
+    assert_eq!(
+        super::heal::modified(
+            6_264,
+            10,
+            11,
+            &two_attr_control,
+            &[(AttrId::HealingDone, 120)]
+        ),
+        4_278
+    );
+
+    // ep=21304 r1 0-heal suppression: 2x 601#500 (70021 + 5112) + 1011 (+650) -> 0 and no Heal op.
+    let two_injuries_fight = build_fight(4_000, 10_000, &[31200124, 70021, 5112]);
+    let pool = TargetPool::from_fight(&two_injuries_fight);
+    let two_injuries = BattleManagers::seeded(&two_injuries_fight);
+    assert_eq!(super::heal::modified(2_470, 10, 11, &two_injuries, &[]), 0);
+
+    let mut behavior = ParsedBehavior::new(20016, "HealCantCrit", vec![0, 101, 247]);
+    behavior.config_effect = 20016;
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 11,
+            active_skill_id: 31250144,
+            transfer_count: 1,
+            event: None,
+            managers: &two_injuries,
+            pool: &pool,
+            determinism: &mut RoundDeterminism::default(),
+            modifiers: &mut SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &behavior,
+    )
+    .unwrap();
+    assert!(
+        ops.is_empty(),
+        "expected 0-amount heal to emit no ops, got {ops:?}"
+    );
 }

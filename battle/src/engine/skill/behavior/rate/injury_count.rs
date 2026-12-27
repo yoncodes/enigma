@@ -48,7 +48,7 @@ pub(crate) fn consume(
                 ModifierOwner {
                     uid: action.source_uid,
                     skill_id,
-                    opening_target_buffs: None,
+                    hit_scope: PassiveHitScope::default(),
                 },
                 action.skill_id,
                 slot,

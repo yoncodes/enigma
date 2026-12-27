@@ -184,6 +184,15 @@ pub fn feature_state(
     Some((feature, state))
 }
 
+pub(crate) fn has_active_bank(managers: &BattleManagers) -> bool {
+    !managers
+        .buff
+        .active_features_where(&managers.hp, |act, name, _| {
+            act.and_then(|act| buff_act::registry::kind(act, name)) == Some(BuffActKind::InjuryBank)
+        })
+        .is_empty()
+}
+
 fn feature(managers: &BattleManagers, uid: i64) -> Option<ActiveBuffFeature> {
     managers
         .buff

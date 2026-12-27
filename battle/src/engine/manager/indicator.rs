@@ -116,6 +116,27 @@ impl IndicatorManager {
     pub fn activity_score(&self) -> i32 {
         self.activity_score.clamp(0, i64::from(i32::MAX)) as i32
     }
+
+    pub fn sync_fight(&self, fight: &mut sonettobuf::Fight) {
+        let Some(attacker) = fight.attacker.as_mut() else {
+            return;
+        };
+        let mut entries: Vec<(i32, i32)> = self
+            .totals
+            .iter()
+            .filter_map(|(&id, &total)| {
+                (id > 0).then_some((id, total.clamp(0, i64::from(i32::MAX)) as i32))
+            })
+            .collect();
+        entries.sort_by_key(|&(id, _)| id);
+        attacker.indicators = entries
+            .into_iter()
+            .map(|(id, num)| sonettobuf::IndicatorInfo {
+                inticator_id: Some(id),
+                num: Some(num),
+            })
+            .collect();
+    }
 }
 
 #[cfg(test)]

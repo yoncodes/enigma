@@ -19,7 +19,7 @@ impl BuffManager {
             _ => None,
         };
         let (origin, action) = match command {
-            BuffCommand::Grant(grant) => (
+            BuffCommand::Grant(grant) | BuffCommand::GrantConverted(grant) => (
                 grant.origin,
                 BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
                     hp,
@@ -140,6 +140,26 @@ impl BuffManager {
                     inputs,
                 )?)),
             ),
+            BuffCommand::CopyUsingChildUid(copy) => (
+                copy.grant.origin,
+                BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
+                    hp,
+                    GrantRequest {
+                        source_uid: copy.grant.source_uid,
+                        target_uid: copy.grant.target_uid,
+                        buff_id: copy.grant.buff_id,
+                        input: GrantInput::CopiedChildUid {
+                            layer: copy.grant.amount.unwrap_or_default(),
+                            layer_specified: copy.grant.amount.is_some(),
+                            duration: copy.duration,
+                        },
+                        occurrences: copy.grant.occurrences,
+                        child_uid_reservations: copy.grant.child_uid_reservations,
+                        uid_mode: GrantUidMode::Configured,
+                    },
+                    inputs,
+                )?)),
+            ),
             BuffCommand::GrantUsingNormalUid(grant) => (
                 grant.origin,
                 BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
@@ -152,6 +172,22 @@ impl BuffManager {
                         occurrences: grant.occurrences,
                         child_uid_reservations: grant.child_uid_reservations,
                         uid_mode: GrantUidMode::Normal,
+                    },
+                    inputs,
+                )?)),
+            ),
+            BuffCommand::DiscardWeaker(grant) => (
+                grant.origin,
+                BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
+                    hp,
+                    GrantRequest {
+                        source_uid: grant.source_uid,
+                        target_uid: grant.target_uid,
+                        buff_id: grant.buff_id,
+                        input: GrantInput::DiscardWeaker,
+                        occurrences: grant.occurrences,
+                        child_uid_reservations: grant.child_uid_reservations,
+                        uid_mode: GrantUidMode::Configured,
                     },
                     inputs,
                 )?)),
@@ -322,7 +358,9 @@ impl BuffManager {
                     RemoveSnapshot::Preserve,
                 )?),
             ),
-            BuffCommand::RemoveDetonated(remove) | BuffCommand::RemoveConsumedRiposte(remove) => (
+            BuffCommand::RemoveDetonated(remove)
+            | BuffCommand::RemoveConsumedRiposte(remove)
+            | BuffCommand::RemoveConsumedPoison(remove) => (
                 remove.origin,
                 BuffPlanAction::Remove(self.plan_remove(
                     remove,

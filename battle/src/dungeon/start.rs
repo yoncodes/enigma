@@ -87,9 +87,18 @@ fn apply_battle_rules(
         battle_id: Some(battle_id),
         ..Default::default()
     };
-    use crate::engine::fight::rules::{Side, roster_passives};
 
     let rules = catalog.battle_rules(&fight);
+    apply_rule_passives(&rules, attacker, defender);
+    Ok(())
+}
+
+fn apply_rule_passives(
+    rules: &[crate::engine::fight::rules::ConfiguredBattleRule],
+    attacker: &mut sonettobuf::FightTeam,
+    defender: &mut sonettobuf::FightTeam,
+) {
+    use crate::engine::fight::rules::{Side, roster_passives};
 
     for entity in attacker
         .entitys
@@ -100,7 +109,7 @@ fn apply_battle_rules(
     {
         entity
             .passive_skill
-            .extend(roster_passives(&rules, Side::Attacker));
+            .extend(roster_passives(rules, Side::Attacker));
     }
     for entity in defender
         .entitys
@@ -110,12 +119,98 @@ fn apply_battle_rules(
     {
         entity
             .passive_skill
-            .splice(0..0, roster_passives(&rules, Side::Defender));
+            .splice(0..0, roster_passives(rules, Side::Defender));
     }
     for entity in &mut defender.sp_entitys {
         entity
             .passive_skill
-            .extend(roster_passives(&rules, Side::Defender));
+            .extend(roster_passives(rules, Side::Defender));
+    }
+}
+
+pub fn apply_weekwalk_v2(
+    catalog: crate::catalog::BattleCatalog,
+    built: &mut BuiltFight,
+    layer_id: i32,
+    fight_type: i32,
+    default_rules: &[String],
+    choose_skill_rules: &[String],
+) -> Result<()> {
+    let mut cups = catalog
+        .game_data()
+        .weekwalk_ver2_cup
+        .iter()
+        .filter(|cup| cup.layer_id == layer_id && cup.fight_type == fight_type)
+        .collect::<Vec<_>>();
+    cups.sort_by_key(|cup| (cup.cup_no, cup.id));
+    let cup_ids = cups.iter().map(|cup| cup.id).collect::<Vec<_>>();
+    let mut task_ids = Vec::new();
+    for cup in &cups {
+        for part in cup.cup_task.split('|') {
+            if let Some((_, raw_task_id)) = part.split_once('#')
+                && let Ok(task_id) = raw_task_id.parse::<i32>()
+                && !task_ids.contains(&task_id)
+            {
+                task_ids.push(task_id);
+            }
+        }
+    }
+    if !task_ids.is_empty() {
+        built.fight.fight_task_box = Some(
+            crate::engine::manager::fight_task::configured_box_for_ids(catalog, &task_ids)?,
+        );
+    }
+
+    let custom_payload = serde_json::json!({
+        "cupIds": cup_ids,
+        "ruleMap": {
+            "chooseSkill": choose_skill_rules,
+            "defaultRule": default_rules,
+        }
+    })
+    .to_string();
+    built.fight.custom_data.push(sonettobuf::CustomData {
+        r#type: Some(sonettobuf::custom_data::CustomDataType::WeekwalkVer2 as i32),
+        data: Some(custom_payload),
+    });
+
+    let extra_rules = catalog.parse_rule_entries(
+        default_rules
+            .iter()
+            .chain(choose_skill_rules.iter())
+            .map(String::as_str),
+    );
+    if !extra_rules.is_empty()
+        && let (Some(attacker), Some(defender)) =
+            (built.fight.attacker.as_mut(), built.fight.defender.as_mut())
+    {
+        apply_rule_passives(&extra_rules, attacker, defender);
+    }
+    Ok(())
+}
+
+pub fn apply_act229(
+    catalog: crate::catalog::BattleCatalog,
+    built: &mut BuiltFight,
+    select_skill_ids: &[i32],
+) -> Result<()> {
+    let custom_payload = serde_json::json!({
+        "selectSkillIds": select_skill_ids,
+        "ruleMap": {}
+    })
+    .to_string();
+    built.fight.custom_data.push(sonettobuf::CustomData {
+        r#type: Some(sonettobuf::custom_data::CustomDataType::Act229 as i32),
+        data: Some(custom_payload),
+    });
+
+    let extra_rules =
+        crate::catalog::act229_custom_rules(catalog.game_data(), &built.fight.custom_data);
+    if !extra_rules.is_empty()
+        && let (Some(attacker), Some(defender)) =
+            (built.fight.attacker.as_mut(), built.fight.defender.as_mut())
+    {
+        apply_rule_passives(&extra_rules, attacker, defender);
     }
     Ok(())
 }

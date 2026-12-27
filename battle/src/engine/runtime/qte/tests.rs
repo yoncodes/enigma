@@ -446,3 +446,55 @@ fn qte_37_post_attack_add_buff_grants_after_damage_without_self_trigger() {
     assert!(del_pos < regrant_pos);
     assert!(runtime.managers.buff.has_buff_id(20, 306602071));
 }
+
+#[test]
+fn buff_at_layer_limit_reports_true_once_stack_limit_is_reached() {
+    let lilya = build_hero(10, 3155, 1, 0, 1);
+    let thirty_seven = build_hero(20, 3066, 2, 306601, 2);
+    let mut runtime = start_qte_runtime(
+        vec![lilya, thirty_seven],
+        vec![dummy_defender(-1, 5_000_000)],
+    );
+    let _ = runtime.enter_qte_round().unwrap();
+    assert!(!runtime.buff_at_layer_limit(20, 306600081));
+
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    runtime
+        .managers
+        .buff
+        .execute(
+            &runtime.managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 20,
+                target_uid: 20,
+                buff_id: 306600081,
+                amount: Some(1),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert!(!runtime.buff_at_layer_limit(20, 306600081));
+
+    runtime
+        .managers
+        .buff
+        .execute(
+            &runtime.managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 20,
+                target_uid: 20,
+                buff_id: 306600081,
+                amount: Some(1),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert!(runtime.buff_at_layer_limit(20, 306600081));
+}

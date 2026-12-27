@@ -1,11 +1,12 @@
 use crate::{
     error::AppError,
     net::{context::ConnectionContext, packet::ClientPacket},
+    util::push,
 };
 use prost::Message;
 use sonettobuf::{
     CmdId, GetPowerMakerInfoRequest, HandbookReadRequest, MainSceneLoadCompleteReply,
-    MainSceneLoadCompleteRequest, UpdateSettingInfoRequest,
+    MainSceneLoadCompleteRequest, MarkMainThumbnailRequest, UpdateSettingInfoRequest,
 };
 
 pub async fn on_get_handbook_info(
@@ -83,11 +84,19 @@ pub async fn on_get_power_maker_info(
     req: ClientPacket,
 ) -> Result<(), AppError> {
     let request = GetPowerMakerInfoRequest::decode(&req.data[..])?;
-    let reply = ctx
+    let player_id = ctx.player()?.id;
+    let (reply, auto_used) = ctx
         .player()?
         .inventory
-        .power_maker_info(ctx.state.db, request.is_login.unwrap_or_default())
+        .power_maker_info(
+            ctx.state.db,
+            request.is_login.unwrap_or_default(),
+            request.is_auto_use.unwrap_or_default(),
+        )
         .await?;
+    if auto_used {
+        push::send_currency_change_push(ctx, player_id, vec![(4, 0)]).await?;
+    }
     ctx.send_reply(CmdId::GetPowerMakerInfoCmd, reply, 0, req.up_tag)
         .await
 }
@@ -96,7 +105,13 @@ pub async fn on_mark_main_thumbnail(
     ctx: &mut ConnectionContext,
     req: ClientPacket,
 ) -> Result<(), AppError> {
-    ctx.send_empty_reply(CmdId::MarkMainThumbnailCmd, Vec::new(), 0, req.up_tag)
+    MarkMainThumbnailRequest::decode(&req.data[..])?;
+    let reply = ctx
+        .player()?
+        .profile
+        .mark_main_thumbnail(ctx.state.db)
+        .await?;
+    ctx.send_reply(CmdId::MarkMainThumbnailCmd, reply, 0, req.up_tag)
         .await
 }
 

@@ -3,12 +3,14 @@ use crate::{error::AppError, reward};
 use chrono::{Datelike, NaiveDate};
 use database::db::{
     game::{currencies, items, open_infos, player_card, player_infos},
+    player_state,
     user::account,
 };
 use sonettobuf::{
     GetOpenInfoReply, GetOtherPlayerInfoReply, GetPlayerInfoReply, HeroBirthdayInfo,
-    HeroInfoListReply, PlayerInfoPush, RenameReply, SetBirthdayReply, SetCharacterAgeReply,
-    SetPlayerBgReply, SetPortraitReply, SetShowHeroUniqueIdsReply, SetSignatureReply,
+    HeroInfoListReply, MarkMainThumbnailReply, PlayerInfoPush, RenameReply, SetBirthdayReply,
+    SetCharacterAgeReply, SetPlayerBgReply, SetPortraitReply, SetShowHeroUniqueIdsReply,
+    SetSignatureReply,
 };
 use sqlx::SqlitePool;
 use std::collections::HashSet;
@@ -31,14 +33,23 @@ impl ProfileManager {
 
         open_infos::reconcile_progression(db, self.player_id).await?;
         let openinfos = open_infos::list_open_infos(db, self.player_id).await?;
+        let main_thumbnail = player_state::get_main_thumbnail(db, self.player_id).await?;
 
         Ok(GetPlayerInfoReply {
             player_info: Some(player_info.into()),
             openinfos,
             can_rename: Some(true),
-            main_thumbnail: Some(false),
+            main_thumbnail: Some(main_thumbnail),
             ext_rename: Some(0),
         })
+    }
+
+    pub async fn mark_main_thumbnail(
+        &self,
+        db: &SqlitePool,
+    ) -> Result<MarkMainThumbnailReply, AppError> {
+        player_state::mark_main_thumbnail(db, self.player_id).await?;
+        Ok(MarkMainThumbnailReply {})
     }
 
     pub async fn get_other_player_info(

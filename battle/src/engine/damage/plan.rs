@@ -11,8 +11,7 @@ pub struct DamageRateTerm {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DamageRateComposition {
     Additive,
-    RetributionLane,
-    ProducerMultiplier,
+    LifeAttackRate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

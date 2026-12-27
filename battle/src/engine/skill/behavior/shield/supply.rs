@@ -29,7 +29,7 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        let (buff_id, amount_rate, rate) = arguments(behavior)?;
+        let (buff_id, amount_attr, amount_rate, rate) = arguments(behavior)?;
         Some(vec![RuleOp::Command(BattleCommand::Shield(
             ShieldCommand {
                 origin: super::super::command_origin(behavior)?,
@@ -37,7 +37,7 @@ impl BehaviorHandler for Handler {
                 target_uid: context.target_uid,
                 buff_id,
                 attribute_owner: crate::engine::manager::shield::ShieldAttributeOwner::Source,
-                amount_attr: AttrId::RealityDef,
+                amount_attr,
                 amount_rate,
                 multiplier_bonus: None,
                 cap: ShieldCap::Original { rate },
@@ -49,14 +49,15 @@ impl BehaviorHandler for Handler {
     }
 }
 
-fn arguments(behavior: &ParsedBehavior) -> Option<(i32, i32, i32)> {
+fn arguments(behavior: &ParsedBehavior) -> Option<(i32, AttrId, i32, i32)> {
     let [buff_id, attr, amount_rate, cap_rate] = behavior.args.as_slice() else {
         return None;
     };
+    let attr = AttrId::from_raw(*attr)?;
     (behavior.raw_arity == 4
         && *buff_id > 0
-        && *attr == AttrId::RealityDef.id()
+        && matches!(attr, AttrId::RealityDef | AttrId::CurrentHp)
         && *amount_rate > 0
         && *cap_rate > 0)
-        .then_some((*buff_id, *amount_rate, *cap_rate))
+        .then_some((*buff_id, attr, *amount_rate, *cap_rate))
 }

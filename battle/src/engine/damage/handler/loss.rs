@@ -179,3 +179,104 @@ fn emit(
         },
     )))])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{
+        manager::BattleManagers,
+        runtime::determinism::RoundDeterminism,
+        skill::{
+            action::SkillModifiers,
+            behavior::classify::BehaviorSpec,
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
+
+    #[test]
+    fn lost_life_60345_uses_breaking_skill_and_respects_lock_hp_floor() {
+        crate::test_support::init_config();
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-5),
+                    team_type: Some(2),
+                    current_hp: Some(1_194_721),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_296_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(117371050),
+                        uid: Some(1160),
+                        from_uid: Some(-5),
+                        count: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded_with_catalog(
+            crate::catalog::BattleCatalog::new(config::configs::get()),
+            &fight,
+            crate::engine::fight::versions::FightVersion::V7,
+        )
+        .unwrap();
+        let pool = TargetPool::from_fight(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = SkillModifiers::default();
+        let mut target = TargetContext::default();
+        let behavior = ParsedBehavior {
+            config_effect: 60345,
+            ..ParsedBehavior::from_spec(
+                BehaviorSpec::new(60345, "LostLife"),
+                vec![0, 101, 450],
+                vec!["0".into(), "101".into(), "450".into()],
+            )
+        };
+        assert!(crate::engine::skill::behavior::is_supported(&behavior));
+
+        let event = BattleEvent::ToughnessBroken {
+            source_uid: -1,
+            target_uid: -5,
+            skill_id: 31140111,
+            target_defeated: false,
+        };
+        let ops = crate::engine::skill::behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: -5,
+                source_team: 2,
+                target_uid: -5,
+                active_skill_id: 117371057,
+                transfer_count: 1,
+                event: Some(&event),
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+
+        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))] = ops.as_slice() else {
+            panic!("expected single HpCommand::Lose, got {ops:?}");
+        };
+        assert_eq!(loss.amount, 583_200);
+        assert_eq!(loss.config_effect, 60345);
+        let hurt = loss.hurt.expect("expected hurt attribution");
+        assert_eq!(hurt.effect_id, 117371057);
+        assert_eq!(hurt.skill_id, 31140111);
+
+        let changes = managers.execute_hp(HpCommand::Lose(*loss)).unwrap();
+        let hp = changes.hp.expect("expected hp change");
+        assert_eq!(managers.hp.current(-5), 648_000);
+        assert_eq!(hp.delta, -546_721);
+        assert_eq!(hp.hurt.unwrap().reduce_hp, -546_721);
+    }
+}

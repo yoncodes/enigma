@@ -105,19 +105,25 @@ impl Destiny {
             .collect()
     }
 
-    // The row for the exact Portrait level restates the active kit at that level.
-    pub(super) fn ex_level_kit(
+    // Portrait rows inherit earlier non-empty/non-zero overrides cumulatively up to ex_level.
+    pub(super) fn ex_level_kits(
         game: &config::GameDB,
         facets_id: i32,
         rank: i32,
         ex_level: i32,
-    ) -> Option<&config::destiny_facets_ex_level::DestinyFacetsExLevel> {
-        if !Self::ex_level_exchange(game, facets_id, rank) {
-            return None;
+    ) -> Vec<&config::destiny_facets_ex_level::DestinyFacetsExLevel> {
+        if !Self::ex_level_exchange(game, facets_id, rank) || ex_level <= 0 {
+            return Vec::new();
         }
-        game.destiny_facets_ex_level
+        let mut rows = game
+            .destiny_facets_ex_level
             .iter()
-            .find(|row| row.hero_id == facets_id && row.skill_level == ex_level)
+            .filter(|row| {
+                row.hero_id == facets_id && row.skill_level > 0 && row.skill_level <= ex_level
+            })
+            .collect::<Vec<_>>();
+        rows.sort_by_key(|row| row.skill_level);
+        rows
     }
 
     pub(super) fn ex_level_exchange(game: &config::GameDB, facets_id: i32, rank: i32) -> bool {

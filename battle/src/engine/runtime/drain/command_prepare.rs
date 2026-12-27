@@ -14,7 +14,7 @@ pub(super) fn prepare_command(
     };
     let candidates = managers.card.redeal_pool();
     let basics = crate::engine::mechanic::card::CardMechanic.redeal_basics(managers, pool);
-    let replacements = determinism.deal_cards(
+    let replacements = determinism.redeal_cards(
         &candidates,
         &basics,
         managers.card.redealable_cards().count(),

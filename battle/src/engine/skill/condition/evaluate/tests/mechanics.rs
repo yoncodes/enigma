@@ -223,7 +223,7 @@ fn ally_attacked_matches_owner_and_teammate_but_not_opponent() {
         kind: ParsedConditionKind::AllyAttacked,
         raw_args: Vec::new(),
     };
-    let matches = |hit_target_uid| {
+    let matches = |active_skill_source_uid, active_skill_is_attack| {
         conditions_match(
             std::slice::from_ref(&condition),
             10,
@@ -231,15 +231,66 @@ fn ally_attacked_matches_owner_and_teammate_but_not_opponent() {
             None,
             &pool,
             TargetContext {
+                active_skill_source_uid,
+                active_skill_is_attack,
+                ..Default::default()
+            },
+        )
+    };
+
+    assert!(matches(-1, true));
+    assert!(!matches(-1, false));
+    assert!(!matches(10, true));
+    assert!(!matches(11, true));
+}
+
+#[test]
+fn target_attacked_excludes_self_hits() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let condition = ParsedCondition {
+        opcode: 22209,
+        type_name: String::new(),
+        kind: ParsedConditionKind::TargetAttacked,
+        raw_args: Vec::new(),
+    };
+    let matches = |hit_source_uid, hit_target_uid| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            -1,
+            &[-1],
+            None,
+            &pool,
+            TargetContext {
+                hit_source_uid,
                 hit_target_uid,
                 ..Default::default()
             },
         )
     };
 
-    assert!(matches(11));
-    assert!(matches(10));
-    assert!(!matches(-1));
+    assert!(matches(10, -1));
+    assert!(!matches(-1, -1));
+    assert!(!matches(10, 10));
 }
 
 #[test]

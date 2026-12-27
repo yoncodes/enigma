@@ -137,7 +137,7 @@ fn critical_penetration_follows_the_resolved_modifier_recipient() {
                 },
             },
             &mut RoundDeterminism::default(),
-            None,
+            PassiveHitScope::default(),
         );
         assert_eq!(modifiers.caster_penetration, caster_penetration);
         let attack_penetration = modifiers
@@ -1096,4 +1096,156 @@ fn an_action_start_extra_action_gate_still_modifies_that_action() {
         vec![(AttrId::DmgBonus, 800)]
     );
     assert!(collect(0).is_empty());
+}
+
+#[test]
+fn incoming_target_count_modifier_matches_attack_kind_and_rejects_non_attr_fix() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let effects = SkillEffectCatalog::from_roots(db, [116400100, 2225, 109330232], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(100),
+                    passive_skill: vec![116400100],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(100),
+                    passive_skill: vec![2225],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let collect = |target_uid, damage_target_count_kind| {
+        incoming_target_attack_modifiers(
+            10,
+            target_uid,
+            31550131,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    damage_target_count_kind,
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+        )
+        .attack_attributes
+    };
+
+    assert_eq!(collect(-1, 2), vec![(AttrId::DmgBonus, -500)]);
+    assert!(collect(-1, 1).is_empty());
+    assert_eq!(collect(-2, 2), vec![(AttrId::DmgBonus, -250)]);
+    assert_eq!(collect(-2, 1), vec![(AttrId::DmgBonus, 250)]);
+    assert!(effects.issues(109330232).iter().any(|issue| {
+        matches!(
+            issue.reason,
+            crate::engine::skill::effect::catalog::RuleIssueReason::UnsupportedConditionBehavior {
+                condition,
+                ..
+            } if condition == crate::engine::skill::rule::DefinitionKey::new(53204, "HurtNumType")
+        )
+    }));
+}
+
+#[test]
+fn active_target_attack_attributes_collect_source_opening_inherited_target_slots_only_on_active_skills()
+ {
+    crate::test_support::init_config();
+    let effects =
+        SkillEffectCatalog::from_roots(config::configs::get(), [119401126, 213003531, 1149004], []);
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                passive_skill: vec![1149004],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let runtime = RateRuntime {
+        effects: &effects,
+        managers: &managers,
+        pool: &pool,
+        context: TargetContext {
+            hit_source_uid: -1,
+            hit_target_uid: 10,
+            runtime_target_uid: 10,
+            active_skill_is_attack: true,
+            ..Default::default()
+        },
+    };
+
+    // 119401126 (Sworn Vow): condition1=201 (SourceOpening), ct=103, behavior1=10004#213#500, bt=999
+    let mut sworn_vow = SkillModifiers::default();
+    emit_active_target_attack_attributes(
+        &mut sworn_vow,
+        -1,
+        119401126,
+        119401126,
+        runtime,
+        &mut RoundDeterminism::default(),
+    );
+    assert_eq!(sworn_vow.caster_penetration, 500);
+
+    // 213003531: condition1=201 (SourceOpening), ct=103, behavior1=10004#201#1000, bt=999
+    let mut crit_skill = SkillModifiers::default();
+    emit_active_target_attack_attributes(
+        &mut crit_skill,
+        -1,
+        213003531,
+        213003531,
+        runtime,
+        &mut RoundDeterminism::default(),
+    );
+    assert_eq!(
+        crit_skill.attack_attributes,
+        vec![(AttrId::CriticalRate, 1000)]
+    );
+
+    // Passive 1149004 (condition1=201, behavior1=10004#211#200, bt=103) must stay excluded from
+    // passive hit collection so it is not double-applied alongside SourceOpening/opening_might.
+    let mut passive_mods = SkillModifiers::default();
+    emit_passive_attack_attributes(
+        &mut passive_mods,
+        -1,
+        119401126,
+        &[1149004],
+        runtime,
+        &mut RoundDeterminism::default(),
+    );
+    assert!(passive_mods.attack_attributes.is_empty());
 }

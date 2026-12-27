@@ -72,6 +72,7 @@ impl EffectPacket {
                 RuleDomain::Behavior if rejected.reason != BuffRejection::Resisted => {
                     changes.origin.key.opcode
                 }
+                _ if matches!(rejected.reason, BuffRejection::Immunity { .. }) => 0,
                 _ => 1,
             };
             Self::buff_reject(rejected, config_effect)
@@ -124,11 +125,18 @@ impl EffectPacket {
             if let Some(reason) = Self::buff_delete_reason(removed) {
                 effects.push(reason);
             }
-            effects.push(Self::buff_delete(removed));
-            if let Some(shield) = changes
+            let shield = changes
                 .shield_removed
                 .iter()
-                .find(|shield| shield.buff_uid == removed.buff.uid.unwrap_or_default())
+                .find(|shield| shield.buff_uid == removed.buff.uid.unwrap_or_default());
+            if change.added.is_some()
+                && let Some(shield) = shield
+            {
+                effects.push(Self::shield_delete(shield.target_uid, shield.value));
+            }
+            effects.push(Self::buff_delete(removed));
+            if change.added.is_none()
+                && let Some(shield) = shield
             {
                 effects.push(Self::shield_delete(shield.target_uid, shield.value));
             }
@@ -294,8 +302,10 @@ impl EffectPacket {
     fn buff_reject(change: &BuffRejectResult, config_effect: i32) -> ActEffect {
         let (effect, act_id) = match change.reason {
             BuffRejection::Blocked(_) => (EffectType::Buffreject, 0),
+            BuffRejection::Immunity { act, .. } | BuffRejection::TimedImmunity { act, .. } => {
+                (EffectType::Immunity, act.opcode)
+            }
             BuffRejection::Resisted => (EffectType::Resistances, 0),
-            BuffRejection::TimedImmunity { act, .. } => (EffectType::Immunity, act.opcode),
         };
         ActEffect {
             target_id: Some(change.target_uid),

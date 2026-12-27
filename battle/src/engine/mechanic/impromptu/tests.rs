@@ -453,3 +453,27 @@ fn feature(
         values,
     }
 }
+
+#[test]
+fn action_queue_finalization_still_snapshots_after_emitter_tag_carrier_is_defeated() {
+    crate::test_support::init_config();
+    let emitter_uid = crate::engine::manager::emitter::UID;
+    let mut managers = impromptu_managers(None);
+    managers.hp.lose(10, 100, 0, None);
+    assert_eq!(managers.hp.current(10), 0);
+
+    let ops = finalize_action_queue_rule_ops(&managers, 1, emitter_uid);
+    assert_eq!(ops.len(), 2);
+    assert!(matches!(
+        &ops[0],
+        RuleOp::Command(BattleCommand::Card(CardCommand::ClearEnergy { .. }))
+    ));
+    assert!(matches!(
+        &ops[1],
+        RuleOp::Command(BattleCommand::Gauge(GaugeCommand {
+            key,
+            operation: GaugeOperation::Snapshot,
+            ..
+        })) if *key == inspiration_key(emitter_uid)
+    ));
+}

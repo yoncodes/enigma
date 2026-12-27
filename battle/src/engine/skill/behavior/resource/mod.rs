@@ -151,6 +151,22 @@ impl ConsumeBuffIntoChargeAndRewards {
             rewards,
         })
     }
+
+    fn ordered_rewards(mut self) -> Vec<(i32, i32)> {
+        let len = self.rewards.len();
+        if len <= 1 {
+            return self.rewards;
+        }
+        let mut bucket_count = len.next_power_of_two();
+        while len > bucket_count * 3 / 4 {
+            bucket_count *= 2;
+        }
+        self.rewards.sort_by_key(|&(buff_id, _)| {
+            let hash = buff_id as u32;
+            ((hash ^ (hash >> 16)) as usize) & (bucket_count - 1)
+        });
+        self.rewards
+    }
 }
 
 fn buff_owned_charge_ops(
@@ -507,11 +523,15 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
                         owner_uid: context.target_uid,
                         key: origin.key.into(),
                         threshold: *threshold,
-                        amount: context
-                            .target
-                            .critical_action_count
-                            .max(context.target.action_direct_criticals.count_with_origin())
-                            .max(i32::from(context.target.action_crit_count > 0)),
+                        amount: if context.target.crit_progress_banked {
+                            context.target.critical_action_count
+                        } else {
+                            context
+                                .target
+                                .critical_action_count
+                                .max(context.target.action_direct_criticals.count_with_origin())
+                                .max(i32::from(context.target.action_crit_count > 0))
+                        },
                     },
                 },
             ))])
@@ -520,8 +540,18 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
             let [rate, power_id] = behavior.args.as_slice() else {
                 return None;
             };
-            let delta = (i64::from(context.managers.card.total_resolving_rank()) * i64::from(*rate)
-                / 1000)
+            let total_rank =
+                context
+                    .managers
+                    .card
+                    .total_resolving_rank_with_judged(|uid, skill_id| {
+                        crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                            context.managers,
+                            uid,
+                            skill_id,
+                        )
+                    });
+            let delta = (i64::from(total_rank) * i64::from(*rate) / 1000)
                 .clamp(0, i64::from(i32::MAX)) as i32;
             Some(
                 (delta > 0)
@@ -634,7 +664,7 @@ pub fn rule_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Op
             if parsed.ex_point_delta > 0 {
                 ops.push(ex_point(context.target_uid, parsed.ex_point_delta));
             }
-            ops.extend(parsed.rewards.into_iter().map(|(buff_id, amount)| {
+            ops.extend(parsed.ordered_rewards().into_iter().map(|(buff_id, amount)| {
                 RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                     origin,
                     source_uid: context.source_uid,

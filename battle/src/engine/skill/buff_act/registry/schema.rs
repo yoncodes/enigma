@@ -33,6 +33,7 @@ macro_rules! buff_act_definitions {
             $(, runtime_marker: $marker_position:ident($marker_target:ident $(, $marker_effect_type:expr)?))?
             $(, runtime: $runtime:expr)?
             $(, scoped_runtime: $scoped_runtime:expr)?
+            $(, after_settlement_runtime: $after_settlement_runtime:expr)?
             $(, fallible_scoped_runtime: $fallible_scoped_runtime:expr)?
             $(, transaction: $transaction:expr)?
             $(, replacement_publication: $replacement_publication:ident)?
@@ -100,6 +101,7 @@ macro_rules! buff_act_definitions {
                     },
                     execution: RuntimeExecutionSpec {
                         handler: buff_act_definitions!(@runtime_handler ($($runtime)?) ($($scoped_runtime)?) ($($fallible_scoped_runtime)?)),
+                        after_settlement_handler: buff_act_definitions!(@after_settlement_runtime $($after_settlement_runtime)?),
                         defeating_hit_receipt: buff_act_definitions!(@defeating_hit_receipt $($receipt_event => $defeating_hit_receipt)?),
                         owns_duration: buff_act_definitions!(@owns_duration $($owns_duration)?),
                         non_attack_duration: buff_act_definitions!(@non_attack_duration $($duration_stage => $duration_phase)?),
@@ -238,6 +240,8 @@ macro_rules! buff_act_definitions {
     (@runtime_handler () ($handler:expr) ()) => { RuntimeHandlerSpec::Scoped($handler) };
     (@runtime_handler () () ($handler:expr)) => { RuntimeHandlerSpec::FallibleScoped($handler) };
     (@runtime_handler () () ()) => { RuntimeHandlerSpec::None };
+    (@after_settlement_runtime $handler:expr) => { Some($handler) };
+    (@after_settlement_runtime) => { None };
     (@transaction $handler:expr) => { Some($handler) };
     (@transaction) => { None };
     (@setup_handler $handler:expr) => { Some($handler) };

@@ -106,7 +106,7 @@ pub(crate) fn deal_round_start(
     } else {
         DrainResult::default()
     };
-    let round_start_cards = drain::run_round_start_card_event(
+    let (round_start_cards, settled_card_duration) = drain::run_round_start_card_phase(
         managers,
         pool,
         catalog,
@@ -115,14 +115,9 @@ pub(crate) fn deal_round_start(
         &owner_uids,
     )?;
     let card_energy = run_card_energy_allocation(managers, pool, catalog, determinism, context, 1)?;
-    let card_setup = drain::run_setup_stage(
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-        SetupStage::CardSetup,
-        0,
+    let card_setup = drain::run_card_setup_with_settled_duration(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        settled_card_duration,
     )?;
     let finished = crate::engine::round::outcome::battle_ended_for_battle_id(
         context.battle_id,
@@ -151,6 +146,18 @@ pub(crate) fn deal_round_start(
         append(&mut next_round_begin_steps, round_start_cards);
         append(&mut next_round_begin_steps, card_energy);
         append(&mut next_round_begin_steps, card_setup);
+        append(
+            &mut next_round_begin_steps,
+            drain::run_setup_stage(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                SetupStage::AfterRoundStart,
+                setup_priority::AFTER_ROUND_START_SETTLEMENT,
+            )?,
+        );
     }
     push_cue(
         &mut next_round_begin_steps.frames,
@@ -224,16 +231,52 @@ pub(crate) fn deal_round_start(
     ))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoundEndVictoryKind {
+    None,
+    Survival,
+    RoundEndTarget,
+}
+
 pub fn run_finished_round_transition(
-    managers: &BattleManagers,
+    managers: &mut BattleManagers,
     outcome: BattleOutcome,
     round: i32,
+    round_end_victory: RoundEndVictoryKind,
 ) -> (DrainResult, DrainResult) {
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut fight_steps = DrainResult::default();
-    let advance = policy.finished_round_advance.change_round(outcome, round);
+    let advance = if round_end_victory == RoundEndVictoryKind::Survival {
+        Some(round)
+    } else {
+        policy.finished_round_advance.change_round(outcome, round)
+    };
     if let Some(round) = advance {
         push_cue(&mut fight_steps.frames, RoundCue::ChangeRound { round });
+    }
+    if matches!(
+        round_end_victory,
+        RoundEndVictoryKind::Survival | RoundEndVictoryKind::RoundEndTarget
+    ) {
+        let defeated = managers
+            .entity
+            .ordered_uids()
+            .filter(|uid| {
+                managers.entity.team_type(*uid)
+                    == Some(crate::engine::fight::rules::Side::Defender.team_type())
+                    && managers.entity.roster_lane(*uid)
+                        == Some(crate::engine::manager::entity::RosterLane::Main)
+                    && managers.hp.current(*uid) > 0
+            })
+            .collect::<Vec<_>>();
+        let cues = defeated
+            .into_iter()
+            .filter(|uid| managers.hp.clear_for_survival_victory(*uid))
+            .map(|target_uid| RoundCue::EntityDead { target_uid })
+            .collect::<Vec<_>>();
+        if !cues.is_empty() {
+            push_cues(&mut fight_steps.frames, cues);
+        }
     }
     let mut snapshot = DrainResult::default();
     if policy.emit_victory_layer_halo_sync && outcome == BattleOutcome::Victory {

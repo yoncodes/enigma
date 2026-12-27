@@ -15,6 +15,7 @@ mod death;
 mod defeat_order;
 mod delegated_payment;
 mod heal_attribution;
+mod injury_bank;
 mod payment_critical;
 mod publication;
 mod shared_defeat;
@@ -56,6 +57,16 @@ pub(super) fn drain_command(
         caster_frame,
         independent_parent_group,
     } = operation;
+    if let Some(FrameOwner::BuffAct { owner_uid, key, .. }) = frame_owner
+        && crate::engine::skill::buff_act::registry::kind(key.opcode, key.type_name)
+            == Some(crate::engine::skill::buff_act::registry::BuffActKind::HeatScaleUseSkill)
+        && pool
+            .enemies(owner_uid, false)
+            .iter()
+            .all(|target| managers.hp.current(target.uid) <= 0)
+    {
+        return Ok(());
+    }
     // After-hit observers must execute before the lifecycle operation
     // that closes their boundary, so requeue that closer behind them.
     let releases_after_hit = matches!(
@@ -172,12 +183,23 @@ pub(super) fn drain_command(
     }
     let paying_attack = payment_critical::payer(&command, catalog);
     let direct_attack_batch = defeat_order::is_direct_attack_batch(&command);
+    let paired_cast_local_deactivation = match &command {
+        RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => {
+            Some(batch.deactivate.clone())
+        }
+        _ => None,
+    };
     let delegated_payment = delegated_payment::Payment::from_op(&command);
+    let converted_buff = matches!(
+        command,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConverted(_)))
+    );
     let commit::Committed {
         mut outcome,
         followups,
         claimed_counters,
         entry_halo_fanout,
+        recording,
     } = commit::apply(
         DrainAccess {
             managers: &mut *managers,
@@ -256,12 +278,18 @@ pub(super) fn drain_command(
     state.defeats.hold_redefeat_events(&mut events);
     state.assist_actions.record_grants(&frame_path, &events);
     let team_layer_settlements = managers.buff.settle_team_buff_layers(&events, catalog);
+    bank_ally_crit_progress(managers, pool, catalog, &mut events);
     let mut event_groups = match &outcome {
         RuleOutcome::HpBatch(batch) => grouped_hp_events(
             &events,
             batch
                 .iter()
-                .flat_map(|execution| execution.event_groups())
+                .flat_map(|execution| match recording {
+                    commit::OutcomeRecording::Deferred => execution.event_groups(),
+                    commit::OutcomeRecording::InlineInjuryBank => {
+                        execution.post_injury_bank_event_groups()
+                    }
+                })
                 .collect(),
         ),
         _ => vec![events.clone()],
@@ -319,22 +347,55 @@ pub(super) fn drain_command(
         }));
     }
 
-    if events.iter().any(|event| {
-        matches!(
-            event,
-            BattleEvent::BuffAdded(_) | BattleEvent::BuffChanged(_)
-        )
-    }) && let Some(path) = state.innermost_open_action(&frame_path)
+    if !converted_buff
+        && events.iter().any(|event| {
+            matches!(
+                event,
+                BattleEvent::BuffAdded(_) | BattleEvent::BuffChanged(_)
+            )
+        })
+        && let Some(path) = state.innermost_open_action(&frame_path)
     {
         state
             .status_grants
             .record(path, &events, managers.catalog());
     }
-    let action_scope = active_skill_scope_path(&result.frames, &frame_path);
+    let action_scope = if completes_action {
+        Some(frame_path.clone())
+    } else {
+        active_skill_scope_path(&result.frames, &frame_path)
+    };
     if let Some(path) = action_scope.as_deref() {
         state.record_action_shared_damage(path, &events);
     }
     let is_big_skill = current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id));
+    let active_skill_mode = skill_execution
+        .as_ref()
+        .or_else(|| {
+            queue.iter().find_map(|queued| {
+                (queued.frame_path.as_ref() == Some(&frame_path))
+                    .then_some(queued.skill_execution.as_ref())
+                    .flatten()
+            })
+        })
+        .map(|execution| execution.active_skill_mode());
+    let extra_action_owner = match owner_at_path(&result.frames, &frame_path) {
+        FrameOwner::Skill {
+            source_uid,
+            skill_id,
+            card_index,
+            ..
+        } => active_skill_mode
+            .is_some_and(|mode| {
+                crate::engine::skill::action::performs_extra_action(
+                    *card_index,
+                    mode,
+                    catalog.extra_kind(*skill_id),
+                )
+            })
+            .then_some(*source_uid),
+        _ => None,
+    };
     let attack_hit_sources = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
         reactions::ordered_hit_entities(&events, |hit| hit.source_uid)
             .into_iter()
@@ -348,6 +409,11 @@ pub(super) fn drain_command(
                     .map(|event| (source_uid, event))
             })
             .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let attack_hit_events = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
+        events.clone()
     } else {
         Vec::new()
     };
@@ -391,7 +457,6 @@ pub(super) fn drain_command(
                 ancestor_reactive_skills: &ancestor_reactive_skills,
             },
             ReactionSelection {
-                include_attack_consumption: true,
                 execute_unscoped_after_action: context.current_round > 0,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::BeforePublish,
@@ -436,6 +501,7 @@ pub(super) fn drain_command(
         ancestor_reactive_skills: &ancestor_reactive_skills,
         fanout_output_owner,
         layer_halo_fanout_output_owner,
+        entry_halo_fanout,
     };
     let publication::before::PreparedEvents {
         replacement,
@@ -480,9 +546,10 @@ pub(super) fn drain_command(
     // Once pre-publication work is complete, record the authoritative
     // outcome and any buff fanout beneath their semantic owners.
     let settles_death_immediately = outcome.settles_death_immediately();
-    let settlement_action_scope = action_scope
-        .as_ref()
-        .filter(|path| matches!(trigger, SkillOpTrigger::Active) || state.action_in_progress(path));
+    let settlement_action_scope = action_scope.as_ref().filter(|path| {
+        matches!(trigger, SkillOpTrigger::Active)
+            || (state.action_in_progress(path) && !state.hit_passives_released(path))
+    });
     let active_action_scope = (!settles_death_immediately)
         .then_some(settlement_action_scope)
         .flatten();
@@ -503,11 +570,16 @@ pub(super) fn drain_command(
     let pending_deaths = outcome.take_deaths();
     let mut pending_deaths = direct_defeats.unwrap_or(pending_deaths);
     state.defeats.absorb_redefeats(&mut pending_deaths);
+    let v7_active = matches!(trigger, SkillOpTrigger::Active)
+        && managers.fight_version() == crate::engine::fight::versions::FightVersion::V7;
     let death_groups = active_action_scope.is_some().then(|| {
         pending_deaths
             .iter()
             .map(|&death| {
-                if shared_hit_defeats.contains(&death) {
+                let defender_death = v7_active
+                    && crate::engine::fight::rules::Side::Defender
+                        .is(managers.entity.team_type(death.transition().target_uid));
+                if shared_hit_defeats.contains(&death) || defender_death {
                     DeathEventGroup::SharedHitCards(death)
                 } else {
                     DeathEventGroup::BatchCards(death)
@@ -516,21 +588,84 @@ pub(super) fn drain_command(
             .collect::<Vec<_>>()
     });
     let original_pending_deaths = pending_deaths.clone();
-    publication::record(
-        DrainAccess {
-            managers: &mut *managers,
+    match recording {
+        commit::OutcomeRecording::Deferred => {
+            publication::record(
+                DrainAccess {
+                    managers: &mut *managers,
+                    pool,
+                    catalog,
+                    determinism: &mut *determinism,
+                    result: &mut *result,
+                    state: &mut *state,
+                },
+                publication_scope,
+                &outcome,
+                replacement.as_ref(),
+                &events,
+                fanout,
+            )?;
+        }
+        commit::OutcomeRecording::InlineInjuryBank => {
+            publication::record_owned_changes(result, &frame_path, &trigger, &outcome);
+        }
+    }
+    if !pending_deaths.is_empty()
+        && let Some(group) = frame_group.as_ref()
+        && queue.front().is_some_and(|queued| {
+            matches!(queued.op, RuleOp::BuffFeatureMarker(_))
+                && queued.frame_path.is_some()
+                && queued
+                    .frame_group
+                    .as_ref()
+                    .is_some_and(|next_group| std::rc::Rc::ptr_eq(group, next_group))
+        })
+        && let Some(QueuedOp {
+            op: RuleOp::BuffFeatureMarker(marker),
+            frame_path: Some(marker_path),
+            ..
+        }) = queue.pop_front()
+    {
+        result.outcomes.push(RuleOutcome::BuffFeatureMarker(marker));
+        push_change(
+            &mut result.frames,
+            &marker_path,
+            crate::engine::runtime::change::BattleChange::BuffFeatureMarker(marker),
+        );
+    }
+    if let Some(deactivation) = paired_cast_local_deactivation {
+        let remove = deactivation.remove;
+        let key = remove.origin.key;
+        let deactivate = QueuedOp {
+            op: RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::DeactivateCastLocalDamage(remove),
+            )),
+            trigger: trigger.clone(),
+            skill_execution: None,
+            frame_path: None,
+            parent_path: Some(frame_path.clone()),
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: Some(FrameOwner::BuffAct {
+                owner_uid: deactivation.owner_uid,
+                source_uid: deactivation.source_uid,
+                buff_uid: deactivation.buff_uid,
+                buff_id: deactivation.buff_id,
+                key,
+            }),
+            subscriber: None,
+            caster_frame: None,
+        };
+        drain_nested_queue(
+            managers,
             pool,
             catalog,
-            determinism: &mut *determinism,
-            result: &mut *result,
-            state: &mut *state,
-        },
-        publication_scope,
-        &outcome,
-        replacement.as_ref(),
-        &events,
-        fanout,
-    )?;
+            determinism,
+            VecDeque::from([deactivate]),
+            result,
+            state,
+        )?;
+    }
     let terminal_owner_uids = managers
         .terminal_outcome()
         .and_then(|outcome| outcome.winning_team())
@@ -570,6 +705,7 @@ pub(super) fn drain_command(
                     managers,
                     source_uid,
                     is_big_skill,
+                    extra_action_owner == Some(source_uid),
                 )
             {
                 inline_ops.push_back(reactions::queued_buff_act_feature_op(
@@ -580,6 +716,28 @@ pub(super) fn drain_command(
                 )?);
             }
         }
+        if !inline_ops.is_empty() {
+            drain_nested_queue(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                inline_ops,
+                result,
+                state,
+            )?;
+        }
+    }
+
+    if !attack_hit_events.is_empty() {
+        let inline_ops = reactions::queue_be_attacked_consumption(
+            managers,
+            pool,
+            &attack_hit_events,
+            terminal_owner_uids.as_deref(),
+            is_big_skill,
+            &event_scope,
+        )?;
         if !inline_ops.is_empty() {
             drain_nested_queue(
                 managers,
@@ -610,7 +768,6 @@ pub(super) fn drain_command(
             | RuleOutcome::ActionCostPaid(_)
             | RuleOutcome::PaidSkillStarted(_)
     );
-    let was_hp_batch = matches!(&outcome, RuleOutcome::HpBatch(_));
     result.outcomes.push(outcome);
     if let Some(RuleOutcome::DeathSettlement(death)) = result.outcomes.last() {
         let death = *death;
@@ -646,7 +803,6 @@ pub(super) fn drain_command(
             terminal_owner_uids: terminal_owner_uids.as_deref(),
             death_groups: death_groups.as_deref(),
             was_skill_action_started,
-            was_hp_batch,
         },
     )?;
     let mut after_publish = reactions.after_publish;
@@ -675,6 +831,7 @@ pub(super) fn drain_command(
         after_publish.splice(0..0, released_hit_passives);
     }
     if releases_after_hit_skills {
+        let target_hit_reactions = state.take_target_hit_reactions(action_scope.as_deref());
         let hit_skills = state
             .take_hit_skills(action_scope.as_ref())
             .unwrap_or_default();
@@ -684,6 +841,7 @@ pub(super) fn drain_command(
         let shell = state
             .take_after_hit_shell(action_scope.as_ref())
             .unwrap_or_default();
+        after_publish.extend(target_hit_reactions);
         after_publish.extend(hit_skills);
         after_publish.extend(observers);
         after_publish.extend(shell);
@@ -830,4 +988,73 @@ pub(super) fn drain_command(
     }
 
     Ok(())
+}
+
+fn bank_ally_crit_progress(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    events: &mut [BattleEvent],
+) {
+    use crate::engine::{
+        event::kind::EventKind,
+        skill::{
+            behavior::{classify::BehaviorKind, command_origin},
+            subscriber::active_skills,
+        },
+    };
+    use std::collections::HashSet;
+
+    for event in events {
+        let BattleEvent::AllyAction(action) = event else {
+            continue;
+        };
+        if action.crit_progress_banked {
+            continue;
+        }
+        let amount = action
+            .direct_criticals
+            .count_with_origin()
+            .max(i32::from(action.crit_count > 0));
+        if amount <= 0 {
+            continue;
+        }
+        let Some(source_team) = pool.team_type(action.source_uid) else {
+            continue;
+        };
+        let mut banked = HashSet::new();
+        for (owner_uid, skill_id) in active_skills(pool, managers) {
+            if pool.team_type(owner_uid) != Some(source_team) || managers.hp.current(owner_uid) <= 0
+            {
+                continue;
+            }
+            let Some(effect) = catalog.get(skill_id) else {
+                continue;
+            };
+            for slot in &effect.slots {
+                if slot.behavior.spec.kind != BehaviorKind::AddPowerByCritCount {
+                    continue;
+                }
+                if !slot
+                    .subscriptions()
+                    .iter()
+                    .any(|sub| sub.event == EventKind::AllyAction)
+                {
+                    continue;
+                }
+                let [threshold, _] = slot.behavior.args.as_slice() else {
+                    continue;
+                };
+                let Some(origin) = command_origin(&slot.behavior) else {
+                    continue;
+                };
+                if banked.insert((owner_uid, origin.key, *threshold)) {
+                    managers.bank_rule_progress(owner_uid, 0, origin.key, *threshold, amount);
+                }
+            }
+        }
+        if !banked.is_empty() {
+            action.crit_progress_banked = true;
+        }
+    }
 }

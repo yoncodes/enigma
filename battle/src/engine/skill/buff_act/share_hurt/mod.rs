@@ -113,9 +113,6 @@ fn plan_parts(
         .into_iter()
         .filter(|uid| *uid != target.target_uid)
         .collect::<Vec<_>>();
-    if allies.is_empty() {
-        return None;
-    }
     let share = target.amount / (allies.len() as i32 + 1);
     let origin = feature_command_origin(&feature)?;
     // Skill hits share with zero effect and skill ids; skill-effect damage keeps its own.

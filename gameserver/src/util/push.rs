@@ -234,7 +234,9 @@ async fn send_reward_pushes(
 ) -> Result<(), AppError> {
     let item_changed = !rewards.item_ids.is_empty()
         || !rewards.power_item_ids.is_empty()
-        || !rewards.insight_item_ids.is_empty();
+        || !rewards.insight_item_ids.is_empty()
+        || !rewards.expire_item_ids.is_empty()
+        || !rewards.talent_item_ids.is_empty();
     send_room_reward_pushes(ctx, &rewards).await?;
     match flow {
         RewardFlow::Claim | RewardFlow::Rouge2Store => {
@@ -246,12 +248,14 @@ async fn send_reward_pushes(
             send_currency_change_push(ctx, player_id, rewards.currency_ids).await?;
         }
         RewardFlow::ItemFirst => {
-            send_item_change_push(
+            send_item_change_push_all(
                 ctx,
                 player_id,
                 rewards.item_ids.clone(),
                 rewards.power_item_ids.clone(),
                 rewards.insight_item_ids.clone(),
+                rewards.expire_item_ids.clone(),
+                rewards.talent_item_ids.clone(),
             )
             .await?;
             if item_changed {
@@ -262,12 +266,14 @@ async fn send_reward_pushes(
         }
     }
     if !matches!(flow, RewardFlow::ItemFirst) {
-        send_item_change_push(
+        send_item_change_push_all(
             ctx,
             player_id,
             rewards.item_ids,
             rewards.power_item_ids,
             rewards.insight_item_ids,
+            rewards.expire_item_ids,
+            rewards.talent_item_ids,
         )
         .await?;
         if item_changed {
@@ -591,12 +597,45 @@ pub async fn send_item_change_push(
     power_item_ids: Vec<i32>,
     insight_item_ids: Vec<i32>,
 ) -> Result<(), AppError> {
-    if item_ids.is_empty() && power_item_ids.is_empty() && insight_item_ids.is_empty() {
+    send_item_change_push_all(
+        ctx,
+        player_id,
+        item_ids,
+        power_item_ids,
+        insight_item_ids,
+        Vec::new(),
+        Vec::new(),
+    )
+    .await
+}
+
+pub async fn send_item_change_push_all(
+    ctx: &mut ConnectionContext,
+    player_id: i64,
+    item_ids: Vec<u32>,
+    power_item_ids: Vec<i32>,
+    insight_item_ids: Vec<i32>,
+    expire_item_ids: Vec<i32>,
+    talent_item_ids: Vec<i32>,
+) -> Result<(), AppError> {
+    if item_ids.is_empty()
+        && power_item_ids.is_empty()
+        && insight_item_ids.is_empty()
+        && expire_item_ids.is_empty()
+        && talent_item_ids.is_empty()
+    {
         return Ok(());
     }
 
     let changed = crate::logic::inventory::InventoryManager::new(player_id)
-        .item_snapshots(ctx.state.db, item_ids, power_item_ids, insight_item_ids)
+        .item_snapshots_all(
+            ctx.state.db,
+            item_ids,
+            power_item_ids,
+            insight_item_ids,
+            expire_item_ids,
+            talent_item_ids,
+        )
         .await?;
 
     ctx.notify(
@@ -605,8 +644,8 @@ pub async fn send_item_change_push(
             items: changed.items,
             power_items: changed.power_items,
             insight_items: changed.insight_items,
-            expire_items: Vec::new(),
-            talent_items: Vec::new(),
+            expire_items: changed.expire_items,
+            talent_items: changed.talent_items,
         },
     )
     .await

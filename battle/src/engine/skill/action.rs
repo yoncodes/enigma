@@ -54,6 +54,7 @@ pub enum SkillExecutionMode {
     DirectBig,
     Device,
     DeviceCard,
+    Cloth,
 }
 
 impl SkillExecutionMode {
@@ -197,6 +198,7 @@ pub struct ActionEvent {
     pub kill_count: i32,
     pub crit_count: i32,
     pub(crate) direct_criticals: DirectCriticals,
+    pub(crate) crit_progress_banked: bool,
     pub(crate) status_applications:
         Option<Arc<Vec<super::buff_act::probability_status_grant::Application>>>,
     pub teammate_injury_count: i32,
@@ -227,6 +229,7 @@ impl ActionEvent {
         context.action_kill_count = self.kill_count;
         context.action_crit_count = self.crit_count;
         context.action_direct_criticals = self.direct_criticals;
+        context.crit_progress_banked = self.crit_progress_banked;
         context.active_skill_assassinate = self.assassinate;
         context.teammate_injury_count = self.teammate_injury_count;
         context.teammate_injury_count_not_reset = self.teammate_injury_count_not_reset;
@@ -290,6 +293,7 @@ pub struct SkillInvocation {
     pub start: SkillStart,
     /// Exact rule whose progress resumes when this cast starts.
     pub release_progress: Option<super::rule::ConfiguredRuleKey>,
+    pub(crate) refund_rule_progress: Option<RuleProgressRefund>,
     /// Hand settlement owned by this generated action's start.
     pub action_hand_settlement: Option<CommandOrigin>,
     pub card_enchants: Vec<i32>,
@@ -343,6 +347,14 @@ pub(crate) struct BuffActRoundCap {
     pub limit: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RuleProgressRefund {
+    pub owner_uid: i64,
+    pub instance_uid: i64,
+    pub key: DefinitionKey,
+    pub threshold: i32,
+}
+
 impl From<SkillRequest> for SkillInvocation {
     fn from(plan: SkillRequest) -> Self {
         Self {
@@ -371,6 +383,7 @@ impl From<SkillRequest> for SkillInvocation {
             converted_incantation: false,
             start: SkillStart::Immediate,
             release_progress: None,
+            refund_rule_progress: None,
             action_hand_settlement: None,
             card_enchants: Vec::new(),
             recorded_skill: None,
@@ -391,6 +404,17 @@ pub enum SkillRateAmount {
         factor: i32,
         count: i32,
     },
+    GaugeScaled {
+        key: crate::engine::manager::gauge::GaugeKey,
+        limit: i32,
+        rate: i32,
+        divisor: i32,
+    },
+    SelfBuffTypeAmount {
+        owner_uid: i64,
+        buff_type: i32,
+        rate: i32,
+    },
 }
 
 impl SkillRateAmount {
@@ -408,11 +432,39 @@ impl SkillRateAmount {
         }
     }
 
+    pub const fn gauge_scaled(
+        key: crate::engine::manager::gauge::GaugeKey,
+        limit: i32,
+        rate: i32,
+        divisor: i32,
+    ) -> Self {
+        Self::GaugeScaled {
+            key,
+            limit,
+            rate,
+            divisor,
+        }
+    }
+
+    pub const fn self_buff_type_amount(owner_uid: i64, buff_type: i32, rate: i32) -> Self {
+        Self::SelfBuffTypeAmount {
+            owner_uid,
+            buff_type,
+            rate,
+        }
+    }
+
     pub const fn fixed_value(self) -> Option<i32> {
         match self {
             Self::Fixed(value) => Some(value),
-            Self::GaugeCurrent { .. } => None,
+            Self::GaugeCurrent { .. }
+            | Self::GaugeScaled { .. }
+            | Self::SelfBuffTypeAmount { .. } => None,
         }
+    }
+
+    pub(crate) const fn freezes_before_post_immediate_buffs(self) -> bool {
+        matches!(self, Self::GaugeCurrent { .. })
     }
 
     pub fn resolve(self, gauges: &crate::engine::manager::gauge::GaugeManager) -> i32 {
@@ -435,7 +487,37 @@ impl SkillRateAmount {
                     .try_into()
                     .unwrap_or(i32::MAX)
             }
-            Self::GaugeCurrent { .. } => 0,
+            Self::GaugeScaled {
+                key,
+                limit,
+                rate,
+                divisor,
+            } if divisor > 0 && rate > 0 && limit > 0 => {
+                let current = i64::from(
+                    gauges
+                        .get(key)
+                        .map(|state| state.current)
+                        .unwrap_or_default()
+                        .clamp(0, limit),
+                );
+                (current * i64::from(rate) * 1000 / i64::from(divisor))
+                    .try_into()
+                    .unwrap_or(i32::MAX)
+            }
+            Self::GaugeCurrent { .. }
+            | Self::GaugeScaled { .. }
+            | Self::SelfBuffTypeAmount { .. } => 0,
+        }
+    }
+
+    pub fn resolve_for_damage(self, managers: &crate::engine::manager::BattleManagers) -> i32 {
+        match self {
+            Self::SelfBuffTypeAmount {
+                owner_uid,
+                buff_type,
+                rate,
+            } => rate.saturating_mul(managers.buff.buff_type_amount(owner_uid, buff_type)),
+            other => other.resolve(&managers.gauge),
         }
     }
 }
@@ -483,6 +565,7 @@ impl SkillRateModifier {
 pub struct AdditionalDamageModifier {
     pub origin: CommandOrigin,
     pub buff_id: i32,
+    pub bound_buff: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -512,7 +595,9 @@ pub struct SkillModifiers {
     pub force_career_restraint: bool,
     pub additional_damage: Vec<AdditionalDamageModifier>,
     pub post_immediate_target_buffs: Vec<PostImmediateTargetBuffModifier>,
+    pub target_attack_attributes: std::collections::HashMap<i64, Vec<(AttrId, i32)>>,
     pub consume_team_injury_count_round: Option<DefinitionKey>,
+    pub applied_action_start_missing_hp: Vec<(i32, [i32; 4])>,
 }
 
 impl SkillModifiers {
@@ -520,6 +605,14 @@ impl SkillModifiers {
         let mut attributes = self.attack_attributes.clone();
         if self.caster_penetration != 0 {
             attributes.push((AttrId::Penetration, self.caster_penetration));
+        }
+        attributes
+    }
+
+    pub(crate) fn origin_attack_attributes(&self, target_uid: i64) -> Vec<(AttrId, i32)> {
+        let mut attributes = self.attack_attributes.clone();
+        if let Some(target_attributes) = self.target_attack_attributes.get(&target_uid) {
+            attributes.extend_from_slice(target_attributes);
         }
         attributes
     }
@@ -566,9 +659,20 @@ impl SkillModifiers {
         self.additional_damage.append(&mut other.additional_damage);
         self.post_immediate_target_buffs
             .append(&mut other.post_immediate_target_buffs);
+        for (target_uid, mut attributes) in other.target_attack_attributes {
+            self.target_attack_attributes
+                .entry(target_uid)
+                .or_default()
+                .append(&mut attributes);
+        }
         self.consume_team_injury_count_round = self
             .consume_team_injury_count_round
             .or(other.consume_team_injury_count_round);
+        for slot in other.applied_action_start_missing_hp {
+            if !self.applied_action_start_missing_hp.contains(&slot) {
+                self.applied_action_start_missing_hp.push(slot);
+            }
+        }
     }
 
     pub(crate) fn freeze_rate_amounts(
@@ -576,7 +680,9 @@ impl SkillModifiers {
         gauges: &crate::engine::manager::gauge::GaugeManager,
     ) {
         for modifier in &mut self.rates {
-            modifier.amount = SkillRateAmount::Fixed(modifier.amount.resolve(gauges));
+            if modifier.amount.freezes_before_post_immediate_buffs() {
+                modifier.amount = SkillRateAmount::Fixed(modifier.amount.resolve(gauges));
+            }
         }
     }
 }

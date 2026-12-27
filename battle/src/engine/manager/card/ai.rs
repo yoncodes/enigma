@@ -16,6 +16,7 @@ use crate::engine::{
 
 use super::pool::{active_enemy_entities, active_player_uids, card_for};
 
+#[cfg(test)]
 pub fn generate_ai_deck<R: Rng + ?Sized>(
     fight: &Fight,
     ex_point: &ExPointManager,
@@ -23,7 +24,24 @@ pub fn generate_ai_deck<R: Rng + ?Sized>(
     extra_actions: i32,
     rng: &mut R,
 ) -> Vec<CardInfo> {
-    let target_count = generated_ai_action_count(fight, ex_point, eureka, extra_actions);
+    generate_ai_deck_with_enemy_floor(fight, ex_point, eureka, extra_actions, 0, rng)
+}
+
+pub(crate) fn generate_ai_deck_with_enemy_floor<R: Rng + ?Sized>(
+    fight: &Fight,
+    ex_point: &ExPointManager,
+    eureka: &EurekaManager,
+    extra_actions: i32,
+    enemy_count_floor: usize,
+    rng: &mut R,
+) -> Vec<CardInfo> {
+    let target_count = generated_ai_action_count_with_enemy_floor(
+        fight,
+        ex_point,
+        eureka,
+        extra_actions,
+        enemy_count_floor,
+    );
     if target_count == 0 {
         return Vec::new();
     }
@@ -94,17 +112,31 @@ pub fn generate_ai_deck<R: Rng + ?Sized>(
     cards
 }
 
+#[cfg(test)]
 pub(crate) fn generated_ai_action_count(
     fight: &Fight,
     ex_point: &ExPointManager,
     eureka: &EurekaManager,
     extra_actions: i32,
 ) -> usize {
+    generated_ai_action_count_with_enemy_floor(fight, ex_point, eureka, extra_actions, 0)
+}
+
+pub(crate) fn generated_ai_action_count_with_enemy_floor(
+    fight: &Fight,
+    ex_point: &ExPointManager,
+    eureka: &EurekaManager,
+    extra_actions: i32,
+    enemy_count_floor: usize,
+) -> usize {
     if active_player_uids(fight).is_empty() {
         return 0;
     }
     let enemies = active_enemy_entities(fight);
-    let enemy_count = enemies.len();
+    if enemies.is_empty() {
+        return 0;
+    }
+    let enemy_count = enemies.len().max(enemy_count_floor);
     let ready_ult_count = enemies
         .iter()
         .filter(|entity| ready_ultimate(entity, ex_point, eureka).is_some())
@@ -263,6 +295,137 @@ fn resolve_targets_inner<R: Rng + ?Sized>(
         card.target_uid = Some(target_uid);
     }
     Ok(())
+}
+
+pub(crate) fn living_enemy_normal_cards(
+    fight: &Fight,
+    hp: &crate::engine::manager::hp::HpManager,
+) -> Vec<CardInfo> {
+    let mut cards = Vec::new();
+    for entity in fight
+        .defender
+        .iter()
+        .flat_map(|team| &team.entitys)
+        .filter(|entity| entity.uid.is_some_and(|uid| hp.current(uid) > 0))
+    {
+        for skill_id in normal_skills(entity) {
+            if let Some(card) = card_for(entity, Some(skill_id)) {
+                cards.push(card);
+            }
+        }
+    }
+    cards
+}
+
+pub(crate) fn deal_opening_ai_hand(
+    fight: &Fight,
+    managers: &BattleManagers,
+    required_queue: &[CardInfo],
+    determinism: &mut RoundDeterminism,
+) -> Vec<CardInfo> {
+    let candidates = living_enemy_normal_cards(fight, &managers.hp);
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let target_size = super::DEFENDER_HAND_SIZE;
+    let rank_up = managers.card.rank_up_map();
+    if let Some(seeded) = determinism.take_opening_ai_hand()
+        && let Some(validated) =
+            validate_seeded_ai_hand(&seeded, &candidates, required_queue, target_size, rank_up)
+    {
+        return validated;
+    }
+    let mut hand = Vec::with_capacity(target_size);
+    for card in required_queue {
+        let Some(candidate) = candidates
+            .iter()
+            .find(|candidate| candidate.uid == card.uid && candidate.skill_id == card.skill_id)
+        else {
+            continue;
+        };
+        if hand.last().is_some_and(|prev: &CardInfo| {
+            prev.uid == candidate.uid
+                && prev.skill_id == candidate.skill_id
+                && can_merge(candidate, rank_up)
+        }) && let Some(separator) = candidates
+            .iter()
+            .find(|other| other.uid != candidate.uid || other.skill_id != candidate.skill_id)
+            && hand.len() + 1 < target_size
+        {
+            hand.push(separator.clone());
+        }
+        if hand.len() < target_size {
+            hand.push(candidate.clone());
+        }
+    }
+    while hand.len() < target_size {
+        let non_merging: Vec<CardInfo> = candidates
+            .iter()
+            .filter(|candidate| {
+                !hand.last().is_some_and(|prev| {
+                    prev.uid == candidate.uid
+                        && prev.skill_id == candidate.skill_id
+                        && can_merge(candidate, rank_up)
+                })
+            })
+            .cloned()
+            .collect();
+        let draw_pool = if non_merging.is_empty() {
+            &candidates
+        } else {
+            &non_merging
+        };
+        let Some(card) = determinism.draw_random_ai_card(draw_pool) else {
+            break;
+        };
+        hand.push(card);
+    }
+    hand
+}
+
+fn validate_seeded_ai_hand(
+    seeded: &[CardInfo],
+    candidates: &[CardInfo],
+    required_queue: &[CardInfo],
+    target_size: usize,
+    rank_up: &std::collections::HashMap<(i64, i32), i32>,
+) -> Option<Vec<CardInfo>> {
+    if seeded.len() != target_size {
+        return None;
+    }
+    let validated = seeded
+        .iter()
+        .map(|card| {
+            candidates
+                .iter()
+                .find(|candidate| candidate.uid == card.uid && candidate.skill_id == card.skill_id)
+                .cloned()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let mut deck = super::CardDeck::new(validated.clone());
+    deck.compose_adjacent(rank_up);
+    let mut remaining = deck.hand().to_vec();
+    for required in required_queue {
+        let is_normal = candidates.iter().any(|candidate| {
+            candidate.uid == required.uid && candidate.skill_id == required.skill_id
+        }) || rank_up.iter().any(|(&(uid, _), &upgraded)| {
+            Some(uid) == required.uid && Some(upgraded) == required.skill_id
+        });
+        if !is_normal {
+            continue;
+        }
+        let pos = remaining
+            .iter()
+            .position(|card| card.uid == required.uid && card.skill_id == required.skill_id)?;
+        remaining.remove(pos);
+    }
+    Some(validated)
+}
+
+fn can_merge(card: &CardInfo, rank_up: &std::collections::HashMap<(i64, i32), i32>) -> bool {
+    card.uid
+        .zip(card.skill_id)
+        .is_some_and(|key| rank_up.contains_key(&key))
 }
 
 fn random_player_target<R: Rng + ?Sized>(target_uids: &[i64], rng: &mut R) -> Option<i64> {

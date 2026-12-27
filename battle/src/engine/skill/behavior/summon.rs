@@ -25,6 +25,7 @@ pub fn rule_op(source_uid: i64, target_uid: i64, behavior: &ParsedBehavior) -> O
             delta: behavior.arg(1)?,
         },
         BehaviorKind::RemoveSummoned => SummonOperation::Remove {
+            level: behavior.arg(1)?,
             count: behavior.arg(2)?,
         },
         _ => return None,
@@ -150,7 +151,9 @@ impl BehaviorHandler for Handler {
         }
         let summon = rule_op(context.source_uid, context.target_uid, behavior)?;
         let mut ops = vec![summon];
-        if behavior.spec.kind == BehaviorKind::AddSummoned {
+        if behavior.spec.kind == BehaviorKind::AddSummoned
+            && !context.managers.buff.uses_shared_uid_lane()
+        {
             let count = summoned_lane(behavior.arg(0)?);
             if count > 0 {
                 ops.push(RuleOp::Command(BattleCommand::Buff(

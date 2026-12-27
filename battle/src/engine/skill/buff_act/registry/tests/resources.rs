@@ -32,6 +32,13 @@ fn moxie_reduction_immunity_keeps_its_exact_static_identity() {
     assert_eq!(definition.kind, BuffActKind::MoxieReductionImmunity);
     assert!(definition.state.consumer);
     assert!(has_destination(509, "ImmunityExpointChange", &[]));
+    assert_eq!(
+        definition
+            .wire
+            .unwrap()
+            .markers(crate::engine::skill::buff_act::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Immunityexpointchange as i32]
+    );
     assert!(find(509, "ExPointCantAdd").is_none());
 }
 

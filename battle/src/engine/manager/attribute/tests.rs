@@ -92,3 +92,41 @@ fn emitter_inherits_the_team_average_combat_attributes() {
         1500
     );
 }
+
+#[test]
+fn assist_boss_seeds_crit_rate_and_crit_dmg_from_team_average_level() {
+    crate::test_support::init_config();
+    let hero = |uid, level| sonettobuf::FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(3108),
+        entity_type: Some(1),
+        level: Some(level),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![hero(10, 180), hero(11, 180)],
+            assist_boss: Some(sonettobuf::FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(3),
+                entity_type: Some(5),
+                level: Some(10),
+                current_hp: Some(999_999),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = AttributeManager::default();
+    manager.seed(&fight);
+
+    assert_eq!(manager.get(-1, AttrId::CriticalRate), 289);
+    assert_eq!(manager.get(-1, AttrId::CriticalDmg), 1300);
+
+    let pool = TargetPool::from_fight(&fight);
+    let boss = pool.entity(-1).expect("assist boss registered in pool");
+    assert_eq!(boss.crit_rate, 289);
+    assert_eq!(boss.crit_dmg, 1300);
+}

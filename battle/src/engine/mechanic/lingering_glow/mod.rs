@@ -9,9 +9,8 @@ use crate::engine::{
     manager::{
         buff::{
             ActiveBuffFeature, BuffActInfoMarkerResult, BuffCommand, BuffConsume, BuffGrantChild,
-            BuffManager, BuffSelector, BuffSetState, DepletedBuff,
+            BuffSelector, BuffSetState, DepletedBuff,
         },
-        emanation::EmanationManager,
         gauge::{GaugeCommand, GaugeKey, GaugeKind, GaugeManager, GaugeOperation, GaugeOwner},
     },
     mechanic::{
@@ -168,7 +167,7 @@ fn attribute_snapshot_rule_ops_for_team(
     };
     let buff_id = attribute_buff.buff_id;
     let act_id = attribute_buff.origin.key.opcode;
-    if state.current <= 0 {
+    if state.current < 0 {
         return Vec::new();
     }
     let buff_origin = attribute_buff.origin;
@@ -213,64 +212,66 @@ fn attribute_snapshot_rule_ops_for_team(
         .raw_value(gauge_key)
         .unwrap_or_else(|| state.current.saturating_mul(1000));
     let depleted_raw = raw_current - raw_current / 2;
-    outputs.push(RuleOp::Command(BattleCommand::Gauge(
-        GaugeCommand::new(
-            origin,
-            gauge_key,
-            GaugeOperation::ChangeValue { delta: -depleted },
-        )
-        .attributed_to(0, GaugeKind::LingeringGlow.shared_pool_config_effect())
-        .with_raw_delta(-depleted_raw),
-    )));
-    for counter in heat_scale::decr_counter_infos(depleted_raw, features, team) {
-        let Some(counter_origin) = managers
-            .catalog()
-            .buff_act_origin(counter.act_id, BuffActKind::HeatScaleDecrCounter)
-        else {
-            continue;
-        };
-        let mut act_info = managers
-            .buff
-            .snapshot(counter.owner_uid, counter.buff_uid)
-            .map(|buff| buff.act_info)
-            .unwrap_or_default();
-        let previous = act_info
-            .iter()
-            .find(|info| info.act_id == Some(counter.act_id))
-            .and_then(|info| info.param.first())
-            .copied()
-            .unwrap_or_default();
-        let counter_value = previous.saturating_add(counter.value);
-        if let Some(info) = act_info
-            .iter_mut()
-            .find(|info| info.act_id == Some(counter.act_id))
-        {
-            info.param = vec![counter_value];
-        } else {
-            act_info.push(BuffActInfo {
-                act_id: Some(counter.act_id),
-                param: vec![counter_value],
-                str_param: Some(String::new()),
-            });
-        }
-        outputs.push(RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::SetInternalState(BuffSetState {
-                origin: counter_origin,
+    if depleted > 0 {
+        outputs.push(RuleOp::Command(BattleCommand::Gauge(
+            GaugeCommand::new(
+                origin,
+                gauge_key,
+                GaugeOperation::ChangeValue { delta: -depleted },
+            )
+            .attributed_to(0, GaugeKind::LingeringGlow.shared_pool_config_effect())
+            .with_raw_delta(-depleted_raw),
+        )));
+        for counter in heat_scale::decr_counter_infos(depleted_raw, features, team) {
+            let Some(counter_origin) = managers
+                .catalog()
+                .buff_act_origin(counter.act_id, BuffActKind::HeatScaleDecrCounter)
+            else {
+                continue;
+            };
+            let mut act_info = managers
+                .buff
+                .snapshot(counter.owner_uid, counter.buff_uid)
+                .map(|buff| buff.act_info)
+                .unwrap_or_default();
+            let previous = act_info
+                .iter()
+                .find(|info| info.act_id == Some(counter.act_id))
+                .and_then(|info| info.param.first())
+                .copied()
+                .unwrap_or_default();
+            let counter_value = previous.saturating_add(counter.value);
+            if let Some(info) = act_info
+                .iter_mut()
+                .find(|info| info.act_id == Some(counter.act_id))
+            {
+                info.param = vec![counter_value];
+            } else {
+                act_info.push(BuffActInfo {
+                    act_id: Some(counter.act_id),
+                    param: vec![counter_value],
+                    str_param: Some(String::new()),
+                });
+            }
+            outputs.push(RuleOp::Command(BattleCommand::Buff(
+                BuffCommand::SetInternalState(BuffSetState {
+                    origin: counter_origin,
+                    target_uid: counter.owner_uid,
+                    buff_uid: counter.buff_uid,
+                    ex_info: None,
+                    params: None,
+                    act_info: Some(act_info),
+                }),
+            )));
+            outputs.push(RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
                 target_uid: counter.owner_uid,
                 buff_uid: counter.buff_uid,
-                ex_info: None,
-                params: None,
-                act_info: Some(act_info),
-            }),
-        )));
-        outputs.push(RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
-            target_uid: counter.owner_uid,
-            buff_uid: counter.buff_uid,
-            act_id: counter.act_id,
-            params: vec![counter_value],
-            str_param: Some(String::new()),
-            team_type: 0,
-        }));
+                act_id: counter.act_id,
+                params: vec![counter_value],
+                str_param: Some(String::new()),
+                team_type: 0,
+            }));
+        }
     }
     outputs
 }
@@ -362,9 +363,8 @@ pub fn visible_counter_info(
 }
 
 pub fn ready_cast_rule_ops(
-    gauges: &GaugeManager,
-    buffs: &BuffManager,
-    emanation: &EmanationManager,
+    managers: &crate::engine::manager::BattleManagers,
+    pool: &crate::engine::skill::target::TargetPool,
     catalog: &SkillEffectCatalog,
     subscriber: &BuffActSubscriber,
 ) -> Option<LingeringGlowCast> {
@@ -378,7 +378,7 @@ pub fn ready_cast_rule_ops(
     }
     let origin = buff_act::command_origin(subscriber)?;
     let gauge_key = key(subscriber.team_type);
-    let current_raw = gauges.accumulated_raw_value(
+    let current_raw = managers.gauge.accumulated_raw_value(
         gauge_key,
         subscriber.buff_uid,
         subscriber.key.definition.opcode,
@@ -386,12 +386,16 @@ pub fn ready_cast_rule_ops(
     let current = current_raw / 1000;
     let selected = ready_cast_selection(
         &subscriber.raw,
-        emanation.count(
+        managers.emanation.count(
             subscriber.owner_uid,
             crate::engine::manager::emanation::EmanationKind::Green,
         ),
         current,
-        |buff_id| buffs.has_buff_id_or_type(subscriber.owner_uid, buff_id),
+        |buff_id| {
+            managers
+                .buff
+                .has_buff_id_or_type(subscriber.owner_uid, buff_id)
+        },
     )?;
     let after = current - selected.threshold;
     let cast = HeatScaleCast {
@@ -440,6 +444,29 @@ pub fn ready_cast_rule_ops(
         skill_id: selected.skill_id,
     }
     .into();
+    if let Some(target_buff_id) = selected.target_buff_id {
+        let mut best_target = None;
+        let mut best_key: Option<(i32, bool, std::cmp::Reverse<i32>)> = None;
+        for enemy in pool.field_enemies(subscriber.owner_uid) {
+            let current_hp = managers.hp.current(enemy.uid);
+            if current_hp <= 0 {
+                continue;
+            }
+            let layers = managers.buff.id_or_type_layer(enemy.uid, target_buff_id);
+            let key = (
+                layers,
+                pool.is_boss_model(enemy.model_id),
+                std::cmp::Reverse(current_hp),
+            );
+            if best_key.is_none_or(|best| key > best) {
+                best_key = Some(key);
+                best_target = Some(enemy.uid);
+            }
+        }
+        if let Some(target_uid) = best_target {
+            invocation.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+        }
+    }
     invocation.mode = SkillExecutionMode::Active;
     invocation.extra_skill_kind = skill_kind_from_is_extra(catalog.extra_kind(selected.skill_id));
     outputs.push(RuleOp::Skill(invocation));

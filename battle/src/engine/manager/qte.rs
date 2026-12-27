@@ -194,6 +194,14 @@ impl QteManager {
         })
     }
 
+    pub fn is_full(&self, team_type: i32) -> bool {
+        self.teams.get(&team_type).is_some_and(|state| {
+            state.status == 0
+                && state.active_pips.len() >= state.max.max(0) as usize
+                && state.active_pips.len() >= state.threshold.max(0) as usize
+        })
+    }
+
     pub fn has_pips(&self, team_type: i32, energy_type: i32, count: usize) -> bool {
         self.teams.get(&team_type).is_some_and(|state| {
             state

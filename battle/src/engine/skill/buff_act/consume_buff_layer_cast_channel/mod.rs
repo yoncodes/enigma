@@ -109,14 +109,35 @@ pub fn rule_ops(
         invocation.extra_skill_kind = skill_kind_from_is_extra(catalog.extra_kind(skill_id));
         ops.push(RuleOp::Skill(invocation));
     }
-    ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
-        BuffRemove {
+    ops.push(RuleOp::Command(BattleCommand::Buff(
+        BuffCommand::RemoveAfterTrigger(BuffRemove {
             origin,
             target_uid: subscriber.owner_uid,
             selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-        },
-    ))));
+        }),
+    )));
     Some(ops)
+}
+
+pub fn scoped_rule_ops(
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<super::BuffActRuleOp>> {
+    rule_ops(managers, catalog, subscriber, event).map(|ops| {
+        let last = ops.len().saturating_sub(1);
+        ops.into_iter()
+            .enumerate()
+            .map(|(index, op)| {
+                if index == last {
+                    super::BuffActRuleOp::separate_subscriber_from_owner(op)
+                } else {
+                    super::BuffActRuleOp::subscriber_from_owner(op)
+                }
+            })
+            .collect()
+    })
 }
 
 struct Spec<'a> {

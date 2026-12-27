@@ -29,6 +29,7 @@ pub(super) enum TargetRule {
     AlliesWithBattleTag,
     AlliesWithMonsterLabel(i32),
     AlliesWithCareer(i32),
+    AttackTargets,
     Runtime,
     SynchronizationTarget,
     SingleOrRandomEnemy,
@@ -61,7 +62,10 @@ pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
 }
 
 pub(crate) fn is_random_ally_by_rng(target_code: i32) -> bool {
-    matches!(target_rule(target_code), Some(TargetRule::RandomAllyByRng))
+    matches!(
+        target_rule(target_code),
+        Some(TargetRule::RandomAllyByRng | TargetRule::RandomOtherAllyByRng)
+    )
 }
 
 pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {
@@ -120,6 +124,7 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::HighestExPointAlly
         | TargetRule::AllyPosition(_)
         | TargetRule::AdjacentAlly(_)
+        | TargetRule::AttackTargets
         | TargetRule::Runtime
         | TargetRule::SynchronizationTarget
         | TargetRule::PriorityBossEnemy
@@ -156,6 +161,14 @@ pub(crate) fn uses_rng(target_code: i32) -> bool {
 
 pub fn is_mapped_target_code(code: i32) -> bool {
     target_rule(code).is_some()
+}
+
+pub(crate) fn uses_active_attack_targets(code: i32) -> bool {
+    target_rule(code) == Some(TargetRule::AttackTargets)
+}
+
+pub(crate) fn targets_event_source(code: i32) -> bool {
+    target_rule(code) == Some(TargetRule::EventSource)
 }
 
 pub fn is_supported_target(request: &TargetRequest) -> bool {
@@ -233,10 +246,23 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::Emitter
         | TargetRule::EventSource
         | TargetRule::AllActiveEntities
+        | TargetRule::AttackTargets
         | TargetRule::Runtime
         | TargetRule::SelectedTarget
         | TargetRule::SynchronizationTarget => None,
     }
+}
+
+pub fn uses_explicit_target(code: i32) -> bool {
+    matches!(
+        target_rule(code),
+        Some(
+            TargetRule::Logic
+                | TargetRule::SingleOrRandomEnemy
+                | TargetRule::SelectedTarget
+                | TargetRule::Runtime
+        )
+    )
 }
 
 pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
@@ -299,10 +325,12 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         1008 => TargetRule::AlliesWithMonsterLabel(8),
         1009 => TargetRule::AlliesWithMonsterLabel(9),
         1010 => TargetRule::AlliesWithMonsterLabel(10),
+        1042 => TargetRule::AlliesWithMonsterLabel(42),
         3101..=3106 => TargetRule::AlliesWithCareer(code - 3100),
         SELECTED_TARGET_CODE => TargetRule::SelectedTarget,
         203 => TargetRule::EventSource,
-        204 | 205 | ACTION_TARGET_CODE | 303 => TargetRule::Runtime,
+        204 => TargetRule::AttackTargets,
+        205 | ACTION_TARGET_CODE | 303 => TargetRule::Runtime,
         7 => TargetRule::SynchronizationTarget,
         201 => TargetRule::SingleOrRandomEnemy,
         206 => TargetRule::RandomEnemyByRng,

@@ -260,15 +260,33 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
     };
 
     for (attack_attributes, expected) in [
-        (vec![(AttrId::PlaymodeDmgIncrease, -150)], 765),
-        (vec![(AttrId::PlaymodeDmgImmunity, 150)], 765),
+        (vec![(AttrId::PlaymodeDmgIncrease, -150)], Some(765)),
+        (vec![(AttrId::PlaymodeDmgImmunity, 150)], Some(765)),
         (
             vec![
                 (AttrId::FinalDmgBonus, 330),
                 (AttrId::PlaymodeDmgImmunity, 200),
             ],
-            957,
+            Some(957),
         ),
+        (vec![(AttrId::PlaymodeDmgImmunity, 900)], Some(90)),
+        (
+            vec![
+                (AttrId::FinalDmgBonus, 500),
+                (AttrId::PlaymodeDmgImmunity, 900),
+            ],
+            Some(135),
+        ),
+        // 300-permille floor applies before PlaymodeDmgImmunity: max(1000 - 800, 300) = 300 -> 30.
+        (
+            vec![
+                (AttrId::FinalDmgBonus, -800),
+                (AttrId::PlaymodeDmgImmunity, 900),
+            ],
+            Some(27),
+        ),
+        (vec![(AttrId::PlaymodeDmgImmunity, -500)], Some(1_350)),
+        (vec![(AttrId::PlaymodeDmgImmunity, 1_000)], None),
     ] {
         let command = resolve_attack_command(
             &AttackPlan {
@@ -294,7 +312,7 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
                 additional_is_crit: None,
             },
             DamageRuntime {
-                fight_version: FightVersion::V6,
+                fight_version: FightVersion::V7,
                 pool: &pool,
                 attributes: &managers.attribute,
                 buffs: &managers.buff,
@@ -306,13 +324,15 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
             },
             origin,
         )
-        .map(|resolved| resolved.command)
-        .unwrap();
+        .map(|resolved| resolved.command);
 
-        assert!(matches!(
-            command,
-            HpCommand::Damage(HpDamage { amount, .. }) if amount == expected
-        ));
+        match expected {
+            Some(expected) => assert!(matches!(
+                command,
+                Some(HpCommand::Damage(HpDamage { amount, .. })) if amount == expected
+            )),
+            None => assert!(command.is_none()),
+        }
     }
 }
 
@@ -579,5 +599,100 @@ fn qte_skills_use_pursuit_might_instead_of_incantation_might() {
     assert!(matches!(
         resolve(&managers),
         HpCommand::Damage(HpDamage { amount: 450, .. })
+    ));
+}
+
+#[test]
+fn incantation_ultimate_might_conversion_preserves_fractional_remainder() {
+    crate::test_support::init_config();
+    let might = super::super::might::resolve(false, false, |attr| match attr {
+        AttrId::UltimateMight => 180,
+        AttrId::IncantationSkillUltMightMultiplier => 1_003,
+        _ => 0,
+    });
+    assert_eq!(might, (1_180, 540));
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                career: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                career: Some(1),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(50_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let command = resolve_attack_command(
+        &AttackPlan {
+            source_uid: 10,
+            target_uid: -1,
+            skill_id: 31320153,
+            rate: 10_000,
+            rate_terms: Vec::new(),
+            attack_bonus: 0,
+            attack_attributes: vec![
+                (AttrId::UltimateMight, 180),
+                (AttrId::IncantationSkillUltMightMultiplier, 1_003),
+            ],
+            career_ratio_bonus: 0,
+            attack_career: None,
+            additional_attack_career: None,
+            force_career_restraint: false,
+            critical_multiplier_remainder: 0,
+            is_conduit: false,
+            is_crit: false,
+            assassinate: false,
+            main_target: true,
+            extra_skill_kind: 1,
+            performs_extra_action: true,
+            additional_enabled: false,
+            additional_is_crit: None,
+        },
+        DamageRuntime {
+            fight_version: FightVersion::V7,
+            pool: &pool,
+            attributes: &managers.attribute,
+            buffs: &managers.buff,
+            target_buffs: &managers.buff,
+            hp: &managers.hp,
+            fields: None,
+            emitter: None,
+            team_inspiration: 0,
+        },
+        CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Skill,
+            key: crate::engine::skill::rule::DefinitionKey::new(31320153, "SkillDamage"),
+        },
+    )
+    .map(|resolved| resolved.command)
+    .unwrap();
+
+    assert!(matches!(
+        command,
+        HpCommand::Damage(HpDamage { amount: 11_805, .. })
     ));
 }

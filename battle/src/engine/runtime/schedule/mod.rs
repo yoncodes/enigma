@@ -70,29 +70,24 @@ pub const START: &[(SetupStage, i32)] = &[
         SetupStage::RoundStart,
         setup_priority::ROUND_START_POST_SYNC,
     ),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
+    ),
     (SetupStage::OpeningSync, setup_priority::DEFAULT),
-    (SetupStage::CardSetup, setup_priority::DEFAULT),
     (SetupStage::AfterRoundStart, setup_priority::DEFAULT),
+    (SetupStage::CardSetup, setup_priority::DEFAULT),
     (
         SetupStage::RoundStart,
         setup_priority::ROUND_START_THRESHOLD,
     ),
 ];
 
-const ROUND_START_EVENT_SETUP: &[(SetupStage, i32)] = &[
-    (SetupStage::RoundStart, setup_priority::ROUND_START_SKILL),
-    (
-        SetupStage::RoundTransitionStart,
-        setup_priority::ROUND_START_SKILL,
-    ),
-];
+const ROUND_START_EVENT_SETUP: &[(SetupStage, i32)] =
+    &[(SetupStage::RoundStart, setup_priority::ROUND_START_SKILL)];
 
 const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
     (SetupStage::RoundStart, setup_priority::EARLY_ROUND_START),
-    (
-        SetupStage::RoundStartCondition,
-        setup_priority::CONDITION_OPENING,
-    ),
     (
         SetupStage::RoundStartCondition,
         effect_time::ROUND_START_ACTOR_DURATION,
@@ -106,7 +101,7 @@ const ROUND_START_BEFORE_DURATION_SETUP: &[(SetupStage, i32)] = &[
 const ROUND_START_DEFENDER_BEFORE_DURATION_SETUP_V7: &[(SetupStage, i32)] = &[
     (
         SetupStage::RoundStartCondition,
-        setup_priority::CONDITION_OPENING,
+        setup_priority::CONDITION_ACTION_PHASE_PREP,
     ),
     (
         SetupStage::RoundStartCondition,
@@ -126,6 +121,10 @@ const ROUND_START_SETTLEMENT_SETUP: &[(SetupStage, i32)] = &[
     (
         SetupStage::RoundTransitionStart,
         setup_priority::ROUND_START_POST_SYNC,
+    ),
+    (
+        SetupStage::RoundStart,
+        setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
     ),
 ];
 
@@ -222,6 +221,50 @@ pub fn run_wave_start_triggers(
     Ok(result)
 }
 
+pub fn run_round_start_triggers(
+    battle_catalog: crate::catalog::BattleCatalog,
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    round: i32,
+) -> Result<DrainResult, DrainError> {
+    let actions = battle_catalog.round_start_actions(context.battle_id, round)?;
+    if actions.is_empty() {
+        return Ok(DrainResult::default());
+    }
+
+    let mut emitted = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        actions.into_iter().map(|action| action.rule_op()),
+    )?;
+    let mut result = DrainResult::default();
+    let root = crate::engine::runtime::record::push_root(
+        &mut result.frames,
+        FrameOwner::StageWave { wave: round },
+        FrameTrigger::Active,
+    );
+    let root = result
+        .frames
+        .get_mut(root[0])
+        .expect("round-start trigger has a stage owner");
+    root.items.extend(
+        emitted
+            .frames
+            .drain(..)
+            .map(|frame| FrameItem::Child(Box::new(frame))),
+    );
+    result.outcomes = emitted.outcomes;
+    result.events = emitted.events;
+    Ok(result)
+}
+
+#[cfg(test)]
 pub fn run_round_end_settlement(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -230,12 +273,44 @@ pub fn run_round_end_settlement(
     context: TargetContext,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
+    run_round_end_settlement_with_cleanup(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        owner_uids,
+        drain::DefenderCardCleanupOwner::DeathAction,
+    )
+}
+
+fn run_round_end_settlement_with_cleanup(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    owner_uids: &[i64],
+    defender_card_cleanup_owner: drain::DefenderCardCleanupOwner,
+) -> Result<DrainResult, DrainError> {
     let mut result = begin_round_phase(RoundPhase::EntitySettlement);
     let ops = damage_over_time::settlement_rule_ops(managers, owner_uids);
     append_round_phase(
         &mut result,
         drain::run_buff_act_ops(managers, pool, catalog, determinism, context, ops)?,
     );
+    let event = BattleEvent::Kind(EventKind::RoundEndEntitySettlement);
+    let mut buff_acts = drain::run_grouped_owner_event_lanes_with_cleanup(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        event.clone(),
+        owner_uids,
+        &[drain::ReactionLane::BuffActs],
+        defender_card_cleanup_owner,
+    )?;
+    if let Some(index) = buff_acts.events.iter().position(|item| item == &event) {
+        buff_acts.events.remove(index);
+    }
+    append_round_phase(&mut result, buff_acts);
     let duration = drain::run(
         managers,
         pool,
@@ -323,9 +398,17 @@ fn append_round_phase_frames(
                 && matches!(frame.trigger, FrameTrigger::Active))
             || (matches!(
                 root.owner,
-                FrameOwner::RoundPhase(RoundPhase::RoundStartAfterReactionDuration)
+                FrameOwner::RoundPhase(RoundPhase::RoundStartSync)
             ) && matches!(frame.owner, FrameOwner::EventRule)
                 && matches!(&frame.trigger, FrameTrigger::Event(BattleEvent::RoundStart)))
+            || (matches!(
+                root.owner,
+                FrameOwner::RoundPhase(RoundPhase::EntitySettlement)
+            ) && matches!(frame.owner, FrameOwner::EventRule)
+                && matches!(
+                    &frame.trigger,
+                    FrameTrigger::Event(BattleEvent::Kind(EventKind::RoundEndEntitySettlement))
+                ))
         {
             items.extend(frame.items);
         } else {
@@ -373,8 +456,8 @@ impl AiTurnPlan {
                 "captured enemy actions in an allied extra round: {captured:?}"
             ));
         }
-        let choices = (round == ActionRound::Standard).then(|| {
-            captured.unwrap_or_else(|| {
+        let choices = match round {
+            ActionRound::Standard => Some(captured.unwrap_or_else(|| {
                 cards
                     .iter()
                     .filter_map(|card| {
@@ -385,8 +468,21 @@ impl AiTurnPlan {
                         })
                     })
                     .collect()
-            })
-        });
+            })),
+            ActionRound::AlliedExtra(_) => {
+                let choices: Vec<_> = cards
+                    .iter()
+                    .filter_map(|card| {
+                        Some(AiSkillChoice {
+                            source_uid: card.uid?,
+                            skill_id: card.skill_id?,
+                            target_uid: card.target_uid.unwrap_or_default(),
+                        })
+                    })
+                    .collect();
+                (!choices.is_empty()).then_some(choices)
+            }
+        };
         Ok(Self { choices })
     }
 
@@ -394,26 +490,7 @@ impl AiTurnPlan {
         let Some(choices) = &mut self.choices else {
             return;
         };
-        let mut canceled_owners = Vec::new();
-        for outcome in &result.outcomes {
-            let changes = match outcome {
-                RuleOutcome::Card(changes) => Some(changes.as_ref()),
-                RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
-                RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
-                _ => None,
-            };
-            let Some(changes) = changes.filter(|changes| {
-                changes.kind == crate::engine::manager::card::CardChangeKind::AiCardsInvalidated
-            }) else {
-                continue;
-            };
-            canceled_owners.extend(
-                changes
-                    .ai_invalidations
-                    .iter()
-                    .filter_map(|invalidated| invalidated.card.uid),
-            );
-        }
+        let canceled_owners = canceled_ai_owners(result);
         choices.retain(|choice| !canceled_owners.contains(&choice.source_uid));
     }
 
@@ -422,10 +499,74 @@ impl AiTurnPlan {
     }
 }
 
+fn canceled_ai_owners(result: &DrainResult) -> Vec<i64> {
+    let mut canceled_owners = Vec::new();
+    for outcome in &result.outcomes {
+        let changes = match outcome {
+            RuleOutcome::Card(changes) => Some(changes.as_ref()),
+            RuleOutcome::MonsterChange(changes) => changes.cards.as_ref(),
+            RuleOutcome::MonsterChangeCleanup(changes) => changes.cards.as_ref(),
+            _ => None,
+        };
+        let Some(changes) = changes.filter(|changes| {
+            changes.kind == crate::engine::manager::card::CardChangeKind::AiCardsInvalidated
+        }) else {
+            continue;
+        };
+        canceled_owners.extend(
+            changes
+                .ai_invalidations
+                .iter()
+                .filter_map(|invalidated| invalidated.card.uid),
+        );
+    }
+    canceled_owners
+}
+
 /// Executes registered AI choices through the same skill and manager pipeline.
+#[cfg(test)]
 pub fn run_ai_actions(
     fight: &sonettobuf::Fight,
     battle: BattleAccess<'_>,
+    choices: impl IntoIterator<Item = AiSkillChoice>,
+    promotions: &[crate::engine::fight::reserve::Promotion],
+) -> Result<DrainResult, DrainError> {
+    run_ai_actions_for_round(fight, battle, ActionRound::Standard, choices, promotions)
+}
+
+pub(crate) fn run_ai_actions_for_round(
+    fight: &sonettobuf::Fight,
+    battle: BattleAccess<'_>,
+    action_round: ActionRound,
+    choices: impl IntoIterator<Item = AiSkillChoice>,
+    promotions: &[crate::engine::fight::reserve::Promotion],
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    defender_entry::with_defender_entry_window(
+        managers,
+        crate::engine::manager::entity::DefenderEntryWindow::Immediate,
+        |managers| {
+            run_ai_actions_for_round_body(
+                fight,
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                action_round,
+                choices,
+                promotions,
+            )
+        },
+    )
+}
+
+fn run_ai_actions_for_round_body(
+    fight: &sonettobuf::Fight,
+    battle: BattleAccess<'_>,
+    action_round: ActionRound,
     choices: impl IntoIterator<Item = AiSkillChoice>,
     promotions: &[crate::engine::fight::reserve::Promotion],
 ) -> Result<DrainResult, DrainError> {
@@ -437,29 +578,25 @@ pub fn run_ai_actions(
         context,
     } = battle;
     let mut result = DrainResult::default();
-    append(
-        &mut result,
-        drain::run_command_group(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            [RuleOp::Command(BattleCommand::Card(
-                CardCommand::SetAiQueue(CardSetAiQueue {
-                    origin: CommandOrigin {
-                        domain: RuleDomain::Lifecycle,
-                        key: DefinitionKey::new(0, "AiActionQueueSettlement"),
-                    },
-                    cards: Vec::new(),
-                }),
-            ))],
-        )?,
-    );
+    let mut canceled_owners = Vec::new();
     for (index, choice) in choices.into_iter().enumerate() {
         if crate::engine::round::outcome::battle_ended(fight, pool, managers) {
             break;
         }
+        if canceled_owners.contains(&choice.source_uid) {
+            continue;
+        }
+        managers
+            .execute_card(CardCommand::ConsumeAiQueueHead(
+                crate::engine::manager::card::CardConsumeAiQueueHead {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "AiActionQueueConsume"),
+                    },
+                    owner_uid: choice.source_uid,
+                },
+            ))
+            .map_err(|error| DrainError::Command(error.into()))?;
         let current_pool = pool.runtime_view(managers);
         let pool = &current_pool;
         let card_index = index as i32 + 1;
@@ -477,7 +614,12 @@ pub fn run_ai_actions(
                 Some(_) => None,
                 None if matches!(
                     managers.entity.roster_lane(choice.source_uid),
-                    Some(RosterLane::Replaced | RosterLane::Inactive)
+                    Some(
+                        RosterLane::Reserve
+                            | RosterLane::RetiringReserve
+                            | RosterLane::Replaced
+                            | RosterLane::Inactive
+                    )
                 ) =>
                 {
                     None
@@ -522,6 +664,35 @@ pub fn run_ai_actions(
                         context,
                         CARD_PLAY_ORIGIN,
                         [(resource_owner_uid, delta)],
+                    )?,
+                );
+            }
+            continue;
+        }
+        if matches!(action_round, ActionRound::AlliedExtra(_)) {
+            let is_ultimate = pool.entity(choice.source_uid).is_some_and(|entity| {
+                crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
+                    managers,
+                    choice.skill_id,
+                    entity,
+                )
+            });
+            if let Some(delta) = card_play_resource_delta(
+                managers,
+                choice.source_uid,
+                catalog.grants_resource_on_card_play(choice.skill_id),
+                is_ultimate,
+            ) {
+                append(
+                    &mut result,
+                    run_card_composition_rewards(
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        context,
+                        CARD_PLAY_ORIGIN,
+                        [(choice.source_uid, delta)],
                     )?,
                 );
             }
@@ -615,24 +786,43 @@ pub fn run_ai_actions(
             invocation.target =
                 crate::engine::skill::action::SkillTarget::Explicit(choice.target_uid);
         }
-        append(
-            &mut result,
-            run_active_action(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                ActiveActionRequest {
-                    skill: invocation,
-                    grants_ex_point: true,
-                    grant_after_action: false,
-                    composition_rewards: Vec::new(),
-                    prelude: Vec::new(),
-                },
-            )?,
-        );
+        let action_result = run_active_action(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            ActiveActionRequest {
+                skill: invocation,
+                grants_ex_point: true,
+                grant_after_action: false,
+                composition_rewards: Vec::new(),
+                assist_payment: None,
+                prelude: Vec::new(),
+            },
+        )?;
+        canceled_owners.extend(canceled_ai_owners(&action_result));
+        append(&mut result, action_result);
     }
+    append(
+        &mut result,
+        drain::run_command_group(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            [RuleOp::Command(BattleCommand::Card(
+                CardCommand::SetAiQueue(CardSetAiQueue {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "AiActionQueueSettlement"),
+                    },
+                    cards: Vec::new(),
+                }),
+            ))],
+        )?,
+    );
     Ok(result)
 }
 

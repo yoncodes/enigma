@@ -220,6 +220,7 @@ fn stock_shell_deploys_after_a_skill_effect_hit_but_not_after_buff_damage() {
             amount: 20,
             resolved_damage: 20,
             shield_absorbed: 0,
+            is_crit: false,
             career_restraint: false,
             damage_from,
             typed_attack: None,
@@ -262,6 +263,7 @@ fn deployed_shell_retrieves_after_a_skill_effect_hit_but_not_after_buff_damage()
             amount: 20,
             resolved_damage: 20,
             shield_absorbed: 0,
+            is_crit: false,
             career_restraint: false,
             damage_from,
             typed_attack: None,
@@ -523,5 +525,101 @@ fn deployed_shell_rolls_the_configured_moxie_gain_from_the_shared_rng() {
                 }
             )
         ))]
+    ));
+}
+
+#[test]
+fn retrieved_shell_suppresses_zero_amount_heals() {
+    crate::test_support::init_config();
+    let entity = |uid, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        position: Some((uid - 9) as i32),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    10,
+                    vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(31090111),
+                        from_uid: Some(10),
+                        layer: Some(8),
+                        ..Default::default()
+                    }],
+                ),
+                entity(
+                    11,
+                    vec![
+                        BuffInfo {
+                            uid: Some(21),
+                            buff_id: Some(70021),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(22),
+                            buff_id: Some(5112),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                    ],
+                ),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let event = BattleEvent::ShellChanged(ShellChangeEvent {
+        kind: ShellChangeKind::Retrieved,
+        source_uid: 10,
+        target_uid: -1,
+        stock_buff_id: 31090111,
+        deployed_buff_id: 31090112,
+        amount: 2,
+        transaction_amount: 2,
+        settles_transaction: true,
+    });
+    let mut determinism = RoundDeterminism::default();
+    let ops = rule_ops(
+        &managers,
+        &pool,
+        &mut determinism,
+        &subscriber(
+            10,
+            10,
+            31090111,
+            869,
+            "ShellProcess",
+            vec![31090111, 31090112, 200, 1, 102, 300],
+        ),
+        &event,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [RuleOp::Command(BattleCommand::HpBatch(heals))]
+            if matches!(
+                heals.as_slice(),
+                [crate::engine::manager::hp::HpCommand::Heal(
+                    crate::engine::manager::hp::HpHeal {
+                        target_uid: 10,
+                        amount: 600,
+                        ..
+                    }
+                )]
+            )
     ));
 }

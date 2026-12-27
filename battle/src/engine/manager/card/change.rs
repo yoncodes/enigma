@@ -48,6 +48,20 @@ pub enum CardChange {
         index: usize,
         team_type: i32,
     },
+    DeviceCardRemove {
+        index: usize,
+        team_type: i32,
+    },
+    DeviceDiscardAddHand {
+        card: CardInfo,
+        skill_id: i32,
+        team_type: i32,
+    },
+    UnreadyUltimateRemove {
+        owner_uid: i64,
+        index: usize,
+        team_type: i32,
+    },
     TuningPrecast {
         card: CardInfo,
         team_type: i32,
@@ -65,6 +79,15 @@ pub enum CardChange {
         target_uid: i64,
         skill_id: i32,
         reserve_id: i64,
+        team_type: i32,
+    },
+    SpHandCardAdd {
+        target_uid: i64,
+        skill_id: i32,
+        config_effect: i32,
+        source_skill_id: i32,
+        reserve_id: i64,
+        card: CardInfo,
         team_type: i32,
     },
     ChangeToTemp {

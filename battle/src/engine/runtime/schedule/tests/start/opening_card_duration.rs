@@ -185,3 +185,174 @@ fn preparation_expires_after_opening_sovereign_unlock() {
             .any(|card| card.skill_id == Some(311401511))
     );
 }
+
+#[test]
+fn stage_106_duration_advances_after_card_energy_with_card_setup() {
+    use crate::engine::{
+        manager::gauge::{GaugeCommand, GaugeOperation},
+        mechanic::{card::DealLimit, impromptu::team_energy_key},
+        skill::buff_act::{self, registry::BuffActKind},
+    };
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3117),
+                entity_type: Some(1),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                passive_skill: vec![31170141],
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30530303),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(31170006),
+                        from_uid: Some(10),
+                        layer: Some(8),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(22),
+                        buff_id: Some(2240000),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                hero_id: Some(3117),
+                skill_id: Some(31170111),
+                card_effect: Some(1),
+                energy: Some(0),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 1,
+        }))
+        .unwrap();
+    let origin = buff_act::configured_command_origin(875, BuffActKind::EmitterTag).unwrap();
+    for operation in [
+        GaugeOperation::Enable { max: None },
+        GaugeOperation::ChangeValue { delta: 2 },
+    ] {
+        managers
+            .execute_gauge(GaugeCommand::new(origin, team_energy_key(1), operation))
+            .unwrap();
+    }
+
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext {
+        current_round: 2,
+        ..Default::default()
+    };
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        &[],
+    )
+    .unwrap();
+    let (_, next_round_begin, _, _) = deal_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        started,
+        DealLimit::default(),
+    )
+    .unwrap();
+
+    assert!(!managers.buff.has_buff_id(10, 30530303));
+    let has_allocation = |frame: &SemanticFrame| {
+        frame.items.iter().any(|item| {
+            matches!(item, FrameItem::Change(change) if matches!(
+                change.as_ref(),
+                BattleChange::Card(card) if card.kind == CardChangeKind::EnergyAllocated
+            ))
+        })
+    };
+    let is_stage_106_expiry = |item: &FrameItem| {
+        matches!(item, FrameItem::Change(change) if matches!(
+            change.as_ref(),
+            BattleChange::Buff(changes)
+                if changes.change.removed.iter().any(|entry| entry.buff.uid == Some(20))
+        ))
+    };
+    fn contains_card_setup_skill(frame: &SemanticFrame, skill_id: i32) -> bool {
+        if matches!(
+            frame.owner,
+            FrameOwner::Skill {
+                skill_id: id,
+                ..
+            } if id == skill_id
+        ) && !frame.items.is_empty()
+        {
+            return true;
+        }
+        frame.items.iter().any(|item| match item {
+            FrameItem::Child(child) => contains_card_setup_skill(child, skill_id),
+            _ => false,
+        })
+    }
+    let is_card_setup_child = |item: &FrameItem| matches!(item, FrameItem::Child(child) if contains_card_setup_skill(child, 31170141));
+
+    let allocation_index = next_round_begin
+        .frames
+        .iter()
+        .position(has_allocation)
+        .expect("card energy allocation frame emitted");
+    let (settled_index, settled_frame) = next_round_begin
+        .frames
+        .iter()
+        .enumerate()
+        .find(|(_, frame)| frame.items.iter().any(is_stage_106_expiry))
+        .expect("takeStage 106 duration frame emitted");
+
+    assert!(
+        allocation_index < settled_index,
+        "expected card energy allocation ({allocation_index}) before takeStage 106 duration ({settled_index})"
+    );
+    let expiry_item = settled_frame
+        .items
+        .iter()
+        .position(is_stage_106_expiry)
+        .unwrap();
+    let setup_item = settled_frame
+        .items
+        .iter()
+        .position(is_card_setup_child)
+        .expect("CardSetup skill 31170141 shares the takeStage 106 duration frame");
+    assert!(expiry_item < setup_item);
+}

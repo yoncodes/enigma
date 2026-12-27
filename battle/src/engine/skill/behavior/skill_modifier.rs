@@ -187,6 +187,19 @@ pub(super) fn supports_mixed_rate(behavior: &ParsedBehavior) -> bool {
     )
 }
 
+pub(super) fn supports_consume_attr_fix(behavior: &ParsedBehavior) -> bool {
+    (behavior.raw_args.is_empty() || behavior.raw_args.len() == 4)
+        && matches!(
+            behavior.args.as_slice(),
+            [type_or_buff_id, amount, raw_attr_id, delta]
+                if *type_or_buff_id > 0
+                    && *amount >= 0
+                    && crate::engine::entity::attr::AttrId::from_raw(*raw_attr_id).is_some()
+                    && *delta >= 0
+                    && (*amount > 0 || *delta > 0)
+        )
+}
+
 pub(super) fn supports_consume(behavior: &ParsedBehavior) -> bool {
     let argument_count = if behavior.raw_args.is_empty() {
         behavior.args.len()

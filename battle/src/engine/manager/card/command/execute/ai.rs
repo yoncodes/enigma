@@ -1,5 +1,48 @@
 use super::*;
 
+pub(super) fn deal_ai_hand(manager: &mut CardManager, deal: CardDealAiHand) -> CardChanges {
+    manager.deal_ai_hand(deal.cards);
+    CardChanges::new(Some(deal.origin), CardChangeKind::AiHandDealt)
+}
+
+pub(super) fn compose_ai_hand(manager: &mut CardManager, origin: CommandOrigin) -> CardChanges {
+    let owners = manager.compose_ai_hand();
+    CardChanges {
+        composed_owners: owners,
+        ..CardChanges::new(Some(origin), CardChangeKind::AiHandComposed)
+    }
+}
+
+pub(super) fn commit_ai_queue_slots(
+    manager: &mut CardManager,
+    commit: CardCommitAiQueueSlots,
+) -> CardChanges {
+    manager.commit_ai_queue_slots(&commit.indices);
+    CardChanges::new(Some(commit.origin), CardChangeKind::AiQueueSlotsCommitted)
+}
+
+pub(super) fn settle_ai_played_cards(
+    manager: &mut CardManager,
+    settle: CardSettleAiPlayedCards,
+) -> CardChanges {
+    let owners = manager.settle_ai_played_cards(&settle.defeated);
+    CardChanges {
+        composed_owners: owners,
+        ..CardChanges::new(Some(settle.origin), CardChangeKind::AiPlayedCardsSettled)
+    }
+}
+
+pub(super) fn refill_ai_hand_one(
+    manager: &mut CardManager,
+    refill: CardRefillAiHandOne,
+) -> CardChanges {
+    let owners = manager.refill_ai_hand_one(refill.card, &refill.defeated);
+    CardChanges {
+        composed_owners: owners,
+        ..CardChanges::new(Some(refill.origin), CardChangeKind::AiHandRefilled)
+    }
+}
+
 pub(super) fn prepare_ai_skill(
     manager: &mut CardManager,
     prepare: CardPrepareAiSkill,
@@ -34,6 +77,18 @@ pub(super) fn set_ai_queue(manager: &mut CardManager, set: CardSetAiQueue) -> Ca
     CardChanges {
         ai_queue,
         ..CardChanges::new(Some(set.origin), CardChangeKind::AiQueueSet)
+    }
+}
+
+pub(super) fn consume_ai_queue_head(
+    manager: &mut CardManager,
+    consume: CardConsumeAiQueueHead,
+) -> CardChanges {
+    manager.consume_ai_queue_head(consume.owner_uid);
+    let ai_queue = Some(manager.ai_queue().to_vec());
+    CardChanges {
+        ai_queue,
+        ..CardChanges::new(Some(consume.origin), CardChangeKind::AiQueueHeadConsumed)
     }
 }
 

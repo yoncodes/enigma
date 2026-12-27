@@ -20,6 +20,7 @@ pub async fn prepare_dungeon_record(
     db: &SqlitePool,
     player_id: i64,
     active: &ActiveBattle,
+    star: i32,
     round: i32,
 ) -> Result<DungeonRecordStatus, AppError> {
     let Some(episode) = configs::get().episode.get(active.episode_id) else {
@@ -29,6 +30,7 @@ pub async fn prepare_dungeon_record(
         return Ok(DungeonRecordStatus::default());
     };
     if episode.can_use_record == 0
+        || star < 2
         || active.is_replay.unwrap_or(false)
         || (episode.first_battle_id != 0 && active.battle_id == episode.first_battle_id)
     {
@@ -53,8 +55,8 @@ pub async fn prepare_dungeon_record(
 
     if should_save_record(old_round, round) {
         return Ok(DungeonRecordStatus {
-            old_round: old_round.unwrap_or_default(),
-            new_round: round,
+            old_round: 0,
+            new_round: 0,
             auto_save: Some(pending),
             ..Default::default()
         });
@@ -69,8 +71,8 @@ pub async fn prepare_dungeon_record(
     })
 }
 
-pub(super) fn should_save_record(old_round: Option<i32>, new_round: i32) -> bool {
-    old_round.is_none_or(|old| new_round <= old)
+pub(super) fn should_save_record(old_round: Option<i32>, _new_round: i32) -> bool {
+    old_round.is_none()
 }
 
 pub async fn cover_dungeon_record(

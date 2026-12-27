@@ -188,17 +188,30 @@ impl BattleRuntime {
                 (player_deck.clone(), false)
             }
         };
-        self.determinism
-            .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
-                self.managers.catalog(),
-                &self.fight,
-                self.wire.version,
-            )?);
         let draw_pile = crate::engine::manager::card::start::configured_draw_bag(
             self.managers.catalog(),
             &self.fight,
         );
         let deck_num = crate::engine::manager::card::start::deck_size(&self.fight);
+        let ai_hand = crate::engine::manager::card::ai::deal_opening_ai_hand(
+            &self.fight,
+            &self.managers,
+            &ai_deck,
+            &mut self.determinism,
+        );
+        if !ai_hand.is_empty() {
+            self.managers
+                .execute_card(CardCommand::DealAiHand(
+                    crate::engine::manager::card::CardDealAiHand {
+                        origin: CommandOrigin {
+                            domain: RuleDomain::Lifecycle,
+                            key: DefinitionKey::new(0, "OpeningAiHand"),
+                        },
+                        cards: ai_hand,
+                    },
+                ))
+                .map_err(|error| format!("{error:?}"))?;
+        }
         self.managers
             .execute_card(CardCommand::SetAiQueue(CardSetAiQueue {
                 origin: CommandOrigin {
@@ -219,6 +232,25 @@ impl BattleRuntime {
             schedule::OpeningSource::Standard(setup)
         };
         let (steps, mut visible_cards) = self.build_start_schedule(opening)?;
+        self.determinism
+            .enqueue_card_draws(crate::engine::manager::card::start::refill_draws(
+                self.managers.catalog(),
+                &self.fight,
+                self.wire.version,
+            )?);
+        if let Some(indices) = self.determinism.take_ai_play_indices() {
+            self.managers
+                .execute_card(CardCommand::CommitAiQueueSlots(
+                    crate::engine::manager::card::CardCommitAiQueueSlots {
+                        origin: CommandOrigin {
+                            domain: RuleDomain::Lifecycle,
+                            key: DefinitionKey::new(0, "OpeningAiQueueSlots"),
+                        },
+                        indices,
+                    },
+                ))
+                .map_err(|error| format!("{error:?}"))?;
+        }
         if configured_deal {
             self.managers
                 .execute_card(CardCommand::PreserveRefillFloor)
@@ -243,7 +275,9 @@ impl BattleRuntime {
             &mut self.determinism,
             context,
         );
-        self.round_state.hero_sp_attributes = self.managers.hero_sp_attributes(&self.fight);
+        self.round_state.hero_sp_attributes = self
+            .managers
+            .hero_sp_attributes(&self.fight, self.wire.schema);
         self.round_state.last_change_hero_uid = self.fight.last_change_hero_uid.or(Some(0));
         self.extend_current_card_skill_roots();
         let attacker = self.fight.attacker.as_ref();

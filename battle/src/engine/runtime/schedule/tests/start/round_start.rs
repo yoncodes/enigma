@@ -180,6 +180,14 @@ fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() 
                     passive_skill: vec![40],
                     ..Default::default()
                 },
+                FightEntityInfo {
+                    uid: Some(12),
+                    model_id: Some(3121),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![41],
+                    ..Default::default()
+                },
             ],
             ..Default::default()
         }),
@@ -187,21 +195,27 @@ fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() 
     };
     let pool = TargetPool::from_fight(&fight);
     let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
-    let mut later_grant = SkillEffectSlot::new(
-        ParsedBehavior::new(1, "AddBuff", vec![30920107]),
-        TargetRequest::self_only(),
-    );
-    later_grant.conditions = vec![ParsedCondition {
-        opcode: 102,
-        type_name: "None".to_owned(),
-        kind: ParsedConditionKind::None(NoneMode::RoundStart),
-        raw_args: Vec::new(),
-    }];
-    later_grant.compiled_route =
-        ConditionRoute::compile(&later_grant.conditions, Default::default());
+    let make_grant = |opcode| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(1, "AddBuff", vec![30920107]),
+            TargetRequest::self_only(),
+        );
+        slot.conditions = vec![ParsedCondition {
+            opcode,
+            type_name: "None".to_owned(),
+            kind: ParsedConditionKind::None(NoneMode::RoundStart),
+            raw_args: Vec::new(),
+        }];
+        slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+        slot
+    };
     catalog.insert(ParsedSkillEffect {
         skill_id: 40,
-        slots: vec![later_grant],
+        slots: vec![make_grant(102)],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 41,
+        slots: vec![make_grant(103)],
     });
     let mut managers = BattleManagers::seeded(&fight);
     let mut determinism = RoundDeterminism::default();
@@ -213,10 +227,10 @@ fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() 
             .map(|buff| (buff.uid.unwrap(), buff.duration.unwrap()))
             .unwrap()
     };
-    let later_duration = |managers: &BattleManagers| {
+    let buff_duration = |managers: &BattleManagers, owner_uid| {
         managers
             .buff
-            .active_for(11)
+            .active_for(owner_uid)
             .find(|buff| buff.buff_id == Some(30920107))
             .and_then(|buff| buff.duration)
     };
@@ -243,7 +257,8 @@ fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() 
     .unwrap();
     let (opening_uid, duration) = marker(&managers);
     assert_eq!(duration, 1);
-    assert_eq!(later_duration(&managers), Some(2));
+    assert_eq!(buff_duration(&managers, 11), Some(1));
+    assert_eq!(buff_duration(&managers, 12), Some(2));
 
     settle_round_start(
         &mut managers,
@@ -260,7 +275,74 @@ fn version_seven_advances_round_start_condition_grants_at_the_same_settlement() 
     let (renewed_uid, duration) = marker(&managers);
     assert_ne!(opening_uid, renewed_uid);
     assert_eq!(duration, 1);
-    assert_eq!(later_duration(&managers), Some(2));
+    assert_eq!(buff_duration(&managers, 11), Some(1));
+    assert_eq!(buff_duration(&managers, 12), Some(2));
+}
+
+#[test]
+fn defender_stage_102_condition_grants_settle_in_version_seven_only() {
+    init_config();
+    for (version, expected_duration) in [(7, Some(1)), (6, Some(2))] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-5),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    passive_skill: vec![117371041],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .buff
+            .add(&managers.hp, -5, -5, 117371051, 0)
+            .unwrap();
+
+        run_before_ai_round_start(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    current_round: 2,
+                    ..Default::default()
+                },
+            ),
+            2,
+            &[],
+            Some(2),
+        )
+        .unwrap();
+
+        for buff_id in [117371081, 117371082] {
+            let duration = managers
+                .buff
+                .active_for(-5)
+                .find(|buff| buff.buff_id == Some(buff_id))
+                .and_then(|buff| buff.duration);
+            assert_eq!(
+                duration, expected_duration,
+                "version {version} defender stage-102 grant {buff_id}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -662,7 +744,31 @@ fn configured_round_after_runs_for_defenders_and_advances_mane_duration() {
         ),
         2,
         &[],
-        None,
+        Some(2),
+    )
+    .unwrap();
+    for uid in [-1, -2, -3] {
+        assert_eq!(
+            managers
+                .buff
+                .active_for(uid)
+                .find(|buff| buff.buff_id == Some(116362001))
+                .and_then(|buff| buff.duration),
+            Some(4),
+            "takeStage=100 must not tick during defender action phase start: uid={uid}"
+        );
+    }
+
+    settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
     )
     .unwrap();
     for uid in [-1, -2, -3] {
@@ -673,9 +779,263 @@ fn configured_round_after_runs_for_defenders_and_advances_mane_duration() {
                 .find(|buff| buff.buff_id == Some(116362001))
                 .and_then(|buff| buff.duration),
             Some(3),
-            "uid={uid}"
+            "takeStage=100 must tick during global round start after CHANGEROUND: uid={uid}"
         );
     }
+}
+
+#[test]
+fn round_start_initial_duration_shares_per_side_step_before_stage_100_entity_setup() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    buff_id: Some(13030101),
+                    from_uid: Some(-10),
+                    duration: Some(3),
+                    layer: Some(4),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![1303018],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(100),
+                passive_skill: vec![116362110, 116400140],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&started.steps.frames).unwrap();
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+    );
+    assert_eq!(steps[1].act_effect.len(), 2);
+    assert_eq!(
+        steps[1].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
+    );
+    assert_eq!(
+        steps[1].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(13030101)
+    );
+    assert_eq!(
+        steps[1].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.duration),
+        Some(2)
+    );
+    assert_eq!(
+        steps[1].act_effect[1].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Fightstep as i32)
+    );
+    assert_eq!(steps[2].act_effect.len(), 2);
+    assert_eq!(
+        steps[2].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
+    );
+    assert_eq!(
+        steps[2].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(116362001)
+    );
+    assert_eq!(
+        steps[2].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.duration),
+        Some(3)
+    );
+    assert_eq!(
+        steps[2].act_effect[1].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Fightstep as i32)
+    );
+}
+
+#[test]
+fn defender_stage_100_condition_runs_at_global_round_start_after_take_stage_100() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![116362110],
+                    buffs: vec![BuffInfo {
+                        uid: Some(200),
+                        buff_id: Some(116362001),
+                        from_uid: Some(-1),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    passive_skill: vec![116362110],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 3,
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+    assert!(
+        !managers.buff.has_buff_id(-2, 116362003),
+        "defender (RoundStartCondition, 100) must not fire during defender action phase start"
+    );
+
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 4,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&started.steps.frames).unwrap();
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+    );
+    assert_eq!(steps[1].act_effect.len(), 2);
+    assert_eq!(
+        steps[1].act_effect[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
+    );
+    assert_eq!(
+        steps[1].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(116362001)
+    );
+    assert_eq!(
+        steps[1].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.duration),
+        Some(1)
+    );
+    assert_eq!(
+        steps[1].act_effect[1].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Fightstep as i32)
+    );
+    assert_eq!(
+        managers
+            .buff
+            .active_for(-2)
+            .find(|buff| buff.buff_id == Some(116362004))
+            .and_then(|buff| buff.duration),
+        Some(1),
+        "newly granted takeStage=100 buff must survive Round 4 without prematurely expiring"
+    );
 }
 
 #[test]

@@ -87,8 +87,34 @@ async fn boon_discount_is_spent_only_with_a_successful_discounted_ten_pull() {
     let quote = crate::summon::cost::quote(&db, 1, ripples, 10)
         .await
         .unwrap();
-    assert_eq!(quote.discount, None);
-    assert_eq!(quote.cost.items, [(140001, 10)]);
+    assert_eq!(quote.discount, Some(1));
+    assert_eq!(quote.cost.items, [(140001, 7)]);
+
+    // Partial Ripples Unitones (< 7) split with Unilog under the 7-pull discount.
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (1, 140120, 3)")
+        .execute(&db)
+        .await
+        .unwrap();
+    let split_quote = crate::summon::cost::quote(&db, 1, ripples, 10)
+        .await
+        .unwrap();
+    assert_eq!(split_quote.discount, Some(1));
+    assert_eq!(split_quote.cost.items, [(140120, 3), (140001, 4)]);
+
+    // A Decatone (cost 1) bypasses the Unitone/Unilog discount without spending it.
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (1, 140134, 1)")
+        .execute(&db)
+        .await
+        .unwrap();
+    let decatone_quote = crate::summon::cost::quote(&db, 1, ripples, 10)
+        .await
+        .unwrap();
+    assert_eq!(decatone_quote.discount, None);
+    assert_eq!(decatone_quote.cost.items, [(140134, 1)]);
+    sqlx::query("DELETE FROM items WHERE user_id = 1 AND item_id IN (140120, 140134)")
+        .execute(&db)
+        .await
+        .unwrap();
     let discounted = refresh().await;
     assert_eq!(discounted.discount_time, Some(0));
     assert_eq!(discounted.summon_count, Some(21));

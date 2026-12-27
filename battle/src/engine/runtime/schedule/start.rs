@@ -157,23 +157,18 @@ fn run_start_v7(
     let opening_duration_snapshot = state.capture_opening_duration_snapshot(managers);
     append(
         result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::OpeningRoundStart,
-            setup_priority::EARLY_ROUND_START,
-        )?,
-    );
-
-    append(
-        result,
-        drain::run_opening_setup_stage_for_owners(
+        drain::run_opening_setup_stages_for_owners(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            SetupStage::RoundStartCondition,
-            setup_priority::CONDITION_OPENING,
+            &[
+                (
+                    SetupStage::OpeningRoundStart,
+                    setup_priority::EARLY_ROUND_START,
+                ),
+                (
+                    SetupStage::RoundStartCondition,
+                    setup_priority::CONDITION_OPENING,
+                ),
+            ],
             &state.condition_owner_uids,
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
@@ -189,8 +184,6 @@ fn run_start_v7(
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
     );
-    state.opening_condition_timers =
-        granted_timers(managers, &state.owner_uids, &before_actor_duration);
     append(
         result,
         drain::run_opening_setup_stage_for_owners(
@@ -201,6 +194,8 @@ fn run_start_v7(
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
     );
+    state.opening_condition_timers =
+        granted_timers(managers, &state.owner_uids, &before_actor_duration);
 
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
     append_opening_round_phase(
@@ -382,6 +377,18 @@ fn run_start_v7(
             catalog,
             determinism,
             context,
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
+        )?,
+    );
+    append(
+        result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
             SetupStage::OpeningSync,
             setup_priority::DEFAULT,
         )?,
@@ -394,18 +401,6 @@ fn run_start_v7(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::AfterRoundStart,
-            setup_priority::DEFAULT,
-        )?,
-    );
     append(
         result,
         drain::run_setup_stage(
@@ -618,6 +613,18 @@ fn run_start_v6(
             catalog,
             determinism,
             context,
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_POST_SYNC_FOLLOWUP,
+        )?,
+    );
+    append(
+        result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
             SetupStage::OpeningSync,
             setup_priority::DEFAULT,
         )?,
@@ -630,18 +637,6 @@ fn run_start_v6(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::AfterRoundStart,
-            setup_priority::DEFAULT,
-        )?,
-    );
     append(
         result,
         drain::run_setup_stage(
@@ -672,7 +667,9 @@ use before_duration::run_round_start_damage_heal_settlement;
 use before_duration::run_round_start_loss_mechanics;
 use before_duration::run_round_start_skill_mechanics;
 pub(crate) use deal::deal_round_start;
-pub use deal::{OpeningSource, finished_round_cards, run_finished_round_transition};
+pub use deal::{
+    OpeningSource, RoundEndVictoryKind, finished_round_cards, run_finished_round_transition,
+};
 use settle::round_start_setup_owner_uids;
 pub use settle::run_before_ai_round_start;
 #[cfg(test)]

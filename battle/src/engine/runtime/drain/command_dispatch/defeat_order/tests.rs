@@ -245,3 +245,106 @@ fn direct_defeats_follow_formation_before_toughness_breaks() {
             .all(|(idx, _)| *idx < first_toughness)
     );
 }
+
+#[test]
+fn leeching_direct_defeats_follow_formation_order() {
+    crate::test_support::init_config();
+    let enemy = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        position: Some(position),
+        team_type: Some(2),
+        current_hp: Some(200),
+        attr: Some(HeroAttribute {
+            hp: Some(200),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(100),
+                attr: Some(HeroAttribute {
+                    hp: Some(500),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![enemy(-12, 2), enemy(-13, 3), enemy(-14, 4)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let hits: Vec<HpCommand> = [-14, -12, -13]
+        .into_iter()
+        .map(|target_uid| {
+            HpCommand::Damage(HpDamage {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Skill,
+                    key: DefinitionKey::new(0, "SkillDamage"),
+                },
+                source_uid: 1,
+                target_uid,
+                amount: 500,
+                config_effect: -1,
+                effect_kind: DamageEffectKind::Normal,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt: HurtInfoData {
+                    from_uid: 1,
+                    is_crit: false,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 30941171,
+                    damage_from: HurtDamageFromType::Skill,
+                    buff_act_id: 0,
+                    buff_uid: 0,
+                    hurt_effect_type: sonettobuf::effect_type_enum::EffectType::Damage as i32,
+                    display_amount: None,
+                },
+                leech: Some(crate::engine::manager::hp::HpLeech {
+                    rate: 100,
+                    efficacy: 1_000,
+                    hit_amount: 500,
+                }),
+            })
+        })
+        .collect();
+    assert!(is_direct_attack_batch(&RuleOp::Command(
+        BattleCommand::HpBatch(hits.clone())
+    )));
+    let executed = managers.execute_rule_hp_batch(hits).unwrap();
+    let (mut immediate, _) =
+        split_active_hit_event_groups(executed.iter().map(|hit| hit.events()).collect(), &[]);
+    let deaths = direct_batch(
+        &RuleOutcome::HpBatch(executed),
+        &mut immediate,
+        &managers.entity,
+    )
+    .expect("leeching direct defeats share the formation cohort");
+    assert_eq!(
+        deaths
+            .iter()
+            .map(|death| death.transition().target_uid)
+            .collect::<Vec<_>>(),
+        [-12, -13, -14]
+    );
+    let death_events: Vec<i64> = immediate
+        .iter()
+        .filter_map(|group| match group.as_slice() {
+            [BattleEvent::EntityDied(event)] => Some(event.target_uid),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(death_events, [-12, -13, -14]);
+}

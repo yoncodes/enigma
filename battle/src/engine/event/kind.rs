@@ -69,10 +69,12 @@ pub enum EventKind {
     // After the final settlement's buff durations advance.
     RoundEndAfterFinalSettlement,
     RoundEndAfterSettlement,
+    RoundEndPostSettlement,
     RoundEndAfterOwnerSettlement,
     Riposte,
     QteRoundEnter,
     QteRoundExit,
+    PositionChanged,
 }
 
 impl EventKind {

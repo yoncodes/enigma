@@ -75,6 +75,32 @@ pub fn run_before_ai_round_start(
         determinism,
         context,
     } = battle;
+    let window = if action_phase_team.is_some_and(|team| Side::Defender.is(team)) {
+        crate::engine::manager::entity::DefenderEntryWindow::Immediate
+    } else {
+        managers.entity.defender_entry_window()
+    };
+    super::super::defender_entry::with_defender_entry_window(managers, window, |managers| {
+        run_before_ai_round_start_body(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            wave_entry_condition_uids,
+            action_phase_team,
+        )
+    })
+}
+
+fn run_before_ai_round_start_body(
+    battle: BattleAccess<'_>,
+    wave_entry_condition_uids: &[i64],
+    action_phase_team: Option<i32>,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
     let mut result =
         super::super::sovereign::run_unlock(managers, pool, catalog, determinism, context)?;
     let owner_uids = pool.defender_action_owner_uids(&managers.hp);
@@ -91,17 +117,54 @@ pub fn run_before_ai_round_start(
     )?;
     append(&mut result, conditions.result);
     debug_assert!(pending_settlement.capacity_groups.is_empty());
-    debug_assert!(split_losses.frames.is_empty());
+    debug_assert!(
+        split_losses.losses.frames.is_empty() && split_losses.loss_reactions.frames.is_empty()
+    );
     if let Some(team) = action_phase_team {
-        let duration = run_round_start_durations(
+        let damage_heal_settlement = run_round_start_damage_heal_settlement(
             managers,
             pool,
             catalog,
             determinism,
             context,
-            &round_start_duration_snapshot,
+            team,
         )?;
+        append(&mut result, damage_heal_settlement);
         let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
+        let duration = if policy.track_granted_settlement_timers {
+            let timers = settlement_timers(
+                managers,
+                &owner_uids,
+                &round_start_duration_snapshot,
+                &conditions.granted_timers,
+            );
+            let mut duration =
+                run_round_start_duration(managers, pool, catalog, determinism, context, &timers)?;
+            append(
+                &mut duration,
+                drain::run(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    duration_advance_rule(
+                        effect_time::ROUND_START_AFTER_REACTION_DURATION,
+                        &round_start_duration_snapshot,
+                    ),
+                )?,
+            );
+            duration
+        } else {
+            run_round_start_durations(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &round_start_duration_snapshot,
+            )?
+        };
         let split = Side::Defender.is(team) && policy.split_defender_action_phase_settlement;
         let late_setup = drain::run_side_round_start_late(
             BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -127,6 +190,15 @@ pub fn run_before_ai_round_start(
                     Some(drain::DefenderRoundStartPart::AfterPowerClear),
                 )?,
             );
+            let channel_resolution = drain::run_group_event(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                BattleEvent::RoundStart,
+                drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::ChannelResolution),
+                Some(&owner_uids),
+            )?;
+            if !channel_resolution.outcomes.is_empty() {
+                append(&mut result, channel_resolution);
+            }
         }
         if Side::Defender.is(team) && managers.field.get(team).is_some() {
             append(
@@ -141,12 +213,27 @@ pub fn run_before_ai_round_start(
             );
         }
     } else {
+        let defender_late_context = TargetContext {
+            current_round: context
+                .defender_start_round
+                .unwrap_or_else(|| context.current_round.saturating_sub(1).max(0)),
+            ..context
+        };
         append(
             &mut result,
             drain::run_setup_stage_for_owners(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 SetupStage::RoundStartLate,
                 0,
+                &setup_owner_uids,
+            )?,
+        );
+        append(
+            &mut result,
+            drain::run_setup_stage_for_owners(
+                BattleAccess::new(managers, pool, catalog, determinism, defender_late_context),
+                SetupStage::RoundStartLate,
+                setup_priority::ROUND_START_INTERVAL,
                 &setup_owner_uids,
             )?,
         );
@@ -253,15 +340,18 @@ fn settle_round_start_with_cues(
     // These mechanics are the first actions of the next round, even though they are projected in
     // the preceding BeginRound reply. Their reactions use the next round's fresh quotas.
     managers.begin_reaction_round();
-    let mut owner_uids = pool
+    let live_pool = pool.runtime_view(managers);
+    let mut owner_uids = live_pool
         .attacker_main
         .iter()
         .filter(|entity| managers.hp.current(entity.uid) > 0)
         .map(|entity| entity.uid)
         .collect::<Vec<_>>();
-    owner_uids.extend(pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
+    owner_uids.extend(live_pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID));
     let setup_owner_uids = round_start_setup_owner_uids(&owner_uids, 1);
-    let round_start_duration_snapshot = duration_snapshot(managers, &owner_uids);
+    let mut duration_owner_uids = owner_uids.clone();
+    duration_owner_uids.push(crate::engine::manager::emitter::UID);
+    let round_start_duration_snapshot = duration_snapshot(managers, &duration_owner_uids);
     let policy = RoundStartVersionPolicy::for_version(managers.fight_version());
     let mut fight_steps = DrainResult::default();
     push_cues(&mut fight_steps.frames, round_cues);
@@ -271,15 +361,24 @@ fn settle_round_start_with_cues(
             run_wave_entry_setup(managers, pool, catalog, determinism, context, entering_uids)?,
         );
     }
+    append(
+        &mut fight_steps,
+        drain::run_setup_stage_for_owners(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_CHANNEL_CLOCK,
+            &owner_uids,
+        )?,
+    );
     let defender_round_start_owner_uids = if policy.include_defender_round_start_owners {
-        let mut defender_owner_uids = pool
+        let mut defender_owner_uids = live_pool
             .defender_main
             .iter()
             .filter(|entity| managers.hp.current(entity.uid) > 0)
             .map(|entity| entity.uid)
             .collect::<Vec<_>>();
         defender_owner_uids
-            .extend(pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
+            .extend(live_pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID));
         round_start_setup_owner_uids(&defender_owner_uids, 2)
     } else {
         Vec::new()
@@ -289,30 +388,66 @@ fn settle_round_start_with_cues(
         1,
         &owner_uids,
         true,
-        &[],
+        entering_uids,
         None,
         &defender_round_start_owner_uids,
     )?;
     let mut granted_timers = conditions.granted_timers;
     if policy.track_granted_settlement_timers {
-        granted_timers.extend(timer_grants(&split_losses));
+        granted_timers.extend(timer_grants(&split_losses.losses));
+        granted_timers.extend(timer_grants(&split_losses.loss_reactions));
     }
-    if policy.settle_wave_entry_reaction_cycles && !entering_uids.is_empty() {
+    if policy.settle_round_start_reaction_cycles {
         promotion::settle_reaction_cycles(
             managers,
             pool,
             catalog,
             determinism,
             context,
-            &mut split_losses,
+            &mut split_losses.losses,
         )?;
+        if !split_losses.loss_reactions.frames.is_empty() {
+            promotion::settle_reaction_cycles(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                &mut split_losses.loss_reactions,
+            )?;
+        }
     }
+    let mut pre_sync_defeated = Vec::new();
+    if policy.track_scheduled_death_card_cleanup {
+        pre_sync_defeated.extend(settled_death_uids(&split_losses.losses));
+        pre_sync_defeated.extend(settled_death_uids(&split_losses.loss_reactions));
+    }
+    let damage_heal_settlement = run_round_start_damage_heal_settlement(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        Side::Attacker.team_type(),
+    )?;
+    let has_damage_heal_settlement = !damage_heal_settlement.outcomes.is_empty()
+        || damage_heal_settlement
+            .frames
+            .iter()
+            .any(|frame| !frame.items.is_empty());
     append(&mut fight_steps, conditions.result);
-    append(&mut fight_steps, split_losses);
-    let damage_heal_settlement =
-        run_round_start_damage_heal_settlement(managers, pool, catalog, determinism, context)?;
-    append(&mut fight_steps, damage_heal_settlement);
+    append(&mut fight_steps, split_losses.losses);
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
+    if has_damage_heal_settlement {
+        if !split_losses.loss_reactions.frames.is_empty() {
+            let mut loss_phase = begin_round_phase(RoundPhase::RoundStartLossReactions);
+            append_round_phase(&mut loss_phase, split_losses.loss_reactions);
+            append(&mut fight_steps, loss_phase);
+        }
+        append(&mut fight_steps, damage_heal_settlement);
+    } else if !split_losses.loss_reactions.frames.is_empty() {
+        append_round_phase(&mut settlement, split_losses.loss_reactions);
+    }
     let buff_setup = drain::run_buff_act_setup_stage_for_owners(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         SetupStage::RoundStart,
@@ -338,7 +473,7 @@ fn settle_round_start_with_cues(
     if policy.track_granted_settlement_timers {
         let timers = settlement_timers(
             managers,
-            &owner_uids,
+            &duration_owner_uids,
             &round_start_duration_snapshot,
             &granted_timers,
         );
@@ -391,14 +526,35 @@ fn settle_round_start_with_cues(
             )?,
         );
     }
-    let after_reaction_duration = if policy.defer_after_reaction_channel_to_stage_104 {
+    if policy.defer_after_reaction_channel_to_stage_104 {
         append_round_phase(
             &mut settlement,
             run_action_phase_start(managers, pool, catalog, determinism, context, 1)?,
         );
-        let mut phase = begin_round_phase(RoundPhase::RoundStartAfterReactionDuration);
+    }
+    let pre_sync_card_cleanup = if policy.track_scheduled_death_card_cleanup {
+        let mut owners = Vec::new();
+        for uid in pre_sync_defeated {
+            if !owners.contains(&uid)
+                && !managers
+                    .entity
+                    .has_pending_reserve_promotion(uid, &managers.hp)
+            {
+                owners.push(uid);
+            }
+        }
+        if owners.is_empty() {
+            DrainResult::default()
+        } else {
+            run_entity_card_cleanup(managers, pool, catalog, determinism, context, owners)?
+        }
+    } else {
+        DrainResult::default()
+    };
+    let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
+    if policy.defer_after_reaction_channel_to_stage_104 {
         append_round_phase(
-            &mut phase,
+            &mut sync_phase,
             drain::run_group_event(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 BattleEvent::RoundStart,
@@ -407,7 +563,7 @@ fn settle_round_start_with_cues(
             )?,
         );
         append_round_phase(
-            &mut phase,
+            &mut sync_phase,
             drain::run(
                 managers,
                 pool,
@@ -420,17 +576,7 @@ fn settle_round_start_with_cues(
                 ),
             )?,
         );
-        if phase
-            .frames
-            .first()
-            .is_some_and(|frame| frame.items.is_empty())
-        {
-            phase.frames.clear();
-        }
-        phase
-    } else {
-        DrainResult::default()
-    };
+    }
     let (sync_setup, late_setup) = if policy.unified_round_sync_setup {
         (
             drain::run_round_sync_setup_in_owner_order(
@@ -456,7 +602,13 @@ fn settle_round_start_with_cues(
             )?,
             drain::run_setup_schedule(
                 drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                &[(SetupStage::RoundStartLate, 0)],
+                &[
+                    (SetupStage::RoundStartLate, 0),
+                    (
+                        SetupStage::RoundStartLate,
+                        setup_priority::ROUND_START_INTERVAL,
+                    ),
+                ],
                 drain::SetupScope {
                     owner_uids: Some(&setup_owner_uids),
                     frame_container: drain::SetupFrameContainer::RoundPhase,
@@ -468,9 +620,8 @@ fn settle_round_start_with_cues(
     if policy.track_scheduled_death_card_cleanup {
         scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
     }
-    let mut sync_phase = begin_round_phase(RoundPhase::RoundStartSync);
     append_round_phase(&mut sync_phase, sync_setup);
-    let deferred_settlement_setup = if policy.unified_round_sync_setup {
+    if policy.unified_round_sync_setup {
         append_round_phase(
             &mut sync_phase,
             drain::run_skill_setup_schedule(
@@ -480,6 +631,22 @@ fn settle_round_start_with_cues(
                 drain::SetupFrameContainer::Standalone,
             )?,
         );
+    }
+    let channel_resolution = if policy.defer_after_reaction_channel_to_stage_104 {
+        let resolution = drain::run_group_event(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            BattleEvent::RoundStart,
+            drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::ChannelResolution),
+            Some(&owner_uids),
+        )?;
+        if policy.track_scheduled_death_card_cleanup {
+            scheduled_card_cleanup.extend(settled_death_uids(&resolution));
+        }
+        resolution
+    } else {
+        DrainResult::default()
+    };
+    let deferred_settlement_setup = if policy.unified_round_sync_setup {
         drain::run_skill_setup_schedule(
             drain::BattleAccess::new(managers, pool, catalog, determinism, context),
             ROUND_START_SETTLEMENT_SETUP,
@@ -489,20 +656,25 @@ fn settle_round_start_with_cues(
     } else {
         DrainResult::default()
     };
-    let mut defeated_defenders = pool
-        .defender_all
+    let mut defeated_owners = pool
+        .attacker_all
         .iter()
         .filter(|entity| managers.hp.current(entity.uid) <= 0)
         .map(|entity| entity.uid)
+        .chain(
+            pool.defender_all
+                .iter()
+                .filter(|entity| managers.hp.current(entity.uid) <= 0)
+                .map(|entity| entity.uid),
+        )
         .collect::<Vec<_>>();
     for uid in scheduled_card_cleanup {
-        if Side::Defender.is(managers.entity.team_type(uid))
-            && !defeated_defenders.contains(&uid)
+        if !defeated_owners.contains(&uid)
             && !managers
                 .entity
                 .has_pending_reserve_promotion(uid, &managers.hp)
         {
-            defeated_defenders.push(uid);
+            defeated_owners.push(uid);
         }
     }
     let card_cleanup = run_entity_card_cleanup(
@@ -511,15 +683,16 @@ fn settle_round_start_with_cues(
         catalog,
         determinism,
         context,
-        defeated_defenders,
+        defeated_owners,
     )?;
     append(&mut fight_steps, settlement);
-    if policy.defer_after_reaction_channel_to_stage_104 {
-        append(&mut fight_steps, after_reaction_duration);
-    }
+    append(&mut fight_steps, pre_sync_card_cleanup);
     if policy.unified_round_sync_setup {
         append_round_phase(&mut sync_phase, late_setup);
         append(&mut fight_steps, sync_phase);
+        if !channel_resolution.outcomes.is_empty() {
+            append(&mut fight_steps, channel_resolution);
+        }
         append(&mut fight_steps, deferred_settlement_setup);
     } else {
         append(&mut fight_steps, sync_phase);

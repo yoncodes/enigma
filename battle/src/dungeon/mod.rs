@@ -9,7 +9,7 @@ pub use crate::engine::entity::input::{EquipmentBuildInput, HeroBuildInput};
 pub use attacker::{
     BattleFighter, BattleRoster, BattleRosterPlan, ComposeSupportLookup, plan_roster,
 };
-pub use start::{BuiltFight, FightOptions, build_fight};
+pub use start::{BuiltFight, FightOptions, apply_act229, apply_weekwalk_v2, build_fight};
 
 pub fn start_reply(battle: &Battle) -> StartDungeonReply {
     let (fight, round) = battle.runtime().start_state();

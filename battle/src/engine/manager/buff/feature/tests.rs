@@ -92,3 +92,74 @@ fn sub_buff_exposes_child_features_and_passive_links() {
         }]
     );
 }
+
+#[test]
+fn add_passive_skills_collects_comma_separated_passive_skill_lists() {
+    crate::test_support::init_config();
+
+    let definition = BuffDefinition::get(119401201).unwrap();
+    assert_eq!(
+        passive_skill_links(config::try_get(), 10, definition.features(), 1),
+        vec![
+            BuffPassiveSkillLink {
+                owner_uid: 10,
+                runtime_target_uid: 10,
+                skill_id: 119401202,
+            },
+            BuffPassiveSkillLink {
+                owner_uid: 10,
+                runtime_target_uid: 10,
+                skill_id: 119401204,
+            },
+            BuffPassiveSkillLink {
+                owner_uid: 10,
+                runtime_target_uid: 10,
+                skill_id: 119401206,
+            },
+        ]
+    );
+    let parsed = crate::engine::skill::buff_act::registry::resolve_feature(
+        config::try_get(),
+        "865#119401202,119401204,119401206",
+    )
+    .unwrap();
+    assert!(parsed.arguments_supported);
+    assert_eq!(
+        parsed.references(config::try_get()).skills,
+        vec![119401202, 119401204, 119401206]
+    );
+
+    for raw in ["865#119401202,0", "865#119401202,-1", "865#119401202,bad"] {
+        let invalid =
+            crate::engine::skill::buff_act::registry::resolve_feature(config::try_get(), raw)
+                .unwrap();
+        assert!(!invalid.arguments_supported, "{raw}");
+        assert!(
+            invalid.references(config::try_get()).skills.is_empty(),
+            "{raw}"
+        );
+        let wire = invalid.wire();
+        let resolved = ResolvedBuffFeature {
+            raw: invalid.raw,
+            values: invalid.values,
+            act_type: invalid.act_type,
+            effect_time: invalid.effect_time,
+            effect_condition: invalid.effect_condition,
+            kind: invalid.kind,
+            arguments_supported: invalid.arguments_supported,
+            stat_read_timing: crate::engine::skill::buff_act::registry::StatReadTiming::None,
+            initial_state: None,
+            card_block: None,
+            blocks_passive_rules: false,
+            blocks_ex_skill_gain: false,
+            reapply_uid_reservations: 0,
+            timed_apply_uid_reservations: 0,
+            grant_params: None,
+            wire,
+        };
+        assert!(
+            passive_skill_links(config::try_get(), 10, &[resolved], 1).is_empty(),
+            "{raw}"
+        );
+    }
+}

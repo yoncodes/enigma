@@ -1,7 +1,6 @@
 use crate::{
     error::AppError,
     net::{context::ConnectionContext, packet::ClientPacket},
-    types::material_get_approach::MaterialGetApproach,
     util::push,
 };
 use prost::Message;
@@ -21,14 +20,7 @@ pub async fn on_act245_get_info(
         .await?;
 
     if let Some(rewards) = result.rewards {
-        push::send_applied_reward_pushes(
-            ctx,
-            player_id,
-            rewards,
-            result.material_changes,
-            Some(MaterialGetApproach::Activity),
-        )
-        .await?;
+        push::send_applied_reward_pushes(ctx, player_id, rewards, Vec::new(), None).await?;
     }
     ctx.send_reply(CmdId::Act245GetInfoCmd, result.reply, 0, req.up_tag)
         .await
@@ -48,14 +40,7 @@ pub async fn on_act245_summon(
         .act245_summon(ctx.state.db, activity_id, count)
         .await?;
 
-    push::send_applied_reward_pushes(
-        ctx,
-        player_id,
-        result.rewards,
-        result.material_changes,
-        Some(MaterialGetApproach::Activity),
-    )
-    .await?;
+    push::send_applied_reward_pushes(ctx, player_id, result.rewards, Vec::new(), None).await?;
     ctx.send_reply(CmdId::Act245SummonCmd, result.reply, 0, req.up_tag)
         .await
 }

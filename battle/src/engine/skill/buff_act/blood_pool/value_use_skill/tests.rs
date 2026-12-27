@@ -87,6 +87,110 @@ fn unrelated_extra_action_bloodtithe_gain_advances_the_threshold_skill() {
     ));
 }
 
+#[test]
+fn round_start_setup_emits_zero_delta_threshold_check() {
+    let feature = crate::engine::manager::buff::ActiveBuffFeature {
+        owner_uid: 20,
+        source_uid: 20,
+        buff_uid: 1,
+        buff_id: 31200184,
+        amount: 1,
+        team_type: 1,
+        owner_alive: true,
+        act_type: "BloodValueUseSkill".to_owned(),
+        effect_time: 0,
+        effect_condition: 0,
+        raw: "1009#31200124#6#31200192".to_owned(),
+        values: vec![1009, 31200124, 6, 31200192],
+    };
+    let key = DefinitionKey::new(1009, "BloodValueUseSkill");
+    let ops = setup_rule_ops(&managers(true), &feature, key).unwrap();
+    let [RuleOp::Command(BattleCommand::ThresholdSkill(command))] = ops.as_slice() else {
+        panic!("expected threshold skill setup command, got {ops:?}");
+    };
+    assert_eq!(command.delta, 0);
+    assert_eq!(command.threshold, 6000);
+    assert_eq!(command.invocation.plan.skill_id, 31200192);
+    assert_eq!(
+        command.invocation.start,
+        crate::engine::skill::action::SkillStart::Immediate
+    );
+    assert!(
+        setup_rule_ops(&managers(false), &feature, key)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn action_completion_drains_banked_progress_only_when_status_and_threshold_are_met() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(20),
+                team_type: Some(1),
+                current_hp: Some(100),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(31200184),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(31200124),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let key = DefinitionKey::new(1009, "BloodValueUseSkill");
+    let action_event = BattleEvent::AllyAction(crate::engine::skill::action::ActionEvent {
+        source_uid: -1,
+        skill_id: 31260171,
+        ..Default::default()
+    });
+
+    managers.bank_rule_progress(20, 1, key, 6000, 5000);
+    assert!(action_rule_ops(&managers, &action_event).is_empty());
+
+    managers.bank_rule_progress(20, 1, key, 6000, 1000);
+    let self_triggered = BattleEvent::AllyAction(crate::engine::skill::action::ActionEvent {
+        source_uid: 20,
+        skill_id: 31200192,
+        ..Default::default()
+    });
+    assert!(action_rule_ops(&managers, &self_triggered).is_empty());
+
+    let own_other_skill = BattleEvent::AllyAction(crate::engine::skill::action::ActionEvent {
+        source_uid: 20,
+        skill_id: 31200114,
+        ..Default::default()
+    });
+    assert_eq!(action_rule_ops(&managers, &own_other_skill).len(), 1);
+
+    let ops = action_rule_ops(&managers, &action_event);
+    assert_eq!(ops.len(), 1);
+    assert!(matches!(
+        &ops[0].1,
+        RuleOp::Command(BattleCommand::ThresholdSkill(command))
+            if command.owner_uid == 20
+                && command.buff_uid == 1
+                && command.delta == 0
+                && command.threshold == 6000
+                && command.invocation.plan.skill_id == 31200192
+                && command.invocation.start == SkillStart::Immediate
+    ));
+}
+
 fn subscriber() -> BuffActSubscriber {
     BuffActSubscriber {
         owner_uid: 20,

@@ -1,8 +1,9 @@
 use crate::{
     error::AppError,
     net::{context::ConnectionContext, packet::ClientPacket},
-    util::push,
+    util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use prost::Message;
 use sonettobuf::{
     CmdId, HeroTalentStyleStatRequest, HeroTalentUpRequest, PutTalentCubeBatchRequest,
@@ -127,6 +128,8 @@ pub async fn on_hero_talent_up(
 
     push::send_cost_pushes(ctx, player_id, consumed.item_ids, consumed.currency_ids).await?;
     push::send_hero_updates(ctx, player_id, vec![hero_info]).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroProgress)
+        .await?;
     ctx.send_reply(CmdId::HeroTalentUpCmd, reply, 0, req.up_tag)
         .await
 }

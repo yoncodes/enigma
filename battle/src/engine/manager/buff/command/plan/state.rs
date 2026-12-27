@@ -79,8 +79,7 @@ impl BuffManager {
         &self,
         update: BuffSetState,
     ) -> Result<SetStatePlan, BuffCommandError> {
-        if update.target_uid == 0
-            || update.buff_uid <= 0
+        if update.buff_uid <= 0
             || (update.ex_info.is_none() && update.params.is_none() && update.act_info.is_none())
         {
             return Err(BuffCommandError::InvalidSetState);

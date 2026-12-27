@@ -145,7 +145,7 @@ impl TaskEvent {
                 listener_type == "DungeonPass" && contains_i32_param(listener_param, chapter_type)
             }
             Self::EpisodeFinish { episode_id } => {
-                listener_type == "EpisodeFinish"
+                (listener_type == "EpisodeFinish" || listener_type == "EpisodePassCount")
                     && listener_param
                         .parse::<i32>()
                         .is_ok_and(|param| param == episode_id)
@@ -460,6 +460,24 @@ fn event_task_targets(event: TaskEvent, bp_id: Option<i32>) -> Vec<TaskTarget> {
                 task.is_online != 0 && event.matches(&task.listener_type, &task.listener_param)
             })
             .map(|task| TaskTarget::new(TaskType::NecrologistStory, task.id, task.max_progress)),
+    );
+    targets.extend(
+        tables
+            .copost_catch_task
+            .iter()
+            .filter(|task| {
+                task.is_online != 0 && event.matches(&task.listener_type, &task.listener_param)
+            })
+            .map(|task| TaskTarget::new(TaskType::CopostCatch, task.id, task.max_progress)),
+    );
+    targets.extend(
+        tables
+            .sonnet_task
+            .iter()
+            .filter(|task| {
+                task.is_online != 0 && event.matches(&task.listener_type, &task.listener_param)
+            })
+            .map(|task| TaskTarget::new(TaskType::Sonnet, task.id, task.max_progress)),
     );
 
     targets

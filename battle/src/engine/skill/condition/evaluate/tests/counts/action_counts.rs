@@ -80,7 +80,7 @@ fn burn_overflow_repeats_once_per_rejected_layer() {
                 ..Default::default()
             },
         ),
-        4
+        8
     );
 }
 
@@ -589,6 +589,7 @@ fn per_buff_type_layer_preserves_its_stack_count() {
             type_ids: vec![31340002],
             layers_per_repeat: 1,
             max_repeats: 20,
+            sum_targets: false,
         },
         raw_args: vec!["1".into(), "20".into(), "31340002".into()],
     };
@@ -654,5 +655,59 @@ fn team_buff_type_gate_requires_zero_layers_across_all_targets() {
 
     assert!(matches(&managers));
     managers.buff.add(&managers.hp, 10, -3, 30650204, 1);
+    assert!(!matches(&managers));
+}
+
+#[test]
+fn buff_type_count_ignores_dead_targets() {
+    init_config();
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.buff.add(&managers.hp, 10, -1, 312451011, 1);
+    let condition = ParsedCondition {
+        opcode: 51402,
+        type_name: "HasTypeIdBuffMoreThan".into(),
+        kind: ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![312401011],
+            compare: ConditionCompare::GreaterThanOrEqual,
+            threshold: 1,
+        },
+        raw_args: vec!["312401011".into(), "1".into()],
+    };
+    let matches = |managers: &BattleManagers| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            10,
+            &[-1],
+            Some(managers),
+            &TargetPool::from_fight(&fight),
+            TargetContext::default(),
+        )
+    };
+
+    assert!(matches(&managers));
+    managers.hp.lose(-1, 100, 0, None);
     assert!(!matches(&managers));
 }

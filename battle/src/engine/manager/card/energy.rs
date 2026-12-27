@@ -1,6 +1,7 @@
 use sonettobuf::CardInfo;
 
 use crate::engine::{
+    fight::versions::FightVersion,
     manager::{buff::BuffManager, hp::HpManager},
     runtime::determinism::RoundDeterminism,
     skill::effect::SkillEffectCatalog,
@@ -9,6 +10,7 @@ use crate::engine::{
 pub const BASE_LIMIT: i32 = 5;
 const BASE_WEIGHT: i32 = 100;
 
+#[cfg(test)]
 pub fn allocate(
     buffs: &BuffManager,
     hp: &HpManager,
@@ -18,6 +20,29 @@ pub fn allocate(
     limit: i32,
     determinism: &mut RoundDeterminism,
 ) -> Option<Vec<CardInfo>> {
+    allocate_for_version(
+        buffs,
+        hp,
+        catalog,
+        cards,
+        available,
+        limit,
+        FightVersion::default(),
+        determinism,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn allocate_for_version(
+    buffs: &BuffManager,
+    hp: &HpManager,
+    catalog: &SkillEffectCatalog,
+    cards: &[CardInfo],
+    available: i32,
+    limit: i32,
+    fight_version: FightVersion,
+    determinism: &mut RoundDeterminism,
+) -> Option<Vec<CardInfo>> {
     let battle_catalog = buffs
         .try_catalog()
         .or_else(crate::catalog::BattleCatalog::try_global);
@@ -25,7 +50,7 @@ pub fn allocate(
         return None;
     }
 
-    let use_priority_rule = available > 4;
+    let use_priority_rule = available > 4 || fight_version == FightVersion::V7;
     let eligible = eligible_cards(cards, catalog, battle_catalog, use_priority_rule);
     if eligible.is_empty() {
         return None;

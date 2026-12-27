@@ -83,7 +83,10 @@ pub fn advanced(
     {
         return Some(Vec::new());
     }
-    let Some(command) = heal_command(managers, subscriber, subscriber.key.definition.opcode) else {
+    let opcode = subscriber.key.definition.opcode;
+    let is_v7 = managers.fight_version() == FightVersion::V7;
+    let config_effect = if is_v7 { 0 } else { opcode };
+    let Some(command) = heal_command(managers, subscriber, config_effect) else {
         return Some(Vec::new());
     };
     let mut ops = (0..subscriber.amount.max(1))
@@ -100,6 +103,15 @@ pub fn advanced(
         )?;
         ops.push(RuleOp::Command(BattleCommand::Buff(
             BuffCommand::AdvanceDuration(advance),
+        )));
+    } else if is_v7 {
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::SetAmount(crate::engine::manager::buff::BuffSetAmount {
+                origin: super::command_origin(subscriber)?,
+                target_uid: subscriber.owner_uid,
+                buff_uid: subscriber.buff_uid,
+                amount: crate::engine::manager::buff::BuffAmount::Layer(subscriber.amount.max(1)),
+            }),
         )));
     }
     Some(ops)

@@ -327,10 +327,11 @@ fn incapacitating_control_buffs_keep_distinct_exact_routes() {
         Some(EventKind::TargetAttacked)
     );
     assert!(has_destination(402, "Petrified", &[]));
-    assert!(
-        !super::super::super::wire::find(402, "Petrified")
+    assert_eq!(
+        super::super::super::wire::find(402, "Petrified")
             .unwrap()
-            .has_output()
+            .markers(super::super::super::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Pertrified as i32]
     );
     assert!(find(402, "Dizzy").is_none());
 

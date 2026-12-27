@@ -49,26 +49,9 @@ pub fn act123_infos(activity_id: Option<i32>) -> Get123InfosReply {
     }
 }
 
-pub fn act153_infos(activity_id: Option<i32>) -> Get153InfosReply {
-    Get153InfosReply {
-        activity_id: Some(activity_id.unwrap_or_else(latest_act153_activity_id)),
-        total_count: Some(0),
-        daily_count: Some(0),
-    }
-}
-
 fn latest_act123_activity_id() -> i32 {
     config::configs::get()
         .activity123_stage
-        .iter()
-        .map(|row| row.activity_id)
-        .max()
-        .unwrap_or_default()
-}
-
-fn latest_act153_activity_id() -> i32 {
-    config::configs::get()
-        .activity153
         .iter()
         .map(|row| row.activity_id)
         .max()

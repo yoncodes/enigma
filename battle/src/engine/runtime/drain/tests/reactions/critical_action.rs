@@ -387,3 +387,155 @@ fn measure_does_not_count_linked_damage_or_reaction_healing() {
     )));
     assert_eq!(managers.buff.buff_id_amount(10, MEASURE), 0);
 }
+
+#[test]
+fn ally_action_banks_add_power_by_crit_count_before_nested_followup() {
+    crate::test_support::init_config();
+    const OUTER_SKILL: i32 = 31340111;
+    const FOLLOWUP_PASSIVE: i32 = 304101434;
+    const FOLLOWUP_SKILL: i32 = 304101142;
+    const CRIT_EUREKA_PASSIVE: i32 = 31170141;
+
+    let fighter = |uid, team_type, position, current_hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        power_infos: vec![PowerInfo {
+            power_id: Some(crate::engine::manager::eureka::EUREKA_RESOURCE_ID),
+            num: Some(0),
+            max: Some(5),
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    skill_group1: vec![OUTER_SKILL],
+                    ..fighter(10, 1, 1, 100_000)
+                },
+                FightEntityInfo {
+                    passive_skill: vec![FOLLOWUP_PASSIVE],
+                    skill_group1: vec![FOLLOWUP_SKILL],
+                    ..fighter(20, 1, 2, 100_000)
+                },
+                FightEntityInfo {
+                    passive_skill: vec![CRIT_EUREKA_PASSIVE],
+                    ..fighter(30, 1, 3, 100_000)
+                },
+                FightEntityInfo {
+                    passive_skill: vec![CRIT_EUREKA_PASSIVE],
+                    ..fighter(40, 1, 4, 0)
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                fighter(-1, 2, 1, 100_000),
+                FightEntityInfo {
+                    passive_skill: vec![CRIT_EUREKA_PASSIVE],
+                    ..fighter(-2, 2, 2, 100_000)
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hidden_crits(OUTER_SKILL, 10, [true]);
+    determinism.enqueue_hidden_crits(FOLLOWUP_SKILL, 20, [true]);
+
+    let mut cast = SkillInvocation::from(SkillRequest {
+        source_uid: 10,
+        skill_id: OUTER_SKILL,
+    });
+    cast.target = SkillTarget::Explicit(-1);
+    cast.mode = SkillExecutionMode::Active;
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        [RuleOp::Skill(cast)],
+    )
+    .unwrap();
+
+    assert_eq!(
+        managers
+            .eureka
+            .get(30, crate::engine::manager::eureka::EUREKA_RESOURCE_ID)
+            .current,
+        1
+    );
+    assert_eq!(
+        managers
+            .eureka
+            .get(40, crate::engine::manager::eureka::EUREKA_RESOURCE_ID)
+            .current,
+        0
+    );
+    assert_eq!(
+        managers
+            .eureka
+            .get(-2, crate::engine::manager::eureka::EUREKA_RESOURCE_ID)
+            .current,
+        0
+    );
+
+    fn eureka_gain_parent_skills(
+        frame: &SemanticFrame,
+        parent_skill: Option<i32>,
+        out: &mut Vec<Option<i32>>,
+    ) {
+        let current_skill = match frame.owner {
+            FrameOwner::Skill { skill_id, .. } => Some(skill_id),
+            _ => parent_skill,
+        };
+        if let FrameOwner::Skill {
+            source_uid: 30,
+            skill_id: CRIT_EUREKA_PASSIVE,
+            ..
+        } = frame.owner
+            && frame.items.iter().any(|item| {
+                matches!(
+                    item,
+                    FrameItem::Change(change)
+                        if matches!(
+                            change.as_ref(),
+                            BattleChange::Eureka(
+                                crate::engine::manager::eureka::EurekaChanges::Changed {
+                                    change,
+                                    ..
+                                }
+                            ) if change.target_uid == 30 && change.requested_delta > 0
+                        )
+                )
+            })
+        {
+            out.push(parent_skill);
+        }
+        for item in &frame.items {
+            if let FrameItem::Child(child) = item {
+                eureka_gain_parent_skills(child, current_skill, out);
+            }
+        }
+    }
+
+    let mut parents = Vec::new();
+    for frame in &result.frames {
+        eureka_gain_parent_skills(frame, None, &mut parents);
+    }
+    assert_eq!(parents, vec![Some(FOLLOWUP_SKILL)]);
+}

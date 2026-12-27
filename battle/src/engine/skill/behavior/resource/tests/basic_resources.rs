@@ -701,3 +701,49 @@ fn exact_consume_buff_charge_rewards_support_is_strict() {
         &wrong_field_count
     ));
 }
+
+#[test]
+fn consume_buff_charge_rewards_follow_java_hashmap_bucket_order() {
+    crate::test_support::init_config();
+    let emit_reward_ids = |rewards: &str| {
+        let fight = rhiannon_resource_fight(1, 70_000);
+        let managers = BattleManagers::seeded(&fight);
+        let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+        let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        let behavior = consume_buff_charge_behavior(["31460001", "1", "10000", "0", rewards]);
+        rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 31460227,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap()
+        .into_iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => Some(grant.buff_id),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        emit_reward_ids("31460003,3:31460121,1"),
+        vec![31460121, 31460003]
+    );
+    assert_eq!(
+        emit_reward_ids("31460003,3:31460111,1"),
+        vec![31460003, 31460111]
+    );
+}

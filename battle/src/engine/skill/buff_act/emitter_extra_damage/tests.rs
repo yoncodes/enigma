@@ -378,3 +378,81 @@ fn depleted_emitter_extra_damage_removes_buff() {
             && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(30530502)
     }));
 }
+
+#[test]
+fn wire_definition_emits_none_on_add_only() {
+    crate::test_support::init_config();
+    let wire = crate::engine::skill::buff_act::wire::find(1087, "EmitterExtraDamage").unwrap();
+    assert_eq!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Add),
+        &[EffectType::None as i32]
+    );
+    assert!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Static)
+            .is_empty()
+    );
+    assert!(
+        wire.markers(crate::engine::skill::buff_act::wire::WirePhase::Refresh)
+            .is_empty()
+    );
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let granted = managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(crate::engine::manager::buff::BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: -5,
+                buff_id: 30530502,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let effects = crate::engine::packet::effect::EffectPacket::recorded_buff_changes(&granted);
+    let effect_types: Vec<i32> = effects.iter().filter_map(|e| e.effect_type).collect();
+    assert_eq!(
+        effect_types,
+        vec![
+            EffectType::Buffadd as i32,
+            EffectType::None as i32,
+            EffectType::Monsterlabelbuff as i32,
+        ]
+    );
+}

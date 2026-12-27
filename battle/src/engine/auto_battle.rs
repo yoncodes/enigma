@@ -32,6 +32,7 @@ mod defense_setup;
 mod delegated_ultimate;
 mod dynamo_opening;
 pub(crate) mod observed_card;
+mod pursuit;
 mod queue_setup;
 mod sovereign;
 mod tuning;
@@ -185,6 +186,25 @@ pub(crate) fn plan(
         current_round: round_state.cur_round,
         ..Default::default()
     };
+    let live_pool = pool.runtime_view(managers);
+    if let Some(cloth_skill) = pursuit::recommend(
+        managers,
+        &live_pool,
+        catalog,
+        context,
+        preferred_target,
+        request.opers.is_empty() && !redealt,
+    ) {
+        if snapshot.card_pick.is_some() {
+            return Err(AutoBattleError::UnappliedCardObservation);
+        }
+        return Ok(AutoRoundReply {
+            opers: Vec::new(),
+            to_id: request.to_id.or(preferred_target),
+            cloth_skill: Some(cloth_skill),
+            devices_opers: Vec::new(),
+        });
+    }
     let mut devices = devices_opers;
     conduit::select_groups(managers, &pool, catalog, determinism, context, &mut devices);
     if request.opers.is_empty()
@@ -489,7 +509,10 @@ fn assist_boss_operation(
 ) -> Option<BeginRoundOper> {
     let team = fight.attacker.as_ref()?;
     let source_uid = team.assist_boss.as_ref()?.uid?;
-    let info = team.assist_boss_info.as_ref()?;
+    let info = managers
+        .assist_cooldown
+        .info()
+        .or(team.assist_boss_info.as_ref())?;
     let used = prefix
         .iter()
         .filter_map(RoundCommand::from_oper)

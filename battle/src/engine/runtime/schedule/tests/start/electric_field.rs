@@ -28,7 +28,7 @@ fn check_opening_field_order(full_absence: bool) {
         version: Some(7),
         attacker: Some(FightTeam {
             cloth_id: Some(6),
-            entitys: vec![entity(10, 1, vec![31350161, 116331900])],
+            entitys: vec![entity(10, 1, vec![116331900, 31350161])],
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -165,6 +165,8 @@ fn opening_electric_field_admission_uses_exact_absence_keys() {
 
 #[test]
 fn electric_field_attached_after_the_early_pass_still_runs() {
+    use crate::engine::fight::rules::{ATTACKER_SIDE_UID, OwnedBattleSkill};
+
     init_config();
     let fight = Fight {
         version: Some(7),
@@ -173,7 +175,6 @@ fn electric_field_attached_after_the_early_pass_still_runs() {
                 uid: Some(10),
                 team_type: Some(1),
                 current_hp: Some(100),
-                passive_skill: vec![8],
                 ..Default::default()
             }],
             ..Default::default()
@@ -182,9 +183,17 @@ fn electric_field_attached_after_the_early_pass_still_runs() {
     };
     let pool = TargetPool::from_fight(&fight);
     let mut managers = BattleManagers::seeded(&fight);
+    managers.battle_rule.extend_owned_skills([OwnedBattleSkill {
+        owner_uid: ATTACKER_SIDE_UID,
+        skill_id: 8,
+    }]);
     let source = SkillEffectCatalog::from_game_db(config::configs::get());
     let mut grant = source.get(103374116).unwrap().slots[2].clone();
     grant.behavior = ParsedBehavior::new(1, "AddBuff", vec![423611]);
+    grant.target = TargetRequest {
+        code: 101,
+        raw: Vec::new(),
+    };
     let mut catalog = SkillEffectCatalog::default();
     catalog.insert(ParsedSkillEffect {
         skill_id: 8,
