@@ -497,9 +497,9 @@ fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
         .ops
         .into_iter()
         .filter_map(|emission| match emission.op {
-            RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => {
-                Some(BuffCommand::DeactivateCastLocalDamage(batch.deactivate.remove))
-            }
+            RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(batch)) => Some(
+                BuffCommand::DeactivateCastLocalDamage(batch.deactivate.remove),
+            ),
             _ => None,
         })
         .collect();

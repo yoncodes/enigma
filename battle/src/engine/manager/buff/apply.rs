@@ -658,8 +658,7 @@ impl BuffManager {
         let active = &mut self.buffs[index];
         let before = active.buff.clone();
         active.buff.count = Some(before.count.unwrap_or_default() + delta);
-        active.buff.duration =
-            Some(before.duration.unwrap_or_default().max(definition.duration));
+        active.buff.duration = Some(before.duration.unwrap_or_default().max(definition.duration));
         let after = active.buff.clone();
         let added_totals = self.record_added(target_uid, buff_id, delta);
         Some(BuffUpdateResult {

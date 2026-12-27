@@ -71,7 +71,6 @@ use model::{
     queued_terminal_settlement, required_buff_act_definition,
 };
 pub use model::{DrainError, DrainResult, OpeningRoundStartLane, ReactionLane, RoundStartBuffLane};
-pub use round_start_loss::SplitRoundStartLoss;
 use reactions::{
     EventFrame, ReactionAccess, ReactionDispatch, ReactionFrame, ReactionSelection,
     dispatch_event_groups, dispatch_owner_reactions, dispatch_reactions,
@@ -81,6 +80,7 @@ use reactions::{
     dispatch_event_batch, ordered_hit_entities, queued_reactions, reaction_counterparty,
     reaction_skill_target,
 };
+pub use round_start_loss::SplitRoundStartLoss;
 use skill_dispatch::drain_skill;
 use state::DrainState;
 

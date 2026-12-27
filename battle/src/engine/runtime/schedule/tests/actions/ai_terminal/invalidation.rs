@@ -490,8 +490,7 @@ fn defeated_defender_promoted_to_reserve_does_not_gain_moxie_on_cardinvalid() {
         .iter()
         .flat_map(|step| step.act_effect.iter())
         .filter(|effect| {
-            effect.effect_type
-                == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
         })
         .count();
     let moxie_changes = steps

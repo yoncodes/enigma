@@ -51,15 +51,15 @@ pub fn rule_ops(
     let hero_id = managers.entity.model_id(subscriber.owner_uid)?;
     let mut ops = Vec::with_capacity(spec.count * 2);
     for _ in 0..spec.count {
-        ops.push(RuleOp::Command(BattleCommand::Card(CardCommand::AddSkill3(
-            CardAddSkill3 {
+        ops.push(RuleOp::Command(BattleCommand::Card(
+            CardCommand::AddSkill3(CardAddSkill3 {
                 origin,
                 target_uid: subscriber.owner_uid,
                 skill_id: spec.skill_id,
                 hero_id,
                 team_type: subscriber.team_type,
-            },
-        ))));
+            }),
+        )));
         ops.push(RuleOp::Command(BattleCommand::Card(
             CardCommand::ComposeAdjacent { origin },
         )));

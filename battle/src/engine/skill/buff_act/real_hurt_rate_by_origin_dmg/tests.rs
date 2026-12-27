@@ -219,7 +219,6 @@ fn enlightenment_depletion_follows_extra_action_additional_damage_activation() {
         power_id: Some(1),
         num: Some(5),
         max: Some(5),
-        ..Default::default()
     }];
     let fight = Fight {
         version: Some(7),

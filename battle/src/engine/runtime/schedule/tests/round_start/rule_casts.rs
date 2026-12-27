@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::fight::rules::{OwnedBattleSkill, ATTACKER_SIDE_UID};
+use crate::engine::fight::rules::{ATTACKER_SIDE_UID, OwnedBattleSkill};
 
 #[test]
 fn battle_rule_cast_belongs_directly_to_round_start_settlement() {

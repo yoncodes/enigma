@@ -563,11 +563,8 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         );
     }
 
-    let attack_target_catalog = SkillEffectCatalog::from_roots(
-        config::configs::get(),
-        [30390156],
-        [],
-    );
+    let attack_target_catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [30390156], []);
     let mut invocation: SkillInvocation = SkillRequest {
         source_uid: 10,
         skill_id: 30390156,
@@ -620,9 +617,10 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
     )
     .unwrap();
     assert!(
-        !non_attack_ops
-            .iter()
-            .any(|op| matches!(op, RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(_))))),
+        !non_attack_ops.iter().any(|op| matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(_)))
+        )),
         "non-attack action must not grant AttackTargets (204) debuffs: {non_attack_ops:?}"
     );
 }

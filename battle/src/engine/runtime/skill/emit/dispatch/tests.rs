@@ -229,10 +229,7 @@ fn active_attack_after_damage_action_target_slot_skips_dead_targets() {
 
 #[test]
 fn reactive_after_damage_attack_skill_slot_skips_dead_targets() {
-    use crate::engine::{
-        event::payload::BattleEvent,
-        skill::action::SkillActionEvent,
-    };
+    use crate::engine::{event::payload::BattleEvent, skill::action::SkillActionEvent};
     use sonettobuf::{Fight, FightEntityInfo, FightTeam};
 
     crate::test_support::init_config();

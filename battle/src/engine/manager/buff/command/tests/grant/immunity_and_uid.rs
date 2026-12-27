@@ -152,9 +152,11 @@ fn status_immunity_rejects_the_grant_and_consumes_its_charge() {
         })
     );
     assert_eq!(changes.change.removed.len(), 1);
-    assert!(changes
-        .immunity_charge_in_causing_action(manager.catalog())
-        .is_none());
+    assert!(
+        changes
+            .immunity_charge_in_causing_action(manager.catalog())
+            .is_none()
+    );
     assert!(matches!(
         changes.events().as_slice(),
         [crate::engine::event::payload::BattleEvent::BuffRemoved(charge), crate::engine::event::payload::BattleEvent::BuffRejected(rejected)]
@@ -258,11 +260,13 @@ fn full_daze_resistance_resists_daze_like_immunity() {
     let resisted = manager.execute(&HpManager::default(), daze(-1)).unwrap();
     let applied = manager.execute(&HpManager::default(), daze(-2)).unwrap();
 
-    assert!(resisted
-        .change
-        .rejected
-        .as_ref()
-        .is_some_and(|rejected| rejected.reason == BuffRejection::Resisted));
+    assert!(
+        resisted
+            .change
+            .rejected
+            .as_ref()
+            .is_some_and(|rejected| rejected.reason == BuffRejection::Resisted)
+    );
     assert!(!manager.has_buff_id(-1, 4011));
     assert!(matches!(
         resisted.events().as_slice(),

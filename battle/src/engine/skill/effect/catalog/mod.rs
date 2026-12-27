@@ -331,8 +331,7 @@ impl SkillEffectCatalog {
                     let buff_id = (slot.behavior.spec.kind == BehaviorKind::AddBuff)
                         .then(|| slot.behavior.arg(0).filter(|id| *id > 0))
                         .flatten();
-                    if let (Some(ids), Some(random), Some(buff_id)) =
-                        (trigger_ids, random, buff_id)
+                    if let (Some(ids), Some(random), Some(buff_id)) = (trigger_ids, random, buff_id)
                     {
                         ids.iter()
                             .copied()

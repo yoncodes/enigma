@@ -617,7 +617,10 @@ fn unrestricted_immunity_502_blocks_all_bad_statuses_while_control_scoped_blocks
     };
     let mut managers = BattleManagers::seeded(&fight);
     // -1 carries unrestricted 502 Immunity (117371036 Blessing of the "Mother", empty excludeTypes).
-    managers.buff.add(&managers.hp, -1, -1, 117371036, 0).unwrap();
+    managers
+        .buff
+        .add(&managers.hp, -1, -1, 117371036, 0)
+        .unwrap();
     // -2 carries Control-scoped 502 Immunity (5090 Control Resist, excludeTypes="1#4").
     managers.buff.add(&managers.hp, -2, -2, 5090, 0).unwrap();
 
@@ -641,7 +644,11 @@ fn unrestricted_immunity_502_blocks_all_bad_statuses_while_control_scoped_blocks
     // Unrestricted 502 rejects NegativeStatus (4150001 Burn) and Control (4021 Petrify) with Immunity.
     let burn_on_unrestricted = grant(&mut managers, -1, 4150001);
     assert_eq!(
-        burn_on_unrestricted.change.rejected.as_ref().map(|r| r.reason),
+        burn_on_unrestricted
+            .change
+            .rejected
+            .as_ref()
+            .map(|r| r.reason),
         Some(BuffRejection::Immunity {
             buff_id: 117371036,
             act: crate::engine::skill::rule::DefinitionKey::new(502, "Immunity"),
@@ -649,7 +656,11 @@ fn unrestricted_immunity_502_blocks_all_bad_statuses_while_control_scoped_blocks
     );
     let petrify_on_unrestricted = grant(&mut managers, -1, 4021);
     assert_eq!(
-        petrify_on_unrestricted.change.rejected.as_ref().map(|r| r.reason),
+        petrify_on_unrestricted
+            .change
+            .rejected
+            .as_ref()
+            .map(|r| r.reason),
         Some(BuffRejection::Immunity {
             buff_id: 117371036,
             act: crate::engine::skill::rule::DefinitionKey::new(502, "Immunity"),
@@ -662,7 +673,11 @@ fn unrestricted_immunity_502_blocks_all_bad_statuses_while_control_scoped_blocks
     // Control-scoped 502 (5090) rejects Control (4021 Petrify) but allows NegativeStatus (4150001 Burn).
     let petrify_on_control_scoped = grant(&mut managers, -2, 4021);
     assert_eq!(
-        petrify_on_control_scoped.change.rejected.as_ref().map(|r| r.reason),
+        petrify_on_control_scoped
+            .change
+            .rejected
+            .as_ref()
+            .map(|r| r.reason),
         Some(BuffRejection::Immunity {
             buff_id: 5090,
             act: crate::engine::skill::rule::DefinitionKey::new(502, "Immunity"),

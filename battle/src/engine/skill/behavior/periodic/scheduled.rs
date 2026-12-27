@@ -168,9 +168,9 @@ pub(in crate::engine) fn expand_scheduled_dot(
                     {
                         damage.amount = damage.amount.saturating_mul(tick.rate) / 1000;
                         if damage.amount > 0 {
-                            let merge_group = *batch
-                                .merge_group
-                                .get_or_insert_with(crate::engine::manager::hp::next_dot_merge_group);
+                            let merge_group = *batch.merge_group.get_or_insert_with(
+                                crate::engine::manager::hp::next_dot_merge_group,
+                            );
                             batch.crit_latched |= damage.hurt.is_crit;
                             attribute_damage(
                                 &mut damage,

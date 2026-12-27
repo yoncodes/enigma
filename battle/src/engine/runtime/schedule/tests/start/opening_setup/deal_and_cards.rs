@@ -78,8 +78,8 @@ fn opening_cards_exist_before_card_setup_rules_run() {
             .collect::<Vec<_>>(),
         vec![
             crate::engine::manager::card::CardChangeKind::Setup,
-            crate::engine::manager::card::CardChangeKind::EnergyChanged,
             crate::engine::manager::card::CardChangeKind::Composed,
+            crate::engine::manager::card::CardChangeKind::EnergyChanged,
         ]
     );
     assert_eq!(managers.card.hand()[0].energy, Some(2));

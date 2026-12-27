@@ -941,7 +941,7 @@ fn target_conditional_must_crit_60069_marks_only_qualifying_hit() {
     // Incoming-target 60069 MustCrit on -1 only (57204 NoBuffId is an incoming_attack_modifier).
     // Mass attack 109400101 hits both -1 and -2; only -1 has the passive.
     let mut catalog = crate::engine::skill::effect::catalog::global().clone();
-    let incoming_must_crit = 999_600_69;
+    let incoming_must_crit = 99_960_069;
     let condition =
         crate::engine::skill::condition::parse_conditions(config::configs::get(), "57204#999999");
     let mut slot = SkillEffectSlot::new(

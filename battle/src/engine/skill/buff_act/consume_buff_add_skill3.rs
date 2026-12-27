@@ -76,9 +76,7 @@ pub fn rule_ops(
             hero_id,
             team_type: subscriber.team_type,
         }))),
-        RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent {
-            origin,
-        })),
+        RuleOp::Command(BattleCommand::Card(CardCommand::ComposeAdjacent { origin })),
     ])
 }
 

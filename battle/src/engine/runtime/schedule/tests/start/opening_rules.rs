@@ -1459,13 +1459,11 @@ fn opening_round_start_card_precedes_card_setup() {
     let mut managers = BattleManagers::seeded(&fight);
     let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
     let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_hand_rank_choices([
-        crate::engine::runtime::determinism::HandRankChoice {
-            opcode: 50011,
-            owner_uid: 10,
-            hand_index: 0,
-        },
-    ]);
+    determinism.enqueue_hand_rank_choices([crate::engine::runtime::determinism::HandRankChoice {
+        opcode: 50011,
+        owner_uid: 10,
+        hand_index: 0,
+    }]);
 
     let result = run_start(
         managers.catalog(),

@@ -205,8 +205,8 @@ fn target_status_skill_rate_checks_every_hit_target() {
 #[test]
 fn self_buff_type_rate_scales_by_the_configured_buff_amount() {
     use crate::engine::{
-        runtime::determinism::RoundDeterminism,
         manager::buff::{BuffCommand, BuffGrant},
+        runtime::determinism::RoundDeterminism,
         skill::{
             behavior::BehaviorOpContext,
             rule::{CommandOrigin, DefinitionKey, RuleDomain},

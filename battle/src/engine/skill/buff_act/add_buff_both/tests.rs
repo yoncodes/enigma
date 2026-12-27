@@ -284,7 +284,10 @@ fn duality_potion_includes_attacked_special_enemies_and_excludes_reserves() {
         team_type: 1,
         owner_alive: true,
         amount: 2,
-        key: SubscriptionKey::new(EventKind::SkillAction, DefinitionKey::new(850, "AddBuffBoth")),
+        key: SubscriptionKey::new(
+            EventKind::SkillAction,
+            DefinitionKey::new(850, "AddBuffBoth"),
+        ),
         act_type: "AddBuffBoth".to_owned(),
         effect_time: 208,
         effect_condition: 0,
