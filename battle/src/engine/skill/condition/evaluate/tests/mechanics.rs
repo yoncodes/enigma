@@ -558,7 +558,7 @@ fn hurt_kind_reads_the_attacker_damage_type() {
     let reality = ParsedCondition {
         opcode: 20209,
         type_name: "HurtReal".into(),
-        kind: ParsedConditionKind::AttackerDamageType(
+        kind: ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Reality,
         ),
         raw_args: Vec::new(),
@@ -566,7 +566,7 @@ fn hurt_kind_reads_the_attacker_damage_type() {
     let mental = ParsedCondition {
         opcode: 21209,
         type_name: "HurtMagic".into(),
-        kind: ParsedConditionKind::AttackerDamageType(
+        kind: ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Mental,
         ),
         raw_args: Vec::new(),
@@ -579,13 +579,22 @@ fn hurt_kind_reads_the_attacker_damage_type() {
     pool.attacker_all.push(attacker);
     let context = TargetContext {
         hit_source_uid: 10,
+        hit_target_uid: -1,
         ..Default::default()
     };
 
     assert!(conditions_match(
-        &[reality],
+        std::slice::from_ref(&reality),
         -1,
         &[-1],
+        None,
+        &pool,
+        context
+    ));
+    assert!(!conditions_match(
+        &[reality],
+        -2,
+        &[-2],
         None,
         &pool,
         context

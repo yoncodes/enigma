@@ -675,6 +675,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::AttackerDamageType(damage_type) => pool
             .entity(context.hit_source_uid)
             .is_some_and(|attacker| attacker.damage_type == *damage_type),
+        ParsedConditionKind::ReceivedDamageType(damage_type) => {
+            received_damage_type_matches(pool, condition_targets, context, *damage_type)
+        }
         ParsedConditionKind::IncomingRealityAttack => {
             let attacker_uid = if context.hit_source_uid == 0 && context.active_skill_is_attack {
                 context.active_skill_source_uid
@@ -860,4 +863,17 @@ pub(super) fn condition_kind_matches(
         }),
         ParsedConditionKind::Unsupported(_) => false,
     }
+}
+
+fn received_damage_type_matches(
+    pool: &TargetPool,
+    condition_targets: &[i64],
+    context: TargetContext,
+    damage_type: crate::engine::skill::target::EntityDamageType,
+) -> bool {
+    context.hit_target_uid != 0
+        && condition_targets.contains(&context.hit_target_uid)
+        && pool
+            .entity(context.hit_source_uid)
+            .is_some_and(|attacker| attacker.damage_type == damage_type)
 }

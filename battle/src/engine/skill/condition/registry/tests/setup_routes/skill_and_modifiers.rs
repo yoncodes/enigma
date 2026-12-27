@@ -106,13 +106,13 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
     );
     assert_eq!(
         parse(20209, "HurtReal", &[]),
-        Some(ParsedConditionKind::AttackerDamageType(
+        Some(ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Reality,
         ))
     );
     assert_eq!(
         parse(21209, "HurtMagic", &[]),
-        Some(ParsedConditionKind::AttackerDamageType(
+        Some(ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Mental,
         ))
     );

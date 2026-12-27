@@ -432,6 +432,7 @@ pub enum ParsedConditionKind {
     ReceivedDamageTargetCountKind(i32),
     SourceDamageType(crate::engine::skill::target::EntityDamageType),
     AttackerDamageType(crate::engine::skill::target::EntityDamageType),
+    ReceivedDamageType(crate::engine::skill::target::EntityDamageType),
     IncomingRealityAttack,
     AttackCrit,
     PerTeamEntityCritical,
@@ -761,6 +762,18 @@ pub(super) fn reality_damage(_: i32, _: &str, raw_args: &[String]) -> Option<Par
         ))
 }
 
+pub(super) fn received_reality_damage(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::ReceivedDamageType(
+            crate::engine::skill::target::EntityDamageType::Reality,
+        ))
+}
+
 pub(super) fn incoming_reality_damage(
     _: i32,
     _: &str,
@@ -775,6 +788,18 @@ pub(super) fn mental_damage(_: i32, _: &str, raw_args: &[String]) -> Option<Pars
     raw_args
         .is_empty()
         .then_some(ParsedConditionKind::AttackerDamageType(
+            crate::engine::skill::target::EntityDamageType::Mental,
+        ))
+}
+
+pub(super) fn received_mental_damage(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Mental,
         ))
 }

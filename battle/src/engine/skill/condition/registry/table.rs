@@ -528,9 +528,9 @@ condition_definitions! {
     [53211] "HurtNumType" => parse::received_damage_target_count_kind, qualifies_drivers(after_hit_observers(event_trigger(EventKind::TargetAttacked, None)), &[DefinitionKey::new(22211, "BeAttacked")]);
     [20202] "HurtReal" => parse::reality_damage, incoming_attack_modifier(predicate(&[]));
     [20204] "HurtReal" => parse::incoming_reality_damage, behavior_trigger(incoming_attack_modifier(attack_target_observes(predicate(&[]))), DefinitionKey::new(1, "AddBuff"), EventKind::SkillAction, SkillPhase::Immediate);
-    [20209] "HurtReal" => parse::reality_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
+    [20209] "HurtReal" => parse::received_reality_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [21204] "HurtMagic" => parse::mental_damage, incoming_attack_modifier(predicate(&[]));
-    [21209] "HurtMagic" => parse::mental_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
+    [21209] "HurtMagic" => parse::received_mental_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [538203] "EntityHurtMagic" => parse::mental_damage, predicate(&[]);
     [540203] "EntityHurtReal" => parse::reality_damage, predicate(&[]);
     [58201] "PerExPoint" => resource::per_ex_point, reads_action_start(predicate(&[]));
