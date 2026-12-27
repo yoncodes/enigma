@@ -498,6 +498,13 @@ impl BattleRuntime {
         self.determinism.replace_hand_rank_choices(choices);
     }
 
+    pub fn seed_hand_card_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::HandCardChoice>,
+    ) {
+        self.determinism.replace_hand_card_choices(choices);
+    }
+
     pub fn seed_paid_card_ranks(
         &mut self,
         ranks: impl IntoIterator<Item = determinism::PaidCardRankChoice>,

@@ -838,6 +838,11 @@ impl RoundDeterminism {
         self.hand_card_choices.extend(choices);
     }
 
+    pub fn replace_hand_card_choices(&mut self, choices: impl IntoIterator<Item = HandCardChoice>) {
+        self.hand_card_choices.clear();
+        self.hand_card_choices.extend(choices);
+    }
+
     pub fn take_hand_card_choice(
         &mut self,
         skill_id: i32,

@@ -55,6 +55,10 @@ pub fn opening_determinism(
             .chain(random_dispel::choices(game_data, &catalog, round)),
     );
     determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
+    determinism.enqueue_hand_card_choices(opening_enchant::remove_buff_to_enchant_choices(
+        &catalog,
+        &round.fight_step,
+    ));
     let limit_fight = opening_buffs::before_deal(fight, round);
     if battle::tooling::replay::uses_current_round_setup(fight.version) {
         determinism.replace_condition_outcomes(conduit_ex_point_rolls::opening_outcomes(
@@ -200,6 +204,14 @@ pub fn seed_action_determinism(
         card_level_add_choices(round)
             .into_iter()
             .chain(round_card_level_choices(catalog, round)),
+    );
+    runtime.seed_hand_card_choices(
+        opening_enchant::remove_buff_to_enchant_choices(catalog, &round.fight_step)
+            .into_iter()
+            .chain(opening_enchant::remove_buff_to_enchant_choices(
+                catalog,
+                &round.next_round_begin_step,
+            )),
     );
     runtime.seed_paid_card_ranks(power_card_rank::choices(
         catalog,
