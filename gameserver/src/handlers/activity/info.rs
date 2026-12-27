@@ -525,6 +525,13 @@ info_handler!(
     231
 );
 info_handler!(
+    on_get_234_info,
+    Get234InfoRequest,
+    Get234InfoReply,
+    Get234InfoCmd,
+    234
+);
+info_handler!(
     on_act240_get_info,
     Act240GetInfoRequest,
     Act240GetInfoReply,

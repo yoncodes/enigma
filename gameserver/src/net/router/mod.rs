@@ -402,6 +402,7 @@ fn dispatch_registered_command<'a>(
         CmdId::Act229ModifySkillCmd => activity::on_modify_act229_skill,
         CmdId::Act229ModifyStageSubIdCmd => activity::on_modify_act229_stage_sub_id,
         CmdId::GetAct231InfoCmd => activity::on_get_act231_info,
+        CmdId::Get234InfoCmd => activity::on_get_234_info,
         CmdId::GetAct235InfoCmd => activity::on_get_act235_info,
         CmdId::GetAct236InfoCmd => activity::on_get_act236_info,
         CmdId::Act236GetAutoGainRewardCmd => activity::on_act236_get_auto_gain_reward,
