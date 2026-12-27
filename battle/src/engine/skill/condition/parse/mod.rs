@@ -203,6 +203,9 @@ pub enum ParsedConditionKind {
     PerLostHp {
         interval_permille: i32,
     },
+    LifePerGapTimes {
+        step_permille: i32,
+    },
     TeamLostHpPercent {
         team_type: i32,
         interval_permille: i32,

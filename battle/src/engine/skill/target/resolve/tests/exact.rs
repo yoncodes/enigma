@@ -433,6 +433,61 @@ fn lowest_ally_codes_differ_on_caster_eligibility_in_v7() {
 }
 
 #[test]
+fn highest_attack_ally_code_108_excludes_caster_in_v7() {
+    init_config();
+    for (version, expected) in [(6, 10), (7, 11)] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(10),
+                        position: Some(1),
+                        current_hp: Some(100),
+                        attr: Some(HeroAttribute {
+                            hp: Some(100),
+                            attack: Some(2_187),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(11),
+                        position: Some(2),
+                        current_hp: Some(100),
+                        attr: Some(HeroAttribute {
+                            hp: Some(100),
+                            attack: Some(1_640),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        assert_eq!(
+            TargetResolver::resolve(
+                &TargetRequest {
+                    code: 108,
+                    raw: Vec::new()
+                },
+                7253701,
+                10,
+                &pool,
+                &mut RoundDeterminism::default(),
+                Some(&managers),
+                TargetContext::default(),
+            ),
+            [expected]
+        );
+    }
+}
+
+#[test]
 fn resolves_lowest_highest_and_position_targets() {
     let fight = Fight {
         attacker: Some(FightTeam {

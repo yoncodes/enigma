@@ -161,6 +161,14 @@ pub(super) fn condition_repeat_count(
                 .min()
                 .unwrap_or_default()
         }),
+        ParsedConditionKind::LifePerGapTimes { step_permille } => managers.map(|managers| {
+            super::super::hp::life_per_gap_count(
+                source_uid,
+                condition_targets,
+                *step_permille,
+                managers,
+            )
+        }),
         ParsedConditionKind::TeamLostHpPercent {
             team_type,
             interval_permille,

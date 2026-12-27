@@ -38,6 +38,47 @@ pub fn per_lost_hp(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
     (interval_permille > 0).then_some(ParsedConditionKind::PerLostHp { interval_permille })
 }
 
+pub fn life_per_gap_times(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [step_permille] = parse_fixed(args)?;
+    (step_permille != 0).then_some(ParsedConditionKind::LifePerGapTimes { step_permille })
+}
+
+pub fn life_per_gap_count(
+    source_uid: i64,
+    condition_targets: &[i64],
+    step_permille: i32,
+    managers: &BattleManagers,
+) -> i32 {
+    if step_permille == 0 {
+        return 0;
+    }
+    let self_max = managers.hp.max(source_uid);
+    if self_max <= 0 {
+        return 0;
+    }
+    let self_permille =
+        (i64::from(managers.hp.current(source_uid).max(0)) * 1000 / i64::from(self_max)) as i32;
+    condition_targets
+        .iter()
+        .filter(|&&uid| uid != source_uid)
+        .filter_map(|&uid| {
+            let max = managers.hp.max(uid);
+            if max <= 0 {
+                return None;
+            }
+            let target_permille =
+                (i64::from(managers.hp.current(uid).max(0)) * 1000 / i64::from(max)) as i32;
+            let gap = self_permille - target_permille;
+            if (step_permille > 0 && gap > 0) || (step_permille < 0 && gap < 0) {
+                Some(gap / step_permille)
+            } else {
+                Some(0)
+            }
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 pub fn zero_hurt(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     args.is_empty().then_some(ParsedConditionKind::ZeroHurt)
 }
@@ -136,5 +177,65 @@ mod tests {
                 max_count: 5,
             })
         );
+    }
+
+    #[test]
+    fn parses_exact_life_per_gap_times_condition() {
+        assert_eq!(
+            life_per_gap_times(72203, "LifePerGapTimes", &["-200".into()]),
+            Some(ParsedConditionKind::LifePerGapTimes {
+                step_permille: -200,
+            })
+        );
+        assert_eq!(
+            life_per_gap_times(72204, "LifePerGapTimes", &["100".into()]),
+            Some(ParsedConditionKind::LifePerGapTimes { step_permille: 100 })
+        );
+        assert_eq!(
+            life_per_gap_times(72203, "LifePerGapTimes", &["0".into()]),
+            None
+        );
+        assert_eq!(life_per_gap_times(72203, "LifePerGapTimes", &[]), None);
+    }
+
+    #[test]
+    fn counts_signed_life_per_gap_steps_against_other_allies() {
+        use sonettobuf::{Fight, FightEntityInfo, FightTeam, HeroAttribute};
+
+        let fight = Fight {
+            defender: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(-2),
+                        team_type: Some(2),
+                        current_hp: Some(248_201),
+                        attr: Some(HeroAttribute {
+                            hp: Some(323_943),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(-3),
+                        team_type: Some(2),
+                        current_hp: Some(381_109),
+                        attr: Some(HeroAttribute {
+                            hp: Some(381_109),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        // -2 is at 766 permille vs -3 at 1000 permille (gap = -234): 1 step of -200, 0 steps of +200.
+        assert_eq!(life_per_gap_count(-2, &[-3], -200, &managers), 1);
+        assert_eq!(life_per_gap_count(-2, &[-3], 200, &managers), 0);
+        // -3 is at 1000 permille vs -2 at 766 permille (gap = +234): 2 steps of +100, 0 steps of -200.
+        assert_eq!(life_per_gap_count(-3, &[-2], 100, &managers), 2);
+        assert_eq!(life_per_gap_count(-3, &[-2], -200, &managers), 0);
     }
 }

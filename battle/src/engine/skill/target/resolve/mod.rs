@@ -323,7 +323,11 @@ impl TargetResolver {
                 lowest_hp_percentage(&allies)
             }
             TargetRule::HighestAttackAlly => {
-                highest_attack(&pool.field_allies(source_uid), managers)
+                let mut allies = pool.field_allies(source_uid);
+                if managers.is_some_and(|m| m.fight_version() == FightVersion::V7) {
+                    allies.retain(|ally| ally.uid != source_uid);
+                }
+                highest_attack(&allies, managers)
             }
             TargetRule::LowestExPointAlly => lowest_ex_point(&pool.field_allies(source_uid)),
             TargetRule::HighestExPointAlly if !action && !request.raw.is_empty() => Vec::new(),
