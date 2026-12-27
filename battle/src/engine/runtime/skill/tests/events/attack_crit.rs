@@ -325,3 +325,84 @@ fn attack_crit_target_attacked_triggers_on_critical_hits() {
         assert_eq!(fatigue_grants, expected);
     }
 }
+
+#[test]
+fn additional_damage_attack_crit_inflicts_burn_before_after_damage_check() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (cri, expected_burn, expected_next_crit_buff) in [(0, 0, false), (1_000, 4, true)] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    passive_skill: vec![30730141, 30730143],
+                    ..entity(10, 1)
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_ex(
+            10,
+            &sonettobuf::HeroExAttribute {
+                cri: Some(cri),
+                cri_dmg: Some(1_500),
+                ..Default::default()
+            },
+        );
+        let mut catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [30730141, 30730143], []);
+        catalog.insert_alias(30730111, 30730111);
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 30730111,
+            slots: Vec::new(),
+        });
+        catalog.insert_damage_rate(30730111, 1_000);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 30730111,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+
+        crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        assert_eq!(
+            managers.buff.buff_id_amount(-1, 4150001),
+            expected_burn,
+            "cri={cri}"
+        );
+        assert_eq!(
+            managers.buff.has_buff_id(10, 4150011),
+            expected_next_crit_buff,
+            "cri={cri}"
+        );
+        assert!(!managers.buff.has_buff_id(10, 4150042), "cri={cri}");
+        assert!(!managers.buff.has_buff_id(10, 4150043), "cri={cri}");
+    }
+}

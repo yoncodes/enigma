@@ -10,6 +10,17 @@ fn attack_crit_after_damage_route_is_exact() {
         })
     );
     assert_eq!(
+        find_key(302081, "AttackCrit").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AdditionalDamage),
+        })
+    );
+    assert_eq!(
+        find_key(302081, "AttackCrit").map(|definition| definition.skill_action_trigger),
+        Some(SkillActionTriggerPolicy::Default)
+    );
+    assert_eq!(
         find_key(30402, "AttackCrit").map(|definition| definition.role),
         Some(ConditionRole::Trigger {
             event: EventKind::SkillAction,
