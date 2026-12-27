@@ -370,6 +370,7 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
             &pool,
             TargetContext {
                 active_skill_source_uid,
+                active_skill_slot: 1,
                 active_skill_is_attack: true,
                 active_skill_mode,
                 extra_skill_kind,
@@ -486,6 +487,64 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
         0,
         crate::engine::skill::action::SkillExecutionMode::Active,
     ));
+}
+
+#[test]
+fn active_use_skill_slot_zero_requires_a_slotted_skill() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    for opcode in [502202, 502210] {
+        let condition = exact_condition(opcode, "ActiveUseSkill", &["0"]);
+        for slot in [1, 2, 3] {
+            assert!(
+                condition_matches(
+                    &condition,
+                    10,
+                    &[10],
+                    None,
+                    &pool,
+                    TargetContext {
+                        active_skill_source_uid: 10,
+                        active_skill_slot: slot,
+                        active_skill_is_attack: true,
+                        active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                        direct_skill_body: true,
+                        ..Default::default()
+                    },
+                ),
+                "opcode {opcode} should match active skill slot {slot}"
+            );
+        }
+        assert!(
+            !condition_matches(
+                &condition,
+                10,
+                &[10],
+                None,
+                &pool,
+                TargetContext {
+                    active_skill_source_uid: 10,
+                    active_skill_slot: -1,
+                    active_skill_is_attack: true,
+                    active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                    direct_skill_body: true,
+                    ..Default::default()
+                },
+            ),
+            "opcode {opcode} must reject unslotted (-1) active casts"
+        );
+    }
 }
 
 #[test]

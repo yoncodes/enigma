@@ -56,6 +56,7 @@ fn shared_damage_reaction_fight() -> Fight {
                     attack: Some(1_000),
                     ..Default::default()
                 }),
+                skill_group1: vec![109380001, 1],
                 passive_skill: vec![109380006],
                 power_infos: vec![
                     PowerInfo {

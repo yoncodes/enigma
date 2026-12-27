@@ -49,11 +49,11 @@ pub(super) fn active_use_skill(
         && active_use_slot_matches(*slot, context.active_skill_slot)
 }
 
-// Arg 4 is "Incantation 1, Incantation 2, or a Conduit skill" (Resonance Energy), i.e. any
-// non-Ultimate slot.
+// Arg 0 is any active skill slot (1, 2, or 3); arg 4 is "Incantation 1, Incantation 2, or a
+// Conduit skill" (Resonance Energy), i.e. any non-Ultimate slot.
 fn active_use_slot_matches(slot: i32, active_slot: i32) -> bool {
     match slot {
-        0 => true,
+        0 => matches!(active_slot, 1..=3),
         4 => matches!(active_slot, 1 | 2),
         slot => active_slot == slot,
     }
