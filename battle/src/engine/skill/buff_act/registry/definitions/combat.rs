@@ -220,6 +220,13 @@ buff_act_definitions! {
             &[EffectType::None as i32],
         )
         .with_untagged_grant_marker());
+    (1132, "DotStable") => DotStable, event: EventKind::RoundEnd,
+        scoped_runtime: |context| buff_act::dot_stable::rule_ops(context.managers, context.subscriber),
+        supports: buff_act::dot_stable::supports, effect_route: (302, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::all(
+            DefinitionKey::new(1132, "DotStable"),
+            &[EffectType::Dot as i32],
+        ));
     (810, "LockPoison") => LockPoison,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(810, "LockPoison"), &[EffectType::Lockpoison as i32])

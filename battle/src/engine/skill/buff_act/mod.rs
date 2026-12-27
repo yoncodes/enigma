@@ -91,6 +91,7 @@ pub mod disarm;
 pub mod disperse_by_tag;
 pub mod dodge_spec_skill;
 pub mod dot_no_limit;
+pub mod dot_stable;
 pub mod dream;
 pub mod dudu_bone_continue_channel;
 pub mod each_change_attr;

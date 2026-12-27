@@ -87,6 +87,7 @@ pub enum BuffActKind {
     DamageExtraWithSkill,
     LockBulletCountDecr,
     Burn,
+    DotStable,
     BurnRealHurtFix,
     CardLimitAdd,
     CardLevelAdd,
