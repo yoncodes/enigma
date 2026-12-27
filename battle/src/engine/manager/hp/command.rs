@@ -77,9 +77,11 @@ impl HpManager {
             HpCommand::Damage(value)
             | HpCommand::MergedDotDamage { damage: value, .. }
             | HpCommand::SettleAccumulatedDamage(value) => {
-                let merge_group = match command {
-                    HpCommand::MergedDotDamage { merge_group, .. } => Some(merge_group),
-                    _ => None,
+                let hurt_merge_flag = match command {
+                    HpCommand::MergedDotDamage { merge_group, .. } => {
+                        self.hurt_merge_flag_for_group(merge_group)
+                    }
+                    _ => 0,
                 };
                 changes.damage = Some(DamageRecord {
                     amount: value.amount,
@@ -89,6 +91,7 @@ impl HpManager {
                     assassinate: value.assassinate,
                     ignore_riposte: value.ignore_riposte,
                     hurt: value.hurt,
+                    hurt_merge_flag,
                 });
                 let remaining = self.damage_after_shields(target_uid, value.amount, team_shared);
                 changes.team_shared_shield_absorbed = team_shared.and_then(|plan| {
@@ -111,9 +114,7 @@ impl HpManager {
                     changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
                     if let Some(change) = &mut changes.hp {
                         change.assassinate = value.assassinate;
-                        if let Some(group) = merge_group {
-                            change.hurt_merge_flag = self.hurt_merge_flag_for_group(group);
-                        }
+                        change.hurt_merge_flag = hurt_merge_flag;
                     }
                 }
                 if value.hurt.damage_from == HurtDamageFromType::Skill {

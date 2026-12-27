@@ -19,6 +19,7 @@ fn fully_absorbed_damage_projects_shield_then_zero_damage() {
             typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
+            hurt_merge_flag: 0,
             hurt: HurtInfoData {
                 from_uid: 1,
                 is_crit: false,
@@ -86,6 +87,7 @@ fn version_seven_embeds_shield_and_zero_fake_hp_consumption_in_hurt_info() {
             typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
+            hurt_merge_flag: 0,
             hurt: HurtInfoData {
                 from_uid: 1,
                 is_crit: false,
@@ -195,6 +197,7 @@ fn version_seven_embeds_team_shared_shield_consumption_in_hurt_info() {
                 typed_attack: None,
                 assassinate: false,
                 ignore_riposte: false,
+                hurt_merge_flag: 0,
                 hurt: HurtInfoData {
                     from_uid: 1,
                     is_crit: false,
@@ -637,6 +640,7 @@ fn partial_personal_shield_projects_incoming_skill_damage_without_mutating_hp_ch
             typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
+            hurt_merge_flag: 0,
             hurt: HurtInfoData {
                 from_uid: 1,
                 is_crit: false,

@@ -44,16 +44,24 @@ fn emit_with_catalog(
     let [rounds, _, rate] = behavior.args.as_slice() else {
         return None;
     };
+    let damages = poison_damages(context, catalog, behavior, *rounds, *rate)?;
+    if damages.is_empty() {
+        return Some(Vec::new());
+    }
+    let merge_group = crate::engine::manager::hp::next_dot_merge_group();
     Some(
-        poison_damages(context, catalog, behavior, *rounds, *rate)?
+        damages
             .into_iter()
-            .map(damage_op)
+            .map(|damage| merged_damage_op(damage, merge_group))
             .collect(),
     )
 }
 
-fn damage_op(damage: HpDamage) -> RuleOp {
-    RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
+fn merged_damage_op(damage: HpDamage, merge_group: u64) -> RuleOp {
+    RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+        damage,
+        merge_group,
+    }))
 }
 
 fn poison_damages(
@@ -64,7 +72,10 @@ fn poison_damages(
     rate: i32,
 ) -> Option<Vec<HpDamage>> {
     let origin = super::command_origin(behavior)?;
+    let cast = context.active_skill_id;
+    let effect_id = behavior.effect_id;
     let mut damages = Vec::new();
+    let mut crit_latched = false;
     let dots = subscriber::active_buffs_for_owners(
         context.managers,
         EventKind::RoundEnd,
@@ -78,8 +89,15 @@ fn poison_damages(
             let Some(mut damage) = poison_damage(&mut context, catalog, dot, rate) else {
                 continue;
             };
-            damage.origin = origin;
-            damage.config_effect = behavior.config_effect;
+            crit_latched |= damage.hurt.is_crit;
+            scheduled::attribute_damage(
+                &mut damage,
+                origin,
+                cast,
+                effect_id,
+                behavior.config_effect,
+                crit_latched,
+            );
             damages.push(damage);
         }
     }

@@ -202,6 +202,7 @@ fn synchronization_lifecycle_is_owned_by_the_resource_manager() {
             typed_attack: None,
             assassinate: true,
             ignore_riposte: false,
+            hurt_merge_flag: 0,
             hurt: HurtInfoData {
                 from_uid: 1,
                 is_crit: true,

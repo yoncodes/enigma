@@ -612,6 +612,7 @@ impl BattleManagers {
                 assassinate: false,
                 ignore_riposte: false,
                 hurt,
+                hurt_merge_flag: 0,
             });
         }
         changes.damage_immunity = immune.then_some(hp::DamageImmunity::RippleBalance);

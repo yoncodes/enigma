@@ -143,7 +143,7 @@ impl EffectPacket {
                 assassinate: damage.assassinate,
                 effect_type: 0,
                 display_amount: Some(0),
-                hurt_merge_flag: 0,
+                hurt_merge_flag: damage.hurt_merge_flag,
                 deadly_poison: None,
             },
             toughness,

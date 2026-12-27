@@ -333,6 +333,7 @@ fn fully_absorbed_buff_damage_keeps_its_exact_buff_act_opcode() {
             typed_attack: None,
             assassinate: false,
             ignore_riposte: false,
+            hurt_merge_flag: 0,
             hurt: HurtInfoData {
                 from_uid: 10,
                 is_crit: false,

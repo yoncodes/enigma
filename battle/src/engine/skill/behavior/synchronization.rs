@@ -377,6 +377,7 @@ fn damage_rule_ops(
         assassinate: damage.assassinate,
         ignore_riposte: damage.ignore_riposte,
         hurt: damage.hurt,
+        hurt_merge_flag: 0,
     };
     let mut ops = vec![RuleOp::Command(BattleCommand::ExPoint(
         ExPointCommand::PublishSynchronizationHit(ExPointPublishSynchronizationHit {

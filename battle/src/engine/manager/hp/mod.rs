@@ -416,6 +416,7 @@ pub struct DamageRecord {
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
+    pub hurt_merge_flag: i32,
 }
 
 impl HpChanges {
