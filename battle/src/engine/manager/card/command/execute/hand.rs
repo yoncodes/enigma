@@ -279,6 +279,25 @@ pub(super) fn enchant_hand(
     })
 }
 
+pub(super) fn advance_enchant_duration(
+    manager: &mut CardManager,
+    change: CardAdvanceEnchantDuration,
+) -> CardChanges {
+    let (indices, cards) = manager.advance_hand_enchant_durations(change.dec_stage);
+    let operation = (!indices.is_empty()).then_some(CardChange::Enchant {
+        cards,
+        indices,
+        team_type: change.team_type,
+    });
+    CardChanges {
+        operation,
+        ..CardChanges::new(
+            Some(change.origin),
+            CardChangeKind::EnchantDurationsAdvanced,
+        )
+    }
+}
+
 pub(super) fn play(
     manager: &mut CardManager,
     play: CardPlay,

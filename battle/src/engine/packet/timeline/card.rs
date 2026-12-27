@@ -457,7 +457,7 @@ pub(super) fn project_card(
             };
             vec![CardPacket::configured_skill3_card(card, *team_type)]
         }
-        CardChangeKind::Enchanted => changes
+        CardChangeKind::Enchanted | CardChangeKind::EnchantDurationsAdvanced => changes
             .operation
             .clone()
             .map(CardPacket::from_change)

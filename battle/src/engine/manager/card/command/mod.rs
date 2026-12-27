@@ -184,6 +184,13 @@ pub struct CardEnchantHand {
     pub team_type: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAdvanceEnchantDuration {
+    pub origin: CommandOrigin,
+    pub dec_stage: i32,
+    pub team_type: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardMarkTemporary {
     pub origin: CommandOrigin,
@@ -594,6 +601,7 @@ pub enum CardCommand {
     AddMissingPrecast(CardAddMissingPrecast),
     ChangeToTemporary(CardChangeToTemporary),
     EnchantHand(CardEnchantHand),
+    AdvanceEnchantDuration(CardAdvanceEnchantDuration),
     MarkTemporary(CardMarkTemporary),
     PersistTemporary(CardPersistTemporary),
     ExpireTemporary {
@@ -734,6 +742,7 @@ pub enum CardChangeKind {
     PrecastAdded,
     TemporaryChanged,
     Enchanted,
+    EnchantDurationsAdvanced,
     TemporaryPersisted,
     TemporaryExpired,
     Played,

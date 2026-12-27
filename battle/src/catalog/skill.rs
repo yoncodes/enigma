@@ -234,6 +234,13 @@ impl BattleCatalog {
         card_enchant_current_hp_loss_permille(self.game_data, enchant_id)
     }
 
+    pub(crate) fn card_enchant_dec_stage(self, enchant_id: i32) -> Option<i32> {
+        self.game_data
+            .card_enchant
+            .get(enchant_id)
+            .map(|row| row.dec_stage)
+    }
+
     pub(crate) fn skill_rank(self, skill_id: i32) -> i32 {
         self.game_data
             .skill

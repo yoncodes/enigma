@@ -216,6 +216,34 @@ fn run_card_enchant_round_end(
     )
 }
 
+fn run_card_enchant_duration_advance(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::AdvanceEnchantDuration(
+                crate::engine::manager::card::CardAdvanceEnchantDuration {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "CardEnchantDurationAdvance"),
+                    },
+                    dec_stage: effect_time::ROUND_END_ENTITY_SETTLEMENT,
+                    team_type: 1,
+                },
+            ),
+        ))],
+    )
+}
+
 pub fn run_finished_attacker_settlement(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -742,7 +770,7 @@ pub fn run_entity_settlement(
                 }
             }
             SettlementStep::Settlement => {
-                let settlement = super::run_round_end_settlement_with_cleanup(
+                let mut settlement = super::run_round_end_settlement_with_cleanup(
                     managers,
                     pool,
                     catalog,
@@ -751,6 +779,18 @@ pub fn run_entity_settlement(
                     &active_owner_uids,
                     cleanup,
                 )?;
+                if side == SettlementSide::Attacker {
+                    append_round_phase(
+                        &mut settlement,
+                        run_card_enchant_duration_advance(
+                            managers,
+                            pool,
+                            catalog,
+                            determinism,
+                            context,
+                        )?,
+                    );
+                }
                 settlement_changes = settlement
                     .events
                     .iter()

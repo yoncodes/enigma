@@ -103,6 +103,9 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,
         CardCommand::EnchantHand(change) => hand::enchant_hand(manager, change)?,
+        CardCommand::AdvanceEnchantDuration(change) => {
+            hand::advance_enchant_duration(manager, change)
+        }
         CardCommand::MarkTemporary(change) => temporary::mark_temporary(manager, change)?,
         CardCommand::PersistTemporary(change) => temporary::persist_temporary(manager, change)?,
         CardCommand::ExpireTemporary { origin } => temporary::expire_temporary(manager, origin),
