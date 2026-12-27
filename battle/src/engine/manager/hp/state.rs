@@ -14,6 +14,8 @@ impl HpManager {
         self.total_damage_dealt.clear();
         self.total_damage_taken.clear();
         self.total_healing_done.clear();
+        self.round_deaths.clear();
+        self.previous_round_deaths.clear();
         self.order.clear();
         for entity in entities(fight).chain(
             fight
@@ -318,6 +320,11 @@ impl HpManager {
     pub fn begin_round(&mut self) {
         self.round_damage_taken.clear();
         self.skill_damage_taken.clear();
+        self.previous_round_deaths = std::mem::take(&mut self.round_deaths);
+    }
+
+    pub(crate) fn previous_round_deaths(&self) -> &[i64] {
+        &self.previous_round_deaths
     }
 
     pub fn round_damage_taken(&self, uid: i64) -> i64 {

@@ -108,6 +108,13 @@ buff_act_definitions! {
         effect_time_subscription: false,
         supports: buff_act::emitter_damage_type::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1092, "EmitterChangeDmgType"), &[EffectType::None as i32]));
+    (1107, "EnemyExitNumAddBuff") => EnemyExitNumAddBuff,
+        opening_round_start: OpeningRoundStart::LaterRoundsOnly,
+        recurring_round_start: RecurringRoundStart::OutsideRoundStartFrame,
+        runtime: |context| buff_act::enemy_exit_num_add_buff::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        supports: buff_act::enemy_exit_num_add_buff::supports,
+        references: buff_act::enemy_exit_num_add_buff::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1107, "EnemyExitNumAddBuff"), &[EffectType::None as i32]));
     (1114, "HeatScaleBurnAddFix") => HeatScaleBurnAddFix;
     (1125, "TeamShareShield") => TeamShareShield, effect_time_subscription: false,
         supports: buff_act::team_share_shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1125, "TeamShareShield"), &[]));

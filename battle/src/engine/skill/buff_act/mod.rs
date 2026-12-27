@@ -107,6 +107,7 @@ pub mod emitter_num_change;
 pub mod emitter_rend_target;
 pub mod emitter_skill;
 pub mod emitter_tag;
+pub mod enemy_exit_num_add_buff;
 pub mod equip_attr;
 pub mod eureka_to_inspiration;
 pub mod ex_point_add_by_hit;

@@ -664,6 +664,8 @@ pub struct HpManager {
     total_healing_done: HashMap<i64, i64>,
     next_hurt_merge_flag: i32,
     hurt_merge_groups: HashMap<u64, i32>,
+    round_deaths: Vec<i64>,
+    previous_round_deaths: Vec<i64>,
     order: Vec<i64>,
 }
 

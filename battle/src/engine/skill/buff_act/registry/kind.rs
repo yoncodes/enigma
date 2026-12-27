@@ -160,6 +160,7 @@ pub enum BuffActKind {
     EmitterNumChange,
     EmitterRendTarget,
     EmitterTag,
+    EnemyExitNumAddBuff,
     ExtraValueElectricTransform,
     EzioBigSkill,
     EachChangeAttr,

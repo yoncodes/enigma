@@ -243,6 +243,7 @@ impl HpManager {
             if damage && self.advance_segment(target_uid) {
                 changes.next_segment = Some(HpSegmentAdvance::Settled);
             } else {
+                self.round_deaths.push(target_uid);
                 changes.death = Some(PendingDeath {
                     transition: DeathTransition {
                         source_uid,
@@ -251,6 +252,11 @@ impl HpManager {
                     revision: self.revisions.get(&target_uid).copied().unwrap_or_default(),
                 });
             }
+        } else if before == 0
+            && after > 0
+            && let Some(pos) = self.round_deaths.iter().rposition(|&uid| uid == target_uid)
+        {
+            self.round_deaths.remove(pos);
         }
 
         let applied_damage = i64::from(changes.applied_damage());
