@@ -375,7 +375,11 @@ fn round_start_allies_buff_type_gate_keeps_its_exact_lane() {
 
 #[test]
 fn round_start_team_buff_layers_keep_their_exact_payload_order() {
-    for (opcode, priority) in [(513101, 101), (513102, 102)] {
+    for (opcode, stage, priority) in [
+        (513101, SetupStage::RoundStartCondition, 101),
+        (513102, SetupStage::RoundStartCondition, 102),
+        (513106, SetupStage::CardSetup, 0),
+    ] {
         assert_eq!(
             parse(
                 opcode,
@@ -391,10 +395,7 @@ fn round_start_team_buff_layers_keep_their_exact_payload_order() {
         );
         assert_eq!(
             find_key(opcode, "SelfTeamHasBuffTypeLayerMoreThan").map(|definition| definition.role),
-            Some(ConditionRole::Setup {
-                stage: SetupStage::RoundStartCondition,
-                priority,
-            })
+            Some(ConditionRole::Setup { stage, priority })
         );
     }
 }

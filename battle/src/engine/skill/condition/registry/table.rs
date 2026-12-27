@@ -128,6 +128,7 @@ condition_definitions! {
     [550102] "AllInBuffByTypeId" => buff::all_targets_buff_type_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [513101] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [513102] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);
+    [513106] "SelfTeamHasBuffTypeLayerMoreThan" => buff::team_buff_type_layer_at_least, setup_route(SetupStage::CardSetup, 0, &[]);
     [513012] "SelfTeamHasBuffTypeLayerMoreThan" => buff::death_team_buff_type_layer, predicate(&[EventKind::EntityDied]);
     [57201] "NoBuffId" => buff::single_buff_absent, uses_active_skill_targets(actions_only(requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY, crate::engine::skill::behavior::registry::SUMMON_KEY, ADD_BUFF_KEY])));
     [57208] "NoBuffId" => buff::buff_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
