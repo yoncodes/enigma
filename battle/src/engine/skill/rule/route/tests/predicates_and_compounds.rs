@@ -72,6 +72,36 @@ fn round_interval_owns_timing_when_qualified_by_a_living_teammate() {
 }
 
 #[test]
+fn round_interval_owns_timing_when_qualified_by_round_start_buff_id() {
+    init_config();
+    let db = config::configs::get();
+    let row = db.skill_effect.get(7253534).unwrap();
+    let expected = Some(ConditionDriver::Setup(ConditionSetup {
+        key: DefinitionKey::new(45102, "HeroRoundInterval"),
+        stage: SetupStage::RoundTransitionStart,
+        priority: 0,
+    }));
+    for raw in [&row.condition1, &row.condition2] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver, expected);
+        assert_eq!(route.branches[0].conditions.len(), 2);
+    }
+
+    let standalone =
+        ConditionRoute::compile(&parse_conditions(db, "19102#7253534"), Default::default())
+            .unwrap();
+    assert_eq!(
+        standalone.branches[0].driver,
+        Some(ConditionDriver::Setup(ConditionSetup {
+            key: DefinitionKey::new(19102, "HasBuffId"),
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        }))
+    );
+}
+
+#[test]
 fn common_lifecycle_and_buff_gate_routes_compile_exactly() {
     init_config();
     let setup = ConditionRoute::compile(
