@@ -31,12 +31,14 @@ pub(super) fn start_request_path(battle_path: &Path) -> anyhow::Result<Option<Pa
     let Some(parent) = battle_path.parent() else {
         return Ok(None);
     };
-    Ok(
-        ["StartDungeonRequest.json", "StartAct229BattleRequest.json"]
-            .map(|name| parent.join(name))
-            .into_iter()
-            .find(|path| path.is_file()),
-    )
+    Ok([
+        "StartDungeonRequest.json",
+        "StartAct229BattleRequest.json",
+        "StartTowerBattleRequest.json",
+    ]
+    .map(|name| parent.join(name))
+    .into_iter()
+    .find(|path| path.is_file()))
 }
 
 pub(super) fn battle_request_metadata(battle_path: &Path) -> anyhow::Result<BattleRequestMetadata> {
@@ -51,7 +53,10 @@ pub(super) fn request_metadata(request_path: &Path) -> anyhow::Result<BattleRequ
     let request = request
         .as_object()
         .ok_or_else(|| anyhow::anyhow!("invalid dungeon request"))?;
-    let request = if capture_command(request_path).as_deref() == Some("StartAct229BattleRequest") {
+    let request = if matches!(
+        capture_command(request_path).as_deref(),
+        Some("StartAct229BattleRequest" | "StartTowerBattleRequest")
+    ) {
         request
             .get("startDungeonRequest")
             .and_then(serde_json::Value::as_object)

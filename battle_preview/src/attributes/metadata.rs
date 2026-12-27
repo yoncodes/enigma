@@ -478,7 +478,7 @@ fn resolve_repeated_packet(
         };
         if matches!(
             command.as_str(),
-            "StartDungeonRequest" | "StartAct229BattleRequest"
+            "StartDungeonRequest" | "StartAct229BattleRequest" | "StartTowerBattleRequest"
         ) {
             continue;
         }
