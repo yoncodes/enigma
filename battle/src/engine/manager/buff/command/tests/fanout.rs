@@ -1482,3 +1482,104 @@ fn identical_hidden_permanent_marker_grant_keeps_its_uid() {
     assert!(unchanged.change.refreshed.is_empty());
     assert_eq!(manager.active_for(-1).next().unwrap().uid, uid);
 }
+
+#[test]
+fn master_halo_career_filter_restricts_initial_and_entry_fanout_to_matching_afflatus() {
+    crate::test_support::init_config();
+    let entity = |uid, career| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        career: Some(career),
+        current_hp: Some(100),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 5), // Spirit (excluded by career filter 3)
+                entity(11, 3), // Plant (carrier owner)
+                entity(12, 3), // Plant (included)
+            ],
+            sub_entitys: vec![
+                entity(13, 5), // Spirit entrant (excluded)
+                entity(14, 3), // Plant entrant (included)
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    let mut hp = HpManager::default();
+    manager.seed(&fight);
+    hp.seed(&fight);
+
+    let grant = manager
+        .execute(
+            &hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 11,
+                target_uid: 11,
+                buff_id: 31540115,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+
+    let fanout_targets = grant
+        .fanout
+        .iter()
+        .flat_map(|entry| {
+            entry
+                .added
+                .iter()
+                .map(move |added| (added.target_uid, added.buff.buff_id, entry.rule))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        fanout_targets,
+        vec![
+            (11, Some(31540116), DefinitionKey::new(771, "MasterHalo")),
+            (12, Some(31540116), DefinitionKey::new(771, "MasterHalo")),
+        ]
+    );
+    assert!(!manager.has_buff_id(10, 31540116));
+    assert!(manager.has_buff_id(11, 31540116));
+    assert!(manager.has_buff_id(12, 31540116));
+
+    // Register both entrants and run entry halo fanout: only Plant entrant (14) receives 31540116.
+    manager.register_entity(&entity(13, 5), 1);
+    manager.register_entity(&entity(14, 3), 1);
+    let entry = manager
+        .execute(
+            &hp,
+            BuffCommand::FanoutEntryHalos(BuffEntryHaloFanout::new(vec![13, 14])),
+        )
+        .unwrap();
+    let entry_targets = entry
+        .fanout
+        .iter()
+        .flat_map(|entry| {
+            entry
+                .added
+                .iter()
+                .map(move |added| (added.target_uid, added.buff.buff_id, entry.rule))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        entry_targets,
+        vec![(14, Some(31540116), DefinitionKey::new(771, "MasterHalo"))]
+    );
+    assert!(!manager.has_buff_id(13, 31540116));
+    assert!(manager.has_buff_id(14, 31540116));
+}

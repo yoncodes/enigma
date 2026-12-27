@@ -262,6 +262,7 @@ struct TrackedEntity {
     uid: i64,
     model_id: i32,
     team_type: i32,
+    career: i32,
     active: bool,
 }
 

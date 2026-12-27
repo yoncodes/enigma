@@ -747,6 +747,7 @@ impl BuffManager {
             uid,
             model_id: entity.model_id.unwrap_or_default(),
             team_type,
+            career: entity.career.unwrap_or_default(),
             active,
         });
         self.seed_buffs(entity, team_type);
