@@ -1,6 +1,11 @@
 use crate::engine::{
     event::payload::BattleEvent,
-    manager::buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
+    manager::{
+        BattleManagers,
+        buff::{
+            BuffCommand, BuffConsume, BuffRemove, BuffRemoveSelector, BuffSelector, DepletedBuff,
+        },
+    },
     skill::{
         action::{SkillInvocation, SkillRequest, SkillTarget},
         buff_act::registry::BuffActKind,
@@ -110,6 +115,59 @@ pub fn holder_rule_ops(
         )));
     }
     ops.push(RuleOp::Skill(invocation));
+    Some(ops)
+}
+
+pub fn immediate_holder_rule_ops(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<RuleOp>> {
+    if !super::subscriber_is_kind(subscriber, BuffActKind::BeatBack) {
+        return None;
+    }
+    let BattleEvent::SkillAction(action) = event else {
+        return Some(Vec::new());
+    };
+    if matches!(
+        crate::engine::skill::condition::extra::skill_kind_from_is_extra(action.extra_skill_kind),
+        Some(ExtraSkillKind::Riposte)
+    ) {
+        return Some(Vec::new());
+    }
+    let owner_team = pool.source_is_attacker(subscriber.owner_uid);
+    if !subscriber.owner_alive
+        || !action.is_attack
+        || action.ignore_riposte
+        || !action.attacked_target_uids.contains(&subscriber.owner_uid)
+        || pool.source_is_attacker(action.source_uid) == owner_team
+    {
+        return Some(Vec::new());
+    }
+    let skill_id = holder_skill(&subscriber.args)?;
+    let mut ops = Vec::new();
+    if !pool.is_assist_boss(action.source_uid) {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: subscriber.owner_uid,
+            skill_id,
+        }
+        .into();
+        invocation.target = SkillTarget::Explicit(action.source_uid);
+        invocation.extra_skill_kind = Some(ExtraSkillKind::Riposte);
+        ops.push(RuleOp::Skill(invocation));
+    }
+    if managers.catalog().buff_has_effect_count(subscriber.buff_id) {
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::ConsumeAttackCharge(BuffConsume {
+                origin: super::command_origin(subscriber)?,
+                target_uid: subscriber.owner_uid,
+                selector: BuffSelector::Uid(subscriber.buff_uid),
+                amount: 1,
+                depleted: DepletedBuff::Remove,
+            }),
+        )));
+    }
     Some(ops)
 }
 

@@ -353,3 +353,95 @@ fn holder_beat_back_ignores_followup_and_riposte_but_answers_extra_action() {
         }
     }
 }
+
+#[test]
+fn immediate_beat_back_308_counters_opposing_combatants_and_skips_assist_boss() {
+    crate::test_support::init_config();
+    let registration = super::super::registry::find(308, "BeatBack").unwrap();
+    assert_eq!(registration.kind, BuffActKind::BeatBack);
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                team_type: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-6),
+                current_hp: Some(100),
+                team_type: Some(2),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut subscriber = holder_subscriber();
+    subscriber.key = SubscriptionKey::at_phase(
+        EventKind::SkillAction,
+        DefinitionKey::new(308, "BeatBack"),
+        Some(SkillPhase::HitPassives),
+    );
+    subscriber.effect_time = 209;
+    subscriber.owner_uid = -6;
+    subscriber.buff_uid = 30;
+    subscriber.buff_id = 3120012;
+    subscriber.args = vec![0, 312001441];
+    subscriber.raw = "308#0#312001441".into();
+
+    let mut attacker_hit = attack(vec![-6], -6);
+    if let BattleEvent::SkillAction(action) = &mut attacker_hit {
+        action.source_uid = 10;
+    }
+    let ops = immediate_holder_rule_ops(&managers, &pool, &subscriber, &attacker_hit).unwrap();
+    assert_eq!(ops.len(), 2);
+    let RuleOp::Skill(invocation) = &ops[0] else {
+        panic!("expected counter skill invocation");
+    };
+    assert_eq!(invocation.plan.source_uid, -6);
+    assert_eq!(invocation.plan.skill_id, 312001441);
+    assert_eq!(invocation.target, SkillTarget::Explicit(10));
+    assert_eq!(invocation.extra_skill_kind, Some(ExtraSkillKind::Riposte));
+    assert!(matches!(
+        &ops[1],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume)))
+            if consume.target_uid == -6 && consume.amount == 1
+    ));
+
+    let mut assist_boss_hit = attack(vec![-6], -6);
+    if let BattleEvent::SkillAction(action) = &mut assist_boss_hit {
+        action.source_uid = -1;
+    }
+    let assist_ops =
+        immediate_holder_rule_ops(&managers, &pool, &subscriber, &assist_boss_hit).unwrap();
+    assert_eq!(assist_ops.len(), 1);
+    assert!(matches!(
+        &assist_ops[0],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume)))
+            if consume.target_uid == -6 && consume.amount == 1
+    ));
+
+    let mut riposte_hit = attack(vec![-6], -6);
+    if let BattleEvent::SkillAction(action) = &mut riposte_hit {
+        action.source_uid = 10;
+        action.extra_skill_kind = ExtraSkillKind::Riposte.id();
+    }
+    assert!(
+        immediate_holder_rule_ops(&managers, &pool, &subscriber, &riposte_hit)
+            .unwrap()
+            .is_empty()
+    );
+}

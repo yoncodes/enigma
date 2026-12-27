@@ -126,6 +126,10 @@ buff_act_definitions! {
         event: EventKind::SkillAction, phase: HitPassives, source: Owner, actor: OpposingTeam, timing: AfterAction,
         runtime: |context| buff_act::riposte::holder_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(302, "BeatBack"), &[EffectType::Beatback as i32]));
+    (308, "BeatBack") => BeatBack,
+        event: EventKind::SkillAction, phase: HitPassives, source: Owner, actor: OpposingTeam,
+        runtime: |context| buff_act::riposte::immediate_holder_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(308, "BeatBack"), &[EffectType::Beatback as i32]));
     (301, "Taunt") => Taunt, effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(301, "Taunt"), &[EffectType::Taunt as i32]));
     (848, "Confusion") => Confusion, effect_time_subscription: false,
         supports: |args| matches!(args, [0]), state_consumer: true,
