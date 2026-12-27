@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Everlasting-Arcade/enigma/actions/workflows/rust.yml">
-    <img src="https://github.com/Everlasting-Arcade/enigma/actions/workflows/rust.yml/badge.svg" alt="Build and Release">
+  <a href="https://github.com/yoncodes/enigma/actions/workflows/rust.yml">
+    <img src="https://github.com/yoncodes/enigma/actions/workflows/rust.yml/badge.svg" alt="Build and Release">
   </a>
 </p>
 
@@ -46,7 +46,7 @@
 The project is actively developed, and support for game systems and mechanics continues to expand. Some newer characters, stages, and events may rely on functionality that has not yet been implemented.
 
 > [!TIP]
-> Prefer a pre-built version? Visit the **[Releases](https://github.com/Everlasting-Arcade/enigma/releases)** page to download the available builds without compiling the project yourself.
+> Prefer a pre-built version? Visit the **[Releases](https://github.com/yoncodes/enigma/releases)** page to download the available builds without compiling the project yourself.
 
 ---
 
@@ -55,7 +55,7 @@ The project is actively developed, and support for game systems and mechanics co
 | Requirement | Details |
 |---|---|
 | Game client | PC version of *Reverse: 1999* 4.0.0 (Steam or Global) |
-| Game data | `excel2json` from [sonetto-data](https://gitlab.com/yoncodes/sonetto-data), including `explore_map.json` |
+| Game data | Included in release archives. Source builds need `excel2json` from [sonetto-data](https://gitlab.com/yoncodes/sonetto-data), including `explore_map.json` |
 | Client patch | [sonetto-patch](https://github.com/yoncodes/sonetto-patch) |
 | Build tools (source builds only) | Git and a Rust toolchain with Rust 2024 edition support (1.85 or newer) |
 
@@ -67,24 +67,25 @@ Follow these steps to set up Enigma using the pre-built server files. You don't 
 
 ### 1. Download and extract
 
-Download the latest `ENIGMA_v4.0.0.zip` from the [Releases page](https://github.com/Everlasting-Arcade/enigma/releases) and extract it. You will use the `server` and `launcher` folders.
+Download the archive for your system from the [Releases page](https://github.com/yoncodes/enigma/releases):
 
-### 2. Add the game data
+| System | Archive |
+|---|---|
+| Windows (x64) | `enigma-windows.tar.gz` |
+| Linux (x64) | `enigma-linux.tar.gz` |
+| Windows (ARM64) | `enigma-arm.tar.gz` |
 
-Download [sonetto-data](https://gitlab.com/yoncodes/sonetto-data) and copy its `excel2json` folder to `server/data/excel2json`.
+Extract it into a new folder. It contains `gameserver`, `sdkserver`, `muipserver`, `config.toml`, and the game data in `data/excel2json`.
 
-> [!IMPORTANT]
-> Use a matching data snapshot that includes `explore_map.json`.
+### 2. Install the client patch
 
-### 3. Install the client patch
+Download [sonetto-patch](https://github.com/yoncodes/sonetto-patch) separately, then place `launcher.exe` and `sonetto.dll` in the folder that contains `reverse1999.exe`.
 
-Copy `launcher.exe` and `sonetto.dll` from the `launcher` folder into the folder that contains `reverse1999.exe`.
+### 3. Start the servers
 
-### 4. Start the servers
+From the extracted folder, start `sdkserver`, then `gameserver`. Start `muipserver` only if you want the GM panel.
 
-In the `server` folder, start `sdkserver`, then `gameserver`. Start `muipserver` only if you want the GM panel.
-
-### 5. Launch the game
+### 4. Launch the game
 
 Run the game using `launcher.exe`.
 
@@ -105,7 +106,7 @@ Use this section if you want to compile Enigma yourself instead of downloading p
 **1. Clone the Enigma repository.**
 
 ```bash
-git clone https://github.com/Everlasting-Arcade/enigma.git
+git clone https://github.com/yoncodes/enigma.git
 ```
 
 **2. Install Rust.**
@@ -316,7 +317,6 @@ Before submitting a pull request:
 
 Special thanks to the following contributors and projects:
 
-- [yoncodes/enigma](https://github.com/yoncodes/enigma) — The original project this repository is based on.
 - [Luotianyi-0712](https://github.com/Luotianyi-0712) — For the original script used to automate builds for new updates.
 - [Yoshk4e](https://github.com/Yoshk4e) — For helping investigate the custom protocol required to log in to the original server.
 
