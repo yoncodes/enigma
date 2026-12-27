@@ -1014,6 +1014,7 @@ impl BuffDefinition {
             || (!self.uses_stack_layer()
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
+                && !self.has_include_type(BuffIncludeType::OwnUid)
                 && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
                 && (((!self.is_no_show || self.has_include_type(BuffIncludeType::ReapplyReserve))
                     && self.duration > 0)
