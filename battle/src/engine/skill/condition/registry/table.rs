@@ -171,6 +171,7 @@ condition_definitions! {
     [535212] "TypeIdBuffCountMoreThan" => buff::any_target_buff_type_at_least, event_trigger(EventKind::AllyAction, None);
     [535203] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
     [535500] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
+    [535102] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [535104] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [535214] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, opposing_team_observes(event_trigger(EventKind::AllyAction, None));
     [535215] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, after_action(event_trigger(EventKind::AllyAction, None));

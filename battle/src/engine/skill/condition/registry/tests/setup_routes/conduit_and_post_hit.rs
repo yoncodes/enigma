@@ -305,6 +305,30 @@ fn received_hit_skill_rank_is_an_exact_target_attacked_filter() {
 }
 
 #[test]
+fn round_start_condition_buff_type_threshold_keeps_its_exact_route() {
+    assert_eq!(
+        parse(
+            535102,
+            "TypeIdBuffCountMoreThan",
+            &["7253502".into(), "4".into()]
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![7_253_502],
+            compare: crate::engine::skill::condition::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 4,
+        })
+    );
+    assert_eq!(
+        find_key(535102, "TypeIdBuffCountMoreThan").map(|definition| definition.role),
+        Some(ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        })
+    );
+    assert!(find_key(535102, "HasTypeIdBuffMoreThan").is_none());
+}
+
+#[test]
 fn round_start_buff_type_thresholds_keep_their_exact_late_lanes() {
     assert_eq!(
         parse(
