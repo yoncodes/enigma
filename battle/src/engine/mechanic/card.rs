@@ -191,7 +191,7 @@ impl RefillLimit {
         }
         let active = managers.entity.alive_combatants(1, &managers.hp).len();
         match active {
-            2 if !managers.entity.has_reserve_roster(1) => {
+            1 | 2 if !managers.entity.has_reserve_roster(1) => {
                 self.base.min(hand_size_from_count(active, version))
             }
             3 if !managers.entity.team_has_pending_promotion(1, &managers.hp) => active * 2,
