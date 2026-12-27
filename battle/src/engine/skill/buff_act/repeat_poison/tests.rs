@@ -85,10 +85,15 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
     .unwrap();
 
     let mut hits = Vec::new();
+    let mut merge_flags = Vec::new();
     for op in ops {
         assert_eq!(op.source, BuffActFrameSource::Applier);
-        let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) = op.op else {
-            panic!("expected Poison HP settlement");
+        let RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+            damage,
+            merge_group,
+        })) = op.op
+        else {
+            panic!("expected merged Poison HP settlement");
         };
         assert_eq!(damage.hurt.from_uid, damage.source_uid);
         assert_eq!(
@@ -96,12 +101,17 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
             (1110, repeat_uid)
         );
         hits.push((damage.source_uid, damage.amount));
-        managers
+        let changes = managers
             .hp
-            .execute_command(HpCommand::Damage(damage))
+            .execute_command(HpCommand::MergedDotDamage {
+                damage,
+                merge_group,
+            })
             .unwrap();
+        merge_flags.push(changes.hp.unwrap().hurt_merge_flag);
     }
 
+    assert_eq!(merge_flags, [1, 1, 2, 2]);
     hits.sort_unstable();
     assert_eq!(hits, [(10, 400), (10, 400), (11, 800), (11, 800)]);
     assert_eq!(managers.hp.current(-1), 7_600);
