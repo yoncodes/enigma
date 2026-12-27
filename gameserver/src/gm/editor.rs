@@ -224,8 +224,35 @@ pub(super) async fn hero(
                 update,
             ))
         }
+        [destiny, hero_id, stone_id, rank] if destiny.eq_ignore_ascii_case("destiny") => {
+            let hero_id = parse_positive(hero_id, "hero id")?;
+            let stone_id = parse_positive(stone_id, "destiny stone id")?;
+            let (update, label) = if rank.eq_ignore_ascii_case("max") {
+                (
+                    HeroManager::new(player_id)
+                        .set_destiny_stone_max(state.db, hero_id, stone_id)
+                        .await?,
+                    "max".to_owned(),
+                )
+            } else {
+                let target_rank = parse_positive(rank, "destiny rank")?;
+                (
+                    HeroManager::new(player_id)
+                        .set_destiny_stone_rank(state.db, hero_id, stone_id, target_rank)
+                        .await?,
+                    format!("rank {target_rank}"),
+                )
+            };
+            let mut data = GrantData::empty(player_id);
+            data.changed_hero_ids.push(hero_id);
+            send_snapshot_pushes(state, &data).await?;
+            Ok(GmResponse::ok_data(
+                format!("set hero {hero_id} Destiny Stone to {stone_id} ({label})"),
+                update,
+            ))
+        }
         _ => anyhow::bail!(
-            "usage: hero level <hero id> <level>, hero resonance <hero id> <level>, hero destiny <hero id> <stone id or 0>, hero portrait <hero id> <1-5>, or hero portrait all"
+            "usage: hero level <hero id> <level>, hero resonance <hero id> <level>, hero destiny <hero id> <stone id or 0> [rank|max], hero portrait <hero id> <1-5>, or hero portrait all"
         ),
     }
 }

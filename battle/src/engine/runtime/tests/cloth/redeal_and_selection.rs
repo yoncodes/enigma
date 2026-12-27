@@ -1119,10 +1119,7 @@ fn redeal_excludes_carrier_with_redeal_card_exclude_buff_when_allies_exist() {
 
     assert_eq!(runtime.card_hand().len(), 4);
     assert!(
-        runtime
-            .card_hand()
-            .iter()
-            .all(|card| card.uid == Some(20)),
+        runtime.card_hand().iter().all(|card| card.uid == Some(20)),
         "expected redealt hand to exclude carrier 10 under ReDealCardExclude, got {:?}",
         runtime.card_hand()
     );

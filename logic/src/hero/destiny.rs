@@ -9,6 +9,40 @@ impl HeroManager {
         hero_id: i32,
         stone_id: i32,
     ) -> Result<HeroInfo, AppError> {
+        self.set_destiny_stone_progress(db, hero_id, stone_id, None)
+            .await
+    }
+
+    pub async fn set_destiny_stone_max(
+        self,
+        db: &SqlitePool,
+        hero_id: i32,
+        stone_id: i32,
+    ) -> Result<HeroInfo, AppError> {
+        let target = max_destiny_slot(hero_id, None).ok_or(AppError::InvalidRequest)?;
+        self.set_destiny_stone_progress(db, hero_id, stone_id, Some(target))
+            .await
+    }
+
+    pub async fn set_destiny_stone_rank(
+        self,
+        db: &SqlitePool,
+        hero_id: i32,
+        stone_id: i32,
+        rank: i32,
+    ) -> Result<HeroInfo, AppError> {
+        let target = max_destiny_slot(hero_id, Some(rank)).ok_or(AppError::InvalidRequest)?;
+        self.set_destiny_stone_progress(db, hero_id, stone_id, Some(target))
+            .await
+    }
+
+    async fn set_destiny_stone_progress(
+        self,
+        db: &SqlitePool,
+        hero_id: i32,
+        stone_id: i32,
+        target_slot: Option<(i32, i32)>,
+    ) -> Result<HeroInfo, AppError> {
         let hero = UserHeroModel::new(self.player_id, db.clone());
         let current = hero.get(hero_id).await?;
         if stone_id != 0 && !destiny_stones(hero_id).contains(&stone_id) {
@@ -17,21 +51,31 @@ impl HeroManager {
 
         let mut tx = db.begin().await?;
         if stone_id != 0 {
-            if current.record.destiny_rank == 0 {
-                let slot = next_destiny_slot(hero_id, 0, 0).ok_or(AppError::InvalidRequest)?;
-                if !hero
+            let next_progress = match target_slot {
+                Some((stage, node))
+                    if (stage, node) != (current.record.destiny_rank, current.record.destiny_level) =>
+                {
+                    Some((stage, node))
+                }
+                None if current.record.destiny_rank == 0 => {
+                    let slot = next_destiny_slot(hero_id, 0, 0).ok_or(AppError::InvalidRequest)?;
+                    Some((slot.stage, slot.node))
+                }
+                _ => None,
+            };
+            if let Some((stage, node)) = next_progress
+                && !hero
                     .update_destiny_progress_in_transaction(
                         &mut tx,
                         hero_id,
                         current.record.destiny_rank,
                         current.record.destiny_level,
-                        slot.stage,
-                        slot.node,
+                        stage,
+                        node,
                     )
                     .await?
-                {
-                    return Err(AppError::InvalidRequest);
-                }
+            {
+                return Err(AppError::InvalidRequest);
             }
             hero.unlock_destiny_stone_in_transaction(&mut tx, hero_id, stone_id)
                 .await?;
@@ -241,6 +285,22 @@ pub fn destiny_available(hero_id: i32, rank: i32, level: i32) -> bool {
     };
 
     rank >= 4 && level >= level_offset + required_level
+}
+
+pub(super) fn max_destiny_slot(hero_id: i32, target_rank: Option<i32>) -> Option<(i32, i32)> {
+    let tables = config::configs::get();
+    let slots_id = tables.character_destiny(hero_id)?.slots_id;
+    let slots = tables
+        .character_destiny_slots
+        .iter()
+        .filter(|slot| slot.slots_id == slots_id);
+    match target_rank {
+        Some(rank) => slots
+            .filter(|slot| slot.stage == rank)
+            .map(|slot| (slot.stage, slot.node))
+            .max(),
+        None => slots.map(|slot| (slot.stage, slot.node)).max(),
+    }
 }
 
 pub(super) fn next_destiny_slot(
