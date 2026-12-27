@@ -329,7 +329,7 @@ fn repeat_previous_skill_uses_the_event_actor_skill_and_target() {
                 && invocation.start
                     == crate::engine::skill::action::SkillStart::AfterCurrentAction
                 && invocation.mode
-                    == crate::engine::skill::action::SkillExecutionMode::Nested
+                    == crate::engine::skill::action::SkillExecutionMode::Direct
     ));
 }
 

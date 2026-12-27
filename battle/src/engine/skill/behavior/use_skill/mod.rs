@@ -550,6 +550,7 @@ impl BehaviorHandler for Handler {
                     .into();
                 invocation.target =
                     crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
+                invocation.mode = crate::engine::skill::action::SkillExecutionMode::Direct;
                 invocation.start = crate::engine::skill::action::SkillStart::AfterCurrentAction;
                 Some(vec![RuleOp::Skill(invocation)])
             }
