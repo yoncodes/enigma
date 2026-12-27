@@ -227,15 +227,28 @@ impl RuleOutcome {
     }
 
     pub(crate) fn settles_death_immediately(&self) -> bool {
-        let immediate = |changes: &HpChanges| {
-            crate::engine::skill::behavior::registry::find_key(
-                changes.origin.key.opcode,
-                changes.origin.key.type_name,
-            )
-            .is_some_and(|definition| {
-                definition.death_settlement
-                    == crate::engine::skill::behavior::registry::DeathSettlement::Immediate
-            })
+        let immediate = |changes: &HpChanges| match changes.origin.domain {
+            crate::engine::skill::rule::RuleDomain::Behavior => {
+                crate::engine::skill::behavior::registry::find_key(
+                    changes.origin.key.opcode,
+                    changes.origin.key.type_name,
+                )
+                .is_some_and(|definition| {
+                    definition.death_settlement
+                        == crate::engine::skill::behavior::registry::DeathSettlement::Immediate
+                })
+            }
+            crate::engine::skill::rule::RuleDomain::BuffAct => {
+                crate::engine::skill::buff_act::registry::find(
+                    changes.origin.key.opcode,
+                    changes.origin.key.type_name,
+                )
+                .is_some_and(|definition| {
+                    definition.kind
+                        == crate::engine::skill::buff_act::registry::BuffActKind::RepeatPoison
+                })
+            }
+            _ => false,
         };
         match self {
             Self::Hp(execution) => immediate(&execution.changes),

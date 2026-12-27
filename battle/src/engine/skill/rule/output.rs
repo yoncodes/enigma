@@ -233,7 +233,7 @@ pub enum RuleOp {
         owner_uid: i64,
     },
     ScheduledDot(Box<crate::engine::skill::behavior::periodic::ScheduledDotOp>),
-    RepeatPoison(Box<crate::engine::skill::subscriber::BuffActSubscriber>),
+    RepeatPoison(Box<crate::engine::skill::buff_act::repeat_poison::RepeatPoisonOp>),
     HeatScaleUseSkill(Box<crate::engine::skill::subscriber::BuffActSubscriber>),
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {

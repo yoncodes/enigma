@@ -78,51 +78,61 @@ impl HpManager {
             | HpCommand::MergedDotDamage { damage: value, .. }
             | HpCommand::SettleAccumulatedDamage(value)
             | HpCommand::PreCappedMultiHitDamage(value) => {
-                let hurt_merge_flag = match command {
-                    HpCommand::MergedDotDamage { merge_group, .. } => {
-                        self.hurt_merge_flag_for_group(merge_group)
+                let skip_dead_buff_dot = before <= 0
+                    && matches!(
+                        command,
+                        HpCommand::MergedDotDamage { .. }
+                            | HpCommand::Damage(_)
+                                if value.hurt.damage_from == HurtDamageFromType::Buff
+                    );
+                if !skip_dead_buff_dot {
+                    let hurt_merge_flag = match command {
+                        HpCommand::MergedDotDamage { merge_group, .. } => {
+                            self.hurt_merge_flag_for_group(merge_group)
+                        }
+                        _ => 0,
+                    };
+                    changes.damage = Some(DamageRecord {
+                        amount: value.amount,
+                        config_effect: value.config_effect,
+                        effect_kind: value.effect_kind,
+                        typed_attack: value.typed_attack,
+                        assassinate: value.assassinate,
+                        ignore_riposte: value.ignore_riposte,
+                        hurt: value.hurt,
+                        hurt_merge_flag,
+                    });
+                    let remaining =
+                        self.damage_after_shields(target_uid, value.amount, team_shared);
+                    changes.team_shared_shield_absorbed = team_shared.and_then(|plan| {
+                        self.absorb_team_shared_shield(plan, target_uid, value.amount)
+                    });
+                    let after_team_shared = value.amount
+                        - changes
+                            .team_shared_shield_absorbed
+                            .map(|change| change.absorbed)
+                            .unwrap_or_default();
+                    changes.shield_absorbed = self.absorb_shield(target_uid, after_team_shared);
+                    let loss = loss_limit.map_or(remaining, |limit| remaining.min(limit));
+                    if loss > 0 {
+                        let mut hurt = value.hurt;
+                        hurt.from_uid = source_uid;
+                        hurt.is_crit |= value.effect_kind == DamageEffectKind::Critical;
+                        if loss < remaining {
+                            hurt.display_amount.get_or_insert(remaining);
+                        }
+                        changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
+                        if let Some(change) = &mut changes.hp {
+                            change.assassinate = value.assassinate;
+                            change.hurt_merge_flag = hurt_merge_flag;
+                        }
                     }
-                    _ => 0,
-                };
-                changes.damage = Some(DamageRecord {
-                    amount: value.amount,
-                    config_effect: value.config_effect,
-                    effect_kind: value.effect_kind,
-                    typed_attack: value.typed_attack,
-                    assassinate: value.assassinate,
-                    ignore_riposte: value.ignore_riposte,
-                    hurt: value.hurt,
-                    hurt_merge_flag,
-                });
-                let remaining = self.damage_after_shields(target_uid, value.amount, team_shared);
-                changes.team_shared_shield_absorbed = team_shared.and_then(|plan| {
-                    self.absorb_team_shared_shield(plan, target_uid, value.amount)
-                });
-                let after_team_shared = value.amount
-                    - changes
-                        .team_shared_shield_absorbed
-                        .map(|change| change.absorbed)
-                        .unwrap_or_default();
-                changes.shield_absorbed = self.absorb_shield(target_uid, after_team_shared);
-                let loss = loss_limit.map_or(remaining, |limit| remaining.min(limit));
-                if loss > 0 {
-                    let mut hurt = value.hurt;
-                    hurt.from_uid = source_uid;
-                    hurt.is_crit |= value.effect_kind == DamageEffectKind::Critical;
-                    if loss < remaining {
-                        hurt.display_amount.get_or_insert(remaining);
+                    if value.hurt.damage_from == HurtDamageFromType::Skill {
+                        *self
+                            .skill_damage_taken
+                            .entry((source_uid, target_uid))
+                            .or_default() += changes.applied_damage();
                     }
-                    changes.hp = self.lose(target_uid, loss, value.config_effect, Some(hurt));
-                    if let Some(change) = &mut changes.hp {
-                        change.assassinate = value.assassinate;
-                        change.hurt_merge_flag = hurt_merge_flag;
-                    }
-                }
-                if value.hurt.damage_from == HurtDamageFromType::Skill {
-                    *self
-                        .skill_damage_taken
-                        .entry((source_uid, target_uid))
-                        .or_default() += changes.applied_damage();
                 }
             }
             HpCommand::Lose(value)

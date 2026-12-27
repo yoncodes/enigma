@@ -591,14 +591,16 @@ fn drain_state_queue(
                     );
                 }
             }
-            RuleOp::RepeatPoison(mut buff_act) => {
-                buff_act.owner_alive = managers.hp.current(buff_act.owner_uid) > 0;
-                let expanded = crate::engine::skill::buff_act::repeat_poison::expand_ops(
+            RuleOp::RepeatPoison(step) => {
+                if managers.hp.current(step.owner_uid()) <= 0 {
+                    continue;
+                }
+                let expanded = crate::engine::skill::buff_act::repeat_poison::expand_step(
                     managers,
                     pool,
                     catalog,
                     determinism,
-                    &buff_act,
+                    *step,
                 );
                 if !expanded.is_empty() {
                     prepend(

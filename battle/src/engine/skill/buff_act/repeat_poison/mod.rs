@@ -9,11 +9,40 @@ use crate::engine::{
             registry::{BuffActKind, RuntimeContext},
         },
         effect::SkillEffectCatalog,
-        rule::output::{BattleCommand, RuleOp},
+        rule::{
+            CommandOrigin,
+            output::{BattleCommand, RuleOp},
+        },
         subscriber::{BuffActSubscriber, active_buffs_for_owners},
         target::TargetPool,
     },
 };
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum RepeatPoisonOp {
+    Start(BuffActSubscriber),
+    Next(RepeatPoisonBatch),
+}
+
+impl RepeatPoisonOp {
+    pub(crate) fn owner_uid(&self) -> i64 {
+        match self {
+            Self::Start(subscriber) => subscriber.owner_uid,
+            Self::Next(batch) => batch.owner_uid,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RepeatPoisonBatch {
+    origin: CommandOrigin,
+    owner_uid: i64,
+    buff_uid: i64,
+    remaining_rounds: i32,
+    poisons: Vec<BuffActSubscriber>,
+    next_index: usize,
+    merge_group: Option<u64>,
+}
 
 pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
     let subscriber = context.subscriber;
@@ -25,67 +54,92 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         return Some(Vec::new());
     }
     Some(vec![BuffActRuleOp::subscriber_from_applier(
-        RuleOp::RepeatPoison(Box::new(subscriber.clone())),
+        RuleOp::RepeatPoison(Box::new(RepeatPoisonOp::Start(subscriber.clone()))),
     )])
 }
 
-pub(crate) fn expand_ops(
+pub(crate) fn expand_step(
     managers: &BattleManagers,
     pool: &TargetPool,
     catalog: &SkillEffectCatalog,
     determinism: &mut RoundDeterminism,
-    subscriber: &BuffActSubscriber,
+    step: RepeatPoisonOp,
 ) -> Vec<RuleOp> {
-    let Some(origin) = buff_act::command_origin(subscriber) else {
-        return Vec::new();
-    };
-    if !subscriber.owner_alive
-        || managers.hp.current(subscriber.owner_uid) <= 0
-        || subscriber.amount <= 0
-    {
+    if managers.hp.current(step.owner_uid()) <= 0 {
         return Vec::new();
     }
-    let poisons = active_buffs_for_owners(managers, EventKind::RoundEnd, &[subscriber.owner_uid])
-        .into_iter()
-        .filter(|poison| {
-            matches!(
-                buff_act::subscriber_kind(poison),
-                Some(BuffActKind::Poison | BuffActKind::PowerfulPoison)
-            )
-        })
-        .collect::<Vec<_>>();
-
-    let mut ops = Vec::new();
-    for _ in 0..subscriber.amount {
-        let mut merge_group = None;
-        for poison in &poisons {
-            let op = match buff_act::subscriber_kind(poison) {
-                Some(BuffActKind::PowerfulPoison) => buff_act::powerful_poison::repeat_damage_op(
-                    managers,
-                    pool,
-                    catalog,
-                    determinism,
-                    poison,
-                ),
-                _ => damage_rule_op(managers, pool, catalog, determinism, poison, false),
+    let mut batch = match step {
+        RepeatPoisonOp::Start(subscriber) => {
+            let Some(origin) = buff_act::command_origin(&subscriber) else {
+                return Vec::new();
             };
-            let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) = op else {
-                continue;
-            };
-            let merge_group =
-                *merge_group.get_or_insert_with(crate::engine::manager::hp::next_dot_merge_group);
-            damage.origin = origin;
-            damage.hurt.buff_act_id = origin.key.opcode;
-            damage.hurt.buff_uid = subscriber.buff_uid;
-            ops.push(RuleOp::Command(BattleCommand::Hp(
-                HpCommand::MergedDotDamage {
-                    damage,
-                    merge_group,
-                },
-            )));
+            if subscriber.amount <= 0 {
+                return Vec::new();
+            }
+            let poisons =
+                active_buffs_for_owners(managers, EventKind::RoundEnd, &[subscriber.owner_uid])
+                    .into_iter()
+                    .filter(|poison| {
+                        matches!(
+                            buff_act::subscriber_kind(poison),
+                            Some(BuffActKind::Poison | BuffActKind::PowerfulPoison)
+                        )
+                    })
+                    .collect::<Vec<_>>();
+            RepeatPoisonBatch {
+                origin,
+                owner_uid: subscriber.owner_uid,
+                buff_uid: subscriber.buff_uid,
+                remaining_rounds: subscriber.amount,
+                poisons,
+                next_index: 0,
+                merge_group: None,
+            }
         }
+        RepeatPoisonOp::Next(batch) => batch,
+    };
+
+    while batch.remaining_rounds > 0 {
+        if batch.next_index >= batch.poisons.len() {
+            batch.remaining_rounds -= 1;
+            batch.next_index = 0;
+            batch.merge_group = None;
+            continue;
+        }
+        let poison = &batch.poisons[batch.next_index];
+        batch.next_index += 1;
+        let op = match buff_act::subscriber_kind(poison) {
+            Some(BuffActKind::PowerfulPoison) => buff_act::powerful_poison::repeat_damage_op(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                poison,
+            ),
+            _ => damage_rule_op(managers, pool, catalog, determinism, poison, false),
+        };
+        let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) = op else {
+            continue;
+        };
+        let merge_group = *batch
+            .merge_group
+            .get_or_insert_with(crate::engine::manager::hp::next_dot_merge_group);
+        damage.origin = batch.origin;
+        damage.hurt.buff_act_id = batch.origin.key.opcode;
+        damage.hurt.buff_uid = batch.buff_uid;
+        let mut ops = vec![RuleOp::Command(BattleCommand::Hp(
+            HpCommand::MergedDotDamage {
+                damage,
+                merge_group,
+            },
+        ))];
+        if batch.next_index < batch.poisons.len() || batch.remaining_rounds > 1 {
+            ops.push(RuleOp::RepeatPoison(Box::new(RepeatPoisonOp::Next(batch))));
+        }
+        return ops;
     }
-    ops
+
+    Vec::new()
 }
 
 #[cfg(test)]

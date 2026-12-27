@@ -88,38 +88,44 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
     let RuleOp::RepeatPoison(scheduled) = &ops[0].op else {
         panic!("expected RuleOp::RepeatPoison");
     };
-    let expanded = super::expand_ops(
-        &managers,
-        &TargetPool::from_fight(&fight),
-        &SkillEffectCatalog::default(),
-        &mut RoundDeterminism::default(),
-        scheduled,
-    );
-
     let mut hits = Vec::new();
     let mut merge_flags = Vec::new();
-    for op in expanded {
-        let RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
-            damage,
-            merge_group,
-        })) = op
-        else {
-            panic!("expected merged Poison HP settlement");
-        };
-        assert_eq!(damage.hurt.from_uid, damage.source_uid);
-        assert_eq!(
-            (damage.hurt.buff_act_id, damage.hurt.buff_uid),
-            (1110, repeat_uid)
+    let mut next_step = Some((**scheduled).clone());
+    while let Some(step) = next_step.take() {
+        let expanded = super::expand_step(
+            &managers,
+            &TargetPool::from_fight(&fight),
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            step,
         );
-        hits.push((damage.source_uid, damage.amount));
-        let changes = managers
-            .hp
-            .execute_command(HpCommand::MergedDotDamage {
-                damage,
-                merge_group,
-            })
-            .unwrap();
-        merge_flags.push(changes.hp.unwrap().hurt_merge_flag);
+        for op in expanded {
+            match op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+                    damage,
+                    merge_group,
+                })) => {
+                    assert_eq!(damage.hurt.from_uid, damage.source_uid);
+                    assert_eq!(
+                        (damage.hurt.buff_act_id, damage.hurt.buff_uid),
+                        (1110, repeat_uid)
+                    );
+                    hits.push((damage.source_uid, damage.amount));
+                    let changes = managers
+                        .hp
+                        .execute_command(HpCommand::MergedDotDamage {
+                            damage,
+                            merge_group,
+                        })
+                        .unwrap();
+                    merge_flags.push(changes.hp.unwrap().hurt_merge_flag);
+                }
+                RuleOp::RepeatPoison(remaining) => {
+                    next_step = Some(*remaining);
+                }
+                other => panic!("unexpected repeat poison op: {other:?}"),
+            }
+        }
     }
 
     assert_eq!(merge_flags, [1, 1, 2, 2]);
@@ -129,6 +135,144 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
     for uid in poison_uids {
         assert_eq!(managers.buff.snapshot(-1, uid).unwrap().duration, Some(2));
     }
+}
+
+#[test]
+fn repeat_poison_1110_stops_when_target_dies_and_dead_buff_damage_emits_no_record() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1_000, 1_000), entity(11, 1_000, 2_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 1_000, 1_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    let mut grant = |source_uid, buff_id, occurrences| {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid,
+                target_uid: -1,
+                buff_id,
+                amount: None,
+                occurrences,
+                child_uid_reservations: 0,
+            }))
+            .unwrap()
+            .change
+            .added
+            .unwrap()
+            .buff
+            .uid
+            .unwrap()
+    };
+    let poison_uid = grant(10, 31420000, 1);
+    grant(11, 31420000, 1);
+    let repeat_uid = grant(11, 31420002, 3);
+    let subscribers = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-1]);
+    let carrier = subscribers
+        .iter()
+        .find(|entry| entry.buff_uid == repeat_uid)
+        .expect("Spirit Repellent should subscribe at round end");
+    let ops = buff_act::rule_ops(
+        &managers,
+        &TargetPool::from_fight(&fight),
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        carrier,
+        Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+    )
+    .unwrap();
+    let RuleOp::RepeatPoison(scheduled) = &ops[0].op else {
+        panic!("expected RuleOp::RepeatPoison");
+    };
+
+    let mut applied_hits = 0;
+    let mut immediate_death = false;
+    let mut next_step = Some((**scheduled).clone());
+    while let Some(step) = next_step.take() {
+        let expanded = super::expand_step(
+            &managers,
+            &TargetPool::from_fight(&fight),
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            step,
+        );
+        for op in expanded {
+            match op {
+                RuleOp::Command(BattleCommand::Hp(cmd)) => {
+                    let mut bus = crate::engine::event::bus::EventBus::default();
+                    let outcome = crate::engine::runtime::executor::execute_rule_op(
+                        &mut managers,
+                        &mut bus,
+                        &mut RoundDeterminism::default(),
+                        RuleOp::Command(BattleCommand::Hp(cmd)),
+                    )
+                    .unwrap();
+                    let crate::engine::runtime::executor::RuleOutcome::Hp(ref execution) = outcome
+                    else {
+                        panic!("expected RuleOutcome::Hp");
+                    };
+                    if execution.changes.damage.is_some() {
+                        applied_hits += 1;
+                    }
+                    if execution.changes.death.is_some() {
+                        immediate_death = outcome.settles_death_immediately();
+                    }
+                }
+                RuleOp::RepeatPoison(remaining) => {
+                    next_step = Some(*remaining);
+                }
+                other => panic!("unexpected repeat poison op: {other:?}"),
+            }
+        }
+    }
+
+    // Target has 1,000 HP: 400 + 800 kills on tick 2; remaining 4 ticks must not run.
+    assert_eq!(applied_hits, 2);
+    assert!(immediate_death);
+    assert_eq!(managers.hp.current(-1), 0);
+
+    // Subsequent queued 803 Poison HpCommand::Damage on the dead target must emit no DamageRecord.
+    let poison_sub = subscribers
+        .iter()
+        .find(|entry| entry.buff_uid == poison_uid)
+        .expect("Poison subscriber");
+    let RuleOp::Command(BattleCommand::Hp(poison_cmd)) =
+        buff_act::damage_over_time::damage_rule_op(
+            &managers,
+            &TargetPool::from_fight(&fight),
+            &SkillEffectCatalog::default(),
+            &mut RoundDeterminism::default(),
+            poison_sub,
+            false,
+        )
+        .expect("poison damage op")
+    else {
+        panic!("expected HpCommand::Damage from 803 Poison");
+    };
+    let dead_result = managers.hp.execute_command(poison_cmd).unwrap();
+    assert!(dead_result.damage.is_none());
+    assert!(dead_result.hp.is_none());
 }
 
 #[test]
