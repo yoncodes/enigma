@@ -769,15 +769,23 @@ pub(super) fn damage_targets(
     }
     let mut targets = if execution.modifiers.redirected_damage_targets.is_empty() {
         execution.configured_targets.clone().unwrap_or_else(|| {
-            TargetResolver::resolve_action_targets(
-                request,
-                skill_id,
-                source_uid,
-                pool,
-                determinism,
-                Some(managers),
-                execution.context,
-            )
+            if let Some(priority_target) =
+                crate::engine::skill::buff_act::emitter_main_target::resolve(
+                    managers, pool, source_uid,
+                )
+            {
+                vec![priority_target]
+            } else {
+                TargetResolver::resolve_action_targets(
+                    request,
+                    skill_id,
+                    source_uid,
+                    pool,
+                    determinism,
+                    Some(managers),
+                    execution.context,
+                )
+            }
         })
     } else {
         execution.modifiers.redirected_damage_targets.clone()

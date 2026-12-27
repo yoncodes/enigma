@@ -159,6 +159,7 @@ pub enum BuffActKind {
     EmitterDamageUp,
     EmitterEnergyAddBuff,
     EmitterExtraDamage,
+    EmitterMainTarget,
     EmitterAttackNumLimitFixDamage,
     EmitterFixSubTargetsDamageReduceRate,
     EmitterNumChange,

@@ -357,9 +357,14 @@ fn impromptu_round_buffs_emit_their_configured_markers() {
             vec![BuffMarker {
                 effect_type: EffectType::Emitternumchange as i32,
             }],
-            vec![BuffMarker {
-                effect_type: EffectType::None as i32,
-            }],
+            vec![
+                BuffMarker {
+                    effect_type: EffectType::None as i32,
+                },
+                BuffMarker {
+                    effect_type: EffectType::Emittermaintarget as i32,
+                },
+            ],
             vec![BuffMarker {
                 effect_type: EffectType::Buffreplace as i32,
             }],

@@ -141,6 +141,9 @@ buff_act_definitions! {
     (889, "BeAttackByEmitterDamage") => BeAttackByEmitterDamage,
         runtime: |context| buff_act::be_attack_by_emitter_damage::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::be_attack_by_emitter_damage::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(889, "BeAttackByEmitterDamage"), &[EffectType::None as i32]));
+    (890, "EmitterMainTarget") => EmitterMainTarget, effect_time_subscription: false,
+        supports: buff_act::emitter_main_target::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(890, "EmitterMainTarget"), &[EffectType::Emittermaintarget as i32]));
     (10010, "BeAttackedFromUseSkill") => BeAttackedFromUseSkill, source: Applier, timing: HpThresholds,
         runtime: |context| buff_act::be_attacked_from_use_skill::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::be_attacked_from_use_skill::supports, references: references_for_feature,
