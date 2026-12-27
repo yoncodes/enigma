@@ -53,6 +53,19 @@ pub fn supports_damage_based(args: &[i32]) -> bool {
     matches!(args, [permille, 0, 0] if *permille > 0)
 }
 
+pub(crate) fn runtime_rule_ops(
+    context: &mut super::registry::RuntimeContext<'_>,
+) -> Option<Vec<RuleOp>> {
+    let event = context.event?;
+    let BattleEvent::Hit(hit) = event else {
+        return None;
+    };
+    if context.pool.is_assist_boss(hit.source_uid) {
+        return Some(Vec::new());
+    }
+    rule_ops(context.managers, context.subscriber, event)
+}
+
 pub fn rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,

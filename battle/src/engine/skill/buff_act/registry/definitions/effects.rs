@@ -137,7 +137,7 @@ buff_act_definitions! {
     (303, "Rebound") => Rebound, source: Applier,
         timing_override: buff_act::rebound::timing,
         multiplicity: OncePerActionTarget,
-        runtime: |context| buff_act::rebound::rule_ops(context.managers, context.subscriber, context.event?),
+        runtime: buff_act::rebound::runtime_rule_ops,
         supports: buff_act::rebound::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(303, "Rebound"), &[EffectType::Rebound as i32]));
     (305, "AddToAttacker") => AddToAttacker,
         defeating_hit_receipt: EventKind::BeAttacked => buff_act::add_to_target::accepts_defeating_hit,
