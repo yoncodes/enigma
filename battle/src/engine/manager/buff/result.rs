@@ -133,6 +133,7 @@ pub struct BuffRemoveResult {
     pub delete_reason: Option<BuffDeleteReason>,
     pub depleted: bool,
     pub fixed_max_hp_delta: i32,
+    pub removed_act_state: Option<(i32, i32)>,
     pub expiry: BuffExpiry,
 }
 
@@ -267,6 +268,7 @@ impl BuffReplaceResult {
                         .act_info
                         .first()
                         .and_then(|info| info.act_id)
+                        .or_else(|| removed.removed_act_state.map(|(act_id, _)| act_id))
                         .unwrap_or_default(),
                     act_value: if removed.fixed_max_hp_delta != 0 {
                         removed.fixed_max_hp_delta
@@ -277,6 +279,7 @@ impl BuffReplaceResult {
                             .first()
                             .and_then(|info| info.param.first())
                             .copied()
+                            .or_else(|| removed.removed_act_state.map(|(_, value)| value))
                             .unwrap_or_default()
                     },
                     replaced_fixed_max_hp: None,

@@ -155,6 +155,7 @@ pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
 pub mod powerful_poison;
+pub mod powerful_poison_remove_damage;
 pub(crate) mod probability_status_grant;
 pub mod qte_ally_add_buff;
 pub mod qte_cost_modify;

@@ -202,6 +202,16 @@ buff_act_definitions! {
         runtime: buff_act::powerful_poison::rule_ops,
         supports: buff_act::powerful_poison::supports,
         wire: (buff_act::wire::BuffActWireDefinition::add(POWERFUL_POISON_KEY, &[EffectType::None as i32]));
+    (1108, "PowerfulPoisonRemoveDamage") => PowerfulPoisonRemoveDamage,
+        event: EventKind::RoundEndFinalSettlement,
+        runtime: buff_act::powerful_poison_remove_damage::rule_ops,
+        supports: buff_act::powerful_poison_remove_damage::supports,
+        effect_route: (307, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(
+            DefinitionKey::new(1108, "PowerfulPoisonRemoveDamage"),
+            &[EffectType::None as i32],
+        )
+        .with_untagged_grant_marker());
     (1110, "SettleDotAndCostDotDuration") => RepeatPoison, event: EventKind::RoundEnd,
         scoped_runtime: buff_act::repeat_poison::rule_ops,
         supports: |args| matches!(args, [1, 1]), effect_route: (302, 0), description_required: true,

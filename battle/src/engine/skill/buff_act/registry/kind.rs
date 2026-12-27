@@ -147,6 +147,7 @@ pub enum BuffActKind {
     DyingHealDisperse1,
     DeadlyPoison,
     PowerfulPoison,
+    PowerfulPoisonRemoveDamage,
     Disarm,
     Dizzy,
     EmitterCardAllocateChange,
