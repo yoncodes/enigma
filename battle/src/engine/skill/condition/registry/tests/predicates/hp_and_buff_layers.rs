@@ -614,6 +614,40 @@ fn entity_died_type_id_buff_count_predicate_keeps_strict_grammar_and_driver_requ
 }
 
 #[test]
+fn hit_passives_life_less_1213_route_is_exact() {
+    let definition = find_key(1213, "LifeLess").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::HitPassives),
+        }
+    );
+    assert_eq!(
+        definition.skill_action_observer,
+        SkillActionObserver::OpposingTeam
+    );
+    assert!(definition.strict_arguments);
+    assert_eq!(
+        parse(1213, "LifeLess", &["700".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: ConditionCompare::LessThan,
+            threshold: 700,
+        })
+    );
+    assert_eq!(
+        parse(1213, "LifeLess", &["701".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: ConditionCompare::LessThan,
+            threshold: 701,
+        })
+    );
+    assert_eq!(parse(1213, "LifeLess", &["0".into()]), None);
+    assert_eq!(parse(1213, "LifeLess", &["1000".into()]), None);
+    assert_eq!(parse(1213, "LifeLess", &[]), None);
+}
+
+#[test]
 fn after_hit_none_trigger_rejects_nested_passive_reactions_without_blocking_own_cast() {
     use crate::engine::skill::action::SkillExecutionMode;
 

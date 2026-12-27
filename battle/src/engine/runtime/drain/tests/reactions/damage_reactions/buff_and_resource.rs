@@ -942,3 +942,81 @@ fn blood_pool_tag_interleaves_per_target_during_mass_attack_before_attack_consum
         "953 BloodPoolTag must settle per-target inline before Rousing Morale consumption and 208 AfterDamage buffs, without double-firing"
     );
 }
+
+#[test]
+fn life_less_1213_triggers_dig_your_own_grave_immunity_and_phase_marker_below_threshold() {
+    crate::test_support::init_config();
+    let make_fight = |boss_hp| Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(boss_hp),
+                passive_skill: vec![7253501],
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    for (starting_hp, expect_triggered) in [(8_500, false), (7_500, true)] {
+        let fight = make_fight(starting_hp);
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [7253501], []);
+        catalog.insert_alias(990001, 990001);
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 990001,
+            slots: Vec::new(),
+        });
+        catalog.insert_damage_rate(990001, 1_000);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 990001,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+
+        run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        assert_eq!(
+            managers.buff.has_buff_id(-1, 251300402),
+            expect_triggered,
+            "starting_hp={starting_hp}"
+        );
+        assert_eq!(
+            managers.buff.has_buff_id(-1, 7253500),
+            expect_triggered,
+            "starting_hp={starting_hp}"
+        );
+    }
+}
