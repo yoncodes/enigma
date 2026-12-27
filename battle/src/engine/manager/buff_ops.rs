@@ -18,6 +18,7 @@ impl BattleManagers {
         let resist_roll = match &command {
             BuffCommand::Grant(grant)
             | BuffCommand::GrantConverted(grant)
+            | BuffCommand::GrantConvertedDot { grant, .. }
             | BuffCommand::GrantOnDeath(grant)
             | BuffCommand::GrantRelated(buff::RelatedBuffGrant { grant, .. })
             | BuffCommand::GrantSharedAttribute(buff::SharedAttributeGrant { grant, .. })
@@ -68,6 +69,7 @@ impl BattleManagers {
         let source_uid = match &command {
             BuffCommand::Grant(grant)
             | BuffCommand::GrantConverted(grant)
+            | BuffCommand::GrantConvertedDot { grant, .. }
             | BuffCommand::GrantOnDeath(grant)
             | BuffCommand::GrantRelated(buff::RelatedBuffGrant { grant, .. })
             | BuffCommand::GrantSharedAttribute(buff::SharedAttributeGrant { grant, .. })

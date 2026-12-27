@@ -16,6 +16,10 @@ fn catapult_grants_initial_instances_then_bounces() {
                 uid: Some(10),
                 team_type: Some(1),
                 current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
                 ..Default::default()
             }],
             ..Default::default()
@@ -127,6 +131,10 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
                 uid: Some(10),
                 team_type: Some(1),
                 current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
                 ..Default::default()
             }],
             ..Default::default()
@@ -208,22 +216,27 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
     for (op, expected_uid) in ops[..3].iter().zip(&poison_uids) {
         assert!(matches!(
             op,
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-                target_uid: -1,
-                selector: BuffRemoveSelector::Uid(uid),
-                ..
-            }))) if uid == expected_uid
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedPoison(
+                BuffRemove {
+                    target_uid: -1,
+                    selector: BuffRemoveSelector::Uid(uid),
+                    ..
+                }
+            ))) if uid == expected_uid
         ));
     }
     assert!(matches!(
         &ops[3],
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
-            target_uid: -1,
-            buff_id: 31420003,
-            amount: Some(3),
-            occurrences: 1,
-            ..
-        })))
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConvertedDot {
+            grant: BuffGrant {
+                target_uid: -1,
+                buff_id: 31420003,
+                amount: None,
+                occurrences: 1,
+                ..
+            },
+            dot_stacks: 3,
+        }))
     ));
     events = crate::engine::event::bus::EventBus::default();
     for op in ops {
@@ -233,11 +246,13 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
     for poison_uid in poison_uids {
         assert!(managers.buff.snapshot(-1, poison_uid).is_none());
     }
-    assert_eq!(managers.buff.buff_id_amount(-1, 31420003), 3);
     let output_uid = managers.buff.buff_id_uid(-1, 31420003).unwrap();
+    let snapshot = managers.buff.snapshot(-1, output_uid).unwrap();
+    assert_eq!(snapshot.duration, Some(2));
+    assert_eq!(snapshot.layer, Some(0));
     assert_eq!(
-        managers.buff.snapshot(-1, output_uid).unwrap().duration,
-        Some(2)
+        managers.buff.dot_damage_for_owner(-1, 1105, output_uid),
+        Some(1_500)
     );
 }
 
@@ -250,6 +265,10 @@ fn target_buff_conversion_interleaves_by_duration_and_rate_with_refresh_markers(
                 uid: Some(10),
                 team_type: Some(1),
                 current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
                 ..Default::default()
             }],
             ..Default::default()

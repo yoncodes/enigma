@@ -101,6 +101,9 @@ pub(super) enum GrantUidMode {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum GrantInput {
     Default,
+    ConvertedDot {
+        dot_stacks: i32,
+    },
     Layer(i32),
     ChildUid {
         layer: i32,
@@ -466,6 +469,10 @@ impl BuffDurationAdvance {
 pub enum BuffCommand {
     Grant(BuffGrant),
     GrantConverted(BuffGrant),
+    GrantConvertedDot {
+        grant: BuffGrant,
+        dot_stacks: i32,
+    },
     GrantOnDeath(BuffGrant),
     GrantRelated(RelatedBuffGrant),
     GrantIndependent(BuffGrant),

@@ -173,7 +173,8 @@ fn convert_poison_ops(
                 )
         })
         .collect::<Vec<_>>();
-    poison.sort_by_key(|feature| feature.buff_uid);
+    poison
+        .sort_by_key(|feature| poison_priority_key(context.managers, context.target_uid, feature));
     poison.dedup_by_key(|feature| feature.buff_uid);
 
     let origin = super::command_origin(behavior)?;
@@ -181,7 +182,7 @@ fn convert_poison_ops(
     let mut ops = Vec::new();
     for feature in poison {
         let consumed = remaining.min(feature.amount.max(1));
-        ops.push(consume_poison_op(
+        ops.push(consume_consumed_poison_op(
             origin,
             context.target_uid,
             feature.buff_uid,
@@ -195,17 +196,20 @@ fn convert_poison_ops(
     }
     let converted = *limit - remaining;
     if converted > 0 {
-        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
-            BuffGrant {
-                origin,
-                source_uid: context.source_uid,
-                target_uid: context.target_uid,
-                buff_id: *output_buff_id,
-                amount: Some(converted),
-                occurrences: 1,
-                child_uid_reservations: 0,
+        ops.push(RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantConvertedDot {
+                grant: BuffGrant {
+                    origin,
+                    source_uid: context.source_uid,
+                    target_uid: context.target_uid,
+                    buff_id: *output_buff_id,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                },
+                dot_stacks: converted,
             },
-        ))));
+        )));
     }
     Some(ops)
 }
@@ -293,29 +297,6 @@ fn consume_consumed_poison_op(
                 selector: BuffRemoveSelector::Uid(buff_uid),
             },
         )))
-    } else {
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::SetAmount(BuffSetAmount {
-            origin,
-            target_uid,
-            buff_uid,
-            amount: BuffAmount::Layer(available - consumed),
-        })))
-    }
-}
-
-fn consume_poison_op(
-    origin: crate::engine::manager::buff::CommandOrigin,
-    target_uid: i64,
-    buff_uid: i64,
-    available: i32,
-    consumed: i32,
-) -> RuleOp {
-    if consumed >= available.max(1) {
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-            origin,
-            target_uid,
-            selector: BuffRemoveSelector::Uid(buff_uid),
-        })))
     } else {
         RuleOp::Command(BattleCommand::Buff(BuffCommand::SetAmount(BuffSetAmount {
             origin,

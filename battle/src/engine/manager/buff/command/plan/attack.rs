@@ -27,6 +27,22 @@ impl BuffManager {
                     inputs,
                 )?)),
             ),
+            BuffCommand::GrantConvertedDot { grant, dot_stacks } => (
+                grant.origin,
+                BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
+                    hp,
+                    GrantRequest {
+                        source_uid: grant.source_uid,
+                        target_uid: grant.target_uid,
+                        buff_id: grant.buff_id,
+                        input: GrantInput::ConvertedDot { dot_stacks },
+                        occurrences: grant.occurrences,
+                        child_uid_reservations: grant.child_uid_reservations,
+                        uid_mode: GrantUidMode::Configured,
+                    },
+                    inputs,
+                )?)),
+            ),
             BuffCommand::GrantOnDeath(grant) => {
                 let mut request = GrantRequest::from(&grant);
                 let mut plan = self.plan_grant_with_source_attack(hp, request, inputs)?;

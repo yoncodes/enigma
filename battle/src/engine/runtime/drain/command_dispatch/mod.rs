@@ -192,7 +192,9 @@ pub(super) fn drain_command(
     let delegated_payment = delegated_payment::Payment::from_op(&command);
     let converted_buff = matches!(
         command,
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConverted(_)))
+        RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantConverted(_) | BuffCommand::GrantConvertedDot { .. }
+        ))
     );
     let commit::Committed {
         mut outcome,

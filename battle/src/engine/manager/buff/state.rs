@@ -174,6 +174,45 @@ impl BuffManager {
         }
     }
 
+    pub(super) fn plan_converted_dot_snapshots(
+        definition: &BuffDefinition,
+        source_uid: i64,
+        source_attack: Option<i32>,
+        dot_stacks: i32,
+    ) -> Vec<DotSnapshotPlan> {
+        let stacks = dot_stacks.max(1);
+        definition
+            .features()
+            .iter()
+            .filter(|feature| {
+                matches!(
+                    feature.stat_read_timing,
+                    StatReadTiming::OnGrant | StatReadTiming::ByArguments
+                )
+            })
+            .filter_map(|feature| {
+                let [act_id, permille, _] = feature.values.as_slice() else {
+                    return None;
+                };
+                if feature.kind != Some(BuffActKind::PowerfulPoison) || *permille <= 0 {
+                    return None;
+                }
+                Some(DotSnapshotPlan {
+                    act_id: *act_id,
+                    contribution: DotContribution {
+                        source_uid,
+                        damage_per_stack: crate::engine::damage::attribute_scaled_damage(
+                            source_attack?,
+                            *permille,
+                            1,
+                        ),
+                        stacks,
+                    },
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn plan_grant_snapshots(
         definition: &BuffDefinition,
         source_uid: i64,

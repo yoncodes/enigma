@@ -273,22 +273,25 @@ mod tests {
         let effect_catalog = SkillEffectCatalog::default();
 
         let granted = managers
-            .execute_buff(BuffCommand::Grant(BuffGrant {
-                origin: CommandOrigin {
-                    domain: RuleDomain::Behavior,
-                    key: DefinitionKey::new(60284, "PoisonConvertToPowerfulPoisonBuff"),
+            .execute_buff(BuffCommand::GrantConvertedDot {
+                grant: BuffGrant {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60284, "PoisonConvertToPowerfulPoisonBuff"),
+                    },
+                    source_uid: 10,
+                    target_uid: -5,
+                    buff_id: 31425003,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
                 },
-                source_uid: 10,
-                target_uid: -5,
-                buff_id: 31425003,
-                amount: Some(3),
-                occurrences: 1,
-                child_uid_reservations: 0,
-            }))
+                dot_stacks: 3,
+            })
             .unwrap();
         let added = granted.change.added.unwrap();
         let buff_uid = added.buff.uid.unwrap();
-        assert_eq!(added.buff.layer, Some(3));
+        assert_eq!(added.buff.layer, Some(0));
         assert_eq!(
             managers.buff.dot_damage_for_owner(-5, 1105, buff_uid),
             Some(6_000)
@@ -431,18 +434,21 @@ mod tests {
             }))
             .unwrap();
         let granted = managers
-            .execute_buff(BuffCommand::Grant(BuffGrant {
-                origin: CommandOrigin {
-                    domain: RuleDomain::Behavior,
-                    key: DefinitionKey::new(60284, "PoisonConvertToPowerfulPoisonBuff"),
+            .execute_buff(BuffCommand::GrantConvertedDot {
+                grant: BuffGrant {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60284, "PoisonConvertToPowerfulPoisonBuff"),
+                    },
+                    source_uid: 10,
+                    target_uid: -5,
+                    buff_id: 31425003,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
                 },
-                source_uid: 10,
-                target_uid: -5,
-                buff_id: 31425003,
-                amount: Some(1),
-                occurrences: 1,
-                child_uid_reservations: 0,
-            }))
+                dot_stacks: 1,
+            })
             .unwrap();
         let buff_uid = granted.change.added.unwrap().buff.uid.unwrap();
         let subscriber = powerful_poison_subscriber(buff_uid, true);
