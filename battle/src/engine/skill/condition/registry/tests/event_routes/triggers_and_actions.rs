@@ -437,6 +437,38 @@ fn enemy_active_use_marks_the_acting_enemy_as_its_latest_holder() {
 }
 
 #[test]
+fn after_hit_active_attack_conditions_501402_and_502402_keep_exact_routes() {
+    let hurt = find_key(501402, "UseHurtSkill").unwrap();
+    let active = find_key(502402, "ActiveUseSkill").unwrap();
+
+    assert_eq!(
+        parse(501402, "UseHurtSkill", &[]),
+        Some(ParsedConditionKind::UseHurtSkill)
+    );
+    assert_eq!(
+        parse(502402, "ActiveUseSkill", &["0".into()]),
+        Some(ParsedConditionKind::ActiveUseSkill {
+            slot: 0,
+            scope: crate::engine::skill::condition::parse::ActiveUseScope::Action,
+        })
+    );
+    assert_eq!(
+        hurt.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        active.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+}
+
+#[test]
 fn conduit_group_condition_publishes_its_cast_in_its_own_frame() {
     let definition = find_key(794107, "DeviceSkillIndex").unwrap();
 
