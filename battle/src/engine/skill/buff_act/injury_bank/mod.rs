@@ -127,7 +127,8 @@ pub fn logback_rule_ops(
                 }),
             ))])
         }
-        BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndFinalSettlement) => {
+        BattleEvent::BuffsSettled(_)
+        | BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndFinalSettlement) => {
             let recorded = managers
                 .buff
                 .act_value(subscriber.buff_uid, subscriber.key.definition.opcode);

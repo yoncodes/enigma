@@ -487,3 +487,120 @@ fn solace_snapshots_empathy_as_flat_attack_on_grant() {
     assert_eq!(added.buff.act_common_params.as_deref(), Some("767#317"));
     assert_eq!(managers.origin_attribute(10, AttrId::Attack), 1_517);
 }
+
+#[test]
+fn injury_logback_settles_on_buffs_settled_and_declares_add_marker() {
+    use crate::engine::{
+        event::{kind::EventKind, payload::BattleEvent},
+        manager::{buff::BuffRemoveSelector, hp::HurtDamageFromType},
+        skill::{
+            buff_act::wire::{WirePhase, find as find_wire},
+            subscriber::active_buffs_for_owners,
+        },
+    };
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let added = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            buff_id: 30800121,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap()
+        .change
+        .added
+        .unwrap();
+    let buff_uid = added.buff.uid.unwrap();
+
+    let wire = find_wire(768, "InjuryLogback").unwrap();
+    assert_eq!(
+        wire.markers(WirePhase::Add),
+        &[EffectType::Injurylogback as i32]
+    );
+
+    let subscribers = active_buffs_for_owners(&managers, EventKind::RoundEndFinalSettlement, &[-1]);
+    let subscriber = subscribers
+        .iter()
+        .find(|sub| sub.buff_uid == buff_uid && sub.key.definition.opcode == 768)
+        .expect("768 InjuryLogback should subscribe to RoundEndFinalSettlement");
+
+    let record_ops = logback_rule_ops(
+        &managers,
+        subscriber,
+        &BattleEvent::HpLost {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(30800131, "Skill"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            amount: 10_000,
+            requested_loss: Some(10_000),
+            skill_id: 30800131,
+            buff_uid: None,
+            damage_from: HurtDamageFromType::Skill,
+        },
+    )
+    .unwrap();
+    assert_eq!(record_ops.len(), 1);
+    let RuleOp::Command(BattleCommand::Buff(cmd)) = record_ops.into_iter().next().unwrap() else {
+        panic!("expected AccumulateActValue buff command");
+    };
+    managers.execute_buff(cmd).unwrap();
+
+    let settle_ops = logback_rule_ops(
+        &managers,
+        subscriber,
+        &BattleEvent::BuffsSettled(Vec::new()),
+    )
+    .unwrap();
+    assert_eq!(settle_ops.len(), 2);
+    assert!(matches!(
+        &settle_ops[0],
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))
+            if loss.target_uid == -1 && loss.amount == 3_000
+    ));
+    assert!(matches!(
+        &settle_ops[1],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(remove)))
+            if remove.target_uid == -1 && remove.selector == BuffRemoveSelector::Uid(buff_uid)
+    ));
+}
