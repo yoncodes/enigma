@@ -216,6 +216,7 @@ condition_definitions! {
     [85102 as ROUND_START_STATUS_CATEGORY_TYPE_COUNT_KEY] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(setup_route(SetupStage::RoundStartCondition, 102, &[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85201] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85203] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, predicate(&[EventKind::BuffChanged]);
+    [85209] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, qualifies_driver(opposing_target_observes(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))), DefinitionKey::new(22209, "BeAttacked"));
     [503203] "PerBuffTypeCountGroupByTypeIdLimit" => buff::per_distinct_status_type_count_with_limit, predicate(&[EventKind::BuffChanged]);
     [705203] "PerBuffTypeCountWithLimit" => buff::per_status_type_count_with_limit, predicate(&[EventKind::BuffChanged]);
     [706203] "PerBuffLayerCountWithLimit" => buff::per_status_layer_count_with_limit, predicate(&[EventKind::BuffChanged]);

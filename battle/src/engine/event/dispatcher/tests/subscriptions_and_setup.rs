@@ -86,6 +86,85 @@ fn team_skill_observer_sees_allied_nested_actions() {
 }
 
 #[test]
+fn opposing_target_observer_matches_targeted_non_attack_debuff_from_opposing_team() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(11, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2), entity(-2, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let subscriber = SkillSubscriber {
+        owner_uid: -1,
+        skill_id: 72540408,
+        slot_index: Some(0),
+        key: crate::engine::event::subscription::SubscriptionKey::at_phase(
+            EventKind::SkillAction,
+            DefinitionKey::new(85209, "PerBuffTypeCountGroupByTypeId"),
+            Some(crate::engine::skill::action::SkillPhase::HitPassives),
+        ),
+    };
+    let debuff_action =
+        |source_uid, targets: Vec<i64>| crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: Default::default(),
+            source_uid,
+            card_index: 1,
+            skill_id: 30980121,
+            target_uid: targets[0],
+            target_uids: targets,
+            attacked_target_uids: Vec::new(),
+            phase: crate::engine::skill::action::SkillPhase::HitPassives,
+            skill_slot: 2,
+            is_attack: false,
+            rank: 1,
+            skill_type: 1,
+            effect_tag: 3,
+            assassinate: false,
+            ignore_riposte: false,
+            damage_amount: 0,
+            kill_count: 0,
+            crit_count: 0,
+            guard_break_count: 0,
+            additional_moxie: 0,
+            extra_skill_kind: 0,
+            mode: Default::default(),
+            teammate_injury_count: 0,
+            teammate_injury_count_not_reset: 0,
+            team_injury_count_round: 0,
+            card_enchants: Vec::new(),
+            buff_additions: Default::default(),
+        };
+
+    assert!(skill_subscriber_observes_action(
+        &pool,
+        &subscriber,
+        &debuff_action(11, vec![-2, -1])
+    ));
+    assert!(!skill_subscriber_observes_action(
+        &pool,
+        &subscriber,
+        &debuff_action(11, vec![-2])
+    ));
+    assert!(!skill_subscriber_observes_action(
+        &pool,
+        &subscriber,
+        &debuff_action(-2, vec![-1])
+    ));
+}
+
+#[test]
 fn team_actor_buff_act_observes_an_allied_skill_action() {
     crate::test_support::init_config();
     let fight = Fight {

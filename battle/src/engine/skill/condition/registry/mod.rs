@@ -46,10 +46,10 @@ pub use metadata::{
     initial_critical_follow_up, late_ally_action, latest_holder_grant,
     matching_buff_act_owns_behavior, once_per_action, once_per_event_batch,
     opening_buff_maintenance, opening_owner_both_sides, opposing_array_setup,
-    opposing_team_observes, orders_behavior_targets, predicate, psychube_after_action,
-    psychube_requires_synchronization_damage, reaction_targets_causing_frame,
-    reaction_targets_event, reaction_targets_event_source, reaction_targets_owner,
-    reaction_targets_owner_on_side, reactivates_on, reads_action_start,
+    opposing_target_observes, opposing_team_observes, orders_behavior_targets, predicate,
+    psychube_after_action, psychube_requires_synchronization_damage,
+    reaction_targets_causing_frame, reaction_targets_event, reaction_targets_event_source,
+    reaction_targets_owner, reaction_targets_owner_on_side, reactivates_on, reads_action_start,
     repeats_per_share_recipient, setup_in_side_frame, setup_route, side_reaction_frame,
     skip_energy_cards, team_observes, uses_active_skill_target_group, uses_active_skill_targets,
     uses_event_subject, uses_hit_targets,
@@ -271,6 +271,7 @@ pub enum SkillActionObserver {
     #[default]
     Actor,
     AttackTarget,
+    OpposingTarget,
     Team,
     OpposingTeam,
 }

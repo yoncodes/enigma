@@ -592,6 +592,11 @@ pub const fn attack_target_observes(mut metadata: ConditionMetadata) -> Conditio
     metadata
 }
 
+pub const fn opposing_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_observer = SkillActionObserver::OpposingTarget;
+    metadata
+}
+
 pub const fn team_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.skill_action_observer = SkillActionObserver::Team;
     metadata
