@@ -219,13 +219,14 @@ pub fn allocate_team_energy_rule_ops(
         .get(team_energy_key(team))
         .ok_or(ImpromptuError::MissingTeamEnergy(team))?
         .current;
-    let Some(cards) = crate::engine::manager::card::energy::allocate(
+    let Some(cards) = crate::engine::manager::card::energy::allocate_for_version(
         &managers.buff,
         &managers.hp,
         catalog,
         managers.card.hand(),
         available,
         limit,
+        managers.fight_version(),
         determinism,
     ) else {
         return Ok(Some(Vec::new()));
@@ -291,6 +292,62 @@ pub fn collect_inspiration_rule_op(
     )
 }
 
+pub fn collect_inspiration_on_commit_rule_ops(
+    managers: &BattleManagers,
+    team: i32,
+    emitter_uid: i64,
+    cards: &[CardInfo],
+) -> Vec<RuleOp> {
+    let features = managers.buff.active_features(&managers.hp);
+    let Some(tag) = emitter_tags(&features)
+        .into_iter()
+        .find(|feature| feature.team_type == team)
+    else {
+        return Vec::new();
+    };
+    collect_inspiration_rule_op(&managers.gauge, tag, emitter_uid, cards)
+        .into_iter()
+        .collect()
+}
+
+pub fn queue_use_card_rule_op(
+    managers: &BattleManagers,
+    team: i32,
+    emitter_uid: i64,
+    action_count: usize,
+) -> Option<RuleOp> {
+    let features = managers.buff.active_features(&managers.hp);
+    let tag = emitter_tags(&features)
+        .into_iter()
+        .find(|feature| feature.team_type == team)?;
+    let current = managers
+        .gauge
+        .get(inspiration_key(emitter_uid))
+        .map(|state| state.current)
+        .unwrap_or_default();
+    if current <= 0 {
+        return None;
+    }
+    let definition = buff_act::emitter_skill::resolve(
+        managers.catalog().impromptu_definition(),
+        &features,
+        emitter_uid,
+    )?;
+    let origin = buff_act::feature_command_origin(tag)?;
+    Some(RuleOp::Command(BattleCommand::Card(
+        CardCommand::QueueUseCard(Box::new(CardQueueUse {
+            origin,
+            card_index: action_count as i32 + 1,
+            card: definition.card(emitter_uid),
+            team_type: team,
+            source_skill_id: 0,
+            reserve_id: 0,
+            action: None,
+        })),
+    )))
+}
+
+#[cfg(test)]
 pub fn action_queue_committed_rule_ops(
     managers: &BattleManagers,
     team: i32,
@@ -365,11 +422,20 @@ fn action_queue_finalization_origin(
     emitter_uid: i64,
 ) -> Option<crate::engine::skill::rule::CommandOrigin> {
     let features = managers.buff.active_features(&managers.hp);
-    let tag = emitter_tags(&features)
-        .into_iter()
-        .find(|feature| feature.team_type == team)?;
+    let tag = retained_emitter_tag(&features, team)?;
     managers.gauge.get(inspiration_key(emitter_uid))?;
     buff_act::feature_command_origin(tag)
+}
+
+fn retained_emitter_tag(features: &[ActiveBuffFeature], team: i32) -> Option<&ActiveBuffFeature> {
+    let mut tags = features
+        .iter()
+        .filter(|feature| {
+            feature.team_type == team && buff_act::is_kind(feature, BuffActKind::EmitterTag)
+        })
+        .collect::<Vec<_>>();
+    tags.sort_by_key(|feature| (!feature.owner_alive, feature.owner_uid, feature.buff_uid));
+    tags.into_iter().next()
 }
 
 pub fn build_plan(managers: &BattleManagers, team: i32, emitter_uid: i64) -> Option<ImpromptuPlan> {

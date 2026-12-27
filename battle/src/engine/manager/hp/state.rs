@@ -9,6 +9,7 @@ impl HpManager {
         self.shields.clear();
         self.segments.clear();
         self.damage_taken.clear();
+        self.round_damage_taken.clear();
         self.skill_damage_taken.clear();
         self.total_damage_dealt.clear();
         self.total_damage_taken.clear();
@@ -224,7 +225,9 @@ impl HpManager {
     pub fn add_shield(&mut self, uid: i64, amount: i32, max: i32) -> ShieldGain {
         let shield = &mut self.shields.entry(uid).or_default().value;
         let before = *shield;
-        *shield = before.saturating_add(amount.max(0)).min(max.max(0));
+        *shield = before
+            .saturating_add(amount.max(0))
+            .min(max.max(before).max(0));
         ShieldGain {
             target_uid: uid,
             before,
@@ -284,16 +287,44 @@ impl HpManager {
         self.apply_delta(uid, amount, config_effect, None)
     }
 
+    pub(crate) fn clear_for_survival_victory(&mut self, uid: i64) -> bool {
+        let Some(state) = self.states.get_mut(&uid) else {
+            return false;
+        };
+        if state.current <= 0 {
+            return false;
+        }
+        state.current = 0;
+        *self.revisions.entry(uid).or_default() += 1;
+        true
+    }
+
     pub fn take_damage_taken(&mut self) -> Vec<(i64, i32)> {
-        let mut damage = std::mem::take(&mut self.damage_taken);
+        self.take_damage_taken_for(|_| true)
+    }
+
+    pub fn take_damage_taken_for(
+        &mut self,
+        mut include: impl FnMut(i64) -> bool,
+    ) -> Vec<(i64, i32)> {
         self.order
             .iter()
-            .filter_map(|uid| damage.remove(uid).map(|amount| (*uid, amount)))
+            .copied()
+            .filter(|&uid| include(uid))
+            .filter_map(|uid| self.damage_taken.remove(&uid).map(|amount| (uid, amount)))
             .collect()
     }
 
     pub fn begin_round(&mut self) {
+        self.round_damage_taken.clear();
         self.skill_damage_taken.clear();
+    }
+
+    pub fn round_damage_taken(&self, uid: i64) -> i64 {
+        self.round_damage_taken
+            .get(&uid)
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn skill_damage_from_sources(&self, target_uid: i64, source_uids: &[i64]) -> i32 {
@@ -347,7 +378,7 @@ impl HpManager {
         self.change_max_snapshot(uid, delta, delta.max(0))
     }
 
-    pub(super) fn change_max_snapshot(
+    pub(in crate::engine::manager) fn change_max_snapshot(
         &mut self,
         uid: i64,
         delta: i32,

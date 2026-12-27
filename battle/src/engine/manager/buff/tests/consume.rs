@@ -367,10 +367,35 @@ fn a_dispel_skips_buffs_that_cannot_be_dispelled() {
             order: DispelOrder::Active,
             excluded_ids_or_types: Vec::new(),
             count: 0,
+            force: false,
         }))
         .unwrap();
 
     // [Skyward Gaze]: "(undispellable, stackable up to 5 times)".
     assert!(!managers.buff.has_active_buff_id(10, 4011));
     assert!(managers.buff.has_active_buff_id(10, 109380007));
+
+    // 60011 DisperseForce1 ignores cannot_remove and removes in configured status order.
+    let changes = managers
+        .execute_buff(BuffCommand::Dispel(BuffDispel {
+            origin: CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(60011, "DisperseForce1"),
+            },
+            target_uid: 10,
+            statuses: vec![BuffStatus::from_id(6), BuffStatus::from_id(9)],
+            order: DispelOrder::ConfiguredStatus,
+            excluded_ids_or_types: Vec::new(),
+            count: 0,
+            force: true,
+        }))
+        .unwrap();
+    assert!(
+        changes
+            .change
+            .removed
+            .iter()
+            .any(|removed| removed.buff.buff_id == Some(109380007))
+    );
+    assert!(!managers.buff.has_active_buff_id(10, 109380007));
 }

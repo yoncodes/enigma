@@ -12,11 +12,17 @@ use crate::engine::{
 };
 
 mod defender_entry;
+pub(crate) use defender_entry::DefenderEntryWindow;
 pub mod position;
 mod reserve;
 
 const SPECIAL_POSITION: i32 = 5;
 pub(crate) const MAX_COMBAT_POSITION: i32 = SPECIAL_POSITION - 1;
+
+pub(crate) fn is_combatant_sp_supporter(entity: &FightEntityInfo) -> bool {
+    entity.team_type == Some(1)
+        && (!entity.skill_group1.is_empty() || !entity.skill_group2.is_empty())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum RosterLane {
@@ -57,10 +63,16 @@ pub struct EntityCommand {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntitySkillEffect {
+    UltimateKind(ExtraSkillKind),
+    RedirectAssassinationToGenesis,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EntitySkillCommand {
     pub origin: CommandOrigin,
     pub target_uid: i64,
-    pub ultimate_kind: ExtraSkillKind,
+    pub effect: EntitySkillEffect,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +81,7 @@ pub struct EntityChanges {
     pub source_uid: i64,
     pub target_uid: i64,
     pub entity: FightEntityInfo,
+    pub replaced_uid: Option<i64>,
     pub operation: EntityOperation,
 }
 
@@ -114,9 +127,12 @@ pub struct EntityManager {
     passive_sources: HashMap<i64, HashMap<i32, PassiveSourceKind>>,
     battle_rule_passives: HashMap<i32, Vec<i32>>,
     ultimate_kinds: HashMap<i64, ExtraSkillKind>,
+    assassination_genesis_redirect: std::collections::HashSet<i64>,
     qte_skill_use_counts: HashMap<i64, i32>,
     next_special_uid: i64,
-    pending_defender_entries: Vec<i64>,
+    defender_entry: defender_entry::DefenderEntryState,
+    defender_rounds: HashMap<i64, i32>,
+    entry_rounds: HashMap<i64, i32>,
 }
 
 impl EntityManager {
@@ -186,14 +202,14 @@ impl EntityManager {
                     .iter()
                     .map(|entity| (1, RosterLane::Main, entity.clone()))
                     .chain(
-                        team.sub_entitys
-                            .iter()
-                            .map(|entity| (1, RosterLane::Reserve, entity.clone())),
-                    )
-                    .chain(
                         team.sp_entitys
                             .iter()
                             .map(|entity| (1, RosterLane::Special, entity.clone())),
+                    )
+                    .chain(
+                        team.sub_entitys
+                            .iter()
+                            .map(|entity| (1, RosterLane::Reserve, entity.clone())),
                     )
             })
             .chain(fight.defender.iter().flat_map(|team| {
@@ -201,14 +217,14 @@ impl EntityManager {
                     .iter()
                     .map(|entity| (2, RosterLane::Main, entity.clone()))
                     .chain(
-                        team.sub_entitys
-                            .iter()
-                            .map(|entity| (2, RosterLane::Reserve, entity.clone())),
-                    )
-                    .chain(
                         team.sp_entitys
                             .iter()
                             .map(|entity| (2, RosterLane::Special, entity.clone())),
+                    )
+                    .chain(
+                        team.sub_entitys
+                            .iter()
+                            .map(|entity| (2, RosterLane::Reserve, entity.clone())),
                     )
             }))
             .collect::<Vec<_>>();
@@ -264,9 +280,12 @@ impl EntityManager {
             passive_sources,
             battle_rule_passives: HashMap::new(),
             ultimate_kinds: HashMap::new(),
+            assassination_genesis_redirect: std::collections::HashSet::new(),
             qte_skill_use_counts: HashMap::new(),
             next_special_uid: -(largest_existing_index.max(reserved_index) as i64 + 1),
-            pending_defender_entries: Vec::new(),
+            defender_entry: defender_entry::DefenderEntryState::default(),
+            defender_rounds: HashMap::new(),
+            entry_rounds: HashMap::new(),
         }
     }
 
@@ -295,6 +314,7 @@ impl EntityManager {
         if command.source_uid == 0 || command.target_uid == 0 {
             return Err(EntityCommandError::InvalidCommand);
         }
+        let mut replaced_uid = None;
         let entity = match command.operation {
             EntityOperation::SummonCombatant { model_id, position } => {
                 if model_id <= 0
@@ -336,11 +356,15 @@ impl EntityManager {
                 self.teams.insert(uid, team_type);
                 self.identities.insert(uid, entity.clone());
                 self.roster_lanes.insert(uid, RosterLane::Main);
+                if team_type == crate::engine::fight::rules::Side::Defender.team_type() {
+                    self.defender_rounds.insert(uid, 0);
+                }
                 self.order.push(uid);
                 self.identity_order.push(uid);
                 if let Some(defeated_index) = defeated_index {
                     let defeated_uid = self.order[defeated_index];
                     self.roster_lanes.insert(defeated_uid, RosterLane::Replaced);
+                    replaced_uid = Some(defeated_uid);
                     let summoned_index = self.order.len() - 1;
                     self.order.swap(defeated_index, summoned_index);
                 }
@@ -442,6 +466,7 @@ impl EntityManager {
             source_uid: command.source_uid,
             target_uid: command.target_uid,
             entity,
+            replaced_uid,
             operation: command.operation,
         })
     }
@@ -586,11 +611,19 @@ impl EntityManager {
             .identities
             .get(&command.target_uid)
             .ok_or(EntityCommandError::MissingSource)?;
-        if entity.ex_skill.unwrap_or_default() <= 0 {
-            return Err(EntityCommandError::InvalidCommand);
+        match command.effect {
+            EntitySkillEffect::UltimateKind(ultimate_kind) => {
+                if entity.ex_skill.unwrap_or_default() <= 0 {
+                    return Err(EntityCommandError::InvalidCommand);
+                }
+                self.ultimate_kinds
+                    .insert(command.target_uid, ultimate_kind);
+            }
+            EntitySkillEffect::RedirectAssassinationToGenesis => {
+                self.assassination_genesis_redirect
+                    .insert(command.target_uid);
+            }
         }
-        self.ultimate_kinds
-            .insert(command.target_uid, command.ultimate_kind);
         Ok(())
     }
 
@@ -664,8 +697,36 @@ impl EntityManager {
             .flatten()
     }
 
+    pub(crate) fn assassination_redirects_to_genesis(&self, uid: i64) -> bool {
+        self.assassination_genesis_redirect.contains(&uid)
+    }
+
     pub(crate) fn team_type(&self, uid: i64) -> Option<i32> {
         self.teams.get(&uid).copied()
+    }
+
+    pub(crate) fn defender_round(&self, uid: i64) -> Option<i32> {
+        self.defender_rounds.get(&uid).copied()
+    }
+
+    pub(crate) fn record_entry_round(&mut self, uid: i64, round: i32) {
+        self.entry_rounds.insert(uid, round.max(1));
+    }
+
+    pub(crate) fn hero_round(&self, uid: i64, current_round: i32) -> i32 {
+        let entry_round = self.entry_rounds.get(&uid).copied().unwrap_or(1);
+        current_round
+            .saturating_sub(entry_round)
+            .saturating_add(1)
+            .max(1)
+    }
+
+    pub(crate) fn advance_defender_rounds(&mut self, hp: &HpManager) {
+        for (&uid, round) in &mut self.defender_rounds {
+            if hp.current(uid) > 0 {
+                *round = round.saturating_add(1);
+            }
+        }
     }
 
     pub(crate) fn qte_skill_group(&self, uid: i64) -> Option<i32> {

@@ -63,12 +63,19 @@ pub async fn on_room_confirm(
     ctx: &mut ConnectionContext,
     req: ClientPacket,
 ) -> Result<(), AppError> {
+    let player_id = ctx.player()?.id;
     let rooms = ctx.player()?.room;
     let reply = rooms.room_confirm(ctx.state.db).await?;
     let tasks = rooms
         .sync_room_tasks(ctx.state.db, ctx.state.tables)
         .await?;
     task_events::notify_tasks(ctx, tasks).await?;
+    task_events::sync_snapshot_achievements(
+        ctx,
+        player_id,
+        database::db::game::achievements::AchievementSnapshotScope::Room,
+    )
+    .await?;
     ctx.send_reply(CmdId::RoomConfirmCmd, reply, 0, req.up_tag)
         .await
 }

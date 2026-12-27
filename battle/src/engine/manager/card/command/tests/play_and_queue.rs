@@ -348,6 +348,7 @@ fn invalid_temporary_card_does_not_mutate_the_hand() {
         target_uid: 10,
         skill_id: 0,
         hero_id: None,
+        source_skill_id: None,
         reserve_id: 0,
         team_type: 1,
         kind: TemporaryCardKind::ConfiguredSkill,

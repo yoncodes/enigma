@@ -59,16 +59,18 @@ fn cast(
     behavior: &ParsedBehavior,
     caster_uid: i64,
 ) -> Option<Vec<RuleOp>> {
-    let skill_id = context.pool.entity(caster_uid)?.ex_skill;
+    let caster = context.pool.entity(caster_uid)?;
+    let skill_id = caster.ex_skill;
     if skill_id <= 0 {
         return None;
     }
-    let consumed = context.managers.ex_point.get(caster_uid).max(0);
-    let refund_cap = context
-        .pool
-        .catalog()
-        .skill_big_skill_point(skill_id)
-        .max(0);
+    let refund_cap = crate::engine::skill::cost::moxie(context.managers, caster, skill_id);
+    let consumed = context
+        .managers
+        .ex_point
+        .get(caster_uid)
+        .max(0)
+        .min(refund_cap);
     let origin = command_origin(behavior)?;
     let action = SkillRequest {
         source_uid: caster_uid,

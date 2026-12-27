@@ -37,6 +37,33 @@ pub(super) fn apply_opening_might(
     Ok(())
 }
 
+pub(super) fn apply_action_start_attack_attribute(
+    frames: &[SemanticFrame],
+    queue: &mut VecDeque<QueuedOp>,
+    frame: &FramePath,
+    owner_skill_id: i32,
+    args: [i32; 4],
+    action: SkillRequest,
+    modifier: (AttrId, i32),
+) -> Result<(), DrainError> {
+    let action_path =
+        active_skill_scope_path(frames, frame).ok_or(DrainError::MissingActiveSkillContext)?;
+    let Some(execution) = queue.iter_mut().find_map(|queued| {
+        (matches!(queued.trigger, SkillOpTrigger::Active)
+            && queued.frame_path.as_ref() == Some(&action_path)
+            && matches!(
+                &queued.op,
+                RuleOp::Skill(invocation) if invocation.plan == action
+            ))
+        .then_some(queued.skill_execution.as_mut())
+        .flatten()
+    }) else {
+        return Ok(());
+    };
+    execution.apply_action_start_missing_hp_attribute(owner_skill_id, args, modifier.0, modifier.1);
+    Ok(())
+}
+
 pub(super) fn drain_skill(
     access: DrainAccess<'_>,
     base_pool: &TargetPool,
@@ -77,11 +104,18 @@ pub(super) fn drain_skill(
     }
     let active_cast = matches!(trigger, SkillOpTrigger::Active)
         || matches!(&frame_owner, Some(FrameOwner::BuffAct { .. }));
+    let nested_inline_in_open_action = invocation.mode == SkillExecutionMode::Nested
+        && invocation.start == crate::engine::skill::action::SkillStart::Immediate
+        && frame_owner.is_none()
+        && parent_path
+            .as_deref()
+            .is_some_and(|parent| state.action_in_progress(parent));
     // After terminal commitment, only admitted settlement work can start a skill frame.
     if active_cast
         && frame_path.is_none()
         && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
+        && !nested_inline_in_open_action
         && !(invocation.trigger == SkillTrigger::RoundEndHeal
             && outcome
                 .winning_team()
@@ -137,6 +171,18 @@ pub(super) fn drain_skill(
     {
         if let Some(path) = frame_path.as_deref() {
             prepend(queue, state.take_followup_cleanup(path));
+        }
+        if attack_has_no_target
+            && managers.wave.has_next_wave()
+            && let Some(refund) = invocation.refund_rule_progress
+        {
+            managers.bank_rule_progress(
+                refund.owner_uid,
+                refund.instance_uid,
+                refund.key,
+                refund.threshold,
+                refund.threshold,
+            );
         }
         cancel_invocation_progress(managers, state, frame_path.as_ref(), &invocation);
         return Ok(());
@@ -321,6 +367,11 @@ pub(super) fn drain_skill(
         execution.set_causing_skill_target(
             active_skill_target_uid(&result.frames, &frame_path).unwrap_or_default(),
         );
+        if let Some(causing_skill_id) = active_skill_id(&result.frames, &frame_path)
+            && managers.catalog().skill_is_attack(causing_skill_id)
+        {
+            execution.mark_causing_skill_attack();
+        }
     }
     if matches!(trigger, SkillOpTrigger::Active)
         && let Some(additional_count) = state.take_target_modifier(&frame_path)
@@ -333,7 +384,16 @@ pub(super) fn drain_skill(
             .unwrap_or_default();
     }
     if invocation.mode == SkillExecutionMode::DirectBig {
-        execution.prepare_direct_big(invocation.additional_moxie);
+        let base_cost = pool
+            .entity(invocation.plan.source_uid)
+            .map(|entity| {
+                crate::engine::skill::cost::moxie(managers, entity, invocation.plan.skill_id)
+            })
+            .unwrap_or_default();
+        execution.prepare_direct_big(
+            invocation.moxie_spent,
+            base_cost.saturating_sub(invocation.moxie_spent),
+        );
     }
 
     release_invocation_progress(managers, &invocation);
@@ -444,14 +504,6 @@ pub(super) fn drain_skill(
         } = emission;
         let op = attach_buff_grant_relation(op, consequence);
         summons_combatants |= summon_entry::spawns_combatant(&op);
-        if let RuleOp::SkillLifecycle(
-            crate::engine::skill::action::SkillLifecycle::ActionCompleted(event),
-        ) = &op
-            && let Some(completion) =
-                take_conduit_activation_completion(queue, event.source_uid, event.skill_id)
-        {
-            outputs.push(completion);
-        }
         match op {
             RuleOp::Skill(child) => {
                 let after_current_action = child.start.waits_for_current_action();

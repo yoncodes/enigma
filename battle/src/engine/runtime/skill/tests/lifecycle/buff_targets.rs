@@ -505,8 +505,11 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
         card_enchants: Vec::new(),
         buff_additions: Default::default(),
     });
-    let catalog =
-        SkillEffectCatalog::from_roots(config::configs::get(), [30620144, 823100141, 1183003], []);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [30620144, 823100141, 823100142, 1183003],
+        [],
+    );
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
     for (skill_id, buff_id, condition, targets) in [
@@ -520,6 +523,12 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
             823100141,
             823100104,
             DefinitionKey::new(501210, "UseHurtSkill"),
+            &[-2, -1][..],
+        ),
+        (
+            823100142,
+            823100101,
+            DefinitionKey::new(210, "None"),
             &[-2, -1][..],
         ),
         (
@@ -553,6 +562,67 @@ fn after_hit_inherits_attack_targets_only_for_implicit_targeting() {
             "skill {skill_id}"
         );
     }
+
+    let attack_target_catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [30390156], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30390156,
+    }
+    .into();
+    invocation.condition_key = Some(DefinitionKey::new(210, "None"));
+    invocation.phase = Some(SkillPhase::AfterHit);
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_random_buffs([4150001, 300704]);
+    let ops = emit_all_ops(
+        invocation.clone(),
+        &managers,
+        &pool,
+        &attack_target_catalog,
+        &mut determinism,
+        TargetContext::default(),
+        &SkillOpTrigger::Event(event.clone()),
+    )
+    .unwrap();
+    let granted: Vec<(i64, i32, Option<i32>)> = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+                Some((grant.target_uid, grant.buff_id, grant.amount))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(granted, vec![(-2, 4150001, Some(5)), (-1, 300704, None)]);
+
+    let non_attack_event = match event {
+        BattleEvent::SkillAction(mut action) => {
+            action.is_attack = false;
+            action.target_uids = vec![10];
+            action.attacked_target_uids.clear();
+            BattleEvent::SkillAction(action)
+        }
+        other => other,
+    };
+    let mut non_attack_determinism = RoundDeterminism::default();
+    non_attack_determinism.enqueue_random_buffs([4150001]);
+    let non_attack_ops = emit_all_ops(
+        invocation,
+        &managers,
+        &pool,
+        &attack_target_catalog,
+        &mut non_attack_determinism,
+        TargetContext::default(),
+        &SkillOpTrigger::Event(non_attack_event),
+    )
+    .unwrap();
+    assert!(
+        !non_attack_ops.iter().any(|op| matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(_)))
+        )),
+        "non-attack action must not grant AttackTargets (204) debuffs: {non_attack_ops:?}"
+    );
 }
 
 #[test]
@@ -676,6 +746,76 @@ fn each_random_ally_slot_uses_its_own_seeded_choice_in_order() {
     assert!(
         determinism
             .take_skill_target_choice(725400122, 10, 106)
+            .is_none()
+    );
+}
+
+#[test]
+fn each_random_enemy_slot_uses_its_own_seeded_choice_in_order() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(10_000),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2), entity(-2, 2), entity(-3, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    let slot = SkillEffectSlot::new(
+        ParsedBehavior::from_spec(BehaviorSpec::new(1, "AddBuff"), vec![101], Vec::new()),
+        TargetRequest {
+            code: 206,
+            raw: Vec::new(),
+        },
+    );
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 990001,
+        slots: vec![slot.clone(), slot],
+    });
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_skill_target_choices([-3, -2].map(|target| {
+        crate::engine::runtime::determinism::SkillTargetChoice {
+            skill_id: 990001,
+            source_uid: 10,
+            target_code: 206,
+            targets: vec![target],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }
+    }));
+
+    let invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 990001,
+    }
+    .into();
+    let ops = emit_all_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    assert_eq!(buff_grant_targets(&ops, 101), vec![-3, -2]);
+    assert!(
+        determinism
+            .take_skill_target_choice(990001, 10, 206)
             .is_none()
     );
 }

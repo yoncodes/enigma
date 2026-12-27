@@ -9,6 +9,38 @@ pub(super) struct Payment {
     pub discount: Option<i32>,
 }
 
+#[derive(Default)]
+struct ItemCostBucket {
+    items: Vec<(u32, i32)>,
+    seen_items: Vec<u32>,
+    total_owned: i32,
+    discounted: bool,
+}
+
+impl ItemCostBucket {
+    fn take_items(&self, target: i32) -> Vec<(u32, i32)> {
+        let mut remaining = target;
+        let mut taken = Vec::new();
+        for &(item_id, owned) in &self.items {
+            if remaining <= 0 {
+                break;
+            }
+            let take = owned.min(remaining);
+            if take > 0 {
+                taken.push((item_id, take));
+                remaining -= take;
+            }
+        }
+        taken
+    }
+}
+
+enum CostFallback {
+    None,
+    Unconvertible,
+    SingleItem { required: i32, discounted: bool },
+}
+
 pub(super) async fn quote(
     db: &SqlitePool,
     player_id: i64,
@@ -21,69 +53,114 @@ pub(super) async fn quote(
         &pool.cost1
     };
     let mut remaining = 0;
-    let mut discount = None;
+    let mut discounts = BTreeMap::new();
     if count == 10
         && pool.discount_time10 > 0
-        && let Some(price) = single_item_discount(&pool.discount_cost10)
+        && let Some(prices) = parse_item_discounts(&pool.discount_cost10)
         && let Some(window) = scheduled_pools()
             .into_iter()
             .find(|window| window.pool_id == pool.id)
     {
         remaining = summon::sync_summon_pool(db, player_id, window).await?;
-        discount = (remaining > 0).then_some(price);
+        if remaining > 0 {
+            discounts = prices;
+        }
     }
-    let (cost, used_discount) = select_summon_cost(db, player_id, cost, discount).await?;
+    let (cost, used_discount) = select_summon_cost(db, player_id, cost, &discounts).await?;
     Ok(Payment {
         cost,
         discount: used_discount.then_some(remaining),
     })
 }
 
-fn single_item_discount(value: &str) -> Option<(u32, i32)> {
-    if value.contains('|') {
-        return None;
+fn parse_item_discounts(value: &str) -> Option<BTreeMap<u32, i32>> {
+    let mut prices = BTreeMap::new();
+    for option in value.split('|').filter(|part| !part.is_empty()) {
+        let parsed = reward::parse(option);
+        if let [(item_id, amount)] = parsed.items.as_slice()
+            && parsed.currencies.is_empty()
+            && *amount > 0
+        {
+            prices.insert(*item_id, *amount);
+        } else {
+            return None;
+        }
     }
-    match reward::parse(value).items.as_slice() {
-        [price] if price.1 > 0 => Some(*price),
-        _ => None,
-    }
+    (!prices.is_empty()).then_some(prices)
 }
 
 pub(super) async fn select_summon_cost(
     db: &SqlitePool,
     player_id: i64,
     cost: &str,
-    discount: Option<(u32, i32)>,
+    discounts: &BTreeMap<u32, i32>,
 ) -> Result<(reward::RewardSet, bool), AppError> {
-    let mut fallback = None;
-    for option in cost.split('|') {
-        let mut option = reward::parse(option);
-        let mut discounted = false;
-        if let Some((item, reduced)) = discount
-            && let [(id, amount)] = option.items.as_mut_slice()
-            && *id == item
-            && reduced < *amount
+    let items_model = UserItemModel::new(player_id, db.clone());
+    let mut buckets: BTreeMap<i32, ItemCostBucket> = BTreeMap::new();
+    let mut fallback = CostFallback::None;
+
+    for raw_option in cost.split('|').filter(|part| !part.is_empty()) {
+        let mut option = reward::parse(raw_option);
+        if let [(item_id, amount)] = option.items.as_mut_slice()
+            && option.currencies.is_empty()
+            && *amount > 0
         {
-            *amount = reduced;
-            discounted = true;
+            let mut discounted = false;
+            if let Some(&reduced) = discounts.get(item_id)
+                && reduced < *amount
+            {
+                *amount = reduced;
+                discounted = true;
+            }
+            let required = *amount;
+            let bucket = buckets.entry(required).or_default();
+            bucket.discounted |= discounted;
+
+            if !bucket.seen_items.contains(item_id) {
+                bucket.seen_items.push(*item_id);
+                let owned = items_model
+                    .get_item(*item_id)
+                    .await?
+                    .map(|item| item.quantity)
+                    .unwrap_or_default()
+                    .max(0);
+                if owned > 0 {
+                    bucket.items.push((*item_id, owned));
+                    bucket.total_owned = bucket.total_owned.saturating_add(owned);
+                }
+            }
+
+            if bucket.total_owned >= required {
+                let payment = reward::RewardSet {
+                    items: bucket.take_items(required),
+                    ..Default::default()
+                };
+                return Ok((payment, bucket.discounted));
+            }
+
+            fallback = CostFallback::SingleItem {
+                required,
+                discounted,
+            };
+            continue;
         }
+
         if can_pay(db, player_id, &option).await? {
-            return Ok((option, discounted));
+            return Ok((option, false));
         }
-        fallback = Some((option, discounted));
+        fallback = CostFallback::Unconvertible;
     }
 
-    let (mut fallback, discounted) = fallback.ok_or(AppError::InvalidRequest)?;
-    if fallback.items.len() != 1 || !fallback.currencies.is_empty() {
-        return Err(AppError::InsufficientCurrency);
-    }
-    let (item_id, required) = fallback.items[0];
-    let owned = UserItemModel::new(player_id, db.clone())
-        .get_item(item_id)
-        .await?
-        .map(|item| item.quantity)
-        .unwrap_or_default()
-        .clamp(0, required);
+    let (required, fallback_discounted) = match fallback {
+        CostFallback::None => return Err(AppError::InvalidRequest),
+        CostFallback::Unconvertible => return Err(AppError::InsufficientCurrency),
+        CostFallback::SingleItem {
+            required,
+            discounted,
+        } => (required, discounted),
+    };
+    let bucket = buckets.remove(&required).unwrap_or_default();
+    let owned = bucket.total_owned.clamp(0, required);
     let missing = required.saturating_sub(owned);
     let currency_cost = config::configs::get()
         .r#const
@@ -92,15 +169,16 @@ pub(super) async fn select_summon_cost(
         .and_then(|cost| cost.currencies.into_iter().next())
         .filter(|(_, amount)| *amount > 0)
         .ok_or(AppError::InvalidRequest)?;
-    fallback.items = (owned > 0)
-        .then_some((item_id, owned))
-        .into_iter()
-        .collect();
-    fallback
+
+    let mut payment = reward::RewardSet {
+        items: bucket.take_items(owned),
+        ..Default::default()
+    };
+    payment
         .currencies
         .push((currency_cost.0, currency_cost.1.saturating_mul(missing)));
-    if can_pay(db, player_id, &fallback).await? {
-        return Ok((fallback, discounted));
+    if can_pay(db, player_id, &payment).await? {
+        return Ok((payment, bucket.discounted || fallback_discounted));
     }
 
     Err(AppError::InsufficientCurrency)

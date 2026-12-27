@@ -264,6 +264,9 @@ fn retrieve(
     stock_buff_id: i32,
     requested: i32,
 ) -> Result<ShellChanges, ShellError> {
+    if source_uid == 0 || target_uid == 0 || requested == 0 {
+        return Err(ShellError::MissingDeployedShell);
+    }
     let deployed_buff_id = runtime_deployed_buff_id(managers, stock_buff_id)?;
     let available = managers
         .buff
@@ -274,8 +277,13 @@ fn retrieve(
     } else {
         requested.min(available)
     };
-    if source_uid == 0 || target_uid == 0 || amount <= 0 {
-        return Err(ShellError::MissingDeployedShell);
+    if amount <= 0 {
+        return Ok(ShellChanges {
+            buffs: Vec::new(),
+            events: Vec::new(),
+            skills: Vec::new(),
+            pending_claim: None,
+        });
     }
     let buffs = vec![
         managers.execute_buff(BuffCommand::ConsumeCoalesced(BuffConsume {

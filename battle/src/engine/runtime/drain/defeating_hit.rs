@@ -6,7 +6,7 @@ use crate::engine::{
         buff::{BuffCommand, BuffSelector},
         hp::PendingDeath,
     },
-    runtime::{executor::RuleOutcome, record::FrameOwner, skill::SkillOpTrigger},
+    runtime::{record::FrameOwner, skill::SkillOpTrigger},
     skill::{
         buff_act::registry,
         rule::{
@@ -19,17 +19,13 @@ use crate::engine::{
 use super::{DrainError, QueuedOp, reactions::queued_buff_act_feature_op};
 
 #[derive(Clone, Copy)]
-pub(super) struct ChargeReceipt {
-    death: PendingDeath,
+struct ChargeReceipt {
+    _death: PendingDeath,
     buff_uid: i64,
 }
 
 impl ChargeReceipt {
-    pub(super) fn for_op(
-        managers: &BattleManagers,
-        trigger: &SkillOpTrigger,
-        op: &RuleOp,
-    ) -> Option<Self> {
+    fn for_op(managers: &BattleManagers, trigger: &SkillOpTrigger, op: &RuleOp) -> Option<Self> {
         let RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume))) = op
         else {
             return None;
@@ -47,37 +43,9 @@ impl ChargeReceipt {
         }
         let hit = dispatcher::defeating_hit::eligible_hit(managers, event)?;
         (hit.target_uid == consume.target_uid).then_some(Self {
-            death: hit.defeat?,
+            _death: hit.defeat?,
             buff_uid,
         })
-    }
-}
-
-#[derive(Default)]
-pub(super) struct ChargeReceipts(Vec<ChargeReceipt>);
-
-impl ChargeReceipts {
-    pub(super) fn record(&mut self, receipt: ChargeReceipt, outcome: &RuleOutcome) {
-        let RuleOutcome::Buff(changes) = outcome else {
-            return;
-        };
-        if changes.change.refreshed.iter().any(|refresh| {
-            refresh.after.uid == Some(receipt.buff_uid) && refresh.before != refresh.after
-        }) || changes
-            .change
-            .removed
-            .iter()
-            .any(|removed| removed.buff.uid == Some(receipt.buff_uid))
-        {
-            self.0.push(receipt);
-        }
-    }
-
-    pub(super) fn settled_in(&self, events: &[BattleEvent]) -> Vec<i64> {
-        self.0.iter().filter_map(|receipt| {
-            events.iter().any(|event| matches!(event, BattleEvent::Hit(hit) if hit.defeat == Some(receipt.death)))
-                .then_some(receipt.buff_uid)
-        }).collect()
     }
 }
 
@@ -139,15 +107,30 @@ pub(super) fn completes_receipt(
     if hit.target_uid != *owner_uid {
         return false;
     }
+    let accepts_receipt = || {
+        registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
+            event
+                .subscription_kinds()
+                .any(|event_kind| event_kind == kind)
+        })
+    };
     match op {
         RuleOp::BuffFeatureMarker(marker) => {
-            marker.target_uid == *owner_uid
+            (marker.target_uid == *owner_uid || marker.target_uid == hit.source_uid)
                 && marker.buff_act_id == key.opcode
-                && registry::defeating_hit_receipt(*key, hit).is_some_and(|kind| {
-                    event
-                        .subscription_kinds()
-                        .any(|event_kind| event_kind == kind)
-                })
+                && accepts_receipt()
+        }
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
+            grant.origin.domain == RuleDomain::BuffAct
+                && grant.origin.key == *key
+                && grant.target_uid == hit.source_uid
+                && accepts_receipt()
+        }
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(remove))) => {
+            remove.origin.domain == RuleDomain::BuffAct
+                && remove.origin.key == *key
+                && remove.target_uid == hit.source_uid
+                && accepts_receipt()
         }
         RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(consume))) => {
             consume.origin.key == *key

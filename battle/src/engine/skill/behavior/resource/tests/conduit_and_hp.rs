@@ -783,6 +783,106 @@ fn add_power_by_crit_count_counts_primary_origin_and_heal_critical_categories() 
 }
 
 #[test]
+fn add_power_by_crit_count_drains_banked_progress_without_double_counting() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                power_infos: vec![PowerInfo {
+                    power_id: Some(EUREKA_RESOURCE_ID),
+                    num: Some(0),
+                    max: Some(10),
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let behavior = ParsedBehavior::new(60187, "AddPowerByCritCount", vec![2, 1]);
+    let origin = crate::engine::skill::behavior::command_origin(&behavior).unwrap();
+
+    managers.bank_rule_progress(10, 0, origin.key, 2, 2);
+
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext {
+        action_crit_count: 1,
+        action_direct_criticals: crate::engine::skill::action::DirectCriticals {
+            damage: true,
+            primary_damage: true,
+            origin_damage: false,
+            heal: false,
+        },
+        crit_progress_banked: true,
+        ..Default::default()
+    };
+    let op = rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap()
+    .pop()
+    .unwrap();
+    let RuleOp::Command(BattleCommand::Eureka(command)) = op else {
+        panic!("expected progress-gated Eureka command")
+    };
+    managers.execute_eureka(command).unwrap();
+    assert_eq!(managers.eureka.get(10, EUREKA_RESOURCE_ID).current, 1);
+
+    let mut target_after = crate::engine::skill::target::TargetContext {
+        action_crit_count: 1,
+        action_direct_criticals: crate::engine::skill::action::DirectCriticals {
+            damage: true,
+            primary_damage: true,
+            origin_damage: false,
+            heal: false,
+        },
+        crit_progress_banked: true,
+        ..Default::default()
+    };
+    let op_after = rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target_after,
+        },
+        &behavior,
+    )
+    .unwrap()
+    .pop()
+    .unwrap();
+    let RuleOp::Command(BattleCommand::Eureka(command_after)) = op_after else {
+        panic!("expected progress-gated Eureka command")
+    };
+    managers.execute_eureka(command_after).unwrap();
+    assert_eq!(managers.eureka.get(10, EUREKA_RESOURCE_ID).current, 1);
+}
+
+#[test]
 fn average_life_uses_the_mean_of_each_ally_hp_ratio() {
     let fight = Fight {
         attacker: Some(FightTeam {

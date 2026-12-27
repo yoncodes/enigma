@@ -160,7 +160,7 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
             })
         })
         .into_iter()
-        .filter_map(|feature| {
+        .flat_map(|feature| {
             let (&act_id, args) = feature.values.split_first()?;
             let definition = buff_act::registry::find(act_id, &feature.act_type)?;
             let phase = buff_act::registry::runtime_phase(
@@ -169,7 +169,13 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                 feature.effect_time,
                 event,
             );
-            Some(BuffActSubscriber {
+            let timing = definition.runtime.schedule.timing_for(
+                managers.catalog(),
+                feature.buff_id,
+                args,
+                event,
+            );
+            let primary = BuffActSubscriber {
                 owner_uid: feature.owner_uid,
                 source_uid: feature.source_uid,
                 buff_uid: feature.buff_uid,
@@ -183,19 +189,29 @@ pub fn for_active_buffs(managers: &BattleManagers, event: EventKind) -> Vec<Buff
                     phase,
                     buff_act::registry::runtime_publication(act_id, &feature.act_type, event),
                 )
-                .with_timing(definition.runtime.schedule.timing_for(
-                    managers.catalog(),
-                    feature.buff_id,
-                    args,
-                    event,
-                )),
+                .with_timing(timing),
                 act_type: feature.act_type,
                 effect_time: feature.effect_time,
                 effect_condition: feature.effect_condition,
                 args: args.to_vec(),
                 raw: feature.raw,
-            })
+            };
+            let secondary = (definition
+                .runtime
+                .execution
+                .after_settlement_handler
+                .is_some()
+                && timing != crate::engine::event::subscription::ReactionTiming::AfterSettlement)
+                .then(|| {
+                    let mut subscriber = primary.clone();
+                    subscriber.key = subscriber.key.with_timing(
+                        crate::engine::event::subscription::ReactionTiming::AfterSettlement,
+                    );
+                    subscriber
+                });
+            Some(std::iter::once(primary).chain(secondary))
         })
+        .flatten()
         .collect::<Vec<_>>();
     let owners = managers
         .entity
@@ -500,6 +516,7 @@ fn collect_event_skills(
                 events,
                 &subscriptions,
                 managers.entity.passive_source(owner_uid, skill_id),
+                managers.fight_version(),
             )?;
         }
     }
@@ -515,11 +532,13 @@ fn collect_event_skills(
             events,
             &subscriptions,
             passive_source,
+            managers.fight_version(),
         )?;
     }
     Ok(skills)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_skill_subscribers(
     subscribers: &mut Vec<SkillSubscriber>,
     owner_uid: i64,
@@ -528,6 +547,7 @@ fn push_skill_subscribers(
     events: &[EventKind],
     subscriptions: &impl Fn(i32) -> Result<Vec<(Option<usize>, SubscriptionKey)>, RouteError>,
     passive_source: PassiveSourceKind,
+    fight_version: crate::engine::fight::versions::FightVersion,
 ) -> Result<(), SubscriberError> {
     for &skill_id in skill_ids {
         if catalog.get(skill_id).is_none() {
@@ -560,6 +580,7 @@ fn push_skill_subscribers(
                     passive_source,
                     slot,
                     definition.key,
+                    fight_version,
                 ));
             }
             let subscriber = SkillSubscriber {
@@ -602,6 +623,7 @@ pub(crate) fn for_compiled_skill_event(
                 .collect())
         },
         managers.entity.passive_source(owner_uid, skill_id),
+        managers.fight_version(),
     )?;
     Ok(subscribers)
 }
@@ -754,6 +776,10 @@ fn collect_setup_stages(
             && managers.hp.current(entity.uid) > 0
         {
             let source = SkillSource::EnemyArray(*side_uid);
+            let mut insert_at = sources
+                .iter()
+                .position(|skill| skill.source == SkillSource::Passive)
+                .unwrap_or(sources.len());
             for &skill_id in enemy_skills {
                 if sources
                     .iter()
@@ -767,11 +793,15 @@ fn collect_setup_stages(
                     );
                     continue;
                 }
-                sources.push(OwnedSkill {
-                    owner_uid: entity.uid,
-                    skill_id,
-                    source,
-                });
+                sources.insert(
+                    insert_at,
+                    OwnedSkill {
+                        owner_uid: entity.uid,
+                        skill_id,
+                        source,
+                    },
+                );
+                insert_at += 1;
             }
         }
         skills.extend(sources);

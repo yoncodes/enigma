@@ -248,3 +248,13 @@ fn crystal_link_frames_are_owned_by_the_force_field_applier() {
         }])
     ));
 }
+
+#[test]
+fn defeated_carrier_does_not_trigger_crystal_link() {
+    let (mut managers, mut feature, event) = fixture();
+    assert!(managers.emanation.select(10, 101));
+    assert_eq!(rule_ops(&managers, &feature, &event).unwrap().len(), 1);
+
+    feature.owner_alive = false;
+    assert_eq!(rule_ops(&managers, &feature, &event), Some(Vec::new()));
+}

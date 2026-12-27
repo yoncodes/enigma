@@ -6,7 +6,16 @@ pub fn supports(args: &[i32]) -> bool {
     matches!(args, [max_hp_rate, 0] if *max_hp_rate > 0)
 }
 
+#[cfg(test)]
 pub fn attack_replacement(feature: &ActiveBuffFeature, hp: &HpManager) -> Option<i32> {
+    attack_replacement_with_rate_bonus(feature, hp, 0)
+}
+
+pub fn attack_replacement_with_rate_bonus(
+    feature: &ActiveBuffFeature,
+    hp: &HpManager,
+    rate_bonus: i32,
+) -> Option<i32> {
     if !is_kind(
         feature,
         BuffActKind::AttrOnlyCalDamageHpReplaceAttackCalSkillDamage,
@@ -18,11 +27,13 @@ pub fn attack_replacement(feature: &ActiveBuffFeature, hp: &HpManager) -> Option
     };
     (*max_hp_rate > 0 && *mode == 0).then(|| {
         let max_hp = hp.max(feature.owner_uid).max(0);
-        let replacement = max_hp * *max_hp_rate / 1000;
+        let effective_rate = (*max_hp_rate).saturating_add(rate_bonus).max(0);
+        let replacement = (i64::from(max_hp) * i64::from(effective_rate) / 1000)
+            .clamp(0, i64::from(i32::MAX)) as i32;
         if crate::engine::diagnostics::enabled(crate::engine::diagnostics::TraceArea::Damage) {
             eprintln!(
-                "hp attack replacement owner={} buff={} max_hp={} rate={} output={replacement}",
-                feature.owner_uid, feature.buff_id, max_hp, max_hp_rate,
+                "hp attack replacement owner={} buff={} max_hp={} rate={} bonus={} output={replacement}",
+                feature.owner_uid, feature.buff_id, max_hp, max_hp_rate, rate_bonus,
             );
         }
         replacement
@@ -33,11 +44,21 @@ pub fn skill_attack_replacement(
     feature: &ActiveBuffFeature,
     hp: &HpManager,
 ) -> Option<super::AttackReplacement> {
-    attack_replacement(feature, hp).map(|amount| super::AttackReplacement {
-        replaced_attr: crate::engine::entity::attr::AttrId::Attack,
-        source_attr: crate::engine::entity::attr::AttrId::Hp,
-        amount,
-        formula: crate::engine::damage::DamageFormula::HpSkillDamage,
+    skill_attack_replacement_with_rate_bonus(feature, hp, 0)
+}
+
+pub fn skill_attack_replacement_with_rate_bonus(
+    feature: &ActiveBuffFeature,
+    hp: &HpManager,
+    rate_bonus: i32,
+) -> Option<super::AttackReplacement> {
+    attack_replacement_with_rate_bonus(feature, hp, rate_bonus).map(|amount| {
+        super::AttackReplacement {
+            replaced_attr: crate::engine::entity::attr::AttrId::Attack,
+            source_attr: crate::engine::entity::attr::AttrId::Hp,
+            amount,
+            formula: crate::engine::damage::DamageFormula::HpSkillDamage,
+        }
     })
 }
 
@@ -82,6 +103,10 @@ mod tests {
         hp.set_max(1, 30_000);
 
         assert_eq!(attack_replacement(&feature, &hp), Some(6_000));
+        assert_eq!(
+            attack_replacement_with_rate_bonus(&feature, &hp, 100),
+            Some(9_000)
+        );
         assert!(supports(&[200, 0]));
         assert!(!supports(&[200, 1]));
     }

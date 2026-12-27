@@ -98,7 +98,8 @@ pub fn preview_attributes(
         let hero = metadata.heroes.get(&uid).ok_or_else(|| {
             anyhow::anyhow!("attribute preview missing build metadata uid={uid} hero={model_id}")
         })?;
-        let build = preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
+        let mut build =
+            preview_build_input(entity, hero, metadata.talent_styles.get(&uid).copied())?;
         let equips = validated_equipment_loadout(
             entity,
             hero,
@@ -112,10 +113,10 @@ pub fn preview_attributes(
                 "attribute preview has invalid equipment metadata uid={uid} hero={model_id}",
             )
         })?;
-        let stats = battle_balance.map_or_else(
-            || Stats::build_for_captured_loadout(&build, &equips),
-            |balance| balance.stats_for(&build, &equips),
-        );
+        let is_assist = request
+            .selected_assist
+            .is_some_and(|selected| selected.hero_uid == uid);
+        let stats = build_reconciled_stats(entity, is_assist, &mut build, &equips, battle_balance);
 
         if damage_tracing_enabled() {
             eprintln!(
@@ -127,6 +128,43 @@ pub fn preview_attributes(
     }
 
     Ok((ex_attributes, sp_attributes))
+}
+
+fn primary_stats_match_entity(stats: Stats, entity: &FightEntityInfo) -> bool {
+    let Some(attr) = entity.attr.as_ref() else {
+        return false;
+    };
+    attr.hp == Some(stats.hp)
+        && attr.attack == Some(stats.atk)
+        && attr.defense == Some(stats.def)
+        && attr.mdefense == Some(stats.mdef)
+        && attr.technic == Some(stats.technic)
+}
+
+fn build_reconciled_stats(
+    entity: &FightEntityInfo,
+    is_assist: bool,
+    build: &mut HeroBuildInput,
+    equips: &[battle::tooling::entity::EquipmentBuildInput],
+    battle_balance: Option<battle::tooling::entity::BattleBalance>,
+) -> Stats {
+    let compute = |input: &HeroBuildInput| {
+        battle_balance.map_or_else(
+            || Stats::build_for_captured_loadout(input, equips),
+            |balance| balance.stats_for(input, equips),
+        )
+    };
+    let stats = compute(build);
+    if is_assist && build.talent_style != 0 && !primary_stats_match_entity(stats, entity) {
+        let mut unstyled = build.clone();
+        unstyled.talent_style = 0;
+        let unstyled_stats = compute(&unstyled);
+        if primary_stats_match_entity(unstyled_stats, entity) {
+            build.talent_style = 0;
+            return unstyled_stats;
+        }
+    }
+    stats
 }
 
 // The inventory is read only when an attacker names an equip uid without carrying the equip.

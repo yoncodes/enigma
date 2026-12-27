@@ -145,37 +145,287 @@ fn a_counted_target_bullet_spends_when_no_target_receives_the_grant() {
         event: Some(&event),
     })
     .unwrap();
-    let [op] = ops.as_slice() else {
-        panic!("expected one charge trigger and no grant");
+    assert!(ops.is_empty());
+
+    let settlements = counted_attack_charge_settlements(
+        &managers,
+        &crate::engine::skill::action::SkillActionEvent {
+            target_uid: 0,
+            target_uids: Vec::new(),
+            ..attack()
+        },
+    );
+    assert!(matches!(
+        settlements.as_slice(),
+        [AttackChargeSettlement {
+            owner_uid: 10,
+            source_uid: 10,
+            buff_uid: 20,
+            buff_id: 30920151,
+            command: BuffCommand::ConsumeAttackCharge(BuffConsume {
+                selector: BuffSelector::Uid(20),
+                amount: 1,
+                ..
+            }),
+            ..
+        }]
+    ));
+}
+
+#[test]
+fn before_attack_target_bullet_518_uses_primary_target_spends_charge_and_emits_add_wire_marker() {
+    use crate::engine::{
+        manager::BattleManagers,
+        runtime::determinism::RoundDeterminism,
+        skill::{effect::SkillEffectCatalog, subscriber::for_active_buffs, target::TargetPool},
     };
-    let RuleOp::Publish(trigger) = &op.op else {
-        panic!("expected a charge trigger");
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let wire = super::super::wire::find(518, "AddToTarget").unwrap();
+    assert_eq!(
+        wire.markers(super::super::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Addtotarget as i32]
+    );
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(91130035),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(91130034),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
     };
-    let bullet = for_active_buffs(&managers, EventKind::BuffFeatureTriggered)
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let grant = for_active_buffs(&managers, EventKind::SkillAction)
         .into_iter()
-        .find(|buff| buff.act_type == "Bullet")
+        .find(|buff| buff.key.definition.opcode == 518)
         .unwrap();
-    let ops = reaction(&mut RuntimeContext {
+    assert!(matches!(
+        recipients(&managers, &grant, true),
+        RecipientScope::Primary
+    ));
+    let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+        target_uid: 0,
+        target_uids: Vec::new(),
+        ..attack()
+    });
+    let ops = before_attack_add_to_target(&mut RuntimeContext {
         paid_assist_grants: &[],
         managers: &managers,
         catalog: &catalog,
         pool: &pool,
         determinism: &mut determinism,
-        subscriber: &bullet,
-        event: Some(trigger),
+        subscriber: &grant,
+        event: Some(&event),
     })
     .unwrap();
+    assert!(ops.is_empty());
+
+    let settlements = counted_attack_charge_settlements(&managers, &attack());
     assert!(matches!(
-        ops.as_slice(),
-        [BuffActRuleOp {
-            op: RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
-                BuffConsume {
-                    selector: BuffSelector::Uid(20),
-                    amount: 1,
-                    ..
-                }
-            ))),
+        settlements.as_slice(),
+        [AttackChargeSettlement {
+            owner_uid: 10,
+            source_uid: 99,
+            buff_uid: 20,
+            buff_id: 91130035,
+            command: BuffCommand::ConsumeAttackCharge(BuffConsume {
+                selector: BuffSelector::Uid(20),
+                amount: 1,
+                ..
+            }),
             ..
         }]
     ));
+    let non_attack = crate::engine::skill::action::SkillActionEvent {
+        is_attack: false,
+        ..attack()
+    };
+    assert!(counted_attack_charge_settlements(&managers, &non_attack).is_empty());
+}
+
+#[test]
+fn before_attack_target_bullet_518_skips_no_op_exclusion_grant_unless_target_has_removable_status()
+{
+    use crate::engine::{
+        manager::BattleManagers,
+        runtime::determinism::RoundDeterminism,
+        skill::{effect::SkillEffectCatalog, subscriber::for_active_buffs, target::TargetPool},
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let run_with_enemy_buffs = |enemy_buffs: Vec<BuffInfo>| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(91130035),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(1_000),
+                    buffs: enemy_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let grant = for_active_buffs(&managers, EventKind::SkillAction)
+            .into_iter()
+            .find(|buff| buff.key.definition.opcode == 518)
+            .unwrap();
+        let event = BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+            phase: crate::engine::skill::action::SkillPhase::Immediate,
+            ..attack()
+        });
+        before_attack_add_to_target(&mut RuntimeContext {
+            paid_assist_grants: &[],
+            managers: &managers,
+            catalog: &catalog,
+            pool: &pool,
+            determinism: &mut determinism,
+            subscriber: &grant,
+            event: Some(&event),
+        })
+        .unwrap()
+    };
+
+    // Undispellable Regen (90031, type=5 cannotRemove=true) and Moribund (22301843, type=8)
+    // do not match 8112652's removable exclusion set (1#1,3,5): skip ADDTOTARGET and Grant.
+    let no_op_ops = run_with_enemy_buffs(vec![
+        BuffInfo {
+            uid: Some(30),
+            buff_id: Some(90031),
+            from_uid: Some(-1),
+            layer: Some(2),
+            ..Default::default()
+        },
+        BuffInfo {
+            uid: Some(31),
+            buff_id: Some(22301843),
+            from_uid: Some(-1),
+            count: Some(1),
+            ..Default::default()
+        },
+    ]);
+    assert!(no_op_ops.is_empty(), "{no_op_ops:#?}");
+
+    // Removable Pos Status (22301631 Feral Instinct, type=5 cannotRemove=false) matches:
+    // emit ADDTOTARGET marker and Grant 8112652.
+    let dispel_ops = run_with_enemy_buffs(vec![BuffInfo {
+        uid: Some(32),
+        buff_id: Some(22301631),
+        from_uid: Some(-1),
+        duration: Some(3),
+        ..Default::default()
+    }]);
+    assert!(
+        dispel_ops.iter().any(|wrapped| matches!(
+            &wrapped.op,
+            RuleOp::Command(crate::engine::skill::rule::output::BattleCommand::Buff(
+                BuffCommand::Grant(grant)
+            )) if grant.target_uid == -1 && grant.buff_id == 8112652
+        )),
+        "{dispel_ops:#?}"
+    );
+}
+
+#[test]
+fn counted_extra_action_bullet_settles_at_hit_passives_in_buff_uid_order() {
+    use crate::engine::manager::BattleManagers;
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1550),
+                        buff_id: Some(91130035),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1552),
+                        buff_id: Some(91130038),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(1554),
+                        buff_id: Some(91130034),
+                        from_uid: Some(99),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    let settlements = counted_attack_charge_settlements(&managers, &attack());
+    assert_eq!(
+        settlements
+            .iter()
+            .map(|entry| (entry.buff_uid, entry.buff_id, entry.source_uid))
+            .collect::<Vec<_>>(),
+        vec![(1550, 91130035, 99), (1552, 91130038, 99)]
+    );
+    let non_attack = crate::engine::skill::action::SkillActionEvent {
+        is_attack: false,
+        ..attack()
+    };
+    assert!(counted_attack_charge_settlements(&managers, &non_attack).is_empty());
 }

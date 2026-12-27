@@ -536,3 +536,34 @@ fn label_two_target_is_the_label_two_ally_not_the_action_target() {
         );
     }
 }
+
+#[test]
+fn target_130_excludes_special_and_reserve_allies() {
+    let mut sp_supporter = entity_at(-6, 5);
+    sp_supporter.team_type = Some(1);
+    sp_supporter.skill_group1 = vec![900030301];
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            sub_entitys: vec![entity_at(12, 3)],
+            sp_entitys: vec![sp_supporter],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    assert_eq!(
+        resolve_code_with_context(130, 10, &pool, &mut determinism, TargetContext::default()),
+        vec![10, 11]
+    );
+    assert_eq!(
+        resolve_code_with_context(101, 10, &pool, &mut determinism, TargetContext::default()),
+        vec![10, 11, -6]
+    );
+    assert_eq!(
+        resolve_code_with_context(104, 10, &pool, &mut determinism, TargetContext::default()),
+        vec![10, 11, 12, -6]
+    );
+}

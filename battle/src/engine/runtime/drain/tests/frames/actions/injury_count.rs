@@ -236,7 +236,7 @@ fn teammate_injury_tracker_reads_losses_from_after_hit_reactions() {
 
 #[test]
 fn feral_instinct_keeps_injuries_across_rounds_and_restarts_on_a_new_grant() {
-    use crate::engine::manager::hp::{HpCommand, HpLoss};
+    use crate::engine::manager::hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData};
 
     crate::test_support::init_config();
     let buff_id = 308801311;
@@ -267,7 +267,19 @@ fn feral_instinct_keeps_injuries_across_rounds_and_restarts_on_a_new_grant() {
         target_uid: 10,
         amount: 100,
         config_effect: 30006,
-        hurt: None,
+        hurt: Some(HurtInfoData {
+            from_uid: 10,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 30880111,
+            skill_id: 30880111,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: 0,
+            display_amount: None,
+        }),
     })));
     let grant = RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
         origin: CommandOrigin {

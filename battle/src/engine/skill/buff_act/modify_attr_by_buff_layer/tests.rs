@@ -95,3 +95,78 @@ fn damage_bonus_keeps_its_grant_value_until_replaced() {
     managers.buff.execute(&managers.hp, grant()).unwrap();
     assert_eq!(value(&managers), 2475);
 }
+
+#[test]
+fn supports_negative_per_layer_and_uncapped_max_layers() {
+    crate::test_support::init_config();
+    assert!(supports(&[304121314, 1, 104, -16, -1]));
+    assert!(!supports(&[304121314, 1, 104, 0, -1]));
+    assert!(!supports(&[304121314, 1, 104, -16, 0]));
+    assert!(!supports(&[304121314, 1, 104, -16, -2]));
+
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(40),
+                    buff_id: Some(304121314),
+                    from_uid: Some(10),
+                    layer: Some(15),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let granted = managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: -1,
+                target_uid: -1,
+                buff_id: 304131314,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let buff = granted.change.added.unwrap().buff;
+    assert_eq!(buff.act_common_params.as_deref(), Some("790#-24.0"));
+    let active = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .find(|feature| feature.owner_uid == -1 && feature.act_id() == Some(790))
+        .unwrap();
+    assert_eq!(
+        attribute_delta(&active, AttrId::MentalDef, &managers.buff),
+        -240
+    );
+}
+
+#[test]
+fn read_value_parses_multi_digit_wire_decimals() {
+    assert_eq!(read_value("790#-22.400000000000002", 790), Some(-224));
+    assert_eq!(read_value("790#-22.399999999999999", 790), Some(-224));
+    assert_eq!(read_value("790#60.0", 790), Some(600));
+    assert_eq!(read_value("790#87.5", 790), Some(875));
+    assert_eq!(read_value("790#-22.", 790), None);
+    assert_eq!(read_value("790#-22.4a", 790), None);
+}

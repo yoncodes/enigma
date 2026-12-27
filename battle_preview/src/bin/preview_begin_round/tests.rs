@@ -177,6 +177,45 @@ fn captured_cloth_redeal_reads_the_observed_post_rank_hand() {
 }
 
 #[test]
+fn captured_cloth_draws_matches_positive_skill_id_only() {
+    let drawn = sonettobuf::CardInfo {
+        uid: Some(10),
+        skill_id: Some(31446012),
+        hero_id: Some(3149),
+        ..Default::default()
+    };
+    let unrelated = sonettobuf::CardInfo {
+        uid: Some(10),
+        skill_id: Some(31490201),
+        hero_id: Some(3149),
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_effect: vec![
+                sonettobuf::ActEffect {
+                    effect_type: Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32),
+                    effect_num: Some(0),
+                    card_info: Some(unrelated),
+                    ..Default::default()
+                },
+                sonettobuf::ActEffect {
+                    effect_type: Some(sonettobuf::effect_type_enum::EffectType::Addhandcard as i32),
+                    effect_num: Some(30010701),
+                    card_info: Some(drawn.clone()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    assert!(captured_cloth_draws(&round, 0).is_empty());
+    assert_eq!(captured_cloth_draws(&round, 30010701), vec![drawn]);
+}
+
+#[test]
 fn cloth_report_writes_the_generated_reply() {
     let directory = std::env::temp_dir().join(format!(
         "enigma-cloth-report-{}-{}",
@@ -625,4 +664,153 @@ fn a_missing_cloth_reply_drops_the_captured_history_for_good() {
     record_captured(&mut history, [None, Some(round(3))]);
     record_captured(&mut history, [Some(round(4))]);
     assert_eq!(history, None);
+}
+
+#[test]
+fn resolve_qte_ally_buff_choices_infers_capped_grant_from_next_buff_uid() {
+    let db = init_config().unwrap();
+    use battle::{
+        catalog::BattleCatalog,
+        tooling::replay::{FightWireSchema, QteAllyBuffChoice, RuntimeOptions},
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam, HeroAttribute};
+
+    let hero = |uid: i64, model_id: i32, pos: i32, passives: Vec<i32>| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(1),
+        position: Some(pos),
+        entity_type: Some(1),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(2_000),
+            defense: Some(500),
+            mdefense: Some(500),
+            ..Default::default()
+        }),
+        passive_skill: passives,
+        ..Default::default()
+    };
+    let qte_group = |active_id: i32| {
+        db.fight_qte_skillgroup
+            .iter()
+            .find(|row| row.active_id == active_id)
+            .map(|row| row.qte_goup_id)
+    };
+    let mut lilya = hero(10, 3155, 1, vec![31551140]);
+    lilya.qte_skill_group = qte_group(31550151);
+    let mut thirty_seven = hero(20, 3066, 2, vec![306621521]);
+    thirty_seven.ex_skill_level = Some(2);
+    thirty_seven.destiny_stone = Some(306601);
+    thirty_seven.destiny_rank = Some(4);
+    thirty_seven.qte_skill_group = qte_group(306621511);
+    thirty_seven.buffs.push(BuffInfo {
+        buff_id: Some(306600081),
+        uid: Some(900),
+        duration: Some(0),
+        count: Some(2),
+        from_uid: Some(20),
+        layer: Some(2),
+        ..Default::default()
+    });
+    let defender = FightEntityInfo {
+        uid: Some(-1),
+        model_id: Some(10001),
+        team_type: Some(2),
+        position: Some(1),
+        entity_type: Some(2),
+        current_hp: Some(5_000_000),
+        attr: Some(HeroAttribute {
+            hp: Some(5_000_000),
+            attack: Some(100),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![lilya, thirty_seven],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = ReplayBattle::new(
+        BattleCatalog::new(db),
+        fight,
+        RuntimeOptions {
+            wire_schema: FightWireSchema::V3_9,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    runtime.start_round(None).unwrap();
+    runtime.enter_qte_round().unwrap();
+    assert!(runtime.buff_at_layer_limit(20, 306600081));
+
+    let mut false_branch = runtime.clone();
+    false_branch.seed_qte_ally_buff_choices([QteAllyBuffChoice {
+        owner_uid: 20,
+        buff_id: 306600081,
+        granted: false,
+    }]);
+    let skill1_false = false_branch.use_qte_skill(10, -1).unwrap();
+    let skill2_false = false_branch.use_qte_skill(20, -1).unwrap();
+
+    let mut true_branch = runtime.clone();
+    true_branch.seed_qte_ally_buff_choices([QteAllyBuffChoice {
+        owner_uid: 20,
+        buff_id: 306600081,
+        granted: true,
+    }]);
+    let skill1_true = true_branch.use_qte_skill(10, -1).unwrap();
+    let skill2_true = true_branch.use_qte_skill(20, -1).unwrap();
+
+    assert_eq!(
+        observed_qte_ally_buff_choices(&runtime, 10, &skill1_true),
+        vec![QteAllyBuffChoice {
+            owner_uid: 20,
+            buff_id: 306600081,
+            granted: false,
+        }]
+    );
+    assert_eq!(
+        first_buff_add_uid(&skill2_true),
+        first_buff_add_uid(&skill2_false).map(|uid| uid + 1)
+    );
+    assert_eq!(
+        resolve_qte_ally_buff_choices(
+            &runtime,
+            10,
+            -1,
+            &skill1_false,
+            &[(20, -1, Some(&skill2_false))],
+        ),
+        vec![QteAllyBuffChoice {
+            owner_uid: 20,
+            buff_id: 306600081,
+            granted: false,
+        }]
+    );
+    assert_eq!(
+        resolve_qte_ally_buff_choices(
+            &runtime,
+            10,
+            -1,
+            &skill1_true,
+            &[(20, -1, Some(&skill2_true))],
+        ),
+        vec![QteAllyBuffChoice {
+            owner_uid: 20,
+            buff_id: 306600081,
+            granted: true,
+        }]
+    );
 }

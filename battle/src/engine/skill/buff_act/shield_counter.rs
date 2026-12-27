@@ -44,7 +44,7 @@ pub(crate) fn credits(managers: &BattleManagers, hit: &HpChanges) -> Vec<Credit>
     if !hit.publishes_hit
         || hit
             .shield_absorbed
-            .is_none_or(|shield| shield.absorbed <= 0)
+            .is_none_or(|shield| !shield_engaged(hit, shield))
     {
         return Vec::new();
     }
@@ -60,9 +60,13 @@ pub(crate) fn credits(managers: &BattleManagers, hit: &HpChanges) -> Vec<Credit>
         .collect()
 }
 
+fn shield_engaged(hit: &HpChanges, shield: crate::engine::manager::hp::ShieldChange) -> bool {
+    shield.absorbed > 0 || (shield.before > 0 && hit.damage_immunity.is_some())
+}
+
 fn absorbed_by_owner_shield(managers: &BattleManagers, hit: &HpChanges, owner_uid: i64) -> bool {
     hit.shield_absorbed
-        .filter(|shield| shield.absorbed > 0)
+        .filter(|shield| shield_engaged(hit, *shield))
         .and_then(|shield| {
             let carrier_uid = managers.buff.shield_carrier_uid(shield.target_uid)?;
             managers

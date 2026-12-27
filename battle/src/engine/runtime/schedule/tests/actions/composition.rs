@@ -249,6 +249,66 @@ fn side_owned_temporary_card_executes_without_entity_hp() {
 }
 
 #[test]
+fn composition_rewards_emit_separate_effect_steps_per_owner() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ex_point: Some(0),
+                    ex_point_max: Some(5),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    ex_point: Some(0),
+                    ex_point_max: Some(5),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let result = crate::engine::runtime::schedule::player::run_card_composition_rewards(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        CARD_PLAY_ORIGIN,
+        [(10, 1), (10, 1), (20, 1)],
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let ex_change = sonettobuf::effect_type_enum::EffectType::Expointchange as i32;
+    let grouped: Vec<Vec<(Option<i64>, Option<i32>)>> = steps
+        .iter()
+        .map(|step| {
+            step.act_effect
+                .iter()
+                .filter(|effect| effect.effect_type == Some(ex_change))
+                .map(|effect| (effect.target_id, effect.effect_num))
+                .collect()
+        })
+        .collect();
+    assert_eq!(managers.ex_point.get(10), 2);
+    assert_eq!(managers.ex_point.get(20), 1);
+    assert_eq!(
+        grouped,
+        vec![vec![(Some(10), Some(2))], vec![(Some(20), Some(1))]]
+    );
+}
+
+#[test]
 fn side_owned_ultimate_card_keeps_its_submitted_target() {
     init_config();
     let entity = |uid, model_id, ex_point, ex_skill, team_type| FightEntityInfo {

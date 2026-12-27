@@ -486,6 +486,103 @@ fn captured_next_ai_snapshot_rejects_a_replaced_target() {
 }
 
 #[test]
+fn next_ai_capture_accepts_shortened_surviving_queue_but_opening_requires_exact_count() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(12, 1002, 1, &[202], &[203])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2001, 1, &[117100111, 117100112], &[117100121]),
+                entity(-5, 2002, 1, &[40120211], &[40120221]),
+                entity(-6, 2003, 1, &[40120211], &[40120221]),
+                entity(-19, 2004, 1, &[40120211], &[40120221]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_fight(
+        crate::test_support::game_data(),
+        &fight,
+    );
+    let determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let surviving = vec![
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100112),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100121),
+            ..Default::default()
+        },
+    ];
+
+    let shortened = configured_start_decks(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        0,
+        Some(CapturedDeckSeed::NextAi(surviving.clone())),
+    )
+    .unwrap();
+    assert!(shortened.used_capture);
+    assert_eq!(shortened.ai.len(), 2);
+    assert_eq!(
+        shortened
+            .ai
+            .iter()
+            .filter_map(|card| card.skill_id)
+            .collect::<Vec<_>>(),
+        vec![117100112, 117100121]
+    );
+
+    let empty = configured_start_decks(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        0,
+        Some(CapturedDeckSeed::NextAi(Vec::new())),
+    )
+    .unwrap();
+    assert!(!empty.used_capture);
+
+    let opening = configured_start_decks(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        0,
+        Some(CapturedDeckSeed::Opening {
+            ai: surviving,
+            player: vec![
+                CardInfo {
+                    uid: Some(12),
+                    skill_id: Some(202),
+                    ..Default::default()
+                };
+                hand_size(&fight)
+            ],
+            reserved_ultimate_slots: 0,
+        }),
+    )
+    .unwrap();
+    assert!(!opening.used_ai_capture);
+    assert_eq!(opening.ai.len(), 4);
+}
+
+#[test]
 fn captured_player_opening_rejects_count_or_identity_mismatch() {
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -653,6 +750,132 @@ fn configured_device_cards_extend_the_draw_bag_without_inflating_the_normal_deck
             .count(),
         1
     );
+}
+
+#[test]
+fn next_round_ai_deck_preserves_small_round_end_defender_count_floor() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(12, 1002, 1, &[202], &[203])],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2001, 1, &[117100111, 117100112], &[117100121]),
+                entity(-2, 2002, 2, &[40120211], &[40120221]),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::from_fight(
+        crate::test_support::game_data(),
+        &fight,
+    );
+    let determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let captured_four = vec![
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(40120221),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100111),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100121),
+            ..Default::default()
+        },
+        CardInfo {
+            uid: Some(-1),
+            skill_id: Some(117100111),
+            ..Default::default()
+        },
+    ];
+
+    let mut managers = managers;
+    managers.card.record_small_round_end_defender_count(4);
+    let accepted = configured_next_round_ai_deck(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        1,
+        Some(captured_four.clone()),
+    )
+    .unwrap();
+    assert_eq!(accepted.len(), 4);
+    assert_eq!(
+        accepted
+            .iter()
+            .filter_map(|card| card.uid)
+            .collect::<Vec<_>>(),
+        vec![-2, -1, -1, -1]
+    );
+
+    let generated =
+        configured_next_round_ai_deck(&fight, &managers, &catalog, &determinism, 0, 1, None)
+            .unwrap();
+    assert_eq!(generated.len(), 4);
+
+    managers.card.clear_next_round_defender_action_floor();
+    let without_floor = configured_next_round_ai_deck(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        1,
+        Some(captured_four.clone()),
+    )
+    .unwrap();
+    assert_eq!(without_floor.len(), 2);
+
+    managers.card.record_small_round_end_defender_count(4);
+    let mut captured_five = captured_four;
+    captured_five.push(CardInfo {
+        uid: Some(-2),
+        skill_id: Some(40120211),
+        ..Default::default()
+    });
+    let oversized = configured_next_round_ai_deck(
+        &fight,
+        &managers,
+        &catalog,
+        &determinism,
+        0,
+        1,
+        Some(captured_five),
+    )
+    .unwrap();
+    assert_eq!(oversized.len(), 4);
+
+    let mut defeated_fight = fight.clone();
+    for enemy in &mut defeated_fight.defender.as_mut().unwrap().entitys {
+        enemy.current_hp = Some(0);
+    }
+    let mut defeated_managers = crate::engine::manager::BattleManagers::seeded(&defeated_fight);
+    defeated_managers
+        .card
+        .record_small_round_end_defender_count(4);
+    let defeated = configured_next_round_ai_deck(
+        &defeated_fight,
+        &defeated_managers,
+        &catalog,
+        &determinism,
+        0,
+        1,
+        None,
+    )
+    .unwrap();
+    assert!(defeated.is_empty());
 }
 
 fn entity(

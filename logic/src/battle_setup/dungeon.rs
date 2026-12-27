@@ -48,11 +48,22 @@ async fn load_roster(
 ) -> Result<BattleRoster> {
     let (_, player_level, _) =
         database::db::game::player_infos::get_user_basic_info(db, player_id).await?;
+    let assist_hero_uid = fight_group.assist_hero_uid.filter(|uid| *uid > 0);
+    let assist_user_id = fight_group.assist_user_id.filter(|uid| *uid > 0);
     let heroes = UserHeroModel::new(player_id, db.clone());
     let mut fighters = Vec::new();
     for uid in plan.hero_uids().iter().copied() {
-        let hero = heroes.get_uid(uid).await?;
-        let equips = load_equips(db, &hero, fight_group).await?;
+        let hero = if assist_hero_uid == Some(uid)
+            && let Some(owner_id) = assist_user_id
+            && owner_id != player_id
+        {
+            UserHeroModel::new(owner_id, db.clone())
+                .get_uid(uid)
+                .await?
+        } else {
+            heroes.get_uid(uid).await?
+        };
+        let equips = load_equips(db, player_id, &hero, fight_group).await?;
         fighters.push(BattleFighter {
             hero: hero_build_input(&hero),
             equips: equips.iter().map(equipment_build_input).collect(),
@@ -69,6 +80,7 @@ async fn load_roster(
 
 async fn load_equips(
     db: &SqlitePool,
+    player_id: i64,
     hero: &HeroData,
     fight_group: &FightGroup,
 ) -> Result<Vec<Equipment>> {
@@ -79,18 +91,36 @@ async fn load_equips(
         .map(|equip| equip.equip_uid.as_slice())
         .unwrap_or_default();
     let mut requested = requested.iter().copied().filter(|uid| *uid != 0);
-    let selected_uid = requested.next().unwrap_or(hero.record.default_equip_uid);
+    let requested_uid = requested.next();
+    let selected_uid = requested_uid.unwrap_or(hero.record.default_equip_uid);
     ensure!(
         requested.all(|uid| uid == selected_uid),
         "multiple primary psychubes selected for hero {}",
         hero.record.uid
     );
 
-    let model = UserEquipmentModel::new(hero.record.user_id, db.clone());
+    let owner_model = UserEquipmentModel::new(hero.record.user_id, db.clone());
     let mut equips = Vec::new();
-    if selected_uid != 0 {
-        equips.push(model.get_equip(selected_uid).await?);
-    }
+    let equip_owner_model = if selected_uid != 0 {
+        if requested_uid.is_some() && hero.record.user_id != player_id {
+            let caller_model = UserEquipmentModel::new(player_id, db.clone());
+            match caller_model.get_equip(selected_uid).await {
+                Ok(equip) => {
+                    equips.push(equip);
+                    caller_model
+                }
+                Err(_) => {
+                    equips.push(owner_model.get_equip(selected_uid).await?);
+                    owner_model
+                }
+            }
+        } else {
+            equips.push(owner_model.get_equip(selected_uid).await?);
+            owner_model
+        }
+    } else {
+        owner_model
+    };
     let companions = equips
         .iter()
         .filter_map(|equip| {
@@ -98,7 +128,7 @@ async fn load_equips(
         })
         .collect::<Vec<_>>();
     if !companions.is_empty() {
-        let owned = EquipmentModel::get_all(&model).await?;
+        let owned = EquipmentModel::get_all(&equip_owner_model).await?;
         for equip_id in companions {
             if !equips.iter().any(|equip| equip.equip_id == equip_id)
                 && let Some(equip) = owned.iter().find(|equip| equip.equip_id == equip_id)

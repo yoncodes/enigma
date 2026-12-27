@@ -95,8 +95,8 @@ pub(super) async fn grant_hero_upgrade_materials(
     };
     data.merge_rewards(applied);
     data.deduplicate();
-    send_material_push(state, player_id, data.rewards.iter().cloned()).await?;
     send_snapshot_pushes(state, &data).await?;
+    send_material_push(state, player_id, data.rewards.iter().cloned()).await?;
 
     let message = destiny_target.map_or_else(
         || {
@@ -258,6 +258,8 @@ pub(in crate::gm) async fn unlock_dungeon(
         }
     }
     reward_data.merge_rewards(std::mem::take(&mut trails.rewards));
+    reward_data.deduplicate();
+    send_snapshot_pushes(state, &reward_data).await?;
     for rewards in material_totals.into_values() {
         let rewards = rewards
             .into_iter()
@@ -270,8 +272,6 @@ pub(in crate::gm) async fn unlock_dungeon(
         send_material_push(state, player_id, rewards.iter().cloned()).await?;
         reward_data.rewards.extend(rewards);
     }
-    reward_data.deduplicate();
-    send_snapshot_pushes(state, &reward_data).await?;
     for element_id in &trails.finished_element_ids {
         send_push(
             state,

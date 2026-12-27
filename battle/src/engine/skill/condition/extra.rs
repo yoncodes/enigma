@@ -52,6 +52,16 @@ pub fn active_action(_: i32, _: &str, args: &[String]) -> Option<ParsedCondition
     })
 }
 
+pub fn active_action_after_damage(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [raw] = args else {
+        return None;
+    };
+    (raw == "1").then(|| ParsedConditionKind::ExtraAction {
+        mode: ExtraActionConditionMode::ActiveAction,
+        kinds: vec![1],
+    })
+}
+
 pub fn active_action_after_damage_kinds(
     _: i32,
     _: &str,

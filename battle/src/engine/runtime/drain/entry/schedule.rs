@@ -45,6 +45,8 @@ pub fn run_command_group_as(
                 | RuleOp::Publish(_)
                 | RuleOp::SkillLifecycle(_)
                 | RuleOp::ConvertAndUse { .. }
+                | RuleOp::ScheduledDot(_)
+                | RuleOp::HeatScaleUseSkill(_)
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion
                 | RuleOp::DeathSettlement(_)
@@ -67,6 +69,7 @@ pub fn run_command_group_as(
                 | RuleOp::ExpandActiveSkillTargets { .. }
                 | RuleOp::FreezeActiveSkillRates
                 | RuleOp::ApplyOpeningMight { .. }
+                | RuleOp::ApplyActionStartAttackAttribute { .. }
                 | RuleOp::NuoDiKaHit(_) => (Some(root.clone()), None),
             };
             QueuedOp {
@@ -299,8 +302,14 @@ pub fn run_round_sync_setup_in_owner_order(
     context: TargetContext,
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
-    const SCHEDULE: &[(SetupStage, i32)] =
-        &[(SetupStage::BuffSync, 0), (SetupStage::RoundStartLate, 0)];
+    const SCHEDULE: &[(SetupStage, i32)] = &[
+        (SetupStage::BuffSync, 0),
+        (SetupStage::RoundStartLate, 0),
+        (
+            SetupStage::RoundStartLate,
+            crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
+        ),
+    ];
 
     let mut result = DrainResult::default();
     for owner_uid in owner_uids {
@@ -321,7 +330,7 @@ pub fn run_round_sync_setup_in_owner_order(
                 false,
                 skill_filter,
                 true,
-                SetupFrameContainer::RoundPhase,
+                SetupFrameContainer::RoundStartSync,
                 DefenderCardCleanupOwner::ScheduledRoundPhase,
             )?;
             result.outcomes.extend(owner_result.outcomes);
@@ -359,7 +368,7 @@ pub fn run_round_sync_setup_in_owner_order(
             stage == SetupStage::RoundStartLate,
             skill_filter,
             true,
-            SetupFrameContainer::RoundPhase,
+            SetupFrameContainer::RoundStartSync,
             DefenderCardCleanupOwner::ScheduledRoundPhase,
         )?;
         result.outcomes.extend(remaining.outcomes);
@@ -473,7 +482,6 @@ fn run_owner_events_then_transitions(
     } = battle;
     const OWNER_SCHEDULE: &[(SetupStage, i32)] =
         &[(SetupStage::RoundStart, 1), (SetupStage::BuffGate, 0)];
-    const TRANSITION_SCHEDULE: &[(SetupStage, i32)] = &[(SetupStage::RoundTransitionStart, 1)];
 
     let mut result = DrainResult::default();
     for owner_uid in owner_uids {
@@ -483,20 +491,6 @@ fn run_owner_events_then_transitions(
             Some(std::slice::from_ref(owner_uid)),
             SetupFrameContainer::RoundStartSettlement,
             DefenderCardCleanupOwner::ScheduledRoundPhase,
-        )?;
-        result.outcomes.extend(owner_result.outcomes);
-        result.events.extend(owner_result.events);
-        result.frames.extend(owner_result.frames);
-    }
-    for owner_uid in owner_uids {
-        let owner_result = run_setup_schedule(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            TRANSITION_SCHEDULE,
-            SetupScope {
-                owner_uids: Some(std::slice::from_ref(owner_uid)),
-                frame_container: SetupFrameContainer::RoundPhase,
-                cleanup_owner: DefenderCardCleanupOwner::ScheduledRoundPhase,
-            },
         )?;
         result.outcomes.extend(owner_result.outcomes);
         result.events.extend(owner_result.events);

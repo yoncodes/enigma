@@ -87,14 +87,19 @@ fn repeats_each_poison_per_layer_without_spending_duration_or_changing_credit() 
     let mut hits = Vec::new();
     for op in ops {
         assert_eq!(op.source, BuffActFrameSource::Applier);
-        let RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))) = op.op else {
+        let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) = op.op else {
             panic!("expected Poison HP settlement");
         };
-        let hurt = loss.hurt.unwrap();
-        assert_eq!(hurt.from_uid, loss.source_uid);
-        assert_eq!((hurt.buff_act_id, hurt.buff_uid), (1110, repeat_uid));
-        hits.push((loss.source_uid, loss.amount));
-        managers.hp.execute_command(HpCommand::Lose(loss)).unwrap();
+        assert_eq!(damage.hurt.from_uid, damage.source_uid);
+        assert_eq!(
+            (damage.hurt.buff_act_id, damage.hurt.buff_uid),
+            (1110, repeat_uid)
+        );
+        hits.push((damage.source_uid, damage.amount));
+        managers
+            .hp
+            .execute_command(HpCommand::Damage(damage))
+            .unwrap();
     }
 
     hits.sort_unstable();

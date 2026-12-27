@@ -262,21 +262,28 @@ fn collect_passive_skill_links(
     output: &mut Vec<BuffPassiveSkillLink>,
 ) {
     for feature in features {
-        let skill_id = match (feature.kind, feature.values.as_slice()) {
-            (Some(BuffActKind::AddPassiveSkills), [_, skill_id]) => Some(*skill_id),
-            (Some(BuffActKind::AddPassiveSkillByLayer), [_, threshold, skill_id])
-                if amount >= *threshold =>
+        match (feature.kind, feature.values.as_slice()) {
+            (Some(BuffActKind::AddPassiveSkills), [_, skill_ids @ ..])
+                if feature.arguments_supported =>
             {
-                Some(*skill_id)
+                for &skill_id in skill_ids {
+                    output.push(BuffPassiveSkillLink {
+                        owner_uid,
+                        runtime_target_uid: owner_uid,
+                        skill_id,
+                    });
+                }
             }
-            _ => None,
-        };
-        if let Some(skill_id) = skill_id.filter(|skill_id| *skill_id > 0) {
-            output.push(BuffPassiveSkillLink {
-                owner_uid,
-                runtime_target_uid: owner_uid,
-                skill_id,
-            });
+            (Some(BuffActKind::AddPassiveSkillByLayer), [_, threshold, skill_id])
+                if amount >= *threshold && *skill_id > 0 =>
+            {
+                output.push(BuffPassiveSkillLink {
+                    owner_uid,
+                    runtime_target_uid: owner_uid,
+                    skill_id: *skill_id,
+                });
+            }
+            _ => {}
         }
         if feature.kind != Some(crate::engine::skill::buff_act::registry::BuffActKind::SubBuff) {
             continue;

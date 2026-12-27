@@ -19,7 +19,7 @@ pub async fn load_tower_info(tx: &mut Transaction<'_, Sqlite>, user_id: i64) -> 
     let trial_hero_season = tower::current_trial_hero_season(tables, now);
 
     sqlx::query(
-        "INSERT INTO user_tower_info (user_id, mop_up_times, trial_hero_season) VALUES (?, ?, ?)",
+        "INSERT OR IGNORE INTO user_tower_info (user_id, mop_up_times, trial_hero_season) VALUES (?, ?, ?)",
     )
     .bind(user_id)
     .bind(mop_up_times)
@@ -61,7 +61,7 @@ pub async fn load_tower_info(tx: &mut Transaction<'_, Sqlite>, user_id: i64) -> 
             .unwrap_or(1);
 
         sqlx::query(
-            "INSERT INTO user_assist_bosses (user_id, boss_id, level, use_talent_plan)
+            "INSERT OR IGNORE INTO user_assist_bosses (user_id, boss_id, level, use_talent_plan)
              VALUES (?, ?, ?, ?)",
         )
         .bind(user_id)
@@ -72,7 +72,7 @@ pub async fn load_tower_info(tx: &mut Transaction<'_, Sqlite>, user_id: i64) -> 
         .await?;
         for plan_id in 1..=custom_plan_count {
             sqlx::query(
-                "INSERT INTO user_assist_boss_talent_plans
+                "INSERT OR IGNORE INTO user_assist_boss_talent_plans
                     (user_id, boss_id, plan_id, talent_point, plan_name)
                  VALUES (?, ?, ?, ?, '')",
             )
@@ -94,11 +94,13 @@ async fn insert_tower(
     tower_type: TowerType,
     tower_id: i32,
 ) -> sqlx::Result<()> {
-    sqlx::query("INSERT INTO user_towers (user_id, tower_type, tower_id) VALUES (?, ?, ?)")
-        .bind(user_id)
-        .bind(tower_type.id())
-        .bind(tower_id)
-        .execute(connection)
-        .await?;
+    sqlx::query(
+        "INSERT OR IGNORE INTO user_towers (user_id, tower_type, tower_id) VALUES (?, ?, ?)",
+    )
+    .bind(user_id)
+    .bind(tower_type.id())
+    .bind(tower_id)
+    .execute(connection)
+    .await?;
     Ok(())
 }

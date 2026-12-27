@@ -19,6 +19,7 @@ behavior_definitions! {
     [100003 as EZIO_BIG_SKILL_END_KEY] "EzioBigSkillEnd" => crate::engine::skill::behavior::synchronization::Handler, EzioBigSkillEnd, AfterHit, destination, crate::engine::skill::behavior::synchronization::supports_big_skill_end;
     [100022] "EzioBigSkillCheckTimes" => crate::engine::skill::behavior::synchronization::Handler, EzioBigSkillCheckTimes, HitPassives, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(214, "None"), event: EventKind::SkillAction, phase: Some(SkillPhase::HitPassives) }), arguments::none;
     [100012] "EzioBigSkillWeapon2" => crate::engine::skill::behavior::ultimate_kind::Handler, UltimateExtraAction, Immediate, destination;
+    [100013] "EzioBigSkillWeapon3" => crate::engine::skill::behavior::ultimate_kind::Handler, UltimateWeapon3, Immediate, destination;
     [40009] "AddSummoned" => crate::engine::skill::behavior::summon::Handler, AddSummoned, Immediate, destination, crate::engine::skill::behavior::summon::supports_add_summoned;
     [40010] "ChangeSummonedLevel" => crate::engine::skill::behavior::summon::Handler, ChangeSummonedLevel, Immediate, destination, crate::engine::skill::behavior::summon::supports_change_summoned_level;
     [40011] "AddSummonedLevel" => crate::engine::skill::behavior::summon::Handler, AddSummonedLevel, Immediate, destination, crate::engine::skill::behavior::summon::supports_add_summoned_level;
@@ -30,6 +31,10 @@ behavior_definitions! {
     [60056] "SummonSp2" => crate::engine::skill::behavior::summon::Handler, SummonSp2, AfterDamage, destination, crate::engine::skill::behavior::summon::supports_special;
     [60061] "MoveFront" => crate::engine::skill::behavior::position::Handler, MoveFront, AfterDamage, destination;
     [60062] "MoveBack" => crate::engine::skill::behavior::position::MoveBackHandler, MoveBack, AfterDamage, destination;
+    [60346] "AddClue" => crate::engine::skill::behavior::clue::Handler, AddClue, Immediate, destination;
+    [60347] "ClueToPower" => crate::engine::skill::behavior::clue::Handler, ClueToPower, Immediate, destination;
+    [60348] "AddClueExPoint" => crate::engine::skill::behavior::clue::Handler, AddClueExPoint, Immediate, destination;
+    [60349] "DelClueExPoint" => crate::engine::skill::behavior::clue::Handler, DelClueExPoint, Immediate, destination;
     [60178] "ClearMonsterSub" => crate::engine::skill::behavior::clear_reserves::Handler, ClearMonsterSub, Immediate, destination;
     [40006] "MonsterChange" => crate::engine::skill::behavior::monster_change::Handler, MonsterChange, Immediate, destination, @flags[AllowsTrailingEmptyArgument], crate::engine::skill::behavior::monster_change::supports;
     [40008] "MonsterChangeClearSelfCard" => crate::engine::skill::behavior::monster_change::Handler, MonsterChangeClearSelfCard, Immediate, destination, crate::engine::skill::behavior::monster_change::supports_clear_self_card;
@@ -51,4 +56,5 @@ behavior_definitions! {
     [60133] "ShellAssign" => crate::engine::skill::behavior::shell::Handler, ShellAssign, AfterDamage, destination, crate::engine::skill::behavior::shell::supports_assign;
     [60134] "ShellRecycle" => crate::engine::skill::behavior::shell::Handler, ShellRecycle, AfterDamage, destination, crate::engine::skill::behavior::shell::supports_recycle;
     [60135] "ShellUseSkill" => crate::engine::skill::behavior::shell::Handler, ShellUseSkill, Immediate, destination, crate::engine::skill::behavior::shell::supports_use_skill;
+    [60123] "AddAssistBossActiveSkill" => crate::engine::skill::behavior::assist_boss_skill::Handler, AddAssistBossActiveSkill, Immediate, destination;
 }

@@ -146,7 +146,6 @@ fn field_transfer_reaction_uses_the_published_owner() {
                 ancestor_reactive_skills: &[],
             },
             ReactionSelection {
-                include_attack_consumption: false,
                 execute_unscoped_after_action: true,
                 publication_phase:
                     crate::engine::event::subscription::PublicationPhase::AfterPublish,

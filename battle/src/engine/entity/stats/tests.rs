@@ -129,6 +129,16 @@ fn monster_hidden_stats_truncate_after_normalized_terms_are_combined() {
 }
 
 #[test]
+fn monster_hidden_stats_avoid_float_truncation_drift() {
+    crate::test_support::init_config();
+
+    let stats = test_monster_ex_stats(104332081, 180).unwrap();
+
+    assert_eq!(stats.drop_dmg, 330);
+    assert_eq!(stats.cri_def, 402);
+}
+
+#[test]
 fn destiny_poison_rate_uses_unlocked_config_slots() {
     crate::test_support::init_config();
 
@@ -175,4 +185,33 @@ fn battle_balance_rejects_unconfigured_shapes() {
     assert_eq!(BattleBalance::parse("140#12"), None);
     assert_eq!(BattleBalance::parse("140#12#60#1"), None);
     assert_eq!(BattleBalance::parse("140#0#60"), None);
+}
+
+#[test]
+fn battle_balance_preserves_talent_style_when_raising_talent() {
+    crate::test_support::init_config();
+
+    let balance = BattleBalance::parse("140#12#60").unwrap();
+    let base = StatInputs {
+        hero_id: 3066,
+        level: 180,
+        rank: 4,
+        destiny_rank: 4,
+        equip_id: 1579,
+        equip_level: 60,
+        equip_break_level: 2,
+        talent: 10,
+        talent_style: 4,
+        talent_placements: vec![11, 11, 62, 15, 10, 10, 19, 16, 11, 12, 14, 17, 17, 20],
+    };
+    let inputs = balance.apply(base);
+    let stats = Stats::build(&inputs);
+
+    assert_eq!((inputs.talent, inputs.talent_style), (12, 4));
+    assert!(inputs.talent_placements.is_empty());
+    assert_eq!(
+        (stats.hp, stats.atk, stats.def, stats.mdef, stats.technic),
+        (9543, 2182, 825, 928, 436)
+    );
+    assert_eq!((stats.cri, stats.recri, stats.cri_dmg), (495, 80, 1960));
 }

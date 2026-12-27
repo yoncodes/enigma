@@ -143,8 +143,9 @@ pub(crate) fn is_force_field(catalog: crate::catalog::BattleCatalog, buff_id: i3
                 }
                 Some(BuffActKind::MasterHalo) => matches!(
                     (args.next(), args.next(), args.next(), args.next(), args.next()),
-                    (Some("1"), Some(linked), Some("1"), Some("0"), None)
-                        if linked.parse::<i32>().is_ok_and(|id| id > 0)
+                    (Some(scope), Some(linked), _, None | Some("0"), None)
+                        if matches!(scope, "1" | "2" | "3")
+                            && linked.parse::<i32>().is_ok_and(|id| id > 0)
                 ),
                 _ => false,
             }

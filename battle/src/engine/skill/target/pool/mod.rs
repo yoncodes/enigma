@@ -88,6 +88,7 @@ pub struct TargetContext {
     pub defender_start_round: Option<i32>,
     pub runtime_target_uid: i64,
     pub causing_skill_target_uid: i64,
+    pub causing_skill_is_attack: bool,
     pub card_selected_target_uid: i64,
     pub event_source_uid: i64,
     pub logic_target: i32,
@@ -98,6 +99,7 @@ pub struct TargetContext {
     pub active_card_index: i32,
     pub recorded_skill_id: i32,
     pub recorded_skill_source_uid: i64,
+    pub heal_from_buff: bool,
     pub shell_change_amount: i32,
     pub shell_deployed_buff_id: i32,
     pub active_skill_slot: i32,
@@ -119,6 +121,7 @@ pub struct TargetContext {
     pub emitter_attack_index: i32,
     pub emitter_attack_max: i32,
     pub ex_point_changed_uid: i64,
+    pub ex_point_kind: i32,
     pub ex_point_delta: i32,
     pub action_start_ex_point: Option<i32>,
     pub(crate) action_moxie_cost: Option<i32>,
@@ -154,6 +157,7 @@ pub struct TargetContext {
     pub direct_buff_addition: Option<crate::engine::event::payload::DirectBuffAddition>,
     pub added_buff_status_id: i32,
     pub removed_buff_id: i32,
+    pub removed_buff_type_id: i32,
     pub removed_buff_target_uid: i64,
     pub removed_buff_duration_expired: bool,
     pub rejected_buff_id: i32,
@@ -166,6 +170,7 @@ pub struct TargetContext {
     pub action_hit_target_count: Option<i32>,
     pub action_crit_count: i32,
     pub(crate) action_direct_criticals: DirectCriticals,
+    pub(crate) crit_progress_banked: bool,
     pub critical_action_count: i32,
     pub action_kill_count: i32,
     pub action_guard_break_count: i32,
@@ -193,6 +198,7 @@ pub struct TargetPool {
     assist_bosses: HashMap<i32, i64>,
     assist_boss_skills: Vec<(i64, Vec<i32>)>,
     reserve_uids: HashSet<i64>,
+    special_uids: HashSet<i64>,
     virtual_entities: Vec<TargetEntity>,
     // Roster order, so team-wide owner scopes resolve the same way on every run.
     teams: Vec<(i64, i32)>,
@@ -216,10 +222,19 @@ impl TargetPool {
         if let Some(team) = &fight.attacker {
             pool.reserve_uids
                 .extend(team.sub_entitys.iter().filter_map(|entity| entity.uid));
+            pool.special_uids
+                .extend(team.sp_entitys.iter().filter_map(|entity| entity.uid));
             for uid in team_identities(team).filter_map(|entity| entity.uid) {
                 pool.set_team(uid, 1);
             }
-            pool.attacker_main = alive_uids(catalog, &team.entitys);
+            pool.attacker_main = alive_uids(
+                catalog,
+                team.entitys
+                    .iter()
+                    .chain(team.sp_entitys.iter().filter(|entity| {
+                        crate::engine::manager::entity::is_combatant_sp_supporter(entity)
+                    })),
+            );
             if let Some(uid) = team.assist_boss.as_ref().and_then(|entity| entity.uid) {
                 pool.assist_bosses.insert(1, uid);
                 pool.assist_boss_skills.push((
@@ -231,7 +246,7 @@ impl TargetPool {
                 ));
                 pool.virtual_entities
                     .extend(team.assist_boss.as_ref().and_then(|entity| {
-                        TargetEntity::from_fight_entity_with_catalog(catalog, entity)
+                        TargetEntity::from_assist_boss_with_catalog(catalog, entity, team)
                     }));
             }
             pool.attacker_all = alive_uids(
@@ -245,6 +260,8 @@ impl TargetPool {
         if let Some(team) = &fight.defender {
             pool.reserve_uids
                 .extend(team.sub_entitys.iter().filter_map(|entity| entity.uid));
+            pool.special_uids
+                .extend(team.sp_entitys.iter().filter_map(|entity| entity.uid));
             for uid in team_identities(team).filter_map(|entity| entity.uid) {
                 pool.set_team(uid, 2);
             }
@@ -260,7 +277,7 @@ impl TargetPool {
                 ));
                 pool.virtual_entities
                     .extend(team.assist_boss.as_ref().and_then(|entity| {
-                        TargetEntity::from_fight_entity_with_catalog(catalog, entity)
+                        TargetEntity::from_assist_boss_with_catalog(catalog, entity, team)
                     }));
             }
             pool.defender_all = alive_uids(
@@ -291,6 +308,10 @@ impl TargetPool {
             .expect("target pool was not constructed with a catalog")
     }
 
+    pub(crate) fn try_catalog(&self) -> Option<crate::catalog::BattleCatalog> {
+        self.catalog_data
+    }
+
     pub(crate) fn runtime_view(&self, managers: &BattleManagers) -> Self {
         self.runtime_view_including(managers, None)
     }
@@ -298,12 +319,25 @@ impl TargetPool {
     pub(crate) fn roster_changed(&self, managers: &BattleManagers) -> bool {
         self.attacker_main
             .iter()
-            .chain(&self.defender_main)
-            .any(|entity| managers.entity.roster_lane(entity.uid) != Some(RosterLane::Main))
+            .any(|entity| !Self::is_attacker_main_lane(managers, entity))
+            || self
+                .defender_main
+                .iter()
+                .any(|entity| managers.entity.roster_lane(entity.uid) != Some(RosterLane::Main))
             || self
                 .reserve_uids
                 .iter()
                 .any(|uid| managers.entity.roster_lane(*uid) != Some(RosterLane::Reserve))
+            || self
+                .special_uids
+                .iter()
+                .any(|uid| managers.entity.roster_lane(*uid) != Some(RosterLane::Special))
+    }
+
+    fn is_attacker_main_lane(managers: &BattleManagers, entity: &TargetEntity) -> bool {
+        managers.entity.roster_lane(entity.uid) == Some(RosterLane::Main)
+            || (managers.entity.roster_lane(entity.uid) == Some(RosterLane::Special)
+                && entity.is_combatant_sp_supporter())
     }
 
     pub(crate) fn runtime_view_including(
@@ -341,6 +375,7 @@ impl TargetPool {
             assist_bosses: self.assist_bosses.clone(),
             assist_boss_skills: self.assist_boss_skills.clone(),
             reserve_uids: HashSet::new(),
+            special_uids: HashSet::new(),
             virtual_entities: self.virtual_entities.clone(),
             teams: self.teams.clone(),
         };
@@ -405,7 +440,7 @@ impl TargetPool {
         pool.attacker_main = pool
             .attacker_all
             .iter()
-            .filter(|entity| managers.entity.roster_lane(entity.uid) == Some(RosterLane::Main))
+            .filter(|entity| Self::is_attacker_main_lane(managers, entity))
             .cloned()
             .collect();
         pool.defender_main = pool
@@ -418,6 +453,11 @@ impl TargetPool {
             .entity
             .ordered_uids()
             .filter(|uid| managers.entity.roster_lane(*uid) == Some(RosterLane::Reserve))
+            .collect();
+        pool.special_uids = managers
+            .entity
+            .ordered_uids()
+            .filter(|uid| managers.entity.roster_lane(*uid) == Some(RosterLane::Special))
             .collect();
         let roster_order = managers
             .entity
@@ -495,6 +535,10 @@ impl TargetPool {
         self.reserve_uids.contains(&uid)
     }
 
+    pub fn is_special(&self, uid: i64) -> bool {
+        self.special_uids.contains(&uid)
+    }
+
     pub fn boss_allies(&self, source_uid: i64) -> Vec<i64> {
         self.allies(source_uid)
             .iter()
@@ -512,7 +556,7 @@ impl TargetPool {
             .collect()
     }
 
-    pub(super) fn is_boss_model(&self, model_id: i32) -> bool {
+    pub(crate) fn is_boss_model(&self, model_id: i32) -> bool {
         self.boss_model_ids.contains(&model_id)
     }
 
@@ -754,6 +798,26 @@ impl TargetEntity {
         })
     }
 
+    pub(crate) fn from_assist_boss_with_catalog(
+        catalog: crate::catalog::BattleCatalog,
+        entity: &FightEntityInfo,
+        team: &FightTeam,
+    ) -> Option<Self> {
+        let mut target = Self::from_fight_entity_with_catalog(catalog, entity)?;
+        let team_level = assist_boss_team_level(team);
+        if let Some(ex) =
+            catalog.assist_boss_ex_attributes(target.model_id, entity.entity_type, team_level)
+        {
+            target.crit_rate = ex.crit_rate;
+            target.crit_dmg = ex.crit_dmg;
+        }
+        Some(target)
+    }
+
+    pub(super) fn is_combatant_sp_supporter(&self) -> bool {
+        !self.skill_group1.is_empty() || !self.skill_group2.is_empty()
+    }
+
     pub(super) fn has_buff_id(&self, id: i32) -> bool {
         self.buffs.iter().any(|buff| buff.id == id)
     }
@@ -806,6 +870,17 @@ impl TargetEntity {
             .iter()
             .any(|career| other.careers.contains(career))
     }
+}
+
+fn assist_boss_team_level(team: &FightTeam) -> i32 {
+    if team.entitys.is_empty() {
+        return 0;
+    }
+    team.entitys
+        .iter()
+        .filter_map(|entity| entity.level)
+        .sum::<i32>()
+        / team.entitys.len() as i32
 }
 
 #[cfg(test)]

@@ -277,6 +277,22 @@ fn dream_visit_uses_its_configured_dizzy_marker() {
 }
 
 #[test]
+fn chaos_confusion_emits_marker_only_on_add() {
+    crate::test_support::init_config();
+
+    for buff_id in [22300111, 22301871] {
+        assert_eq!(
+            add_markers(buff_id),
+            vec![BuffMarker {
+                effect_type: EffectType::Confusion as i32,
+            }]
+        );
+        assert!(static_markers(buff_id).is_empty());
+        assert!(refresh_markers(buff_id).is_empty());
+    }
+}
+
+#[test]
 fn assist_boss_afflatus_buff_marks_only_its_add() {
     crate::test_support::init_config();
 
@@ -307,12 +323,19 @@ fn assist_boss_afflatus_buff_marks_only_its_add() {
 }
 
 #[test]
-fn assist_boss_cooldown_has_no_static_wire_marker() {
+fn assist_boss_cooldown_emits_none_marker_only_on_add() {
     crate::test_support::init_config();
 
-    assert!(add_markers(4700209).is_empty());
-    assert!(static_markers(4700209).is_empty());
-    assert!(refresh_markers(4700209).is_empty());
+    for buff_id in [4700209, 127200321] {
+        assert_eq!(
+            add_markers(buff_id),
+            vec![BuffMarker {
+                effect_type: EffectType::None as i32,
+            }]
+        );
+        assert!(static_markers(buff_id).is_empty());
+        assert!(refresh_markers(buff_id).is_empty());
+    }
 }
 
 #[test]

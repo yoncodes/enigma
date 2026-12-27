@@ -54,6 +54,7 @@ mod act128;
 mod act136;
 mod act146;
 mod act152;
+mod act153;
 mod act154;
 mod act158;
 mod act160;
@@ -96,7 +97,7 @@ use act104::{act104_infos, mark_activity104_story, mark_episode_after_story, mar
 pub use act107::Act107Purchase;
 use act107::{act107_goods_info, buy_act107_goods};
 use act116::{build_trap, info as act116_info, put_trap, upgrade_element};
-use act123::{act123_infos, act153_infos};
+use act123::act123_infos;
 use act125::{act125_infos, finish_act125_episode};
 pub use act128::settle_act128_score_in_transaction;
 use act128::{
@@ -106,6 +107,8 @@ use act128::{
 use act136::{act136_info, act136_select};
 use act146::{act146_episode_bonus, act146_infos, finish_act146_episode};
 use act152::{accept_act152_present, act152_info};
+use act153::act153_infos;
+pub use act153::{ACT153_DROP_TYPE, Act153DungeonBonus, consume_act153_in_transaction};
 use act154::{act154_infos, answer154_puzzle};
 use act158::act158_infos;
 use act160::{act160_get_info, finish_act160_mission};

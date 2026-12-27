@@ -6,6 +6,7 @@ use crate::engine::{
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum PublicationPhase {
     BeforePublish,
+    AfterEachHit,
     #[default]
     AfterPublish,
 }

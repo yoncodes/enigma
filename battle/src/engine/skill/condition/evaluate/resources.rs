@@ -10,12 +10,12 @@ pub(super) fn hp_permille(
         return false;
     };
     condition_targets.iter().any(|uid| {
-        let max = managers.hp.max(*uid);
+        let max = i64::from(managers.hp.max(*uid));
         max > 0
             && compare_value(
-                ((managers.hp.current(*uid) as i64 * 1000) / max as i64) as i32,
+                i64::from(managers.hp.current(*uid)) * 1000,
                 *compare,
-                *threshold,
+                max * i64::from(*threshold),
             )
     })
 }
@@ -123,6 +123,21 @@ pub(super) fn synchronization(
     })
 }
 
+pub(super) fn clue_count(
+    threshold: &i32,
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+) -> bool {
+    let Some(managers) = managers else {
+        return false;
+    };
+    condition_targets.iter().any(|uid| {
+        managers.ex_point.kind(*uid)
+            == crate::engine::manager::ex_point::ExPointKind::Clue.as_wire()
+            && managers.ex_point.get(*uid) >= *threshold
+    })
+}
+
 pub(super) fn per_ex_point(
     threshold: &i32,
     source_uid: i64,
@@ -163,6 +178,7 @@ pub(super) fn ex_point_decrease(
     context: TargetContext,
 ) -> bool {
     context.ex_point_changed_uid != 0
+        && context.ex_point_kind == crate::engine::manager::ex_point::ExPointKind::Common.as_wire()
         && context.ex_point_delta < 0
         && -context.ex_point_delta >= *threshold
         && condition_targets.contains(&context.ex_point_changed_uid)

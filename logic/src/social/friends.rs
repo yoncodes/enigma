@@ -3,9 +3,10 @@ use crate::error::AppError;
 use database::db::game::player_infos::PlayerInfoData;
 use database::db::game::{friends, player_card, player_infos};
 use sonettobuf::{
-    AddBlacklistReply, FriendExtInfo, FriendModuleFriendInfo, GetApplyListReply, GetBlacklistReply,
-    GetFriendInfoListReply, GetRecommendedFriendsReply, HeroInfo, LoadFriendInfosReply,
-    PlayerCardExtInfo, RemoveBlacklistReply, RemoveFriendReply, SearchReply,
+    AddBlacklistReply, ApplyReply, FriendExtInfo, FriendModuleFriendInfo, GetApplyListReply,
+    GetBlacklistReply, GetFriendInfoListReply, GetRecommendedFriendsReply, HandleApplyReply,
+    HeroInfo, LoadFriendInfosReply, PlayerCardExtInfo, RemoveBlacklistReply, RemoveFriendReply,
+    SearchReply,
 };
 use sqlx::SqlitePool;
 use std::collections::HashSet;
@@ -76,8 +77,44 @@ impl SocialManager {
         })
     }
 
-    pub fn get_apply_list(&self) -> GetApplyListReply {
-        GetApplyListReply { info: vec![] }
+    pub async fn get_apply_list(&self, db: &SqlitePool) -> Result<GetApplyListReply, AppError> {
+        let mut info = Vec::new();
+        for id in friends::get_apply_ids(db, self.player_id).await? {
+            info.push(friend_ext_info(db, id).await?);
+        }
+
+        Ok(GetApplyListReply { info })
+    }
+
+    pub async fn apply(&self, db: &SqlitePool, friend_id: u64) -> Result<ApplyReply, AppError> {
+        let target_id = checked_target_id(self.player_id, friend_id)?;
+        friends::add_apply(db, target_id, self.player_id).await?;
+
+        Ok(ApplyReply {
+            messsage: None,
+            friend_id: Some(friend_id),
+        })
+    }
+
+    pub async fn handle_apply(
+        &self,
+        db: &SqlitePool,
+        friend_id: u64,
+        is_agree: bool,
+    ) -> Result<HandleApplyReply, AppError> {
+        let applicant_id = checked_target_id(self.player_id, friend_id)?;
+        friends::remove_apply(db, self.player_id, applicant_id).await?;
+        if is_agree {
+            friends::remove_apply(db, applicant_id, self.player_id).await?;
+            friends::add_friend(db, self.player_id, applicant_id).await?;
+            friends::add_friend(db, applicant_id, self.player_id).await?;
+        }
+
+        Ok(HandleApplyReply {
+            friend_id: Some(friend_id),
+            is_agree: Some(is_agree),
+            messsage: None,
+        })
     }
 
     pub async fn search(&self, db: &SqlitePool, value: String) -> Result<SearchReply, AppError> {

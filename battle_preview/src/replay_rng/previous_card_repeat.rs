@@ -32,12 +32,10 @@ fn active_incantation(runtime: &ReplayBattle, cast: &FightStep) -> Option<(Skill
     let source_uid = cast.from_id?;
     let skill_id = cast.act_id?;
     let card_index = cast.card_index?;
+    let slot = active_skill_slot(runtime, source_uid, skill_id, false);
     if cast.act_type != Some(ActType::Skill as i32)
         || card_index <= 0
-        || !matches!(
-            active_skill_slot(runtime, source_uid, skill_id, false),
-            1 | 2
-        )
+        || !(matches!(slot, 1 | 2) || (slot < 0 && authored_skill_rank(skill_id) > 0))
     {
         return None;
     }
@@ -78,10 +76,12 @@ fn observed_choice(
     let (skill_id, opcode) = rules.next().filter(|_| rules.next().is_none())?;
     let repeated = observed_repeat(cast, skill_id)?;
     if !repeated
-        && round
-            .fight_step
-            .iter()
-            .any(|step| contains_reaction(step, action.source_uid, skill_id))
+        && round.fight_step.iter().any(|step| {
+            let is_other_active_incantation = !std::ptr::eq(step, cast)
+                && active_incantation(runtime, step)
+                    .is_some_and(|(other, _)| other.source_uid == action.source_uid);
+            !is_other_active_incantation && contains_reaction(step, action.source_uid, skill_id)
+        })
     {
         return None;
     }

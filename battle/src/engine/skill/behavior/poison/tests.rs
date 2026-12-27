@@ -87,8 +87,8 @@ fn catapult_grants_initial_instances_then_bounces() {
     assert_eq!(managers.buff.buff_id_amount(-2, 30980111), 2);
 
     let conversion = ParsedBehavior::new(60110, "PoisonConvertToTargetBuff", vec![1, 31040013]);
-    let ops = convert_poison_ops(
-        &BehaviorOpContext {
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
             source_uid: 10,
             source_team: 1,
             target_uid: -1,
@@ -239,4 +239,256 @@ fn powerful_poison_conversion_removes_distinct_instances_before_aggregate_grant(
         managers.buff.snapshot(-1, output_uid).unwrap().duration,
         Some(2)
     );
+}
+
+#[test]
+fn target_buff_conversion_interleaves_by_duration_and_rate_with_refresh_markers() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let origin = crate::engine::skill::rule::CommandOrigin {
+        domain: crate::engine::skill::rule::RuleDomain::Behavior,
+        key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+    };
+    let mut events = crate::engine::event::bus::EventBus::default();
+    // Grant 300901412 (dur 2, 30%), 31040005 (dur 2, 20%), and 30980145 (dur 1, 20%).
+    for buff_id in [300901412, 31040005, 30980145] {
+        crate::engine::runtime::executor::execute_test_rule_op(
+            &mut managers,
+            &mut events,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 10,
+                target_uid: -1,
+                buff_id,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))),
+        )
+        .unwrap();
+    }
+    let dur1_uid = managers.buff.buff_id_uid(-1, 30980145).unwrap();
+    let dur2_weak_uid = managers.buff.buff_id_uid(-1, 31040005).unwrap();
+
+    let conversion = ParsedBehavior::new(60110, "PoisonConvertToTargetBuff", vec![2, 31040001]);
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 31040111,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &conversion,
+    )
+    .unwrap();
+
+    assert_eq!(ops.len(), 4);
+    assert!(matches!(
+        &ops[0],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedPoison(
+            BuffRemove {
+                target_uid: -1,
+                selector: BuffRemoveSelector::Uid(uid),
+                ..
+            }
+        ))) if *uid == dur1_uid
+    ));
+    assert!(matches!(
+        &ops[1],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConverted(
+            BuffGrant {
+                target_uid: -1,
+                buff_id: 31040001,
+                amount: Some(1),
+                ..
+            }
+        )))
+    ));
+    assert!(matches!(
+        &ops[2],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedPoison(
+            BuffRemove {
+                target_uid: -1,
+                selector: BuffRemoveSelector::Uid(uid),
+                ..
+            }
+        ))) if *uid == dur2_weak_uid
+    ));
+    assert!(matches!(
+        &ops[3],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConverted(
+            BuffGrant {
+                target_uid: -1,
+                buff_id: 31040001,
+                amount: Some(1),
+                ..
+            }
+        )))
+    ));
+
+    let mut deadly_markers = 0;
+    for op in ops {
+        let outcome =
+            crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op)
+                .unwrap();
+        if let crate::engine::runtime::executor::RuleOutcome::Buff(changes) = outcome {
+            for removed in &changes.change.removed {
+                assert_eq!(removed.config_effect, 0);
+                assert_eq!(removed.buff.duration, Some(0));
+            }
+            if let Some(added) = &changes.change.added {
+                deadly_markers += added
+                    .markers
+                    .iter()
+                    .filter(|marker| {
+                        marker.effect_type
+                            == sonettobuf::effect_type_enum::EffectType::Deadlypoison as i32
+                    })
+                    .count();
+            }
+            deadly_markers += changes
+                .refresh_wire
+                .iter()
+                .flat_map(|wire| &wire.markers)
+                .filter(|marker| {
+                    marker.effect_type
+                        == sonettobuf::effect_type_enum::EffectType::Deadlypoison as i32
+                })
+                .count();
+        }
+    }
+    assert_eq!(deadly_markers, 2);
+    assert_eq!(managers.buff.buff_id_amount(-1, 31040001), 2);
+    assert!(managers.buff.buff_id_uid(-1, 300901412).is_some());
+}
+
+#[test]
+fn consume_poison_settle_deadly_poison_prioritizes_duration_and_rate() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let origin = crate::engine::skill::rule::CommandOrigin {
+        domain: crate::engine::skill::rule::RuleDomain::Behavior,
+        key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+    };
+    let mut events = crate::engine::event::bus::EventBus::default();
+    // Active Hag's Bane plus 300901412 (dur 2, 30%), 31040005 (dur 2, 20%), 30980145 (dur 1, 20%).
+    for buff_id in [31040001, 300901412, 31040005, 30980145] {
+        crate::engine::runtime::executor::execute_test_rule_op(
+            &mut managers,
+            &mut events,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 10,
+                target_uid: -1,
+                buff_id,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))),
+        )
+        .unwrap();
+    }
+    let dur1_uid = managers.buff.buff_id_uid(-1, 30980145).unwrap();
+    let dur2_weak_uid = managers.buff.buff_id_uid(-1, 31040005).unwrap();
+
+    let consume = ParsedBehavior::new(60111, "ConsumePoisonSettleDeadlyPoison", vec![2]);
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 31040121,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &consume,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        &ops[0],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedPoison(
+            BuffRemove {
+                target_uid: -1,
+                selector: BuffRemoveSelector::Uid(uid),
+                ..
+            }
+        ))) if *uid == dur1_uid
+    ));
+    assert!(matches!(
+        &ops[1],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedPoison(
+            BuffRemove {
+                target_uid: -1,
+                selector: BuffRemoveSelector::Uid(uid),
+                ..
+            }
+        ))) if *uid == dur2_weak_uid
+    ));
 }

@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::skill::behavior::registry::ConditionRouteOverride;
 
 #[derive(Clone, Copy)]
 pub(in crate::engine::runtime::drain) struct ReactionFrame<'a> {
@@ -64,6 +63,7 @@ fn queued_reaction_pass(
     } = frame;
     let mut skill_groups = HashMap::<(i64, i32, i32), Rc<RefCell<Option<FramePath>>>>::new();
     let mut independent_skill_groups = HashMap::<(i64, i32), Rc<RefCell<Option<FramePath>>>>::new();
+    let mut shared_independent_wrappers = HashMap::<i64, Rc<RefCell<Option<FramePath>>>>::new();
     let shared_independent_root = Rc::new(RefCell::new(None));
     let skills = dispatched
         .skills
@@ -145,10 +145,7 @@ fn queued_reaction_pass(
             let frame_scope = if reenters_current_skill
                 && matches!(event, BattleEvent::AllyAction(_))
                 && behavior.is_some_and(|behavior| {
-                    behavior.condition_route_override
-                        == Some(ConditionRouteOverride::ActiveCompletion(
-                            subscriber.key.definition,
-                        ))
+                    behavior.active_completion_key() == Some(subscriber.key.definition)
                 }) {
                 crate::engine::skill::condition::registry::ReactionFrameScope::Causing
             } else {
@@ -232,8 +229,8 @@ fn queued_reaction_pass(
                     )),
                     crate::engine::skill::condition::registry::ReactionFrameScope::SharedIndependent => Some(IndependentParent::SharedRoot {
                         root: shared_independent_root.clone(),
-                        wrapper: independent_skill_groups
-                            .entry((subscriber.owner_uid, subscriber.skill_id))
+                        wrapper: shared_independent_wrappers
+                            .entry(subscriber.owner_uid)
                             .or_default()
                             .clone(),
                     }),
@@ -264,11 +261,11 @@ fn queued_reaction_pass(
                 op.frame_owner == crate::engine::skill::buff_act::BuffActFrameOwner::Instance
             })
         {
-            let key = subscriber.key.definition;
-            let (first, group) = instance_groups
+            let (count, group) = instance_groups
                 .entry((subscriber.owner_uid, subscriber.buff_uid))
-                .or_insert((key, None));
-            if *first != key {
+                .or_insert((0usize, None));
+            *count += 1;
+            if *count > 1 {
                 group.get_or_insert_with(|| Rc::new(RefCell::new(None)));
             }
         }
@@ -355,6 +352,17 @@ fn queued_reaction_pass(
                         owner_uid: subscriber.owner_uid,
                         buff_id,
                     }
+                } else if let crate::engine::skill::buff_act::BuffActFrameOwner::SkillActionEffect {
+                    source_uid,
+                    target_uid,
+                    skill_id,
+                } = scoped.frame_owner
+                {
+                    FrameOwner::SkillActionEffect {
+                        source_uid,
+                        target_uid,
+                        skill_id,
+                    }
                 } else if scoped.frame_owner
                     == crate::engine::skill::buff_act::BuffActFrameOwner::Command
                 {
@@ -397,6 +405,7 @@ fn event_target(event: &BattleEvent) -> Option<i64> {
         BattleEvent::HpLost { target_uid, .. } | BattleEvent::HpHealed { target_uid, .. } => {
             Some(*target_uid)
         }
+        BattleEvent::HealResolved(heal) => Some(heal.target_uid),
         BattleEvent::Hit(hit) => Some(hit.target_uid),
         BattleEvent::EntityTransformed { target_uid, .. } => Some(*target_uid),
         BattleEvent::EntityDied(death) => Some(death.target_uid),
@@ -415,6 +424,7 @@ fn event_target(event: &BattleEvent) -> Option<i64> {
         BattleEvent::SkillAction(action) => Some(action.target_uid),
         BattleEvent::AllyAction(action) => Some(action.target_uid),
         BattleEvent::BuffFeatureTriggered(trigger) => Some(trigger.target_uid),
+        BattleEvent::PositionChanged(change) => Some(change.entity_uid),
         _ => None,
     }
 }
@@ -457,6 +467,7 @@ pub(in crate::engine::runtime::drain) fn reaction_counterparty(
             target_uid,
             ..
         } => (*source_uid, *target_uid),
+        BattleEvent::HealResolved(heal) => (heal.source_uid, heal.target_uid),
         BattleEvent::Hit(hit) => (hit.source_uid, hit.target_uid),
         BattleEvent::DamageShared {
             source_uid,
@@ -473,6 +484,9 @@ pub(in crate::engine::runtime::drain) fn reaction_counterparty(
     };
     if crate::engine::fight::rules::is_side_uid(target_uid) {
         return Some(source_uid);
+    }
+    if crate::engine::fight::rules::is_side_uid(source_uid) {
+        return Some(target_uid);
     }
     if owner_uid == source_uid {
         Some(target_uid)

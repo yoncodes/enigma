@@ -106,7 +106,16 @@ pub(super) enum SlotParseError {
     },
 }
 
+#[cfg(test)]
 pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlot, SlotParseError> {
+    parse_slot_with_passive(db, raw, false)
+}
+
+pub(super) fn parse_slot_with_passive(
+    db: &GameDB,
+    raw: RawSlot<'_>,
+    is_passive: bool,
+) -> Result<SkillEffectSlot, SlotParseError> {
     let RawSlot {
         behavior,
         target,
@@ -180,6 +189,7 @@ pub(super) fn parse_slot(db: &GameDB, raw: RawSlot<'_>) -> Result<SkillEffectSlo
         db,
         &conditions,
         &behavior,
+        is_passive,
     );
     if let Err(RouteError::StandaloneConditionRequired {
         condition,
@@ -331,6 +341,7 @@ pub(super) fn monster_model_skills(db: &GameDB, model_id: i32) -> Vec<i32> {
     skills.extend(crate::engine::entity::skill::split_ids(
         &monster.passive_skills_ex,
     ));
+    skills.extend(db.toughness_passive_skills(monster.toughness_skill));
     skills.extend(
         template
             .unique_skill
@@ -340,6 +351,12 @@ pub(super) fn monster_model_skills(db: &GameDB, model_id: i32) -> Vec<i32> {
     );
     skills.retain(|skill_id| *skill_id > 0 && db.skill.get(*skill_id).is_some());
     skills
+}
+
+pub(crate) fn has_configured_behaviors(row: &config::skill_effect::SkillEffect) -> bool {
+    row_slots(row)
+        .iter()
+        .any(|(behavior, ..)| !behavior.trim().is_empty())
 }
 
 pub(super) fn row_slots(

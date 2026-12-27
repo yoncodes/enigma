@@ -112,6 +112,7 @@ fn attr_max_hp_change(
         publishes_hit: true,
         damage: None,
         fake_hp_consumed: None,
+        team_shared_shield_present: false,
         team_shared_shield_absorbed: None,
         team_shared_shield_removed: None,
         shield_broken: None,
@@ -238,6 +239,88 @@ fn raspberry_capacity_at_cap_projects_sync_without_an_hp_change() {
             .iter()
             .all(|effect| effect.effect_type != Some(EffectType::Currenthpchange as i32))
     );
+}
+
+#[test]
+fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
+    use crate::engine::skill::buff_act::raspberry::{
+        CapacityCommand, CapacityResult, execute_capacity,
+    };
+
+    crate::test_support::init_config();
+    let run_case = |current_hp: i32| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    current_hp: Some(current_hp),
+                    attr: Some(HeroAttribute {
+                        hp: Some(17_455),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        buff_id: Some(31250151),
+                        uid: Some(77),
+                        from_uid: Some(10),
+                        act_common_params: Some("1000#2502".to_owned()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let changes = execute_capacity(
+            &mut managers,
+            CapacityCommand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60233, "RaspberryBigSkill"),
+                },
+                source_uid: 10,
+                target_uid: 11,
+                buff_uid: 77,
+                buff_act_id: 1042,
+                current: 0,
+                cap: 2_502,
+                delta: -1_000,
+            },
+        )
+        .unwrap();
+        project_change_for_test(&BattleChange::RaspberryCapacity(Box::new(
+            CapacityResult::Applied(Box::new(changes)),
+        )))
+        .unwrap()
+    };
+
+    let unchanged = run_case(16_209);
+    assert_eq!(
+        unchanged
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+
+    let clamped = run_case(17_000);
+    assert_eq!(
+        clamped
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Currenthpchange as i32,
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+    assert_eq!(clamped[0].effect_num, Some(16_455));
 }
 
 #[test]
@@ -526,4 +609,290 @@ fn skill_frame_fake_timeline_follows_committed_cue_not_buff_receipt() {
 
     let with_cue = project_test(&[skill_frame(true)]).unwrap();
     assert_eq!(with_cue[0].fake_timeline, Some(true));
+}
+
+#[test]
+fn buff_act_heal_projects_buff_act_id_only_on_v4_0_wire_schema() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(20),
+                team_type: Some(1),
+                current_hp: Some(50),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let heal = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Heal(
+            crate::engine::manager::hp::HpHeal {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1155, "UltimateMoxieHeal"),
+                },
+                source_uid: 10,
+                target_uid: 20,
+                amount: 25,
+                config_effect: 0,
+                kind: crate::engine::manager::hp::HpHealKind::Normal,
+            },
+        ))
+        .unwrap();
+    let frame = SemanticFrame {
+        owner: FrameOwner::BuffReward {
+            owner_uid: 10,
+            buff_id: 31570002,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::Hp(Box::new(
+            heal,
+        ))))],
+    };
+
+    let v3_9 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V3_9,
+        },
+    )
+    .unwrap();
+    let v4_0 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V4_0,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(v3_9[0].act_effect[0].buff_act_id, Some(0));
+    assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(1155));
+}
+
+#[test]
+fn move_back_splits_into_sibling_effect_step_and_cluedel_keeps_removed_clues() {
+    let clue = crate::engine::manager::clue::ClueEntry {
+        uid: 1,
+        entity_uid: 10,
+        clue_id: 303201,
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            skill_id: 303201212,
+            card_index: 1,
+            target_uid: Some(-1),
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60346, "AddClue"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Added {
+                        team_type: 1,
+                        position: 1,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::MoveBack(
+                crate::engine::manager::entity::position::MoveBackChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60062, "MoveBack"),
+                    },
+                    target: crate::engine::manager::entity::position::PositionChange {
+                        uid: 10,
+                        before: 1,
+                        after: 2,
+                    },
+                    displaced: vec![crate::engine::manager::entity::position::PositionChange {
+                        uid: 20,
+                        before: 2,
+                        after: 1,
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60349, "DelClueExPoint"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Removed {
+                        team_type: 1,
+                        position: 2,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+        ],
+    };
+
+    let steps = project_test(&[frame]).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].act_id, Some(303201212));
+    assert_eq!(steps[0].act_effect.len(), 1);
+    assert_eq!(steps[1].act_id, Some(0));
+    assert_eq!(steps[1].from_id, Some(10));
+    assert_eq!(steps[1].act_effect.len(), 2);
+    assert_eq!(
+        steps[1].act_effect[0].effect_type,
+        Some(EffectType::Moveback as i32)
+    );
+    assert_eq!(
+        steps[1].act_effect[1].effect_type,
+        Some(EffectType::Cluedel as i32)
+    );
+    let clues = &steps[1].act_effect[1].clue_position.as_ref().unwrap().clues;
+    assert_eq!(clues.len(), 1);
+    assert_eq!(clues[0].entity_uid, Some(10));
+    assert_eq!(clues[0].clue_id, Some(303201));
+}
+
+#[test]
+fn move_front_splits_into_source_effect_step_with_zero_config_effect() {
+    let clue = crate::engine::manager::clue::ClueEntry {
+        uid: 1,
+        entity_uid: 10,
+        clue_id: 303201,
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-4),
+            skill_id: 303201122,
+            card_index: 3,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60346, "AddClue"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Added {
+                        team_type: 1,
+                        position: 1,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::MoveFront(
+                crate::engine::manager::entity::position::MoveFrontChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60061, "MoveFront"),
+                    },
+                    target: crate::engine::manager::entity::position::PositionChange {
+                        uid: 10,
+                        before: 3,
+                        after: 2,
+                    },
+                    displaced: vec![crate::engine::manager::entity::position::PositionChange {
+                        uid: 20,
+                        before: 2,
+                        after: 3,
+                    }],
+                },
+            ))),
+        ],
+    };
+
+    let steps = project_test(&[frame]).unwrap();
+    assert_eq!(steps.len(), 2);
+    assert_eq!(steps[0].act_id, Some(303201122));
+    assert_eq!(steps[0].act_effect.len(), 1);
+    assert_eq!(steps[1].act_id, Some(0));
+    assert_eq!(steps[1].from_id, Some(10));
+    assert_eq!(steps[1].act_effect.len(), 1);
+    let move_front = &steps[1].act_effect[0];
+    assert_eq!(move_front.effect_type, Some(EffectType::Movefront as i32));
+    assert_eq!(move_front.target_id, Some(10));
+    assert_eq!(move_front.effect_num, Some(2));
+    assert_eq!(move_front.config_effect, Some(0));
+    assert_eq!(move_front.reserve_str.as_deref(), Some("20#3"));
+}
+
+#[test]
+fn enemy_target_move_front_stays_inline_in_skill_step_with_zero_config_effect() {
+    let clue = crate::engine::manager::clue::ClueEntry {
+        uid: 1,
+        entity_uid: -1,
+        clue_id: 1,
+    };
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: -1,
+            target_uid: Some(11),
+            skill_id: 119_391_046,
+            card_index: 1,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Clue(
+                crate::engine::manager::clue::ClueChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60346, "AddClue"),
+                    },
+                    operations: vec![crate::engine::manager::clue::ClueChange::Added {
+                        team_type: 2,
+                        position: 1,
+                        clues: vec![clue],
+                    }],
+                },
+            ))),
+            FrameItem::Change(Box::new(BattleChange::MoveFront(
+                crate::engine::manager::entity::position::MoveFrontChanges {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60061, "MoveFront"),
+                    },
+                    target: crate::engine::manager::entity::position::PositionChange {
+                        uid: 13,
+                        before: 4,
+                        after: 2,
+                    },
+                    displaced: vec![
+                        crate::engine::manager::entity::position::PositionChange {
+                            uid: 12,
+                            before: 3,
+                            after: 4,
+                        },
+                        crate::engine::manager::entity::position::PositionChange {
+                            uid: 11,
+                            before: 2,
+                            after: 3,
+                        },
+                    ],
+                },
+            ))),
+        ],
+    };
+
+    let steps = project_test(&[frame]).unwrap();
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].act_id, Some(119_391_046));
+    assert_eq!(steps[0].act_effect.len(), 2);
+    let move_front = &steps[0].act_effect[1];
+    assert_eq!(move_front.effect_type, Some(EffectType::Movefront as i32));
+    assert_eq!(move_front.target_id, Some(13));
+    assert_eq!(move_front.effect_num, Some(2));
+    assert_eq!(move_front.config_effect, Some(0));
+    assert_eq!(move_front.reserve_str.as_deref(), Some("12#4|11#3"));
 }

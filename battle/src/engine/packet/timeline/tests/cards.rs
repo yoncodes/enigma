@@ -46,6 +46,51 @@ fn card_consumption_projects_its_owned_wire_effect() {
 }
 
 #[test]
+fn unready_ultimate_removal_projects_cardremove2_at_one_based_slot() {
+    let mut cards = CardManager::new(vec![
+        sonettobuf::CardInfo {
+            uid: Some(10),
+            skill_id: Some(100),
+            ..Default::default()
+        },
+        sonettobuf::CardInfo {
+            uid: Some(11),
+            skill_id: Some(200),
+            ..Default::default()
+        },
+        sonettobuf::CardInfo {
+            uid: Some(12),
+            skill_id: Some(300),
+            ..Default::default()
+        },
+        sonettobuf::CardInfo {
+            uid: Some(13),
+            skill_id: Some(31570131),
+            ..Default::default()
+        },
+    ]);
+    let changes = cards
+        .execute_command(CardCommand::RemoveUnreadyUltimate {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "RoundEndUnreadyUltimate"),
+            },
+            owner_uid: 13,
+            index: 3,
+            team_type: 1,
+        })
+        .unwrap();
+
+    assert_eq!(cards.hand().len(), 3);
+    let effects = project_change_for_test(&BattleChange::Card(Box::new(changes))).unwrap();
+    assert_eq!(effects.len(), 1);
+    assert_eq!(effects[0].effect_type, Some(EffectType::Cardremove2 as i32));
+    assert_eq!(effects[0].target_id, Some(13));
+    assert_eq!(effects[0].reserve_str.as_deref(), Some("4"));
+    assert_eq!(effects[0].team_type, Some(1));
+}
+
+#[test]
 fn hand_rank_change_projects_the_committed_card_and_resource_state() {
     use crate::engine::manager::{
         card::{CardSetup, HandCardRankUp},

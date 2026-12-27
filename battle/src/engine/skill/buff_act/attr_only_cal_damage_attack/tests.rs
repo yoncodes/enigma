@@ -428,3 +428,178 @@ fn ultimate_only_attribute_waits_for_an_ultimate_before_consumption() {
     crate::engine::runtime::executor::execute_test_rule_op(&mut managers, &mut events, op).unwrap();
     assert!(managers.buff.snapshot(1, 3).is_none());
 }
+
+#[test]
+fn attr_real_and_attr_magic_apply_only_to_matching_incoming_damage_type() {
+    let real = ActiveBuffFeature {
+        buff_id: 722601,
+        act_type: "AttrReal".to_owned(),
+        effect_time: 202,
+        values: vec![104, AttrId::DmgTakenReduction as i32, 500],
+        ..feature(Vec::new())
+    };
+    assert_eq!(
+        incoming_attribute_delta(&real, EntityDamageType::Reality, AttrId::DmgTakenReduction),
+        500
+    );
+    assert_eq!(
+        incoming_attribute_delta(&real, EntityDamageType::Mental, AttrId::DmgTakenReduction),
+        0
+    );
+    assert!(!consumes_after_attack(&real));
+
+    let magic = ActiveBuffFeature {
+        act_type: "AttrMagic".to_owned(),
+        effect_time: 202,
+        values: vec![105, AttrId::DmgTakenReduction as i32, 300],
+        ..feature(Vec::new())
+    };
+    assert_eq!(
+        incoming_attribute_delta(&magic, EntityDamageType::Mental, AttrId::DmgTakenReduction),
+        300
+    );
+    assert_eq!(
+        incoming_attribute_delta(&magic, EntityDamageType::Reality, AttrId::DmgTakenReduction),
+        0
+    );
+    assert!(!consumes_after_attack(&magic));
+
+    assert_eq!(
+        super::super::wire::find(104, "AttrReal")
+            .unwrap()
+            .markers(super::super::wire::WirePhase::Add),
+        &[EffectType::Attr as i32]
+    );
+    assert_eq!(
+        super::super::wire::find(105, "AttrMagic")
+            .unwrap()
+            .markers(super::super::wire::WirePhase::Add),
+        &[EffectType::Attr as i32]
+    );
+    assert!(supports_damage_type_attr(&[
+        AttrId::DmgTakenReduction as i32,
+        500
+    ]));
+    assert!(supports_damage_type_attr(&[
+        AttrId::CriticalResistRate as i32,
+        200
+    ]));
+    assert!(!supports_damage_type_attr(&[AttrId::Attack as i32, 200]));
+    assert!(!supports_damage_type_attr(&[
+        AttrId::DmgTakenReduction as i32,
+        0
+    ]));
+}
+
+#[test]
+fn counted_extra_action_bullet_defers_charge_consumption_to_bullet_settlement() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(91130038),
+                        from_uid: Some(2),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(433411),
+                        from_uid: Some(1),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    assert!(
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false, false)
+            .is_empty()
+    );
+    let extra_ops =
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false, true);
+    assert!(matches!(
+        extra_ops.as_slice(),
+        [(
+            _,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
+                BuffConsume {
+                    target_uid: 1,
+                    selector: BuffSelector::Uid(21),
+                    amount: 1,
+                    ..
+                }
+            )))
+        )]
+    ));
+}
+
+#[test]
+fn bullet_incantation_and_ritual_might_consume_on_any_attack() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                current_hp: Some(100),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(30),
+                        buff_id: Some(31_020_112),
+                        from_uid: Some(2),
+                        count: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(31),
+                        buff_id: Some(31_020_113),
+                        from_uid: Some(2),
+                        count: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(32),
+                        buff_id: Some(303_901_111),
+                        from_uid: Some(1),
+                        count: Some(3),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    let consumed_uids = |is_big_skill| {
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, is_big_skill, false)
+            .into_iter()
+            .filter_map(|(_, op)| match op {
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
+                    BuffConsume {
+                        selector: BuffSelector::Uid(uid),
+                        ..
+                    },
+                ))) => Some(uid),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(consumed_uids(true), vec![30, 31]);
+    assert_eq!(consumed_uids(false), vec![30, 31, 32]);
+}

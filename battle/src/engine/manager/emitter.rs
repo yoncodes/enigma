@@ -131,8 +131,12 @@ impl EmitterManager {
             .unwrap_or_default();
     }
 
-    pub(crate) fn ally_uids(&self) -> &[i64] {
-        &self.ally_uids
+    pub(crate) fn living_ally_uids(&self, hp: &HpManager) -> Vec<i64> {
+        self.ally_uids
+            .iter()
+            .copied()
+            .filter(|uid| hp.current(*uid) > 0)
+            .collect()
     }
 
     pub fn execute_command(&mut self, command: EmitterCommand) -> EmitterChange {
@@ -180,6 +184,21 @@ impl EmitterManager {
 
     pub fn energy(&self) -> i32 {
         self.energy
+    }
+
+    pub fn sync_fight(&self, fight: &mut Fight, inspiration_energy: Option<i32>) {
+        if !self.is_enabled() {
+            return;
+        }
+        let Some(attacker) = fight.attacker.as_mut() else {
+            return;
+        };
+        if attacker.emitter.is_none() {
+            attacker.emitter = Some(activation_entity());
+        }
+        attacker.emitter_info = Some(sonettobuf::EmitterInfo {
+            energy: Some(inspiration_energy.unwrap_or(self.energy)),
+        });
     }
 
     pub fn snapshot_ally_attributes(&mut self, buffs: &BuffManager, hp: &HpManager) {
@@ -297,7 +316,50 @@ pub fn average_ally_attribute_delta(
     hp: &HpManager,
     attr_id: AttrId,
 ) -> i32 {
-    if emitter.ally_uids.is_empty() {
+    average_ally_attribute_delta_with(emitter, attributes, buffs, hp, attr_id, |_| 0)
+}
+
+pub(crate) fn average_ally_critical_rate_delta(
+    managers: &crate::engine::manager::BattleManagers,
+) -> i32 {
+    average_ally_attribute_delta_with(
+        &managers.emitter,
+        &managers.attribute,
+        &managers.buff,
+        &managers.hp,
+        AttrId::CriticalRate,
+        |uid| crate::engine::skill::buff_act::equip_attr::critical_rate_delta(managers, uid),
+    )
+}
+
+pub(crate) fn average_ally_base_attack(
+    emitter: &EmitterManager,
+    attributes: &AttributeManager,
+    hp: &HpManager,
+) -> Option<i32> {
+    let allies = emitter.living_ally_uids(hp);
+    if allies.is_empty() {
+        return None;
+    }
+    Some(
+        (allies
+            .iter()
+            .map(|uid| i64::from(attributes.base(*uid, AttrId::Attack)))
+            .sum::<i64>()
+            / allies.len() as i64) as i32,
+    )
+}
+
+fn average_ally_attribute_delta_with(
+    emitter: &EmitterManager,
+    attributes: &crate::engine::manager::attribute::AttributeManager,
+    buffs: &BuffManager,
+    hp: &HpManager,
+    attr_id: AttrId,
+    extra_for_ally: impl Fn(i64) -> i32,
+) -> i32 {
+    let allies = emitter.living_ally_uids(hp);
+    if allies.is_empty() {
         return 0;
     }
     if matches!(
@@ -308,17 +370,15 @@ pub fn average_ally_attribute_delta(
             | AttrId::MentalDef
             | AttrId::CriticalTechnique
     ) {
-        return emitter
-            .ally_uids
+        return allies
             .iter()
             .map(|uid| i64::from(buffs.attribute_delta(*uid, attr_id)))
             .sum::<i64>()
-            .checked_div(emitter.ally_uids.len() as i64)
+            .checked_div(allies.len() as i64)
             .unwrap_or_default() as i32;
     }
     let features = buffs.active_features(hp);
-    let delta = emitter
-        .ally_uids
+    let delta = allies
         .iter()
         .map(|uid| {
             attributes
@@ -326,26 +386,45 @@ pub fn average_ally_attribute_delta(
                 .saturating_add(buffs.attribute_delta(*uid, attr_id))
                 .saturating_add(buffs.fixed_attribute_delta(*uid, attr_id))
                 .saturating_add(ally_derived_attribute(*uid, &features, buffs, hp, attr_id))
+                .saturating_add(extra_for_ally(*uid))
         })
         .map(i64::from)
         .sum::<i64>()
-        .checked_div(emitter.ally_uids.len() as i64)
+        .checked_div(allies.len() as i64)
         .unwrap_or_default()
         .saturating_sub(i64::from(attributes.get(UID, attr_id)));
     delta.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+pub(crate) fn average_ally_attack_rate_remainder(
+    emitter: &EmitterManager,
+    buffs: &BuffManager,
+    hp: &HpManager,
+) -> Option<(i64, i64)> {
+    let allies = emitter.living_ally_uids(hp);
+    let count = i64::try_from(allies.len()).ok()?;
+    if count <= 0 {
+        return None;
+    }
+    let sum = allies
+        .iter()
+        .map(|uid| i64::from(buffs.attribute_delta(*uid, AttrId::Attack)))
+        .sum::<i64>();
+    Some((sum % count, count))
 }
 
 pub(crate) fn average_ally_flat_attack(
     emitter: &EmitterManager,
     attributes: &AttributeManager,
     buffs: &BuffManager,
+    hp: &HpManager,
     features: &[ActiveBuffFeature],
 ) -> i32 {
-    if emitter.ally_uids.is_empty() {
+    let allies = emitter.living_ally_uids(hp);
+    if allies.is_empty() {
         return 0;
     }
-    emitter
-        .ally_uids
+    allies
         .iter()
         .map(|uid| {
             i64::from(buffs.fixed_attribute_delta(*uid, AttrId::Attack))
@@ -357,7 +436,7 @@ pub(crate) fn average_ally_flat_attack(
                 ))
         })
         .sum::<i64>()
-        .checked_div(emitter.ally_uids.len() as i64)
+        .checked_div(allies.len() as i64)
         .unwrap_or_default() as i32
 }
 
@@ -367,16 +446,21 @@ fn average_ally_derived_attribute(
     hp: &HpManager,
     attr_id: AttrId,
 ) -> i32 {
-    if ally_uids.is_empty() {
+    let allies: Vec<i64> = ally_uids
+        .iter()
+        .copied()
+        .filter(|uid| hp.current(*uid) > 0)
+        .collect();
+    if allies.is_empty() {
         return 0;
     }
     let features = buffs.active_features(hp);
-    ally_uids
+    allies
         .iter()
         .map(|uid| ally_derived_attribute(*uid, &features, buffs, hp, attr_id))
         .map(i64::from)
         .sum::<i64>()
-        .checked_div(ally_uids.len() as i64)
+        .checked_div(allies.len() as i64)
         .unwrap_or_default() as i32
 }
 
@@ -390,9 +474,16 @@ pub(crate) fn ally_derived_attribute(
     features
         .iter()
         .filter(|feature| feature.owner_uid == uid)
-        .filter(|feature| is_kind(feature, BuffActKind::AttrByShield))
         .map(|feature| {
-            crate::engine::skill::buff_act::attack_attribute_delta(feature, attr_id, buffs, hp)
+            if is_kind(feature, BuffActKind::AttrByShield) {
+                crate::engine::skill::buff_act::attack_attribute_delta(feature, attr_id, buffs, hp)
+            } else if is_kind(feature, BuffActKind::AttrByHeatScale) {
+                crate::engine::skill::buff_act::attr_by_heat_scale::attribute_delta(
+                    feature, attr_id, buffs,
+                )
+            } else {
+                0
+            }
         })
         .sum()
 }

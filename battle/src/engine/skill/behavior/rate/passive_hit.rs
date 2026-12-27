@@ -7,7 +7,7 @@ pub(crate) fn emit_passive_hit_attributes(
     passive_skills: &[i32],
     runtime: RateRuntime<'_>,
     determinism: &mut RoundDeterminism,
-    opening_target_buffs: Option<&OpeningTargetBuffs>,
+    hit_scope: PassiveHitScope<'_>,
 ) {
     let RateRuntime {
         effects,
@@ -29,10 +29,13 @@ pub(crate) fn emit_passive_hit_attributes(
                 ModifierOwner {
                     uid: source_uid,
                     skill_id: *passive_skill,
-                    opening_target_buffs: opening_target_buffs.filter(|_| {
-                        managers.entity.passive_source(source_uid, *passive_skill)
-                            == PassiveSourceKind::Psychube
-                    }),
+                    hit_scope: PassiveHitScope {
+                        active_attack_targets: hit_scope.active_attack_targets,
+                        opening_target_buffs: hit_scope.opening_target_buffs.filter(|_| {
+                            managers.entity.passive_source(source_uid, *passive_skill)
+                                == PassiveSourceKind::Psychube
+                        }),
+                    },
                 },
                 active_skill_id,
                 slot,

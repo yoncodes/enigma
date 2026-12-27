@@ -229,3 +229,82 @@ fn halo_children_leave_refresh_marker_ownership_to_their_fanout() {
     assert!(transaction_rule_ops(&managers, &changed[1]).is_empty());
     assert!(transaction_rule_ops(&managers, &changed[2]).is_empty());
 }
+
+#[test]
+fn removing_negative_attr_max_hp_buff_restores_max_without_raising_current_hp() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(9_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let add_origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    let granted = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: add_origin,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 22301643,
+            amount: Some(2),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    for event in granted.events() {
+        for (_, op) in transaction_rule_ops(&managers, &event) {
+            if let RuleOp::Command(BattleCommand::Hp(cmd)) = op {
+                managers.execute_hp(cmd).unwrap();
+            }
+        }
+    }
+    assert_eq!(managers.hp.max(10), 9_000);
+    assert_eq!(managers.hp.current(10), 9_000);
+
+    let removed = managers
+        .execute_buff(BuffCommand::Remove(
+            crate::engine::manager::buff::BuffRemove {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(20003, "Purify1"),
+                },
+                target_uid: 10,
+                selector: crate::engine::manager::buff::BuffRemoveSelector::IdOrType(22301643),
+            },
+        ))
+        .unwrap();
+    let ops = removed
+        .events()
+        .into_iter()
+        .flat_map(|event| transaction_rule_ops(&managers, &event))
+        .collect::<Vec<_>>();
+    assert_eq!(ops.len(), 1);
+    let (_, RuleOp::Command(BattleCommand::Hp(cmd @ HpCommand::RemoveReplacedMax(_)))) = ops[0]
+    else {
+        panic!("expected HpCommand::RemoveReplacedMax, got {:?}", ops[0]);
+    };
+    let hp_changes = managers.execute_hp(cmd).unwrap();
+    let change = hp_changes.max_hp.expect("max_hp change");
+    assert_eq!(change.before_max, 9_000);
+    assert_eq!(change.after_max, 10_000);
+    assert_eq!(change.before_current, 9_000);
+    assert_eq!(change.after_current, 9_000);
+    assert!(change.replaced_removal);
+    assert_eq!(managers.hp.max(10), 10_000);
+    assert_eq!(managers.hp.current(10), 9_000);
+}

@@ -2,7 +2,7 @@ use sonettobuf::BuffActInfo;
 
 use crate::engine::{
     damage::scale_permille,
-    event::{kind::EventKind, payload::BattleEvent},
+    event::payload::BattleEvent,
     manager::{
         BattleManagers,
         buff::{ActiveBuffFeature, BuffActInfoMarkerResult, BuffCommand, BuffSetState},
@@ -31,44 +31,88 @@ pub fn setup_rule_ops(
     feature: &ActiveBuffFeature,
     stage: SetupStage,
 ) -> Option<Vec<RuleOp>> {
-    if stage != SetupStage::EnterBattleStatic
-        || !super::is_kind(feature, super::registry::BuffActKind::HedoneHurtCounter)
-    {
+    if !super::is_kind(feature, super::registry::BuffActKind::HedoneHurtCounter) {
         return Some(Vec::new());
     }
     let act_id = feature.act_id()?;
-    let mut buff = managers
-        .buff
-        .snapshot(feature.owner_uid, feature.buff_uid)?;
-    if buff.act_info.iter().any(|info| info.act_id == Some(act_id)) {
-        return Some(Vec::new());
-    }
-    buff.act_info.push(BuffActInfo {
-        act_id: Some(act_id),
-        param: vec![0],
-        str_param: Some(String::new()),
-    });
     let origin = super::feature_command_origin(feature)?;
-    Some(vec![
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::SetInternalState(
-            BuffSetState {
+    match stage {
+        SetupStage::EnterBattleStatic => {
+            let mut buff = managers
+                .buff
+                .snapshot(feature.owner_uid, feature.buff_uid)?;
+            if buff.act_info.iter().any(|info| info.act_id == Some(act_id)) {
+                return Some(Vec::new());
+            }
+            buff.act_info.push(BuffActInfo {
+                act_id: Some(act_id),
+                param: vec![0],
+                str_param: Some(String::new()),
+            });
+            Some(vec![
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::SetInternalState(
+                    BuffSetState {
+                        origin,
+                        target_uid: feature.owner_uid,
+                        buff_uid: feature.buff_uid,
+                        ex_info: None,
+                        params: None,
+                        act_info: Some(buff.act_info),
+                    },
+                ))),
+                RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
+                    target_uid: feature.owner_uid,
+                    buff_uid: feature.buff_uid,
+                    act_id,
+                    params: vec![0],
+                    str_param: Some(String::new()),
+                    team_type: 0,
+                }),
+            ])
+        }
+        SetupStage::AfterRoundStart => {
+            let [_, _, _, _, retained_rounds] = feature.values.as_slice() else {
+                return Some(Vec::new());
+            };
+            let retained_rounds = usize::try_from(*retained_rounds).ok()?;
+            let visible = managers.buff.act_value(feature.buff_uid, act_id);
+            let settle = HedoneCounterSettle {
                 origin,
-                target_uid: feature.owner_uid,
                 buff_uid: feature.buff_uid,
-                ex_info: None,
-                params: None,
-                act_info: Some(buff.act_info),
-            },
-        ))),
-        RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
-            target_uid: feature.owner_uid,
-            buff_uid: feature.buff_uid,
-            act_id,
-            params: vec![0],
-            str_param: Some(String::new()),
-            team_type: 0,
-        }),
-    ])
+                visible,
+                retained_rounds,
+            };
+            let value = managers.hedone_counter.settled_value(settle).ok()?;
+            Some(vec![
+                RuleOp::Command(BattleCommand::HedoneCounter(HedoneCounterCommand::Settle(
+                    settle,
+                ))),
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::SetInternalState(
+                    BuffSetState {
+                        origin,
+                        target_uid: feature.owner_uid,
+                        buff_uid: feature.buff_uid,
+                        ex_info: None,
+                        params: None,
+                        act_info: Some(vec![BuffActInfo {
+                            act_id: Some(act_id),
+                            param: vec![value],
+                            str_param: Some(String::new()),
+                        }]),
+                    },
+                ))),
+                RuleOp::BuffActInfoMarker(BuffActInfoMarkerResult {
+                    target_uid: feature.owner_uid,
+                    buff_uid: feature.buff_uid,
+                    act_id,
+                    params: vec![value],
+                    str_param: Some(String::new()),
+                    team_type: 0,
+                }),
+            ])
+        }
+        _ => Some(Vec::new()),
+    }
 }
 
 fn rule_ops(
@@ -80,7 +124,7 @@ fn rule_ops(
     if !super::subscriber_is_kind(subscriber, super::registry::BuffActKind::HedoneHurtCounter) {
         return Ok(Vec::new());
     }
-    let [base, scar_buff_id, extra, retained_rounds] = subscriber.args.as_slice() else {
+    let [base, scar_buff_id, extra, _retained_rounds] = subscriber.args.as_slice() else {
         return Ok(Vec::new());
     };
     let visible = managers
@@ -116,46 +160,6 @@ fn rule_ops(
             } else {
                 Ok(Vec::new())
             }
-        }
-        BattleEvent::Kind(EventKind::RoundEndAfterFinalSettlement) => {
-            let settle = HedoneCounterSettle {
-                origin,
-                buff_uid: subscriber.buff_uid,
-                visible,
-                retained_rounds: usize::try_from(*retained_rounds).map_err(|_| {
-                    crate::engine::manager::hedone_counter::HedoneCounterError::InvalidRetainedRounds(
-                        *retained_rounds,
-                    )
-                })?,
-            };
-            let value = managers.hedone_counter.settled_value(settle)?;
-            Ok(vec![
-                RuleOp::Command(BattleCommand::HedoneCounter(HedoneCounterCommand::Settle(
-                    settle,
-                ))),
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::SetInternalState(
-                    BuffSetState {
-                        origin,
-                        target_uid: subscriber.owner_uid,
-                        buff_uid: subscriber.buff_uid,
-                        ex_info: None,
-                        params: None,
-                        act_info: Some(vec![BuffActInfo {
-                            act_id: Some(subscriber.key.definition.opcode),
-                            param: vec![value],
-                            str_param: Some(String::new()),
-                        }]),
-                    },
-                ))),
-                RuleOp::BuffActInfoMarker(crate::engine::manager::buff::BuffActInfoMarkerResult {
-                    target_uid: subscriber.owner_uid,
-                    buff_uid: subscriber.buff_uid,
-                    act_id: subscriber.key.definition.opcode,
-                    params: vec![value],
-                    str_param: Some(String::new()),
-                    team_type: 0,
-                }),
-            ])
         }
         _ => Ok(Vec::new()),
     }

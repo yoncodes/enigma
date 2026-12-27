@@ -24,7 +24,13 @@ pub(super) fn resolve(
             precise.rem_euclid(1000) as i32,
         )
     } else {
-        let converted = ultimate * attribute(AttrId::IncantationSkillUltMightMultiplier) / 1000;
-        (1000 + conduit + incantation + converted, 0)
+        let precise = (1000_i64 + i64::from(conduit) + i64::from(incantation)) * 1000
+            + i64::from(ultimate)
+                * i64::from(attribute(AttrId::IncantationSkillUltMightMultiplier));
+        let precise = precise.clamp(i64::from(i32::MIN) * 1000, i64::from(i32::MAX) * 1000);
+        (
+            precise.div_euclid(1000) as i32,
+            precise.rem_euclid(1000) as i32,
+        )
     }
 }

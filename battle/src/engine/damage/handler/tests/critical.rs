@@ -100,6 +100,90 @@ fn emitter_crit_chance_averages_ally_base_and_buff_rates() {
 }
 
 #[test]
+fn emitter_crit_chance_and_excess_rate_include_ally_equip_attr() {
+    init_config();
+    let mut equip_ally = entity(11, 1, 2, 1000, 100);
+    equip_ally.equip_uid = Some(500);
+    equip_ally.equips = vec![sonettobuf::EquipRecord {
+        equip_uid: Some(500),
+        equip_id: Some(1507),
+        equip_lv: Some(50),
+        refine_lv: Some(1),
+        break_lv: Some(2),
+    }];
+    equip_ally.buffs = vec![BuffInfo {
+        uid: Some(100),
+        buff_id: Some(30042),
+        from_uid: Some(11),
+        ..Default::default()
+    }];
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 1, 1000, 100),
+                equip_ally,
+                entity(12, 1, 3, 1000, 100),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 0, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.attribute.override_ex(
+        10,
+        &HeroExAttribute {
+            cri: Some(1001),
+            ..Default::default()
+        },
+    );
+    managers.attribute.override_ex(
+        11,
+        &HeroExAttribute {
+            cri: Some(1000),
+            ..Default::default()
+        },
+    );
+    managers.attribute.override_ex(
+        12,
+        &HeroExAttribute {
+            cri: Some(1000),
+            ..Default::default()
+        },
+    );
+    managers.attribute.sync_emitter_average(&fight);
+    managers.buff.add(&managers.hp, 10, 10, 31080145, 0);
+
+    // Combined ally CriticalRate sum: (1001 + 75) + (1000 + 140) + 1000 = 3216;
+    // 3216 / 3 = 1072 (separate division would yield 1025 + 46 = 1071).
+    assert_eq!(
+        crit_chance(
+            crate::engine::manager::emitter::UID,
+            -1,
+            &pool,
+            &managers,
+            &[]
+        ),
+        1000
+    );
+    assert_eq!(
+        excess_crit_rate(
+            crate::engine::manager::emitter::UID,
+            -1,
+            &pool,
+            &managers,
+            &[]
+        ),
+        72
+    );
+    assert_eq!(excess_crit_rate(11, -1, &pool, &managers, &[]), 140);
+}
+
+#[test]
 fn excess_crit_conversion_uses_the_same_attack_local_rate_as_the_crit_roll() {
     let fight = Fight {
         attacker: Some(FightTeam {

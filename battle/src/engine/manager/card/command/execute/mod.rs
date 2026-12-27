@@ -56,6 +56,7 @@ pub(in crate::engine::manager::card) fn execute(
         )?,
         CardCommand::InsertSovereign(insert) => sovereign::insert(manager, insert)?,
         CardCommand::AddGenerated(add) => hand::add_generated(manager, add)?,
+        CardCommand::AddSkill3(add) => hand::add_skill3(manager, add)?,
         CardCommand::AddHedone(add) => hand::add_hedone(manager, add)?,
         CardCommand::AddUniversal(add) => hand::add_universal(manager, add)?,
         CardCommand::RemoveByTuning {
@@ -63,6 +64,23 @@ pub(in crate::engine::manager::card) fn execute(
             index,
             team_type,
         } => hand::remove_by_tuning(manager, origin, index, team_type)?,
+        CardCommand::DiscardDeviceCard {
+            origin,
+            index,
+            team_type,
+        } => hand::discard_device_card(manager, origin, index, team_type)?,
+        CardCommand::AddDeviceDiscardCard {
+            origin,
+            card,
+            skill_id,
+            team_type,
+        } => hand::add_device_discard_card(manager, origin, card, skill_id, team_type)?,
+        CardCommand::RemoveUnreadyUltimate {
+            origin,
+            owner_uid,
+            index,
+            team_type,
+        } => hand::remove_unready_ultimate(manager, origin, owner_uid, index, team_type)?,
         CardCommand::RedealKeepRanks { .. } => return Err(CardCommandError::InvalidCommand),
         CardCommand::ApplyRedealKeepRanks(redeal) => {
             draw::apply_redeal_keep_ranks(manager, redeal)?
@@ -76,6 +94,9 @@ pub(in crate::engine::manager::card) fn execute(
             team_type,
         } => temporary::add_tuning_precast(manager, origin, card, team_type)?,
         CardCommand::AddSelectedPrecast(add) => temporary::add_selected_precast(manager, add)?,
+        CardCommand::AddBattleSelectionCard(add) => {
+            temporary::add_battle_selection_card(manager, add)?
+        }
         CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,
         CardCommand::EnchantHand(change) => hand::enchant_hand(manager, change)?,
@@ -91,9 +112,15 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::RefillOne(refill) => draw::refill_one(manager, refill)?,
         CardCommand::ConvertRefilled(convert) => draw::convert_refilled(manager, convert)?,
         CardCommand::SetUltimateAvailability(set) => hand::set_ultimate_availability(manager, set)?,
+        CardCommand::DealAiHand(deal) => ai::deal_ai_hand(manager, deal),
+        CardCommand::ComposeAiHand { origin } => ai::compose_ai_hand(manager, origin),
+        CardCommand::CommitAiQueueSlots(commit) => ai::commit_ai_queue_slots(manager, commit),
+        CardCommand::SettleAiPlayedCards(settle) => ai::settle_ai_played_cards(manager, settle),
+        CardCommand::RefillAiHandOne(refill) => ai::refill_ai_hand_one(manager, refill),
         CardCommand::PrepareAiSkill(prepare) => ai::prepare_ai_skill(manager, prepare)?,
         CardCommand::RefreshAiQueue(refresh) => ai::refresh_ai_queue(manager, refresh),
         CardCommand::SetAiQueue(set) => ai::set_ai_queue(manager, set),
+        CardCommand::ConsumeAiQueueHead(consume) => ai::consume_ai_queue_head(manager, consume),
         CardCommand::RecordAiCast(record) => ai::record_ai_cast(manager, record),
         CardCommand::SetTeamCards(set) => ai::set_team_cards(manager, set),
         CardCommand::RemoveOwner(remove) => hand::remove_owner(manager, remove, &[])?,
@@ -154,6 +181,13 @@ pub(in crate::engine::manager::card) fn execute(
             CardChanges {
                 assist_action,
                 ..CardChanges::new(Some(origin), CardChangeKind::AssistActionQueued)
+            }
+        }
+        CardCommand::AppendHeroCard { origin, card } => {
+            manager.deck.push_hand(card.clone());
+            CardChanges {
+                added: Some(card),
+                ..CardChanges::new(Some(origin), CardChangeKind::HeroCardAppended)
             }
         }
     };

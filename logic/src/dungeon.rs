@@ -265,8 +265,13 @@ impl DungeonManager {
                 &mut trail_material_changes,
             )
             .await?;
-            let completion =
-                complete_episode_in_transaction(&mut tx, self.player_id, episode_id).await?;
+            let completion = complete_episode_in_transaction(
+                &mut tx,
+                self.player_id,
+                episode_id,
+                &mut reward_points,
+            )
+            .await?;
             if completion.changed {
                 completed.push(completion);
             }
@@ -434,7 +439,9 @@ pub(crate) async fn complete_episode(
     episode_id: i32,
 ) -> Result<EpisodeCompletion, AppError> {
     let mut tx = db.begin().await?;
-    let completion = complete_episode_in_transaction(&mut tx, player_id, episode_id).await?;
+    let mut reward_points = BTreeMap::new();
+    let completion =
+        complete_episode_in_transaction(&mut tx, player_id, episode_id, &mut reward_points).await?;
     tx.commit().await?;
     Ok(completion)
 }
@@ -443,6 +450,7 @@ async fn complete_episode_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     player_id: i64,
     episode_id: i32,
+    reward_points: &mut BTreeMap<i32, i32>,
 ) -> Result<EpisodeCompletion, AppError> {
     let episode = config::configs::get()
         .episode
@@ -458,8 +466,10 @@ async fn complete_episode_in_transaction(
     let mut finished_story_ids = Vec::new();
     let mut changed_open_infos = Vec::new();
     let mut changed = repair_star.is_some() || previous_star < star;
+    let mut target_star = previous_star;
     if let Some(repair_star) = repair_star {
         let repaired_star = repair_star.max(star);
+        target_star = repaired_star.max(previous_star);
         if previous_star < repaired_star {
             dungeon = Some(
                 dungeons::update_dungeon_progress_in_transaction(
@@ -480,6 +490,7 @@ async fn complete_episode_in_transaction(
             .apply_dungeon_in_transaction(tx, completion.rewards)
             .await?;
     } else if previous_star < star {
+        target_star = star;
         dungeon = Some(
             dungeons::update_dungeon_progress_in_transaction(
                 tx,
@@ -504,6 +515,18 @@ async fn complete_episode_in_transaction(
         rewards = RewardManager::new(player_id)
             .apply_dungeon_in_transaction(tx, completion.rewards)
             .await?;
+    }
+    let star_reward_points =
+        dungeons::episode_star_reward_point_delta(episode.chapter_id, previous_star, target_star);
+    if star_reward_points > 0 {
+        let total = dungeons::add_reward_points_in_transaction(
+            tx,
+            player_id,
+            SHARED_REWARD_POINT_CHAPTER_ID,
+            star_reward_points,
+        )
+        .await?;
+        reward_points.insert(SHARED_REWARD_POINT_CHAPTER_ID, total);
     }
     if dungeon.is_some() || rewards.player_info_changed {
         changed_open_infos =
@@ -530,17 +553,20 @@ async fn complete_episode_in_transaction(
 }
 
 fn configured_clear_star(episode: &config::episode::Episode) -> i32 {
-    let advanced = config::configs::get()
-        .battle
-        .get(episode.battle_id)
-        .map(|battle| {
-            battle
-                .advanced_condition
-                .split('|')
-                .filter(|condition| !condition.is_empty())
-                .count() as i32
-        })
-        .unwrap_or_default();
+    if episode.battle_id == 0 {
+        return 1;
+    }
+    let Some(battle) = config::configs::get().battle.get(episode.battle_id) else {
+        return 1;
+    };
+    if battle.advanced_condition.is_empty() {
+        return 2;
+    }
+    let advanced = battle
+        .advanced_condition
+        .split('|')
+        .filter(|condition| !condition.is_empty())
+        .count() as i32;
     1 + advanced
 }
 
@@ -552,6 +578,36 @@ pub struct CompletionRewards {
     pub advanced_bonus: Vec<(u32, u32, i32)>,
 }
 
+pub fn double_drop_rewards(
+    episode: &config::episode::Episode,
+    runs: i32,
+    extra_bonus: &str,
+) -> (RewardSet, Vec<(u32, u32, i32)>) {
+    let tables = config::configs::get();
+    let cost = episode_cost_value(episode);
+    let sources = tables.episode_rewards(episode);
+    let mut rewards = RewardSet::default();
+    let mut rng = rand::rng();
+
+    for _ in 0..runs.max(0) {
+        roll_normal_run(
+            &mut rewards,
+            tables,
+            episode,
+            sources.bonus,
+            sources.reward,
+            cost,
+            &mut rng,
+        );
+        if !extra_bonus.is_empty() {
+            rewards.extend(reward::parse(extra_bonus));
+        }
+    }
+
+    let changes = rewards.material_changes();
+    (rewards, changes)
+}
+
 pub fn completion_rewards(
     episode: &config::episode::Episode,
     first_pass: bool,
@@ -559,22 +615,65 @@ pub fn completion_rewards(
     star: i32,
     multiplier: i32,
 ) -> CompletionRewards {
+    completion_rewards_with_free_runs(episode, first_pass, previous_star, star, 0, multiplier)
+}
+
+pub fn completion_rewards_with_free_runs(
+    episode: &config::episode::Episode,
+    first_pass: bool,
+    previous_star: i32,
+    star: i32,
+    free_runs: i32,
+    paid_runs: i32,
+) -> CompletionRewards {
+    let mut rng = rand::rng();
+    completion_rewards_with_rng(
+        episode,
+        first_pass,
+        previous_star,
+        star,
+        free_runs,
+        paid_runs,
+        &mut rng,
+    )
+}
+
+pub fn completion_rewards_with_rng(
+    episode: &config::episode::Episode,
+    first_pass: bool,
+    previous_star: i32,
+    star: i32,
+    free_runs: i32,
+    paid_runs: i32,
+    rng: &mut impl rand::Rng,
+) -> CompletionRewards {
     let tables = config::configs::get();
     let cost = episode_cost_value(episode);
     let sources = tables.episode_rewards(episode);
-    let mut normal_rewards = reward::parse_bonus_with_cost(sources.bonus, cost);
-    normal_rewards.extend(reward::parse_fixed_reward(sources.reward, cost));
-    if tables.is_breakthrough_episode(episode) {
-        normal_rewards.extend(reward::parse(&episode.reward_list));
+    let mut normal_rewards = RewardSet::default();
+
+    for _ in 0..free_runs.max(0) {
+        roll_analysis_free_run(&mut normal_rewards, episode, rng);
     }
-    normal_rewards.scale(multiplier);
+    for _ in 0..paid_runs.max(0) {
+        roll_normal_run(
+            &mut normal_rewards,
+            tables,
+            episode,
+            sources.bonus,
+            sources.reward,
+            cost,
+            rng,
+        );
+    }
+
     let first_rewards = if first_pass {
-        reward::parse_bonus_with_cost(sources.first_bonus, cost)
+        reward::roll_bonus_with_cost_with_rng(sources.first_bonus, cost, rng)
     } else {
         Default::default()
     };
     let advanced_rewards = if previous_star < 2 && star >= 2 {
-        reward::parse_bonus_with_cost(sources.advanced_bonus, cost)
+        reward::roll_bonus_with_cost_with_rng(sources.advanced_bonus, cost, rng)
     } else {
         Default::default()
     };
@@ -599,6 +698,197 @@ pub fn completion_rewards(
         first_bonus,
         normal_bonus,
         advanced_bonus,
+    }
+}
+
+const ANALYSIS_FOUR_STAR_EQUIPS: [i32; 6] = [1201, 1202, 1203, 1204, 1205, 1206];
+const ANALYSIS_FIVE_STAR_EQUIPS: [i32; 5] = [1306, 1307, 1308, 1309, 1310];
+const ANALYSIS_THOUGHT_CURRENCY_ID: i32 = 20;
+
+fn analysis_stage_index(episode_id: i32) -> i32 {
+    (episode_id % 100).clamp(1, 7)
+}
+
+fn roll_analysis_free_run(
+    rewards: &mut RewardSet,
+    episode: &config::episode::Episode,
+    rng: &mut impl rand::Rng,
+) {
+    let bonus_id = if episode.free_bonus != 0 {
+        episode.free_bonus
+    } else {
+        episode.bonus
+    };
+    rewards.extend(reward::roll_bonus_with_cost_with_rng(bonus_id, 0, rng));
+
+    let stage = analysis_stage_index(episode.id);
+    let thoughts = match stage {
+        1 => 4,
+        2 => 5,
+        3 => 6,
+        4 => 7,
+        5 | 6 => 8,
+        _ => 9,
+    };
+    rewards
+        .currencies
+        .push((ANALYSIS_THOUGHT_CURRENCY_ID, thoughts));
+
+    if stage >= 4 {
+        let equip_id =
+            ANALYSIS_FIVE_STAR_EQUIPS[rng.random_range(0..ANALYSIS_FIVE_STAR_EQUIPS.len())];
+        rewards.equips.push((equip_id, 1));
+    }
+    let four_star_id =
+        ANALYSIS_FOUR_STAR_EQUIPS[rng.random_range(0..ANALYSIS_FOUR_STAR_EQUIPS.len())];
+    rewards.equips.push((four_star_id, 1));
+}
+
+fn roll_normal_run(
+    rewards: &mut RewardSet,
+    tables: &config::GameDB,
+    episode: &config::episode::Episode,
+    bonus_id: i32,
+    reward_id: i32,
+    cost: i32,
+    rng: &mut impl rand::Rng,
+) {
+    rewards.extend(reward::roll_bonus_with_cost_with_rng(bonus_id, cost, rng));
+    rewards.extend(reward::roll_reward_id_with_rng(reward_id, cost, rng));
+
+    if tables.is_analysis_episode(episode) {
+        let stage = analysis_stage_index(episode.id);
+        let four_star_drops = match stage {
+            1..=2 => 1,
+            3..=5 => 2,
+            _ => 3,
+        };
+        for _ in 0..four_star_drops {
+            let equip_id =
+                ANALYSIS_FOUR_STAR_EQUIPS[rng.random_range(0..ANALYSIS_FOUR_STAR_EQUIPS.len())];
+            rewards.equips.push((equip_id, 1));
+        }
+        return;
+    }
+
+    if tables.is_breakthrough_episode(episode) {
+        roll_breakthrough_reward_list(rewards, episode, rng);
+        return;
+    }
+
+    let empty_bonus_fix = tables
+        .bonus
+        .get(bonus_id)
+        .is_some_and(|bonus| bonus.fix_bonus.is_empty());
+    if !empty_bonus_fix || reward_id != 0 || episode.reward_list.is_empty() {
+        return;
+    }
+
+    if tables.is_buildings_episode(episode) {
+        roll_buildings_reward_list(rewards, &episode.reward_list, rng);
+    } else if tables.is_story_or_hard_episode(episode) {
+        roll_legacy_story_reward_list(rewards, &episode.reward_list, rng);
+    }
+}
+
+fn push_material(rewards: &mut RewardSet, mat_type: i32, mat_id: i32, quantity: i32) {
+    if quantity <= 0 {
+        return;
+    }
+    match reward::RewardMaterialType::from_i32(mat_type) {
+        Some(reward::RewardMaterialType::Exp) => {
+            rewards.player_exp = rewards.player_exp.saturating_add(quantity);
+        }
+        Some(reward::RewardMaterialType::Item) => rewards.items.push((mat_id as u32, quantity)),
+        Some(reward::RewardMaterialType::Currency) => rewards.currencies.push((mat_id, quantity)),
+        Some(reward::RewardMaterialType::Equip) => rewards.equips.push((mat_id, quantity)),
+        _ => {}
+    }
+}
+
+fn parse_reward_list_entries(raw: &str) -> Vec<(i32, i32, i32, Option<i32>)> {
+    raw.split('|')
+        .filter(|part| !part.is_empty())
+        .filter_map(|part| {
+            let fields = part
+                .split('#')
+                .map(str::parse::<i32>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            match fields.as_slice() {
+                [mat_type, mat_id, tag] => Some((*mat_type, *mat_id, *tag, None)),
+                [mat_type, mat_id, tag, qty] => Some((*mat_type, *mat_id, *tag, Some(*qty))),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+fn roll_breakthrough_reward_list(
+    rewards: &mut RewardSet,
+    episode: &config::episode::Episode,
+    rng: &mut impl rand::Rng,
+) {
+    let entries = parse_reward_list_entries(&episode.reward_list);
+    let is_even_stage = episode.id % 2 == 0;
+    for (mat_type, mat_id, _tag, explicit_qty) in entries {
+        let qty = explicit_qty.unwrap_or_else(|| {
+            if is_even_stage || rng.random_range(0..100) < 50 {
+                2
+            } else {
+                1
+            }
+        });
+        push_material(rewards, mat_type, mat_id, qty);
+    }
+}
+
+fn roll_buildings_reward_list(
+    rewards: &mut RewardSet,
+    reward_list: &str,
+    rng: &mut impl rand::Rng,
+) {
+    for (mat_type, mat_id, tag, explicit_qty) in parse_reward_list_entries(reward_list) {
+        match tag {
+            1 => push_material(rewards, mat_type, mat_id, explicit_qty.unwrap_or(12)),
+            2 if rng.random_range(0..100) < 60 => {
+                push_material(rewards, mat_type, mat_id, explicit_qty.unwrap_or(1));
+            }
+            3 if rng.random_range(0..100) < 35 => {
+                push_material(rewards, mat_type, mat_id, explicit_qty.unwrap_or(1));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn roll_legacy_story_reward_list(
+    rewards: &mut RewardSet,
+    reward_list: &str,
+    rng: &mut impl rand::Rng,
+) {
+    let mut secondary = Vec::new();
+    for (mat_type, mat_id, tag, explicit_qty) in parse_reward_list_entries(reward_list) {
+        let qty = explicit_qty.unwrap_or(1);
+        match tag {
+            1 => push_material(rewards, mat_type, mat_id, qty),
+            2 => {
+                if rng.random_range(0..100) < 55 {
+                    push_material(rewards, mat_type, mat_id, qty);
+                }
+            }
+            _ => secondary.push((mat_type, mat_id, qty)),
+        }
+    }
+    if !secondary.is_empty() && rng.random_range(0..100) < 40 {
+        let (mat_type, mat_id, qty) = secondary[rng.random_range(0..secondary.len())];
+        push_material(rewards, mat_type, mat_id, qty);
+    }
+    match rng.random_range(0..100) {
+        0..10 => rewards.currencies.push((5, 1000)),
+        10..18 => rewards.currencies.push((3, 500)),
+        18..25 => rewards.equips.push((1002, 1)),
+        _ => {}
     }
 }
 

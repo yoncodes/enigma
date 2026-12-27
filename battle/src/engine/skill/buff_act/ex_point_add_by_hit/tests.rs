@@ -163,6 +163,7 @@ fn hit_event_emits_manager_commands_with_exact_origin() {
         amount: 50,
         resolved_damage: 50,
         shield_absorbed: 0,
+        is_crit: false,
         career_restraint: false,
         damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
         typed_attack: None,

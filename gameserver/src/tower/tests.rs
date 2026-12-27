@@ -160,3 +160,142 @@ async fn abort_finish_reports_the_saved_layer_and_battle_levels() {
     assert_eq!(push.team_level, Some(180));
     assert_eq!(push.layer.unwrap().layer_id, Some(25));
 }
+
+#[tokio::test]
+async fn settle_victory_persists_first_layer_and_builds_finish_push() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (19, 'tower-win', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    database::db::starter_data::load_all_starter_data(&pool, 19)
+        .await
+        .unwrap();
+
+    let battle = ActiveBattle {
+        episode_id: 90000101,
+        tower_type: Some(1),
+        tower_id: Some(0),
+        layer_id: Some(1),
+        difficulty: Some(0),
+        team_level: Some(165),
+        assist_boss_level: Some(10),
+        ..Default::default()
+    };
+    let victory = settle_victory(&pool, 19, &battle).await.unwrap().unwrap();
+    let push = victory.push;
+
+    assert_eq!(push.r#type, Some(1));
+    assert_eq!(push.tower_id, Some(0));
+    assert_eq!(push.layer_id, Some(1));
+    let layer = push.layer.expect("cleared layer must be returned");
+    assert_eq!(layer.layer_id, Some(1));
+    assert_eq!(layer.episode_n_os.len(), 1);
+    assert_eq!(layer.episode_n_os[0].episode_id, Some(90000101));
+    assert_eq!(layer.episode_n_os[0].status, Some(1));
+    assert_eq!(
+        tower_db::tower_pass_layer(&pool, 19, 1, 0).await.unwrap(),
+        Some(1)
+    );
+    assert_eq!(victory.first_bonus.len(), 3);
+    assert_eq!(
+        victory
+            .first_bonus
+            .iter()
+            .map(|item| (item.materil_type, item.materil_id, item.quantity))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(1), Some(620102), Some(15)),
+            (Some(1), Some(620101), Some(200)),
+            (Some(1), Some(110103), Some(2)),
+        ]
+    );
+    let granted_620102: i32 =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = 19 AND item_id = 620102")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(granted_620102 >= 15);
+
+    let replay = settle_victory(&pool, 19, &battle).await.unwrap().unwrap();
+    assert!(replay.first_bonus.is_empty());
+    let after_replay_620102: i32 =
+        sqlx::query_scalar("SELECT quantity FROM items WHERE user_id = 19 AND item_id = 620102")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(after_replay_620102, granted_620102);
+
+    let layer5 = settle_victory(
+        &pool,
+        19,
+        &ActiveBattle {
+            episode_id: 90000501,
+            tower_type: Some(1),
+            tower_id: Some(0),
+            layer_id: Some(5),
+            difficulty: Some(0),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let clear_drop_entries: Vec<i32> = layer5
+        .first_bonus
+        .iter()
+        .filter(|item| item.materil_type == Some(2) && item.materil_id == Some(2))
+        .filter_map(|item| item.quantity)
+        .collect();
+    assert_eq!(clear_drop_entries, vec![120]);
+}
+
+#[tokio::test]
+async fn tower_info_backfills_missing_permanent_tower_for_existing_accounts() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (18, 'legacy', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = info(&pool, 18).await.unwrap();
+    let permanent = first
+        .towers
+        .iter()
+        .find(|tower| tower.r#type == Some(1) && tower.tower_id == Some(0))
+        .expect("permanent tower must be backfilled");
+    assert_eq!(permanent.pass_layer_id, Some(0));
+    assert!(!first.assist_bosses.is_empty());
+
+    sqlx::query(
+        "UPDATE user_towers SET pass_layer_id = 12 WHERE user_id = 18 AND tower_type = 1 AND tower_id = 0",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second = info(&pool, 18).await.unwrap();
+    let permanent_after = second
+        .towers
+        .iter()
+        .find(|tower| tower.r#type == Some(1) && tower.tower_id == Some(0))
+        .unwrap();
+    assert_eq!(permanent_after.pass_layer_id, Some(12));
+}

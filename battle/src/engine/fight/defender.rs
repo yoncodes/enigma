@@ -38,6 +38,7 @@ impl Defender {
             .ok_or_else(|| anyhow::anyhow!("Battle {} not found", battle_id))?;
 
         let monster_max = battle.monster_max as usize;
+        let player_max = battle.player_max as usize;
         let group_id = battle
             .monster_group_ids
             .split('#')
@@ -51,27 +52,28 @@ impl Defender {
         let (entitys, sub_entitys) =
             Self::build_wave(catalog, group_id, monster_max, 2, uid_offset)?;
         let mut next_uid_index = uid_offset + monster_max;
-        let mut build_specials = |raw: &str, team_type: i32| -> Result<Vec<FightEntityInfo>> {
-            monster_ids(raw)
-                .into_iter()
-                .enumerate()
-                .map(|(index, monster_id)| {
-                    let entity = Self::build_enemy(
-                        catalog,
-                        monster_id,
-                        next_uid_index,
-                        (monster_max + index + 1) as i32,
-                        team_type,
-                    )?;
-                    next_uid_index += 1;
-                    Ok(entity)
-                })
-                .collect()
-        };
-        let defender_sp_entitys = build_specials(&group.sp_monster, 2)?;
-        let attacker_sp_entitys = build_specials(&group.sp_supporter, 1)?;
-        let defender_sp_fight_entities = build_specials(&group.sp2_monster, 2)?;
-        let attacker_sp_fight_entities = build_specials(&group.sp2_supporter, 1)?;
+        let mut build_specials =
+            |raw: &str, team_type: i32, position_offset: usize| -> Result<Vec<FightEntityInfo>> {
+                monster_ids(raw)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, monster_id)| {
+                        let entity = Self::build_enemy(
+                            catalog,
+                            monster_id,
+                            next_uid_index,
+                            (position_offset + index + 1) as i32,
+                            team_type,
+                        )?;
+                        next_uid_index += 1;
+                        Ok(entity)
+                    })
+                    .collect()
+            };
+        let defender_sp_entitys = build_specials(&group.sp_monster, 2, monster_max)?;
+        let attacker_sp_entitys = build_specials(&group.sp_supporter, 1, player_max)?;
+        let defender_sp_fight_entities = build_specials(&group.sp2_monster, 2, monster_max)?;
+        let attacker_sp_fight_entities = build_specials(&group.sp2_supporter, 1, player_max)?;
         let mut team = Team::build(
             entitys,
             sub_entitys,
@@ -213,6 +215,10 @@ impl Defender {
         } else {
             monster.career
         };
+        let weak_careers = match monster_ids(&monster.career_weak) {
+            ids if !ids.is_empty() => ids,
+            _ => monster_ids(&skill_template.career_weak),
+        };
         let (toughness_value, toughness_point) = catalog
             .monster_toughness(monster_id, attr.hp.unwrap_or_default())
             .map(|(value, point)| (Some(value), Some(point)))
@@ -270,7 +276,7 @@ impl Defender {
             destiny_stone: Some(0),
             destiny_rank: Some(0),
             custom_unit_id: Some(0),
-            weak_careers: monster_ids(&monster.career_weak),
+            weak_careers,
             toughness_value,
             toughness_point,
             is_broken: toughness_value.map(|_| false),

@@ -47,10 +47,15 @@ impl LinkedDamagePlan {
                         source_uid,
                         source_uid,
                     )
-                    .map(|(feature, spec)| Self {
-                        feature,
-                        spec,
-                        uses_extra_lane: spec.uses_extra_lane(managers, extra_action),
+                    .map(|(feature, mut spec)| {
+                        if !modifier.bound_buff {
+                            spec.remove_buff_id = 0;
+                        }
+                        Self {
+                            feature,
+                            spec,
+                            uses_extra_lane: spec.uses_extra_lane(managers, extra_action),
+                        }
                     })
                 }),
         );

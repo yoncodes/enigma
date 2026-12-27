@@ -100,6 +100,19 @@ pub(in super::super) fn damage_ops(
         .map(|entity| entity.passive_skills.as_slice())
         .unwrap_or_default();
     let main_target = targets.first().copied();
+    let active_skill_primary_target =
+        if rend.is_some() || !execution.modifiers.redirected_damage_targets.is_empty() {
+            main_target
+        } else {
+            execution
+                .primary_target_uid
+                .or(execution.context.active_skill_primary_target)
+                .or_else(|| {
+                    (execution.context.runtime_target_uid != 0)
+                        .then_some(execution.context.runtime_target_uid)
+                })
+                .or(main_target)
+        };
     let extra_action = performs_extra_action(invocation, execution);
     let additional = LinkedDamagePlan::for_execution(source_uid, managers, execution, extra_action)
         .into_iter()
@@ -134,20 +147,26 @@ pub(in super::super) fn damage_ops(
         source_uid, pool, managers,
     );
     let is_big_skill = catalog.is_big_skill(skill_id);
+    let is_ultimate = is_big_skill || pool.skill_slot(managers, source_uid, skill_id) == 3;
     let mut damage_commands = Vec::new();
-    let mut additional_damage_commands = Vec::new();
+    let mut forced_critical_markers = Vec::new();
+    let mut extra_forced_crits = 0_i32;
+    let mut riposte_additional_damage = Vec::new();
+    let mut additional_damage_by_producer: Vec<Vec<PendingAdditionalHit>> =
+        (0..additional.len()).map(|_| Vec::new()).collect();
     let mut avoided = Vec::new();
     let mut crit_count = 0;
     let mut shell_attributes = crate::engine::skill::buff_act::shell::ExtraActionAttributes::new(
         execution.context.extra_skill_kind,
     );
+    let mut incoming_attacker_attributes = Vec::new();
     let inherent_assassinate = execution.context.active_skill_assassinate;
-    for (index, target_uid) in targets.into_iter().enumerate() {
+    for (index, &target_uid) in targets.iter().enumerate() {
         if !crate::engine::skill::buff_act::dodge_spec_skill::ignored(managers, source_uid)
             && let Some(feature) = crate::engine::skill::buff_act::dodge_spec_skill::avoidance(
                 managers,
                 target_uid,
-                pool.skill_slot(managers, source_uid, skill_id),
+                is_ultimate,
                 source_damage_type,
             )
         {
@@ -158,16 +177,14 @@ pub(in super::super) fn damage_ops(
                         type_name: feature.act_type.clone(),
                     })?;
             avoided.push((feature, markers));
-            if main_target == Some(target_uid) {
-                damage_commands.push(damage::resolve_avoided_attack_command(
-                    source_uid,
-                    target_uid,
-                    CommandOrigin {
-                        domain: RuleDomain::Skill,
-                        key: DefinitionKey::new(skill_id, "SkillDamage"),
-                    },
-                ));
-            }
+            damage_commands.push(damage::resolve_avoided_attack_command(
+                source_uid,
+                target_uid,
+                CommandOrigin {
+                    domain: RuleDomain::Skill,
+                    key: DefinitionKey::new(skill_id, "SkillDamage"),
+                },
+            ));
             continue;
         }
         let mut target_modifiers = execution.modifiers.clone();
@@ -175,6 +192,7 @@ pub(in super::super) fn damage_ops(
         target_context.hit_source_uid = source_uid;
         target_context.hit_skill_is_attack = Some(catalog.is_attack(effect_skill_id));
         target_context.hit_target_uid = target_uid;
+        target_context.active_skill_primary_target = active_skill_primary_target;
         target_context.runtime_target_uid = target_uid;
         rate::emit_active_target_attack_attributes(
             &mut target_modifiers,
@@ -201,28 +219,40 @@ pub(in super::super) fn damage_ops(
                 context: target_context,
             },
             determinism,
-            execution.opening_target_buffs.as_ref(),
+            rate::PassiveHitScope {
+                active_attack_targets: &targets,
+                opening_target_buffs: execution.opening_target_buffs.as_ref(),
+            },
         );
         // Linked hits are owned by their credited source. Keep the triggering action's shared
         // source lane, but do not leak modifiers that the target applies to that action's actor.
         let linked_modifiers = target_modifiers.clone();
         let mut linked_attack_attributes = linked_modifiers.attack_attributes.clone();
-        let incoming_modifiers = rate::incoming_target_attack_modifiers(
-            source_uid,
-            target_uid,
-            skill_id,
-            rate::RateRuntime {
-                effects: catalog,
-                managers,
-                pool,
-                context: execution.context,
-            },
-            determinism,
-        );
+        let incoming = if index < base_count || index >= base_count + behavior_extra_count {
+            rate::collect_incoming_target_attack_modifiers(
+                source_uid,
+                target_uid,
+                skill_id,
+                rate::RateRuntime {
+                    effects: catalog,
+                    managers,
+                    pool,
+                    context: execution.context,
+                },
+                determinism,
+            )
+        } else {
+            Default::default()
+        };
         // Target-owned incoming attributes describe the triggering attack. They constrain every
         // hit in that attack, including damage credited to a linked producer.
-        let shared_linked_attack_attributes = incoming_modifiers.attack_attributes.clone();
-        target_modifiers.merge(incoming_modifiers);
+        let mut shared_linked_attack_attributes = incoming_attacker_attributes.clone();
+        shared_linked_attack_attributes.extend_from_slice(&incoming.modifiers.attack_attributes);
+        target_modifiers
+            .attack_attributes
+            .extend_from_slice(&incoming_attacker_attributes);
+        target_modifiers.merge(incoming.modifiers);
+        incoming_attacker_attributes.extend(incoming.attacker_attributes);
         execution.team_injury_count_consumed = execution
             .team_injury_count_consumed
             .or(target_modifiers.consume_team_injury_count_round);
@@ -237,7 +267,11 @@ pub(in super::super) fn damage_ops(
                 &managers.buff,
                 &managers.hp,
             );
+        let base_attack_attr_len = execution.modifiers.attack_attributes.len();
         let mut attack_attributes = target_modifiers.primary_attack_attributes();
+        if let Some(target_attrs) = target_modifiers.target_attack_attributes.get(&target_uid) {
+            attack_attributes.extend_from_slice(target_attrs);
+        }
         if execution.payment_critical_damage != 0 {
             attack_attributes.push((
                 crate::engine::entity::attr::AttrId::CriticalDmg,
@@ -336,44 +370,37 @@ pub(in super::super) fn damage_ops(
         if converted != 0 {
             attack_attributes.push((crate::engine::entity::attr::AttrId::CriticalDmg, converted));
         }
+        if attack_attributes.len() > base_attack_attr_len {
+            execution.modifiers.target_attack_attributes.insert(
+                target_uid,
+                attack_attributes[base_attack_attr_len..].to_vec(),
+            );
+        }
         let rate_terms = target_modifiers
             .rates
             .iter()
             .filter(|modifier| modifier.target_uid == 0 || modifier.target_uid == target_uid)
             .map(|modifier| DamageRateTerm {
                 opcode: modifier.opcode,
-                rate: modifier.amount.resolve(&managers.gauge),
+                rate: modifier.amount.resolve_for_damage(managers),
                 career_scaled: modifier.career_scaled,
                 composition: modifier.composition,
             })
             .chain(active_rate_terms.iter().copied())
             .chain(rend.as_ref().and_then(|rend| rend.rate_term(target_uid)))
             .collect::<Vec<_>>();
-        let linked_rate_terms = linked_modifiers
-            .rates
-            .iter()
-            .filter(|modifier| modifier.target_uid == 0 || modifier.target_uid == target_uid)
-            .map(|modifier| DamageRateTerm {
-                opcode: modifier.opcode,
-                rate: modifier.amount.resolve(&managers.gauge),
-                career_scaled: modifier.career_scaled,
-                composition: modifier.composition,
-            })
-            .chain(active_rate_terms.iter().copied())
-            .chain(rend.as_ref().and_then(|rend| rend.rate_term(target_uid)))
-            .filter(|term| {
-                term.composition == crate::engine::damage::DamageRateComposition::ProducerMultiplier
-            })
-            .collect::<Vec<_>>();
-        let is_crit = execution
-            .planned_crits
-            .as_ref()
-            .and_then(|planned| {
-                planned
-                    .iter()
-                    .find_map(|(uid, crit)| (*uid == target_uid).then_some(*crit))
-            })
-            .unwrap_or_else(|| {
+        let planned_crit = execution.planned_crits.as_ref().and_then(|planned| {
+            planned
+                .iter()
+                .find_map(|(uid, crit)| (*uid == target_uid).then_some(*crit))
+        });
+        let is_crit = if target_modifiers.force_critical {
+            if planned_crit == Some(false) {
+                extra_forced_crits += 1;
+            }
+            true
+        } else {
+            planned_crit.unwrap_or_else(|| {
                 determinism.roll_hidden_crit(
                     skill_id,
                     source_uid,
@@ -388,7 +415,8 @@ pub(in super::super) fn damage_ops(
                         &attack_attributes,
                     ),
                 )
-            });
+            })
+        };
         let main_target = main_target == Some(target_uid);
         let attack_plan = AttackPlan {
             source_uid,
@@ -449,10 +477,10 @@ pub(in super::super) fn damage_ops(
                         determinism,
                     )
                 }) {
-                    additional_damage_commands.push(LinkedHit {
+                    riposte_additional_damage.push(PendingAdditionalHit::Resolved(LinkedHit {
                         target_uid,
                         commands: vec![command],
-                    });
+                    }));
                 }
             }
             crit_count += i32::from(is_crit);
@@ -470,15 +498,31 @@ pub(in super::super) fn damage_ops(
                 ))
                 .filter(|leech| leech.rate > 0 && leech.efficacy > 0);
             }
+            if target_modifiers.force_critical
+                && let HpCommand::Damage(hit) = &resolved.command
+                && hit.effect_kind == crate::engine::manager::hp::DamageEffectKind::Critical
+            {
+                forced_critical_markers.push(RuleOp::EffectMarker(
+                    crate::engine::skill::rule::output::EffectMarker::new(
+                        hit.source_uid,
+                        sonettobuf::effect_type_enum::EffectType::Mustcrit as i32,
+                        0,
+                        0,
+                    )
+                    .with_reserve_id(hit.target_uid),
+                ));
+            }
             damage_commands.push(resolved.command);
         }
-        for (_, additional, uses_extra_lane, origin) in &additional {
+        for (producer_index, (_, additional, uses_extra_lane, origin)) in
+            additional.iter().enumerate()
+        {
             if additional.requires_assassination && !assassination.assassinate {
                 continue;
             }
             let rate =
                 additional.rate(additional_main_target == Some(target_uid), *uses_extra_lane);
-            let command = if additional.formula
+            if additional.formula
                 == crate::engine::damage::DamageFormula::ResolvedHitProportionalAdditional
             {
                 let additional_is_crit = determinism.roll_additional_crit(
@@ -512,21 +556,33 @@ pub(in super::super) fn damage_ops(
                         _ => None,
                     })
                 };
-                proportional_main.and_then(|(main, main_fraction, main_rate)| {
-                    damage::resolve_proportional_additional_damage_command(
-                        damage::ProportionalAdditionalDamageRequest {
-                            main,
-                            main_fraction: Some(main_fraction),
-                            rate,
-                            main_rate,
-                            credited_source_uid: additional.credited_source_uid,
-                            force_career_restraint: target_modifiers.force_career_restraint,
-                            assassinate: assassination.assassinate,
-                            origin: *origin,
-                        },
-                        damage_runtime,
-                    )
-                })
+                if let Some(mut command) =
+                    proportional_main.and_then(|(main, main_fraction, main_rate)| {
+                        damage::resolve_proportional_additional_damage_command(
+                            damage::ProportionalAdditionalDamageRequest {
+                                main,
+                                main_fraction: Some(main_fraction),
+                                rate,
+                                main_rate,
+                                credited_source_uid: additional.credited_source_uid,
+                                force_career_restraint: target_modifiers.force_career_restraint,
+                                assassinate: assassination.assassinate,
+                                origin: *origin,
+                            },
+                            damage_runtime,
+                        )
+                    })
+                {
+                    if let HpCommand::Damage(damage) = &mut command {
+                        damage.ignore_riposte = target_modifiers.ignore_riposte;
+                    }
+                    additional_damage_by_producer[producer_index].push(
+                        PendingAdditionalHit::Resolved(LinkedHit {
+                            target_uid,
+                            commands: vec![command],
+                        }),
+                    );
+                }
             } else {
                 let (mut additional_attributes, attack_bonus) = LinkedDamagePlan::attack_inputs(
                     &linked_attack_attributes,
@@ -609,69 +665,65 @@ pub(in super::super) fn damage_ops(
                         linked_converted,
                     ));
                 }
-                damage::resolve_additional_damage_command(
-                    damage::DamageRequest {
+                additional_damage_by_producer[producer_index].push(PendingAdditionalHit::Deferred(
+                    Box::new(DeferredAdditionalDamage {
                         source_uid: additional.credited_source_uid,
                         action_owner_uid,
                         target_uid,
                         skill_id,
                         rate,
-                        rate_terms: &linked_rate_terms,
-                        // The credited source owns base ATK/crit and persistent buffs. The linked
-                        // hit inherits the triggering attack's regular damage lane, but not its
-                        // incantation/ultimate-specific might lane.
-                        attack_attributes: &additional_attributes,
+                        attack_attributes: additional_attributes,
                         attack_bonus,
                         career_ratio_bonus: linked_modifiers.career_ratio_bonus,
                         attack_career: linked_modifiers.attack_career,
                         additional_attack_career: linked_modifiers.additional_attack_career,
                         force_career_restraint: linked_modifiers.force_career_restraint,
                         critical_multiplier_remainder: linked_critical_multiplier_remainder,
-                        is_conduit: false,
                         is_crit: additional_is_crit,
                         extra_skill_kind: execution.context.extra_skill_kind,
                         performs_extra_action: extra_action,
-                    },
-                    damage::DamageRuntime {
-                        fight_version: managers.fight_version(),
-                        pool,
-                        attributes: &managers.attribute,
-                        buffs: &managers.buff,
-                        target_buffs: &managers.buff,
-                        hp: &managers.hp,
-                        fields: Some((&managers.field, managers.catalog())),
-                        emitter: Some(&managers.emitter),
-                        team_inspiration: 0,
-                    },
-                    additional.formula,
-                    additional.attack_replacement(managers),
-                    additional.credited_source_uid,
-                    assassination.triggered_by_target,
-                    *origin,
-                )
-            };
-            if let Some(mut command) = command {
-                if let HpCommand::Damage(damage) = &mut command {
-                    damage.ignore_riposte = target_modifiers.ignore_riposte;
-                }
-                additional_damage_commands.push(LinkedHit {
-                    target_uid,
-                    commands: vec![command],
-                });
+                        formula: additional.formula,
+                        attack_replacement: additional.attack_replacement(managers),
+                        credited_source_uid: additional.credited_source_uid,
+                        assassination_triggered_by_target: assassination.triggered_by_target,
+                        origin: *origin,
+                        ignore_riposte: target_modifiers.ignore_riposte,
+                    }),
+                ));
             }
         }
     }
     let mut ordered_additional_damage = Vec::new();
-    for target_uid in additional_target_order {
-        while let Some(index) = additional_damage_commands
-            .iter()
-            .position(|hit| hit.target_uid == target_uid)
-        {
-            ordered_additional_damage.push(additional_damage_commands.remove(index));
+    let mut order_producer_hits = |mut producer_hits: Vec<PendingAdditionalHit>, remove_buff_id| {
+        let mut ordered_hits = Vec::new();
+        for &target_uid in &additional_target_order {
+            while let Some(index) = producer_hits
+                .iter()
+                .position(|hit| hit.target_uid() == target_uid)
+            {
+                ordered_hits.push(producer_hits.remove(index));
+            }
         }
+        if !ordered_hits.is_empty() {
+            ordered_additional_damage.push(AdditionalDamageBatch {
+                hits: ordered_hits,
+                remove_buff_id,
+            });
+        }
+    };
+    order_producer_hits(riposte_additional_damage, None);
+    for ((_, spec, _, _), producer_hits) in
+        additional.into_iter().zip(additional_damage_by_producer)
+    {
+        order_producer_hits(
+            producer_hits,
+            (spec.remove_buff_id > 0).then_some(spec.remove_buff_id),
+        );
     }
     if execution.planned_crits.is_none() {
         execution.record_crits(crit_count);
+    } else if extra_forced_crits > 0 {
+        execution.record_crits(extra_forced_crits);
     }
     let after_damage = rend
         .as_ref()
@@ -683,6 +735,7 @@ pub(in super::super) fn damage_ops(
             .as_ref()
             .map(|rend| rend.before_damage_rule_ops())
             .unwrap_or_default(),
+        forced_critical_markers,
         damage: damage_commands,
         additional_damage: ordered_additional_damage,
         after_damage,

@@ -131,3 +131,44 @@ fn per_buff_type_layer_counts_complete_groups_up_to_the_repeat_cap() {
     assert_eq!(count("4", "3"), 3);
     assert_eq!(count("23", "100"), 0);
 }
+
+#[test]
+fn per_team_buff_type_layer_sums_across_all_condition_targets() {
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::default();
+    managers.buff.seed(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(4150001),
+                        layer: Some(5),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(4150001),
+                        layer: Some(7),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let raw_args = vec!["1".into(), "4150001".into()];
+    let kind = per_team_type_layer(519208, "PerSelfTeamHasBuffTypeLayer", &raw_args).unwrap();
+    let condition = ParsedCondition {
+        opcode: 519208,
+        type_name: "PerSelfTeamHasBuffTypeLayer".into(),
+        kind,
+        raw_args,
+    };
+    assert_eq!(per_type_layer_count(&[condition], &[-1, -2], &managers), 12);
+}

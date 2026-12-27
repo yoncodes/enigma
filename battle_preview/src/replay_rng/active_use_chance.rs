@@ -13,11 +13,47 @@ pub(super) fn choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
 ) -> Vec<ConditionRandomChoice> {
-    observed_choices(
+    let mut choices = observed_choices(
         &catalog.active_use_chance_marks(),
         round,
         |source_uid, skill_id, device| active_skill_slot(runtime, source_uid, skill_id, device),
-    )
+    );
+    choices.extend(observed_skill_id_choices(
+        &catalog.active_use_skill_id_chance_marks(),
+        round,
+    ));
+    choices
+}
+
+fn observed_skill_id_choices(
+    marks: &[(i32, i32, i32, i32)],
+    round: &FightRound,
+) -> Vec<ConditionRandomChoice> {
+    if marks.is_empty() {
+        return Vec::new();
+    }
+    let mut choices = Vec::new();
+    for (cast, _) in round.fight_step.iter().flat_map(active_casts) {
+        let (Some(source_uid), Some(skill_id)) = (cast.from_id, cast.act_id) else {
+            continue;
+        };
+        for &(reaction, trigger_skill_id, opcode, mark) in marks {
+            if skill_id != trigger_skill_id {
+                continue;
+            }
+            choices.push(ConditionRandomChoice {
+                skill_id: reaction,
+                source_uid,
+                opcode,
+                roll: if adds_mark(cast, reaction, source_uid, mark) {
+                    PASS
+                } else {
+                    FAIL
+                },
+            });
+        }
+    }
+    choices
 }
 
 fn observed_choices(

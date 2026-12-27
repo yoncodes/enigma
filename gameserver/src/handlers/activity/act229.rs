@@ -115,12 +115,13 @@ pub async fn on_reset_act229_stage(
     let activity_id = msg.activity_id.ok_or(AppError::InvalidRequest)?;
     let stage_id = msg.stage_id.ok_or(AppError::InvalidRequest)?;
     let db = ctx.state.db;
-    let reply = ctx
+    let (reply, push) = ctx
         .player()?
         .activity
         .reset_act229_stage(db, activity_id, stage_id)
         .await?;
 
+    ctx.notify(CmdId::Act229StageTeamSubIdPushCmd, push).await?;
     ctx.send_reply(CmdId::Act229ResetStageCmd, reply, 0, req.up_tag)
         .await
 }

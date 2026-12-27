@@ -4,7 +4,9 @@ use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     manager::{
         BattleManagers,
-        buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSetState},
+        buff::{
+            ActiveBuffFeature, BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector, BuffSetState,
+        },
         ex_point::{ExPointChange, ExPointCommand},
     },
     skill::{
@@ -134,19 +136,34 @@ pub fn rule_ops(
                 selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
             },
         ))));
-    } else {
-        ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(
-            BuffSetState {
-                origin,
-                target_uid: subscriber.owner_uid,
-                buff_uid: subscriber.buff_uid,
-                ex_info: Some(completed_rounds.saturating_add(1)),
-                params: None,
-                act_info: None,
-            },
-        ))));
     }
     Some(ops)
+}
+
+pub fn setup_rule_ops(
+    managers: &BattleManagers,
+    feature: &ActiveBuffFeature,
+) -> Option<Vec<RuleOp>> {
+    if !super::is_kind(feature, BuffActKind::DuduBoneContinueChannel) {
+        return None;
+    }
+    let origin = super::feature_command_origin(feature)?;
+    let completed_rounds = managers
+        .buff
+        .snapshot(feature.owner_uid, feature.buff_uid)?
+        .ex_info
+        .unwrap_or_default()
+        .max(0);
+    Some(vec![RuleOp::Command(BattleCommand::Buff(
+        BuffCommand::SetState(BuffSetState {
+            origin,
+            target_uid: feature.owner_uid,
+            buff_uid: feature.buff_uid,
+            ex_info: Some(completed_rounds.saturating_add(1)),
+            params: None,
+            act_info: None,
+        }),
+    ))])
 }
 
 pub fn compound_offset(managers: &BattleManagers, source_uid: i64) -> i32 {
@@ -167,8 +184,9 @@ pub fn compound_offset(managers: &BattleManagers, source_uid: i64) -> i32 {
                     .snapshot(feature.owner_uid, feature.buff_uid)?
                     .ex_info
                     .unwrap_or_default()
-                    .min(*cap)
-                    .max(0),
+                    .max(0)
+                    .saturating_add(1)
+                    .min(*cap),
             )
         })
         .max()

@@ -32,7 +32,7 @@ pub(crate) fn normal_player_candidate_pool_with(
         return Vec::new();
     };
 
-    let active = main_alive_ordered(&attacker.entitys);
+    let active = attacker_combatants_alive_ordered(attacker);
     active
         .iter()
         .filter_map(|entity| card_for(entity, first_skill(entity, can_use_ex_skill(entity))))
@@ -89,7 +89,7 @@ pub fn active_player_uids(fight: &Fight) -> Vec<i64> {
         .attacker
         .as_ref()
         .map(|team| {
-            main_alive_ordered(&team.entitys)
+            attacker_combatants_alive_ordered(team)
                 .into_iter()
                 .filter_map(|entity| entity.uid)
                 .collect()
@@ -153,6 +153,21 @@ fn first_skill(entity: &FightEntityInfo, can_use_ex_skill: bool) -> Option<i32> 
         Some(skill_id) if can_use_ex_skill && skill_id > 0 => Some(skill_id),
         _ => entity.skill_group1.first().copied(),
     }
+}
+
+fn attacker_combatants_alive_ordered(team: &sonettobuf::FightTeam) -> Vec<&FightEntityInfo> {
+    let mut active: Vec<_> = team
+        .entitys
+        .iter()
+        .chain(
+            team.sp_entitys
+                .iter()
+                .filter(|entity| crate::engine::manager::entity::is_combatant_sp_supporter(entity)),
+        )
+        .filter(|entity| entity.current_hp.unwrap_or(1) > 0)
+        .collect();
+    active.sort_by_key(|entity| entity.position.unwrap_or(i32::MAX));
+    active
 }
 
 fn main_alive_ordered(entities: &[FightEntityInfo]) -> Vec<&FightEntityInfo> {

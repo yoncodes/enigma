@@ -3,6 +3,8 @@ mod conduit;
 mod gauge;
 mod hp;
 
+pub(crate) use hp::projected_hurt_display_amount;
+
 #[cfg(test)]
 use crate::engine::fight::versions::AbsorbHurtMapLayout;
 
@@ -17,7 +19,7 @@ use crate::engine::{
         ex_point::ExPointChanges,
         field::{FieldChange, FieldChangeKind},
         gauge::GaugeKind,
-        summon::{SummonApplyResult, SummonOperation, summoned_lane},
+        summon::SummonOperation,
         upgrade::UpgradeOperation,
     },
     runtime::{
@@ -70,9 +72,28 @@ fn project_frames(
 ) -> Result<Vec<FightStep>, ProjectionError> {
     let mut steps = Vec::new();
     for frame in frames {
-        if let Some(step) = project_frame(frame, writes_reduce_hp, wire)? {
+        if let Some(mut step) = project_frame(frame, writes_reduce_hp, wire)? {
             if frame.owner == FrameOwner::ConduitSelectionCommit {
                 steps.push(step.clone());
+            }
+            if let FrameOwner::Skill { source_uid, .. } = frame.owner
+                && let Some(split_at) = step.act_effect.iter().position(|effect| {
+                    effect.target_id == Some(source_uid)
+                        && matches!(
+                            effect.effect_type,
+                            Some(effect_type)
+                                if effect_type == EffectType::Moveback as i32
+                                    || effect_type == EffectType::Movefront as i32
+                        )
+                })
+                && split_at > 0
+            {
+                let trailing = step.act_effect.split_off(split_at);
+                steps.push(step);
+                steps.push(normalize_framed_step(
+                    EffectPacket::effect_fight_step_action(source_uid, 0, 0, trailing),
+                ));
+                continue;
             }
             steps.push(step);
         }
@@ -184,6 +205,13 @@ fn project_frame(
             target_uid,
         } => Ok(Some(normalize_framed_step(
             EffectPacket::effect_fight_step_action(*source_uid, *target_uid, 0, effects),
+        ))),
+        FrameOwner::SkillActionEffect {
+            source_uid,
+            target_uid,
+            skill_id,
+        } => Ok(Some(normalize_framed_step(
+            EffectPacket::effect_fight_step_action(*source_uid, *target_uid, *skill_id, effects),
         ))),
         FrameOwner::SetupBuffAct { .. } => Ok(StepPacket::effect(effects)),
         FrameOwner::SetupMechanic | FrameOwner::LifecycleMechanic => {
@@ -298,22 +326,27 @@ fn project_change(
                 let Some(max_hp) = changes.hp.max_hp else {
                     return Ok(Vec::new());
                 };
-                vec![
-                    EffectPacket::current_hp_change(max_hp.target_uid, max_hp.after_current),
-                    EffectPacket::buff_act_info(
+                let mut effects = Vec::with_capacity(3);
+                if max_hp.after_current != max_hp.before_current {
+                    effects.push(EffectPacket::current_hp_change(
                         max_hp.target_uid,
-                        changes.buff_uid,
-                        changes.buff_act_id,
-                        vec![changes.current, changes.cap],
-                        String::new(),
-                        0,
-                    ),
-                    EffectPacket::max_hp_change(
-                        max_hp.target_uid,
-                        max_hp.after_max,
-                        changes.buff_act_id,
-                    ),
-                ]
+                        max_hp.after_current,
+                    ));
+                }
+                effects.push(EffectPacket::buff_act_info(
+                    max_hp.target_uid,
+                    changes.buff_uid,
+                    changes.buff_act_id,
+                    vec![changes.current, changes.cap],
+                    String::new(),
+                    0,
+                ));
+                effects.push(EffectPacket::max_hp_change(
+                    max_hp.target_uid,
+                    max_hp.after_max,
+                    changes.buff_act_id,
+                ));
+                effects
             }
             crate::engine::skill::buff_act::raspberry::CapacityResult::AtCap(sync) => vec![
                 EffectPacket::buff_act_info(
@@ -440,6 +473,15 @@ fn project_change(
             target_id: Some(0),
             ..Default::default()
         }],
+        BattleChange::AssistBossSkillChange(change) => vec![ActEffect {
+            effect_type: Some(
+                sonettobuf::effect_type_enum::EffectType::Assistbossskillchange as i32,
+            ),
+            target_id: Some(change.target_uid),
+            config_effect: Some(change.config_effect),
+            assist_boss_info: Some(change.info.clone()),
+            ..Default::default()
+        }],
         BattleChange::Gauge(change) => gauge::project_gauge(change)?,
         BattleChange::Emitter(change) => (!change.enabled_before && change.enabled_after)
             .then(EffectPacket::emitter_create)
@@ -499,48 +541,29 @@ fn project_change(
             vec![effect]
         }
         BattleChange::Field(change) => return Err(ProjectionError::Field(change.kind)),
-        BattleChange::Summon(changes) => {
-            let applied = |level| SummonApplyResult {
-                target_uid: changes.target_uid,
-                summoned_id: changes.summoned_id,
-                level,
-                uid: summoned_lane(changes.summoned_id) as i64,
-                from_uid: changes.owner_uid,
-            };
-            match changes.operation {
-                SummonOperation::Add { .. } if changes.before.is_none() => changes
-                    .after
-                    .map(|state| EffectPacket::summoned_add(&applied(state.level)))
-                    .into_iter()
-                    .collect(),
-                SummonOperation::ChangeLevel { level } if changes.before != changes.after => {
-                    vec![EffectPacket::summoned_level_up(
-                        &applied(changes.after.map(|state| state.level).unwrap_or_default()),
-                        level,
+        BattleChange::Summon(changes) => match changes.operation {
+            SummonOperation::Add { .. } => changes
+                .applied
+                .iter()
+                .map(EffectPacket::summoned_add)
+                .collect(),
+            SummonOperation::ChangeLevel { .. } | SummonOperation::AddLevel { .. } => changes
+                .applied
+                .iter()
+                .map(|applied| {
+                    EffectPacket::summoned_level_up(
+                        applied,
+                        applied.delta,
                         changes.origin.key.opcode,
-                    )]
-                }
-                SummonOperation::AddLevel { delta } if changes.before != changes.after => {
-                    vec![EffectPacket::summoned_level_up(
-                        &applied(changes.after.map(|state| state.level).unwrap_or_default()),
-                        delta,
-                        changes.origin.key.opcode,
-                    )]
-                }
-                SummonOperation::Remove { count } if changes.before != changes.after => {
-                    vec![EffectPacket::summoned_delete(
-                        changes.owner_uid,
-                        changes.summoned_id,
-                        count,
-                        changes.origin.key.opcode,
-                    )]
-                }
-                SummonOperation::ChangeLevel { .. }
-                | SummonOperation::AddLevel { .. }
-                | SummonOperation::Remove { .. }
-                | SummonOperation::Add { .. } => Vec::new(),
-            }
-        }
+                    )
+                })
+                .collect(),
+            SummonOperation::Remove { .. } => changes
+                .applied
+                .iter()
+                .map(|applied| EffectPacket::summoned_delete(changes.owner_uid, applied.uid))
+                .collect(),
+        },
         BattleChange::Entity(changes) => match changes.operation {
             crate::engine::manager::entity::EntityOperation::SummonCombatant { .. }
             | crate::engine::manager::entity::EntityOperation::SummonSpecial { .. } => {
@@ -551,10 +574,15 @@ fn project_change(
                 )]
             }
             crate::engine::manager::entity::EntityOperation::Transform { .. } => {
-                vec![EffectPacket::monster_change(
+                let mut effects = Vec::with_capacity(2);
+                if wire.schema.includes_monster_change_status_update() {
+                    effects.push(EffectPacket::entity_status_update(changes.target_uid, 0));
+                }
+                effects.push(EffectPacket::monster_change(
                     changes.entity.clone(),
                     changes.origin.key.opcode,
-                )]
+                ));
+                effects
             }
             crate::engine::manager::entity::EntityOperation::ChangeCareer { career } => {
                 vec![EffectPacket::career_change(
@@ -566,6 +594,50 @@ fn project_change(
         },
         BattleChange::MoveFront(changes) => vec![EffectPacket::move_front(changes)],
         BattleChange::MoveBack(changes) => vec![EffectPacket::move_back(changes)],
+        BattleChange::Clue(changes) => changes
+            .operations
+            .iter()
+            .map(|operation| match operation {
+                crate::engine::manager::clue::ClueChange::Added {
+                    team_type,
+                    position,
+                    clues,
+                } => ActEffect {
+                    target_id: Some(0),
+                    effect_type: Some(EffectType::Clueadd as i32),
+                    effect_num: Some(0),
+                    config_effect: Some(0),
+                    buff_act_id: Some(0),
+                    reserve_id: Some(0),
+                    team_type: Some(*team_type),
+                    effect_num1: Some(0),
+                    clue_position: Some(sonettobuf::FightCluePosition {
+                        position: Some(*position),
+                        clues: clues.iter().copied().map(|clue| clue.to_wire()).collect(),
+                    }),
+                    ..Default::default()
+                },
+                crate::engine::manager::clue::ClueChange::Removed {
+                    team_type,
+                    position,
+                    clues,
+                } => ActEffect {
+                    target_id: Some(0),
+                    effect_type: Some(EffectType::Cluedel as i32),
+                    effect_num: Some(0),
+                    config_effect: Some(0),
+                    buff_act_id: Some(0),
+                    reserve_id: Some(0),
+                    team_type: Some(*team_type),
+                    effect_num1: Some(0),
+                    clue_position: Some(sonettobuf::FightCluePosition {
+                        position: Some(*position),
+                        clues: clues.iter().copied().map(|clue| clue.to_wire()).collect(),
+                    }),
+                    ..Default::default()
+                },
+            })
+            .collect(),
         BattleChange::ToughnessReset(change) => {
             vec![EffectPacket::toughness_reset(*change)]
         }
@@ -738,6 +810,7 @@ fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
                 FightVersion::V7 => *round,
             })]
         }
+        RoundCue::EntityDead { target_uid } => vec![EffectPacket::dead(*target_uid)],
         RoundCue::ReserveSplitStart { team_type } => {
             vec![EffectPacket::reserve_split(
                 *team_type,

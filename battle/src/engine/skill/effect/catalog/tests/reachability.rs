@@ -389,3 +389,14 @@ fn extended_card_root_loads_its_configured_choices() {
     assert!(catalog.get(31200232).is_some());
     assert!(catalog.get(31430141).is_none());
 }
+
+#[test]
+fn monster_change_model_closure_preloads_toughness_passive_skills() {
+    init_config();
+    let db = config::configs::get();
+    let catalog = SkillEffectCatalog::from_roots(db, [119401164], []);
+
+    assert!(catalog.get(119401151).is_some());
+    assert!(catalog.get(119401157).is_some());
+    assert!(catalog.reachable_buffs.contains(&119401151));
+}

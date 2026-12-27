@@ -384,3 +384,186 @@ async fn choose_skill_persists_one_unlocked_skill_for_an_owned_group() {
         .unwrap();
     assert!(info.snapshot_infos[0].skill_ids.is_empty());
 }
+
+#[tokio::test]
+async fn battle_completion_evaluates_cups_syncs_tasks_locks_heroes_and_resets() {
+    let db = test_db().await;
+    let schedule = &common::config().weekwalk_v2.schedule[0];
+    let now = schedule.start_time;
+
+    let front_ctx = prepare_battle_at(&db, 1, 1069, 400001, vec![2017], now)
+        .await
+        .unwrap();
+    assert_eq!(front_ctx.battle_id, 120384100);
+    assert_eq!(front_ctx.fight_type, 1);
+    assert!(!front_ctx.default_rules.is_empty());
+    assert!(!front_ctx.choose_skill_rules.is_empty());
+
+    // Rear battle is locked before front finishes
+    assert!(
+        prepare_battle_at(&db, 1, 1069, 400002, vec![], now)
+            .await
+            .is_err()
+    );
+
+    let fight_id = database::db::game::battle::create_fight_instance(
+        &db,
+        database::db::game::battle::NewFightInstance {
+            user_id: 1,
+            episode_id: 2600101,
+            battle_id: front_ctx.battle_id,
+            multiplication: 1,
+            entry_cost: "{}",
+            checkpoint: "{}",
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let stats = vec![
+        WeekwalkV2HeroBattleStat {
+            hero_id: 3114,
+            harm: 500_000,
+            single_high_harm: 500_000,
+            hurt: 1_000,
+            heal: 0,
+            healed: 0,
+        },
+        WeekwalkV2HeroBattleStat {
+            hero_id: 3125,
+            harm: 10_000,
+            single_high_harm: 10_000,
+            hurt: 5_000,
+            heal: 80_000,
+            healed: 0,
+        },
+    ];
+    let settlement = complete_battle_at(
+        &db,
+        1,
+        &front_ctx,
+        fight_id,
+        &[3114, 3125],
+        &[381101, 381102, 381103, 381104, 381105, 381106, 381107],
+        &stats,
+        now,
+    )
+    .await
+    .unwrap();
+    assert_eq!(settlement.fight_settle.result, Some(1));
+    assert_eq!(
+        settlement
+            .fight_settle
+            .cup_infos
+            .iter()
+            .map(|cup| (cup.id.unwrap(), cup.result.unwrap()))
+            .collect::<Vec<_>>(),
+        vec![(381100, 3), (381101, 3), (381107, 4)]
+    );
+    assert!(settlement.settle_info_update.is_none());
+
+    // Layer 1 cup tasks should advance to progress=2 (2 standard gold cups; platinum excluded from 1..=3)
+    let task_2610004 = settlement
+        .task_updates
+        .iter()
+        .find(|task| task.task_id == 2610004)
+        .unwrap();
+    assert_eq!(task_2610004.progress, 2);
+    assert!(task_2610004.has_finished);
+    let task_2610007 = settlement
+        .task_updates
+        .iter()
+        .find(|task| task.task_id == 2610007)
+        .unwrap();
+    assert_eq!(task_2610007.progress, 2);
+    assert!(task_2610007.has_finished);
+    let task_2610008 = settlement
+        .task_updates
+        .iter()
+        .find(|task| task.task_id == 2610008)
+        .unwrap();
+    assert_eq!(task_2610008.progress, 2);
+    assert!(!task_2610008.has_finished);
+
+    // Rear battle is now unlocked, but reusing front hero 3114 is rejected
+    let rear_ctx = prepare_battle_at(&db, 1, 1069, 400002, vec![], now)
+        .await
+        .unwrap();
+    assert_eq!(rear_ctx.battle_id, 120384200);
+    assert_eq!(rear_ctx.fight_type, 2);
+    assert!(
+        validate_battle_heroes(&db, 1, 1069, rear_ctx.battle_id, &[3114])
+            .await
+            .is_err()
+    );
+    validate_battle_heroes(&db, 1, 1069, rear_ctx.battle_id, &[3120])
+        .await
+        .unwrap();
+
+    // Complete rear battle -> layer 1069 all_pass & layer 1070 unlocked
+    let rear_fight_id = database::db::game::battle::create_fight_instance(
+        &db,
+        database::db::game::battle::NewFightInstance {
+            user_id: 1,
+            episode_id: 2600101,
+            battle_id: rear_ctx.battle_id,
+            multiplication: 1,
+            entry_cost: "{}",
+            checkpoint: "{}",
+            created_at: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let rear_settlement = complete_battle_at(
+        &db,
+        1,
+        &rear_ctx,
+        rear_fight_id,
+        &[3120],
+        &[381201, 381202, 381203, 381204, 381205, 381206, 381207],
+        &[WeekwalkV2HeroBattleStat {
+            hero_id: 3120,
+            harm: 100_000,
+            single_high_harm: 100_000,
+            hurt: 40_000,
+            heal: 5_000,
+            healed: 0,
+        }],
+        now,
+    )
+    .await
+    .unwrap();
+    let updated_info = rear_settlement.info_update.info.unwrap();
+    assert_eq!(updated_info.layer_infos[0].all_pass, Some(true));
+    assert_eq!(updated_info.layer_infos[0].finished, Some(true));
+    assert_eq!(updated_info.layer_infos[1].unlock, Some(true));
+
+    // Settle info MVP calculation picks top harm (3114), heal (3125), hurt (3120)
+    let settle = settle_info_at(&db, 1, now)
+        .await
+        .unwrap()
+        .settle_info
+        .unwrap();
+    assert_eq!(settle.harm_hero.unwrap().hero_id, Some(3114));
+    assert_eq!(settle.heal_hero.unwrap().hero_id, Some(3125));
+    assert_eq!(settle.hurt_hero.unwrap().hero_id, Some(3120));
+
+    // Reset front battle unlocks its heroes while keeping rear finished & historical cups
+    let reset_reply = reset_layer_at(&db, 1, 1069, Some(120384100), now)
+        .await
+        .unwrap();
+    let reset_layer = reset_reply.layer_info.unwrap();
+    assert_eq!(reset_layer.all_pass, Some(false));
+    assert_eq!(reset_layer.battle_infos[0].status, Some(0));
+    assert!(reset_layer.battle_infos[0].hero_ids.is_empty());
+    assert_eq!(reset_layer.battle_infos[1].status, Some(1));
+    validate_battle_heroes(&db, 1, 1069, 120384200, &[3114])
+        .await
+        .unwrap();
+
+    // Mark pop rule clears pop_rule flag
+    mark_pop_rule(&db, 1).await.unwrap();
+    let reloaded = info_at(&db, 1, now).await.unwrap().info.unwrap();
+    assert_eq!(reloaded.pop_rule, Some(false));
+}

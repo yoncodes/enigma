@@ -53,6 +53,47 @@ pub async fn finish_story_in_transaction(
     Ok(deleted.rows_affected() != 0 || inserted.rows_affected() != 0)
 }
 
+pub async fn get_hero_story_week_state(pool: &SqlitePool, user_id: i64) -> Result<(i32, bool)> {
+    let row: Option<(i32, bool)> = sqlx::query_as(
+        "SELECT hero_story_week_progress, hero_story_week_has_get FROM player_state WHERE player_id = ?",
+    )
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.unwrap_or((0, false)))
+}
+
+pub async fn sync_hero_story_week_progress(
+    pool: &SqlitePool,
+    user_id: i64,
+    reached: bool,
+) -> Result<(i32, bool)> {
+    let (mut progress, has_get) = get_hero_story_week_state(pool, user_id).await?;
+    if reached && progress < 1 {
+        progress = 1;
+        sqlx::query("UPDATE player_state SET hero_story_week_progress = 1 WHERE player_id = ?")
+            .bind(user_id)
+            .execute(pool)
+            .await?;
+    }
+    Ok((progress, has_get))
+}
+
+pub async fn claim_hero_story_week_task_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE player_state
+         SET hero_story_week_has_get = 1
+         WHERE player_id = ? AND hero_story_week_progress >= 1 AND hero_story_week_has_get = 0",
+    )
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
 pub async fn update_processing_story(
     pool: &SqlitePool,
     user_id: i64,

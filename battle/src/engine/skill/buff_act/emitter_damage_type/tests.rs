@@ -164,8 +164,10 @@ fn converted_type_drives_defense_dodge_mitigation_consumption_and_critical_attri
 
     assert_eq!(base_type, EntityDamageType::Mental);
     assert_eq!(converted_type, EntityDamageType::Reality);
-    assert!(super::super::dodge_spec_skill::avoidance(&base, -2, 1, base_type).is_none());
-    assert!(super::super::dodge_spec_skill::avoidance(&converted, -2, 1, converted_type).is_some());
+    assert!(super::super::dodge_spec_skill::avoidance(&base, -2, false, base_type).is_none());
+    assert!(
+        super::super::dodge_spec_skill::avoidance(&converted, -2, false, converted_type).is_some()
+    );
     assert_eq!(
         super::super::incoming_target_attack_attribute_delta(
             &converted,

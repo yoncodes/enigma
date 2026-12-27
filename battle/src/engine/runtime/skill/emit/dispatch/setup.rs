@@ -134,6 +134,15 @@ pub(super) fn prepare<'a>(
             );
             execution.context.active_skill_rank =
                 managers.catalog().skill_rank(invocation.plan.skill_id);
+            execution.context.judged_skill_rank = (execution.context.active_skill_rank == 0)
+                .then(|| {
+                    crate::engine::skill::buff_act::ultimate_rank::for_skill(
+                        managers,
+                        invocation.plan.source_uid,
+                        invocation.plan.skill_id,
+                    )
+                })
+                .flatten();
             // "SkillType" conditions read the skill's target kind: 1-target (1) or mass (2).
             execution.context.active_skill_type = execution.context.damage_target_count_kind;
             execution.context.active_skill_effect_tag = catalog.effect_tag(effect_skill_id);
@@ -162,6 +171,19 @@ pub(super) fn prepare<'a>(
     if let SkillOpTrigger::Event(event) = trigger {
         apply_event_context(managers, catalog, &mut execution.context, event);
     } else {
+        execution.context.action_order = if matches!(trigger, SkillOpTrigger::Active) {
+            managers
+                .action_order
+                .order_for(
+                    invocation.plan.source_uid,
+                    invocation.plan.skill_id,
+                    invocation.card_index,
+                    invocation.mode,
+                )
+                .unwrap_or_default()
+        } else {
+            0
+        };
         execution.context.action_hit_target_count = matches!(trigger, SkillOpTrigger::Active)
             .then_some(execution.attacked_targets.len() as i32);
         execution.context.main_burn_overflow =
@@ -191,6 +213,7 @@ pub(super) fn prepare<'a>(
     let mut outputs = Vec::new();
     let resume_slot = std::mem::take(&mut execution.resume_slot);
     let resume_target = std::mem::take(&mut execution.resume_target);
+    let resume_targets = execution.resume_targets.take();
     let active_phase = if matches!(trigger, SkillOpTrigger::Active) {
         let has_source_opening_subscriber = invocation.phase.is_none()
             && crate::engine::skill::subscriber::for_compiled_events(
@@ -204,9 +227,10 @@ pub(super) fn prepare<'a>(
             .any(|subscriber| subscriber.key.phase == Some(SkillPhase::SourceOpening));
         Some(match invocation.phase {
             Some(phase) => phase,
-            None if (managers
-                .card
-                .is_assist_action(invocation.plan.source_uid, invocation.card_index)
+            None if (!execution.has_assist_payment()
+                && managers
+                    .card
+                    .is_assist_action(invocation.plan.source_uid, invocation.card_index)
                 && managers
                     .assist_cooldown
                     .starts_on_cast(invocation.plan.source_uid))
@@ -456,6 +480,7 @@ pub(super) fn prepare<'a>(
                     | behavior::classify::BehaviorKind::OriginDamageCanCrit
             )
         });
+        let mut deferred_enlightenment_depletions = Vec::new();
         if has_origin_damage {
             let (bonus, frames) =
                 crate::engine::skill::buff_act::real_hurt_rate_by_origin_dmg::collect_and_consume(
@@ -470,13 +495,25 @@ pub(super) fn prepare<'a>(
                 let frame_group = bonus
                     .share_frame
                     .then(|| std::rc::Rc::new(std::cell::RefCell::new(None)));
-                outputs.extend(bonus.ops.into_iter().map(|op| SkillEmissionOp {
-                    op,
+                outputs.push(SkillEmissionOp {
+                    op: bonus.marker,
                     owner: behavior::registry::OutputOwner::Skill,
                     consequence: ConsequencePolicy::Default,
                     frame_owner: Some(bonus.frame_owner.clone()),
                     frame_group: frame_group.clone(),
-                }));
+                });
+                let consume_op = SkillEmissionOp {
+                    op: bonus.consume,
+                    owner: behavior::registry::OutputOwner::Skill,
+                    consequence: ConsequencePolicy::Default,
+                    frame_owner: Some(bonus.frame_owner),
+                    frame_group,
+                };
+                if bonus.share_frame {
+                    outputs.push(consume_op);
+                } else {
+                    deferred_enlightenment_depletions.push(consume_op);
+                }
             }
         }
         for activation in plan::LinkedDamagePlan::activations(invocation, managers, execution) {
@@ -486,6 +523,7 @@ pub(super) fn prepare<'a>(
                 ));
             }
         }
+        outputs.extend(deferred_enlightenment_depletions);
         if has_row_damage && plan::forces_critical(invocation, managers, execution) {
             let mut marker = crate::engine::skill::rule::output::EffectMarker::new(
                 invocation.plan.source_uid,
@@ -518,6 +556,64 @@ pub(super) fn prepare<'a>(
             execution,
         );
     }
+    if !resuming_phase && active_phase == Some(SkillPhase::AdditionalDamage) {
+        let runtime_pool = pool.runtime_view(managers);
+        for batch in execution.take_additional_damage() {
+            let hits: Vec<crate::engine::manager::hp::LinkedHit> = batch
+                .hits
+                .into_iter()
+                .filter_map(|hit| hit.resolve(&runtime_pool, managers))
+                .collect();
+            let batch_executed = hits
+                .iter()
+                .any(|hit| managers.hp.current(hit.target_uid) > 0);
+            if !hits.is_empty() {
+                if batch_executed && let Some(buff_id) = batch.remove_buff_id {
+                    let (feature, _) =
+                        crate::engine::skill::buff_act::additional_damage::configured(
+                            managers.catalog(),
+                            buff_id,
+                            invocation.plan.source_uid,
+                            invocation.plan.source_uid,
+                        )
+                        .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
+                    let origin = crate::engine::skill::buff_act::feature_command_origin(&feature)
+                        .ok_or(SkillOpError::MissingAdditionalDamageBuff(buff_id))?;
+                    outputs.push(SkillEmissionOp {
+                        op: RuleOp::Command(BattleCommand::LinkedDamageWithDeactivation(
+                            crate::engine::skill::rule::output::LinkedDamageWithDeactivation {
+                                hits,
+                                deactivate:
+                                    crate::engine::skill::rule::output::CastLocalDamageDeactivation {
+                                        remove: BuffRemove {
+                                            origin,
+                                            target_uid: invocation.plan.source_uid,
+                                            selector: BuffRemoveSelector::ExactId(buff_id),
+                                        },
+                                        owner_uid: feature.owner_uid,
+                                        source_uid: feature.source_uid,
+                                        buff_uid: feature.buff_uid,
+                                        buff_id: feature.buff_id,
+                                    },
+                            },
+                        )),
+                        owner: behavior::registry::OutputOwner::Skill,
+                        consequence: ConsequencePolicy::Default,
+                        frame_owner: None,
+                        frame_group: None,
+                    });
+                } else {
+                    outputs.push(SkillEmissionOp {
+                        op: RuleOp::Command(BattleCommand::LinkedDamage(hits)),
+                        owner: behavior::registry::OutputOwner::Skill,
+                        consequence: ConsequencePolicy::Default,
+                        frame_owner: None,
+                        frame_group: None,
+                    });
+                }
+            }
+        }
+    }
     Ok(ControlFlow::Continue((
         Prepared {
             effect,
@@ -525,6 +621,7 @@ pub(super) fn prepare<'a>(
             active_phase,
             resume_slot,
             resume_target,
+            resume_targets,
             source_team,
             has_row_damage,
         },

@@ -3,6 +3,7 @@ use crate::{
     net::{context::ConnectionContext, packet::ClientPacket},
     util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use logic::task::TaskEvent;
 use prost::Message;
 use sonettobuf::{
@@ -67,6 +68,8 @@ pub async fn on_equip_strengthen(
         },
     )
     .await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Equipment)
+        .await?;
     ctx.send_reply(CmdId::EquipStrengthenCmd, strengthened.reply, 0, req.up_tag)
         .await
 }

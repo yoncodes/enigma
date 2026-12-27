@@ -78,6 +78,46 @@ impl From<InsightItem> for sonettobuf::InsightItem {
     }
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct ExpireItem {
+    pub uid: i64,
+    pub user_id: i64,
+    pub item_id: i64,
+    pub quantity: i32,
+    pub expire_time: i32,
+}
+
+impl From<ExpireItem> for sonettobuf::ExpireItem {
+    fn from(item: ExpireItem) -> Self {
+        sonettobuf::ExpireItem {
+            uid: Some(item.uid),
+            item_id: Some(item.item_id),
+            quantity: Some(item.quantity),
+            expire_time: Some(item.expire_time),
+        }
+    }
+}
+
+#[derive(Debug, Clone, FromRow)]
+pub struct TalentItem {
+    pub uid: i64,
+    pub user_id: i64,
+    pub talent_item_id: i32,
+    pub quantity: i32,
+    pub expire_time: i32,
+}
+
+impl From<TalentItem> for sonettobuf::TalentItem {
+    fn from(item: TalentItem) -> Self {
+        sonettobuf::TalentItem {
+            uid: Some(item.uid),
+            talent_item_id: Some(item.talent_item_id),
+            quantity: Some(item.quantity),
+            expire_time: Some(item.expire_time),
+        }
+    }
+}
+
 impl UserItemModel {
     pub fn new(user_id: i64, pool: SqlitePool) -> Self {
         Self { user_id, pool }
@@ -322,7 +362,7 @@ impl ItemModel<InsightItem> for UserItemModel {
         let insight_config = game_data.insight_item.get(item_id);
         let expire_time = if let Some(config) = insight_config {
             let hours = config.expire_hours as i64;
-            ((now / 1000) + (hours * 60 * 60)) as i32
+            ((now / 1000) + (hours * 60 * 60)).min(i64::from(i32::MAX)) as i32
         } else {
             0
         };

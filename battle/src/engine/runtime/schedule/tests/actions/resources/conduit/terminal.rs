@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn conduit_admission_observes_committed_terminal_outcomes() {
     init_config();
-    for (battle_id, terminal) in [(1504, true), (2514, false)] {
+    for (battle_id, terminal) in [(109400001, true), (2514, false)] {
         let entity = |uid, model_id, hp| FightEntityInfo {
             uid: Some(uid),
             model_id: Some(model_id),
@@ -24,9 +24,9 @@ fn conduit_admission_observes_committed_terminal_outcomes() {
             layer: Some(1),
             ..Default::default()
         }];
-        let mut opponents = vec![entity(-1, if terminal { 150404 } else { 1001 }, 1)];
+        let mut opponents = vec![entity(-1, if terminal { 109400001 } else { 1001 }, 1)];
         if terminal {
-            opponents.push(entity(-2, 150401, 1_000_000));
+            opponents.push(entity(-2, 109400002, 1_000_000));
         }
         let fight = Fight {
             battle_id: Some(battle_id),

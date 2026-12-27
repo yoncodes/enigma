@@ -70,6 +70,14 @@ impl BattleCatalog {
             .is_some_and(|effect| effect.is_big_skill != 0)
     }
 
+    pub(crate) fn skill_next_id(self, skill_id: i32) -> Option<i32> {
+        self.game_data
+            .skill_next
+            .get(skill_id)
+            .map(|row| row.next_id)
+            .filter(|next_id| *next_id > 0)
+    }
+
     pub(crate) fn is_qte_skill(self, skill_id: i32) -> bool {
         self.skill_effect(skill_id)
             .is_some_and(|effect| effect.r#type == 3)
@@ -197,6 +205,21 @@ impl BattleCatalog {
             .get((use_count + 1).min(costs.len().saturating_sub(1)))
             .unwrap_or(&cost);
         Some((cost, next_cost, cooldown))
+    }
+
+    pub(crate) fn is_device_discard_cloth_skill(
+        self,
+        cloth_id: Option<i32>,
+        skill_id: i32,
+    ) -> bool {
+        let Some(cloth) = self.cloth(cloth_id) else {
+            return false;
+        };
+        cloth.use_device_card > 0
+            && cloth.skill1 == skill_id
+            && self.skill_effect(skill_id).is_some_and(|effect| {
+                !crate::engine::skill::effect::catalog::has_configured_behaviors(effect)
+            })
     }
 
     pub(crate) fn card_enchant_excluded_ids(self, enchant_id: i32) -> Vec<i32> {

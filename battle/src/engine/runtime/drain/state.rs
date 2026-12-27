@@ -124,7 +124,6 @@ pub(super) struct DrainState {
     context: TargetContext,
     depth: usize,
     pub(super) defeats: super::defeat::Settlements,
-    pub(super) defeating_hit_charges: super::defeating_hit::ChargeReceipts,
     pub(super) team_exits: super::team_exits::BatchTeamExits,
     defender_card_cleanup_owner: DefenderCardCleanupOwner,
 }
@@ -530,6 +529,12 @@ impl DrainState {
         self.open_actions.contains(action_path)
     }
 
+    pub(super) fn hit_passives_released(&self, action_path: &[usize]) -> bool {
+        self.action_reactions
+            .get(action_path)
+            .is_some_and(|reactions| reactions.hit_passives_released)
+    }
+
     pub(super) fn innermost_open_action(&self, path: &[usize]) -> Option<FramePath> {
         (1..=path.len())
             .rev()
@@ -537,6 +542,10 @@ impl DrainState {
             .take_while(|prefix| !self.completed_actions.contains(*prefix))
             .find(|prefix| self.open_actions.contains(*prefix))
             .map(<[usize]>::to_vec)
+    }
+
+    pub(super) fn has_open_ancestor_action(&self, path: &[usize]) -> bool {
+        (1..path.len()).any(|depth| self.open_actions.contains(&path[..depth]))
     }
 
     pub(super) fn record_direct_criticals(

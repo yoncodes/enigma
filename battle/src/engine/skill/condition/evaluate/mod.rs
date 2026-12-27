@@ -83,7 +83,9 @@ pub fn satisfied_condition(
         | ParsedConditionKind::EntityDead => true,
         ParsedConditionKind::None(mode) => !matches!(
             mode,
-            super::none::NoneMode::AllyAction | super::none::NoneMode::EmitterSkillAction
+            super::none::NoneMode::AllyAction
+                | super::none::NoneMode::EmitterSkillAction
+                | super::none::NoneMode::Healed
         ),
         _ => false,
     };
@@ -210,22 +212,39 @@ fn action_owner(source_uid: i64, context: TargetContext) -> i64 {
     }
 }
 
+fn ranked_big_skill_incantation(
+    caster_uid: i64,
+    pool: &TargetPool,
+    managers: &BattleManagers,
+    context: TargetContext,
+) -> bool {
+    use crate::engine::skill::action::SkillExecutionMode;
+
+    !pool.is_assist_boss(caster_uid)
+        && !matches!(
+            context.active_skill_mode,
+            SkillExecutionMode::Device | SkillExecutionMode::DeviceCard
+        )
+        && managers.catalog().skill_is_big(context.active_skill_id)
+        && managers.catalog().skill_rank(context.active_skill_id) > 0
+}
+
 fn card_ultimate(
     source_uid: i64,
     pool: &TargetPool,
     managers: Option<&BattleManagers>,
     context: TargetContext,
 ) -> bool {
-    pool.entity(action_owner(source_uid, context))
-        .is_some_and(|source| {
-            managers.is_some_and(|managers| {
-                crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
-                    managers,
-                    context.active_skill_id,
-                    source,
-                )
-            })
+    let caster_uid = action_owner(source_uid, context);
+    pool.entity(caster_uid).is_some_and(|source| {
+        managers.is_some_and(|managers| {
+            crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
+                managers,
+                context.active_skill_id,
+                source,
+            ) || ranked_big_skill_incantation(caster_uid, pool, managers, context)
         })
+    })
 }
 
 fn card_anchor_matches(
@@ -289,17 +308,27 @@ fn specific_skill_matches(
     context: TargetContext,
 ) -> bool {
     pool.entity(source_uid).is_some_and(|source| {
+        let ultimate_as_rank3 =
+            source.ex_skill == context.active_skill_id && context.judged_skill_rank == Some(3);
+        let ranked_skill3 = !pool.is_assist_boss(source_uid)
+            && source.ex_skill != context.active_skill_id
+            && pool.catalog().skill_rank(context.active_skill_id) > 0;
         let matches_group = match group {
             0 | 4 | 5 => {
                 source.skill_group1.contains(&context.active_skill_id)
                     || source.skill_group2.contains(&context.active_skill_id)
+                    || ultimate_as_rank3
+                    || ranked_skill3
             }
             1 => source.skill_group1.contains(&context.active_skill_id),
             2 => source.skill_group2.contains(&context.active_skill_id),
             3 => source.ex_skill == context.active_skill_id,
             _ => false,
         };
-        matches_group && (rank <= 0 || context.active_skill_rank == rank)
+        let effective_rank = context
+            .judged_skill_rank
+            .unwrap_or(context.active_skill_rank);
+        matches_group && (rank <= 0 || effective_rank == rank)
     })
 }
 
@@ -311,7 +340,7 @@ fn extra_action_kind_matches(actual: i32, expected: &[i32]) -> bool {
     expected.contains(&actual) || (matches!(actual, 2 | 3) && expected.contains(&1))
 }
 
-fn compare_value(value: i32, compare: ConditionCompare, expected: i32) -> bool {
+fn compare_value<T: Ord>(value: T, compare: ConditionCompare, expected: T) -> bool {
     match compare {
         ConditionCompare::Equal => value == expected,
         ConditionCompare::NotEqual => value != expected,

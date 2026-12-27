@@ -283,23 +283,83 @@ fn recover_with_break_loss(manager: &mut ToughnessManager) -> (i32, i32) {
 }
 
 #[test]
-fn recovery_spends_break_loss_against_recorded_segment_overflow() {
-    let mut managers = overflow_managers(true);
-    let mut recover_after_hits = |hits: &[i32]| {
-        for &amount in hits {
-            managers.execute_hp(guard_hit(amount)).unwrap();
-        }
-        recover_with_break_loss(&mut managers.toughness)
+fn recovery_records_only_breaking_overflow_and_consumes_it_on_recovery() {
+    crate::test_support::init_config();
+    let make_managers = |max_hp: i32, segment: i32, start_point: i32, start_value: i32| {
+        super::super::BattleManagers::seeded(&Fight {
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(max_hp),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(max_hp),
+                        ..Default::default()
+                    }),
+                    toughness_value: Some(segment),
+                    toughness_point: Some(3),
+                    is_broken: Some(false),
+                    team_type: Some(2),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(116_362_200),
+                        uid: Some(20),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .tap_start_toughness(start_point, start_value, segment)
+    };
+    let recover = |manager: &mut ToughnessManager, break_loss: i32| {
+        manager.record_broken_damage(ToughnessRecord {
+            target_uid: -1,
+            damage: break_loss,
+            rate_permille: STANDARD_DAMAGE_RATE_PERMILLE,
+        });
+        let recovery = manager
+            .recover(ToughnessRecover {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60287, "ToughnessRecover"),
+                },
+                target_uid: -1,
+                config_effect: 60287,
+            })
+            .unwrap();
+        (recovery.point, recovery.value)
     };
 
-    assert_eq!(
-        recover_after_hits(&[22_184, 3_013_646, 192_817, 354_035, 1_551_984, 1_393_470]),
-        (2, 1_210_138)
-    );
-    assert_eq!(
-        recover_after_hits(&[601_647, 805_206, 956_768, 1_359_495]),
-        (3, 143_573)
-    );
+    // FocusedFlashback/Battle2 R7 Skylla#-9: non-breaking crossing (242,577 from 3:85,200 to 1:126,623)
+    // does not carry overflow; breaking hit (365,122) records 365,122 - 126,623 - 142,000 = 96,499.
+    let mut skylla = make_managers(1_420_000, 142_000, 3, 85_200);
+    skylla.execute_hp(guard_hit(242_577)).unwrap();
+    skylla.execute_hp(guard_hit(365_122)).unwrap();
+    assert_eq!(recover(&mut skylla.toughness, 284_000), (2, 130_701));
+
+    // FocusedFlashback/Battle1 R2 -1: breaking hit (972,930 from 2:43,178) records 523,752 overflow
+    // -> recovers (1, 4,048), and consumes all recorded overflow so the next break recovers (3, 121,800).
+    let mut ff1 = make_managers(2_030_000, 203_000, 2, 43_178);
+    ff1.execute_hp(guard_hit(972_930)).unwrap();
+    assert_eq!(recover(&mut ff1.toughness, 406_000), (1, 4_048));
+    ff1.execute_hp(guard_hit(11_683)).unwrap();
+    assert_eq!(recover(&mut ff1.toughness, 406_000), (3, 121_800));
+}
+
+trait TapStartToughness {
+    fn tap_start_toughness(self, point: i32, value: i32, segment: i32) -> Self;
+}
+
+impl TapStartToughness for super::super::BattleManagers {
+    fn tap_start_toughness(mut self, point: i32, value: i32, segment: i32) -> Self {
+        let state = self.toughness.states.get_mut(&-1).unwrap();
+        state.point = point;
+        state.value = value;
+        state.segment_value = segment;
+        self
+    }
 }
 
 #[test]
@@ -307,7 +367,7 @@ fn segment_overflow_cannot_disable_recovery_for_a_surviving_target() {
     for (has_record, expected) in [(true, (1, 1)), (false, (3, 869_850))] {
         let mut managers = overflow_managers(has_record);
         managers.execute_hp(guard_hit(4_953_210)).unwrap();
-        managers.execute_hp(guard_hit(5_993_306)).unwrap();
+        managers.execute_hp(guard_hit(6_500_000)).unwrap();
         assert_eq!(recover_with_break_loss(&mut managers.toughness), expected);
         let response = managers.execute_hp(guard_hit(1)).unwrap();
         assert_eq!(response.toughness.unwrap().broke, has_record);
@@ -316,4 +376,111 @@ fn segment_overflow_cannot_disable_recovery_for_a_surviving_target() {
             assert!(recover_with_break_loss(&mut managers.toughness).0 > 0);
         }
     }
+}
+
+#[test]
+fn toughness_point_limit_1112_clamps_single_hit_to_one_point_and_allows_final_break() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                model_id: Some(117371020),
+                team_type: Some(2),
+                current_hp: Some(1_296_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_296_000),
+                    ..Default::default()
+                }),
+                toughness_point: Some(2),
+                toughness_value: Some(3_415),
+                is_broken: Some(false),
+                buffs: vec![BuffInfo {
+                    buff_id: Some(117371059),
+                    uid: Some(1164),
+                    from_uid: Some(-5),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = super::super::BattleManagers::seeded_with_catalog(
+        crate::catalog::BattleCatalog::new(db),
+        &fight,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+
+    // Battle72 R2 [8.0]: 36,840 stronger-afflatus hit at (point=2, value=3415) clamps at (1, 8000).
+    let hit = |amount, career_restraint| {
+        HpCommand::Damage(HpDamage {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(1, "SkillDamage"),
+            },
+            source_uid: -3,
+            target_uid: -5,
+            amount,
+            config_effect: -1,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -3,
+                is_crit: true,
+                career_restraint,
+                reduce_hp: 0,
+                effect_id: 0,
+                skill_id: 0,
+                damage_from: HurtDamageFromType::Skill,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 0,
+                display_amount: None,
+            },
+            leech: None,
+        })
+    };
+
+    let first = managers
+        .execute_hp(hit(36_840, true))
+        .unwrap()
+        .toughness
+        .unwrap();
+    assert_eq!(
+        (first.value_delta, first.point_delta, first.broke),
+        (-4_585, 1, false)
+    );
+    assert_eq!(first.after.point, 1);
+    assert_eq!(first.after.value, 8_000);
+
+    // Battle72 R3 [1.1]: 35,853 non-restraint hit reduces 7,170 -> (point=1, value=830).
+    let second = managers
+        .execute_hp(hit(35_853, false))
+        .unwrap()
+        .toughness
+        .unwrap();
+    assert_eq!(
+        (second.value_delta, second.point_delta, second.broke),
+        (7_170, 0, false)
+    );
+    assert_eq!(second.after.point, 1);
+    assert_eq!(second.after.value, 830);
+
+    // Battle72 R3 [3.0]: 5,656 non-restraint hit breaks the final point -> (point=0, value=0, broken=true).
+    let third = managers
+        .execute_hp(hit(5_656, false))
+        .unwrap()
+        .toughness
+        .unwrap();
+    assert_eq!(
+        (third.value_delta, third.point_delta, third.broke),
+        (830, 1, true)
+    );
+    assert!(third.after.broken);
 }

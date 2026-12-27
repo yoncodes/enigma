@@ -67,6 +67,20 @@ pub(crate) struct EntityExAttributes {
     pub drop_dmg: i32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConfiguredWinTarget {
+    Immediate(i32),
+    RoundEnd(i32),
+}
+
+impl ConfiguredWinTarget {
+    pub(crate) const fn model_id(self) -> i32 {
+        match self {
+            Self::Immediate(model_id) | Self::RoundEnd(model_id) => model_id,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct MonsterResistances {
     pub dizzy: i32,
@@ -174,6 +188,10 @@ impl BattleCatalog {
         })
     }
 
+    pub(crate) fn is_energy_card(self, skill_id: i32) -> bool {
+        self.game_data.skill_energy.get(skill_id).is_some()
+    }
+
     pub(crate) fn target_count(self, code: i32) -> i32 {
         target_count(self.game_data, code)
     }
@@ -190,8 +208,31 @@ impl BattleCatalog {
         contract_binding_buffs(self.game_data, ex_skill_level, career)
     }
 
+    pub(crate) fn battle_selection_skill_id(self, selection_id: i32) -> Option<i32> {
+        self.game_data.battle_selection_skill_id(selection_id)
+    }
+
     pub(crate) fn summoned_unique_skills(self, summoned_id: i32) -> Vec<i32> {
         summoned_unique_skills(self.game_data, summoned_id)
+    }
+
+    pub(crate) fn summoned_max_count(self, summoned_id: i32) -> i32 {
+        self.game_data
+            .summoned
+            .get(summoned_id)
+            .and_then(|row| row.include_types.split('#').nth(1))
+            .and_then(|limit| limit.trim().parse::<i32>().ok())
+            .filter(|limit| *limit > 0)
+            .unwrap_or(1)
+    }
+
+    pub(crate) fn summoned_max_level(self, summoned_id: i32) -> i32 {
+        self.game_data
+            .summoned
+            .get(summoned_id)
+            .map(|row| row.max_level)
+            .filter(|level| *level > 0)
+            .unwrap_or(i32::MAX)
     }
 
     pub(crate) fn upgrade_selection(
@@ -266,6 +307,10 @@ impl BattleCatalog {
             .is_some_and(|episode| episode.r#type == MECHANIC_TUTORIAL_EPISODE_TYPE)
     }
 
+    pub(crate) fn is_newbie_tutorial(self, episode_id: i32) -> bool {
+        self.game_data.is_tutorial_episode(episode_id)
+    }
+
     pub(crate) fn device_card_weights(
         self,
         entity: &sonettobuf::FightEntityInfo,
@@ -290,20 +335,41 @@ impl BattleCatalog {
             .map(|battle| battle.max_round)
     }
 
-    pub(crate) fn battle_win_target_model(self, battle_id: i32) -> Option<i32> {
+    pub(crate) fn battle_win_target(self, battle_id: i32) -> Option<ConfiguredWinTarget> {
         let mut parts = self
             .game_data
             .battle
             .get(battle_id)?
             .win_condition
             .split('#');
-        if !matches!(
-            parts.next().and_then(|value| value.parse::<i32>().ok()),
-            Some(3 | 9)
-        ) {
+        let kind = parts.next().and_then(|value| value.parse::<i32>().ok())?;
+        let model_id = parts.next().and_then(|value| value.parse::<i32>().ok())?;
+        match kind {
+            3 => Some(ConfiguredWinTarget::Immediate(model_id)),
+            9 => Some(ConfiguredWinTarget::RoundEnd(model_id)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn battle_win_target_model(self, battle_id: i32) -> Option<i32> {
+        self.battle_win_target(battle_id)
+            .map(ConfiguredWinTarget::model_id)
+    }
+
+    pub(crate) fn battle_win_survival_round(self, battle_id: i32) -> Option<i32> {
+        let mut parts = self
+            .game_data
+            .battle
+            .get(battle_id)?
+            .win_condition
+            .split('#');
+        if parts.next().and_then(|value| value.parse::<i32>().ok()) != Some(6) {
             return None;
         }
-        parts.next().and_then(|value| value.parse::<i32>().ok())
+        parts
+            .next()
+            .and_then(|value| value.parse::<i32>().ok())
+            .filter(|round| *round > 0)
     }
 
     pub(crate) fn wave_start_actions(
@@ -317,19 +383,53 @@ impl BattleCatalog {
         configured_wave_start_actions(self.game_data, battle_id, wave)
     }
 
+    pub(crate) fn round_start_actions(
+        self,
+        battle_id: i32,
+        round: i32,
+    ) -> Result<
+        Vec<crate::engine::fight::trigger::RoundStartAction>,
+        crate::engine::fight::trigger::BattleTriggerError,
+    > {
+        configured_round_start_actions(self.game_data, battle_id, round)
+    }
+
+    pub(crate) fn get_buff_triggers(
+        self,
+        battle_id: i32,
+    ) -> Result<
+        Vec<crate::engine::fight::trigger::GetBuffTrigger>,
+        crate::engine::fight::trigger::BattleTriggerError,
+    > {
+        configured_get_buff_triggers(self.game_data, battle_id)
+    }
+
     // `resistances_const` rows name the resisted buff act type and its resistance, e.g. `Dizzy#401`.
 
     pub(crate) fn battle_rules(
         self,
         fight: &sonettobuf::Fight,
     ) -> Vec<crate::engine::fight::rules::ConfiguredBattleRule> {
-        let Some(battle) = self.configured_battle(fight) else {
-            return Vec::new();
-        };
-        battle
-            .addition_rule
-            .split('|')
-            .chain(battle.hidden_rule.split('|'))
+        let extra = weekwalk_v2_custom_rules(&fight.custom_data);
+        let battle = self.configured_battle(fight);
+        let base_entries = battle.into_iter().flat_map(|battle| {
+            battle
+                .addition_rule
+                .split('|')
+                .chain(battle.hidden_rule.split('|'))
+        });
+        let custom_entries = extra.iter().map(String::as_str);
+        let mut rules = self.parse_rule_entries(base_entries.chain(custom_entries));
+        rules.extend(act229_custom_rules(self.game_data, &fight.custom_data));
+        rules
+    }
+
+    pub(crate) fn parse_rule_entries<'a>(
+        self,
+        entries: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<crate::engine::fight::rules::ConfiguredBattleRule> {
+        entries
+            .into_iter()
             .filter_map(|entry| {
                 let (side, rule_id) = entry.split_once('#')?;
                 let side =
@@ -476,6 +576,106 @@ fn mapped_contract_buff(
         .ok()
 }
 
+impl BattleCatalog {
+    pub(crate) fn hero_clue_id(&self, hero_id: i32, facets_id: i32) -> Option<i32> {
+        self.game_data()
+            .fight_move_clue
+            .iter()
+            .find(|row| {
+                row.hero_id == hero_id && (row.facets_id == 0 || row.facets_id == facets_id)
+            })
+            .map(|row| row.clue_id)
+    }
+}
+
+fn weekwalk_v2_custom_rules(custom_data: &[sonettobuf::CustomData]) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Payload {
+        #[serde(rename = "ruleMap", default)]
+        rule_map: RuleMap,
+    }
+    #[derive(Default, serde::Deserialize)]
+    struct RuleMap {
+        #[serde(rename = "defaultRule", default)]
+        default_rule: Vec<String>,
+        #[serde(rename = "chooseSkill", default)]
+        choose_skill: Vec<String>,
+    }
+    let mut rules = Vec::new();
+    for entry in custom_data {
+        if entry.r#type != Some(sonettobuf::custom_data::CustomDataType::WeekwalkVer2 as i32) {
+            continue;
+        }
+        let Some(raw) = entry.data.as_deref() else {
+            continue;
+        };
+        let Ok(payload) = serde_json::from_str::<Payload>(raw) else {
+            continue;
+        };
+        rules.extend(payload.rule_map.default_rule);
+        rules.extend(payload.rule_map.choose_skill);
+    }
+    rules
+}
+
+pub(crate) fn act229_custom_rules(
+    game_data: &config::GameDB,
+    custom_data: &[sonettobuf::CustomData],
+) -> Vec<crate::engine::fight::rules::ConfiguredBattleRule> {
+    #[derive(serde::Deserialize)]
+    struct Payload {
+        #[serde(rename = "selectSkillIds", default)]
+        select_skill_ids: Vec<i32>,
+    }
+    let mut rules = Vec::new();
+    for entry in custom_data {
+        if entry.r#type != Some(sonettobuf::custom_data::CustomDataType::Act229 as i32) {
+            continue;
+        }
+        let Some(raw) = entry.data.as_deref() else {
+            continue;
+        };
+        let Ok(payload) = serde_json::from_str::<Payload>(raw) else {
+            continue;
+        };
+        for skill_entry_id in payload.select_skill_ids {
+            let Some(row) = game_data.activity229_skill.get(skill_entry_id) else {
+                continue;
+            };
+            let Some(side) = crate::engine::fight::rules::BattleRuleSide::from_id(row.rules_target)
+            else {
+                continue;
+            };
+            for spec in row.rules.split('|') {
+                let Some((raw_type, raw_skill_id)) = spec.split_once('#') else {
+                    continue;
+                };
+                let Some(rule_type) = raw_type
+                    .parse()
+                    .ok()
+                    .and_then(crate::engine::fight::rules::AdditionRuleType::from_id)
+                else {
+                    continue;
+                };
+                let Some(skill_id) = raw_skill_id
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|id| game_data.skill.get(*id).is_some())
+                else {
+                    continue;
+                };
+                rules.push(crate::engine::fight::rules::ConfiguredBattleRule {
+                    rule_id: row.id,
+                    skill_id,
+                    side,
+                    rule_type,
+                });
+            }
+        }
+    }
+    rules
+}
+
 impl std::fmt::Debug for BattleCatalog {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("BattleCatalog")
@@ -502,6 +702,8 @@ pub(crate) use entity::configured_ex_point_max;
 pub(crate) use entity::configured_hero_ex_point;
 pub(crate) use entity::configured_monster_toughness;
 use load::configured_fight_version;
+pub(crate) use load::configured_get_buff_triggers;
+pub(crate) use load::configured_round_start_actions;
 pub(crate) use load::configured_teaching_cards;
 pub(crate) use load::configured_wave_start_actions;
 pub(crate) use load::impromptu_definition;

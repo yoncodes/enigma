@@ -95,13 +95,13 @@ async fn pneuma_activity_uses_shared_daily_chances_and_refunds_the_paid_cost() {
         .activate_dungeon(&pool, player_id, sixth)
         .await
         .unwrap();
-    assert_eq!(activity(&pool, player_id).await, 50);
+    assert_eq!(activity(&pool, player_id).await, 100);
     let ActiveFightRestore::Active(restored) =
         restore_active_fight(&pool, player_id).await.unwrap()
     else {
         panic!("expected the mixed batch to reconnect");
     };
-    assert_eq!(activity(&pool, player_id).await, 50);
+    assert_eq!(activity(&pool, player_id).await, 100);
     settle_refund(&pool, player_id, &restored, false)
         .await
         .unwrap();
@@ -117,7 +117,7 @@ async fn pneuma_activity_uses_shared_daily_chances_and_refunds_the_paid_cost() {
         player_id,
         &mixed,
         DungeonCompletion {
-            star: 1,
+            star: 2,
             total_round: 1,
             multiplier: 4,
             fight_group: None,
@@ -126,6 +126,9 @@ async fn pneuma_activity_uses_shared_daily_chances_and_refunds_the_paid_cost() {
     )
     .await
     .unwrap();
+    assert_eq!(settlement.cost.currency_ids, [(4, -50)]);
+    // 100 starting stamina - 50 paid for 2 non-free runs + 100 from leveling 1 -> 3
+    assert_eq!(activity(&pool, player_id).await, 150);
     let [daily] = settlement.dungeon_update.chapter_type_nums.as_slice() else {
         panic!("expected one chapter allowance");
     };
@@ -137,13 +140,18 @@ async fn pneuma_activity_uses_shared_daily_chances_and_refunds_the_paid_cost() {
     paid.activate_dungeon(&pool, player_id, seventh)
         .await
         .unwrap();
-    assert_eq!(activity(&pool, player_id).await, before_paid - 50);
+    assert_eq!(activity(&pool, player_id).await, before_paid);
     let record = battle_db::load_active_fight(&pool, player_id)
         .await
         .unwrap()
         .unwrap();
-    let charged: reward::RewardSet = serde_json::from_str(&record.entry_cost).unwrap();
-    assert_eq!(charged.currencies, [(4, 50)]);
+    assert_eq!(record.entry_cost, "{}");
+    sqlx::query("UPDATE currencies SET quantity = ? WHERE user_id = ? AND currency_id = 4")
+        .bind(before_paid - 50)
+        .bind(player_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE fight_instances SET entry_cost = '' WHERE id = ?")
         .bind(record.id)
         .execute(&pool)

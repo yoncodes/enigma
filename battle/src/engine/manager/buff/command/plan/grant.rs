@@ -14,12 +14,13 @@ impl BuffManager {
         let requested_layer = match request.input {
             GrantInput::Layer(layer)
             | GrantInput::ChildUid { layer, .. }
+            | GrantInput::CopiedChildUid { layer, .. }
             | GrantInput::IndependentInstance { layer, .. }
             | GrantInput::ChildInstance { layer, .. }
             | GrantInput::TriggeredChildInstance { layer, .. } => layer,
             #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => layer,
-            GrantInput::Default | GrantInput::StackReplacement => 0,
+            GrantInput::Default | GrantInput::DiscardWeaker | GrantInput::StackReplacement => 0,
         };
         if request.buff_id <= 0 || requested_layer < 0 || request.occurrences == 0 {
             return Err(BuffCommandError::InvalidGrant);
@@ -50,22 +51,36 @@ impl BuffManager {
                         request.target_uid,
                     ))
         });
-        let duration_delta = self.grant_duration_delta(hp, request.target_uid, definition.status)
-            + self.grant_type_duration_delta(
-                hp,
-                request.source_uid,
-                definition.effective_type_id(),
+        if let GrantInput::CopiedChildUid {
+            duration: Some(copied_duration),
+            ..
+        } = request.input
+        {
+            definition.duration = copied_duration;
+        } else {
+            let duration_delta =
+                self.grant_duration_delta(hp, request.target_uid, definition.status)
+                    + self.grant_type_duration_delta(
+                        hp,
+                        request.source_uid,
+                        definition.effective_type_id(),
+                    );
+            definition.duration = crate::engine::skill::buff_act::buff_round_add::extend_duration(
+                definition.duration,
+                duration_delta,
             );
-        definition.duration = crate::engine::skill::buff_act::buff_round_add::extend_duration(
-            definition.duration,
-            duration_delta,
-        );
+        }
         let occurrences = i32::try_from(request.occurrences)
             .map_err(|_| BuffCommandError::UnsupportedOccurrences(request.occurrences))?;
         let args = match request.input {
             GrantInput::ChildUid {
                 layer,
                 layer_specified,
+            }
+            | GrantInput::CopiedChildUid {
+                layer,
+                layer_specified,
+                ..
             }
             | GrantInput::IndependentInstance {
                 layer,
@@ -85,6 +100,8 @@ impl BuffManager {
                         count: 0,
                         layer_specified,
                     }
+                } else if definition.uses_typed_count() && layer_specified {
+                    BuffAddArgs::count(layer)
                 } else {
                     BuffAddArgs::count(0)
                 }
@@ -92,7 +109,7 @@ impl BuffManager {
             GrantInput::StackReplacement => BuffAddArgs::layer(0),
             #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => BuffAddArgs::layer(layer),
-            GrantInput::Default | GrantInput::Layer(_) => {
+            GrantInput::Default | GrantInput::DiscardWeaker | GrantInput::Layer(_) => {
                 let base_amount = if let GrantInput::Layer(amount) = request.input {
                     amount
                 } else {
@@ -125,19 +142,22 @@ impl BuffManager {
             | GrantInput::StackReplacement => true,
             #[cfg(test)]
             GrantInput::UnconditionalLayer(_) => true,
-            GrantInput::Default | GrantInput::Layer(_) | GrantInput::ChildUid { .. } => false,
+            GrantInput::Default
+            | GrantInput::DiscardWeaker
+            | GrantInput::Layer(_)
+            | GrantInput::ChildUid { .. }
+            | GrantInput::CopiedChildUid { .. } => false,
         };
         let configured_blocker = (!force_instance)
-            .then(|| self.blocking_buff_id(request.target_uid, &definition))
+            .then(|| self.blocking_rejection(request.target_uid, &definition))
             .flatten();
         let checks_immunity =
             !force_instance || matches!(request.input, GrantInput::StackReplacement);
         let immunity = (checks_immunity && semantic_grant_allowed && configured_blocker.is_none())
             .then(|| self.immunity_blocker(request.target_uid, definition.status))
             .flatten();
-        let blocker = configured_blocker
-            .map(BuffRejection::Blocked)
-            .or_else(|| immunity.as_ref().map(|(reason, _, _)| *reason));
+        let blocker =
+            configured_blocker.or_else(|| immunity.as_ref().map(|(reason, _, _)| *reason));
         let resisted = !force_instance
             && semantic_grant_allowed
             && blocker.is_none()
@@ -154,7 +174,9 @@ impl BuffManager {
                 _ => false,
             };
         let blocked = blocker.is_some() || resisted || !semantic_grant_allowed;
-        let excluded_uids = if blocked || force_instance {
+        let applies_exclusions = !matches!(request.input, GrantInput::DiscardWeaker)
+            && (!force_instance || matches!(request.input, GrantInput::StackReplacement));
+        let excluded_uids = if blocked || !applies_exclusions {
             Vec::new()
         } else {
             self.exclusion_uids(request.target_uid, &policy)
@@ -193,6 +215,12 @@ impl BuffManager {
             ))?;
         let repeat = if force_instance {
             0
+        } else if matches!(
+            request.input,
+            GrantInput::ChildUid { .. } | GrantInput::CopiedChildUid { .. }
+        ) && args.count > 0
+        {
+            1
         } else {
             typed_count_repeat(&definition, args.layer, args.layer_specified, args.count)
         };
@@ -206,6 +234,8 @@ impl BuffManager {
             GrantAction::Add
         } else if resisted {
             GrantAction::Reject(BuffRejection::Resisted)
+        } else if matches!(request.input, GrantInput::DiscardWeaker) {
+            GrantAction::DiscardWeaker
         } else {
             self.resolve_grant_action(route, &definition, &policy, args, repeat, stack_layer)
         };
@@ -270,7 +300,10 @@ impl BuffManager {
         let readds_prior_instance = action == GrantAction::Add
             && self
                 .added_history_for_owner(route.target_uid)
-                .contains(&route.buff_id);
+                .contains(&route.buff_id)
+            && !self.buffs.iter().any(|active| {
+                active.owner_uid == route.target_uid && active.buff.buff_id == Some(route.buff_id)
+            });
         if !self.uses_shared_uid_lane()
             && action == GrantAction::Add
             && semantic_grant_allowed
@@ -346,7 +379,13 @@ impl BuffManager {
                 self,
                 route,
                 &definition,
-                policy.uid.allocation.uses_child_for_apply(args),
+                matches!(
+                    request.input,
+                    GrantInput::ChildUid { .. }
+                        | GrantInput::CopiedChildUid { .. }
+                        | GrantInput::ChildInstance { .. }
+                        | GrantInput::TriggeredChildInstance { .. }
+                ) || policy.uid.allocation.uses_child_for_apply(args),
                 0,
                 0,
             )),
@@ -359,6 +398,7 @@ impl BuffManager {
                         || matches!(
                             request.input,
                             GrantInput::ChildUid { .. }
+                                | GrantInput::CopiedChildUid { .. }
                                 | GrantInput::ChildInstance { .. }
                                 | GrantInput::TriggeredChildInstance { .. }
                         )
@@ -417,12 +457,19 @@ impl BuffManager {
             })
             .collect::<Vec<_>>();
         let refresh_uids = match action {
+            GrantAction::RefreshCount
+                if matches!(
+                    request.input,
+                    GrantInput::ChildUid { .. }
+                        | GrantInput::CopiedChildUid { .. }
+                        | GrantInput::ChildInstance { .. }
+                        | GrantInput::TriggeredChildInstance { .. }
+                ) =>
+            {
+                super::super::uid_policy::children(self, route.target_uid, repeat.max(1))
+            }
             GrantAction::RefreshCount if definition.reserves_normal_uid_on_count_refresh() => {
-                super::super::uid_policy::counted_refreshes(
-                    self,
-                    route.target_uid,
-                    repeat.saturating_sub(1).max(1),
-                )
+                super::super::uid_policy::counted_refreshes(self, route.target_uid, repeat.max(1))
             }
             GrantAction::RefreshCount if definition.reserves_child_uid_on_count_refresh() => {
                 super::super::uid_policy::children(self, route.target_uid, repeat)
@@ -522,6 +569,7 @@ impl BuffManager {
                 buff_uid,
                 next_layer,
                 next_duration,
+                ..
             }) => self.fanout_refresh_specs(hp, route, buff_uid, next_layer, next_duration),
             Some(LayerRefreshPlan::PromoteRestored {
                 next_layer,

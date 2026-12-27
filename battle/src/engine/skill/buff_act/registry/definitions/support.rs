@@ -58,6 +58,10 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(
             DefinitionKey::new(1077, "ConsumeCurBuffAndAuraAddBuff"), &[EffectType::None as i32])
             .with_untagged_grant_marker());
+    (738, "CreateHeroCards") => CreateHeroCards,
+        runtime: buff_act::create_hero_cards::rule_ops,
+        supports: buff_act::create_hero_cards::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(738, "CreateHeroCards"), &[EffectType::None as i32]));
     (1078, "ChangeEmitterCardEnergyLimit") => ChangeEmitterCardEnergyLimit, effect_time_subscription: false,
         supports: buff_act::emitter_card_energy_limit::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1078, "ChangeEmitterCardEnergyLimit"), &[EffectType::None as i32]));
@@ -97,7 +101,7 @@ buff_act_definitions! {
         event: EventKind::SkillAction, phase: HitPassives, source: Applier, actor: OpposingTeam,
         scoped_runtime: |context| buff_act::emitter_extra_damage::rule_ops(context.subscriber, context.event?),
         supports: buff_act::emitter_extra_damage::supports,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1087, "EmitterExtraDamage"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1087, "EmitterExtraDamage"), &[EffectType::None as i32]));
     (1092, "EmitterChangeDmgType") => EmitterChangeDmgType,
         effect_time_subscription: false,
         supports: buff_act::emitter_damage_type::supports, state_consumer: true,
@@ -113,8 +117,8 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1126, "TeamImmunityTimes"), &[EffectType::None as i32]).with_initial_state_refresh_projection());
     (1102, "ToughnessRecover") => ToughnessRecover,
         effect_time_subscription: false, events: [EventKind::ToughnessBroken],
-        setup: [RoundStartCondition(100)],
-        side_subscriber_setup: [RoundStartCondition(100)],
+        setup: [RoundStartCondition(99)],
+        side_subscriber_setup: [RoundStartCondition(99)],
         source: Owner,
         runtime: |context| buff_act::toughness_recover::on_break(context.managers, context.subscriber, context.event?),
         setup_handler: |context| buff_act::toughness_recover::at_round_start(context.managers, &context.subscriber.feature, context.defender_start_round),

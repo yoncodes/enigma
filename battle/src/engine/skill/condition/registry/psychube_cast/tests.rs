@@ -53,7 +53,7 @@ fn channel_psychube_self_grants_run_in_their_published_phase() {
         ),
         ReactionTiming::AfterSkill
     );
-    for skill_id in [431111, 435911, 91110110] {
+    for skill_id in [435911, 91110110] {
         let slot = &catalog.get(skill_id).unwrap().slots[0];
         assert_eq!(
             resolve(
@@ -67,14 +67,15 @@ fn channel_psychube_self_grants_run_in_their_published_phase() {
 }
 
 #[test]
-fn buff_incantation_psychube_reactions_run_before_ally_cast_observers() {
+fn buff_and_debuff_incantation_psychube_reactions_run_before_ally_cast_observers() {
     crate::test_support::init_config();
     let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
-    for (skill_id, slot_index) in (433211..=433215).map(|skill_id| (skill_id, 1)).chain([
-        (432511, 0),
-        (432511, 1),
-        (431511, 1),
-    ]) {
+    for (skill_id, slot_index) in (433211..=433215)
+        .map(|skill_id| (skill_id, 1))
+        .chain((430811..=430815).flat_map(|skill_id| [(skill_id, 0), (skill_id, 1)]))
+        .chain((431111..=431115).map(|skill_id| (skill_id, 0)))
+        .chain([(432511, 0), (432511, 1), (431511, 1)])
+    {
         let slot = &catalog.get(skill_id).unwrap().slots[slot_index];
         assert_eq!(
             resolve(

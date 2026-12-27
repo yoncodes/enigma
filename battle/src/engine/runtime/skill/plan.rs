@@ -47,7 +47,7 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) resolved_hit_additional_damage: Vec<LinkedDamagePlan>,
     pub(super) activated_additional_damage: Vec<LinkedDamagePlan>,
     pub(super) temporary_damage_buffs: Vec<(CommandOrigin, i32)>,
-    pub(super) pending_additional_damage: Vec<LinkedHit>,
+    pub(super) pending_additional_damage: Vec<AdditionalDamageBatch>,
     pending_after_damage_ops: Vec<RuleOp>,
     pending_after_damage_frame_owner: Option<crate::engine::runtime::record::FrameOwner>,
     payment: Option<crate::engine::skill::action::ActionPayment>,
@@ -57,6 +57,8 @@ pub(in crate::engine::runtime) struct SkillExecution {
     pub(super) resume_slot: usize,
     // The next target in a slot whose prior target must settle first.
     pub(super) resume_target: usize,
+    // The resolved targets for a suspended EachSettled slot so prior-target deaths do not shift indices.
+    pub(super) resume_targets: Option<Vec<i64>>,
     // SkillEffectStarted subscribers settle before the skill's immediate slots.
     pub(super) effect_started: bool,
     // Action healing modifiers are collected once, after start subscribers settle.
@@ -75,6 +77,16 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn set_causing_skill_target(&mut self, target_uid: i64) {
         self.context.causing_skill_target_uid = target_uid;
+    }
+
+    pub(in crate::engine::runtime) fn mark_causing_skill_attack(&mut self) {
+        self.context.causing_skill_is_attack = true;
+    }
+
+    pub(in crate::engine::runtime) fn active_skill_mode(
+        &self,
+    ) -> crate::engine::skill::action::SkillExecutionMode {
+        self.context.active_skill_mode
     }
 
     pub(in crate::engine::runtime) fn preserves_selected_frame_target(
@@ -155,6 +167,7 @@ impl SkillExecution {
             payment_critical_damage: 0,
             resume_slot: 0,
             resume_target: 0,
+            resume_targets: None,
             effect_started: false,
             healing_modifiers_collected: false,
             opening_effects_emitted: false,
@@ -200,6 +213,7 @@ impl SkillExecution {
             payment_critical_damage: 0,
             resume_slot: 0,
             resume_target: 0,
+            resume_targets: None,
             effect_started: false,
             healing_modifiers_collected: false,
             opening_effects_emitted: false,
@@ -212,7 +226,9 @@ impl SkillExecution {
         payment: Option<crate::engine::skill::action::ActionPayment>,
     ) -> Self {
         let mut execution = Self::new(context);
-        execution.context.action_moxie_cost = payment.as_ref().map(|payment| payment.spent());
+        execution.context.action_moxie_cost = payment
+            .as_ref()
+            .and_then(crate::engine::skill::action::ActionPayment::moxie_spent);
         execution.payment = payment;
         execution
     }
@@ -221,13 +237,25 @@ impl SkillExecution {
         self.payment.take()
     }
 
-    pub(super) fn record_payment(&mut self, payment: &crate::engine::skill::action::ActionPayment) {
-        self.moxie_spent = payment.spent();
+    pub(super) fn has_assist_payment(&self) -> bool {
+        matches!(
+            self.payment,
+            Some(crate::engine::skill::action::ActionPayment::AssistPower(_))
+        )
     }
 
-    pub(in crate::engine::runtime) fn prepare_direct_big(&mut self, additional_moxie: i32) {
+    pub(super) fn record_payment(&mut self, payment: &crate::engine::skill::action::ActionPayment) {
+        self.moxie_spent = payment.moxie_spent().unwrap_or_default();
+    }
+
+    pub(in crate::engine::runtime) fn prepare_direct_big(
+        &mut self,
+        moxie_spent: i32,
+        remaining_moxie_cost: i32,
+    ) {
         self.context.direct_skill_body = true;
-        self.context.additional_moxie = additional_moxie;
+        self.context.action_moxie_cost = Some(remaining_moxie_cost);
+        self.moxie_spent = moxie_spent;
     }
 
     pub(in crate::engine::runtime) fn freeze_rate_amounts(
@@ -239,6 +267,26 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn apply_opening_might(&mut self, modifier: (AttrId, i32)) {
         self.modifiers.attack_attributes.push(modifier);
+    }
+
+    pub(in crate::engine::runtime) fn apply_action_start_missing_hp_attribute(
+        &mut self,
+        owner_skill_id: i32,
+        args: [i32; 4],
+        attribute: AttrId,
+        delta: i32,
+    ) {
+        let key = (owner_skill_id, args);
+        if !self
+            .modifiers
+            .applied_action_start_missing_hp
+            .contains(&key)
+        {
+            self.modifiers.applied_action_start_missing_hp.push(key);
+        }
+        if delta != 0 {
+            self.modifiers.attack_attributes.push((attribute, delta));
+        }
     }
 
     pub(in crate::engine::runtime) fn add_skill_targets(&mut self, count: i32) {
@@ -418,7 +466,7 @@ impl SkillExecution {
         event.buff_additions = self.buff_additions.as_slice().into();
     }
 
-    pub(super) fn take_additional_damage(&mut self) -> Vec<LinkedHit> {
+    pub(super) fn take_additional_damage(&mut self) -> Vec<AdditionalDamageBatch> {
         std::mem::take(&mut self.pending_additional_damage)
     }
 
@@ -477,11 +525,107 @@ impl SkillExecution {
     }
 }
 
+pub(super) struct DeferredAdditionalDamage {
+    pub(super) source_uid: i64,
+    pub(super) action_owner_uid: i64,
+    pub(super) target_uid: i64,
+    pub(super) skill_id: i32,
+    pub(super) rate: i32,
+    pub(super) attack_attributes: Vec<(AttrId, i32)>,
+    pub(super) attack_bonus: i32,
+    pub(super) career_ratio_bonus: i32,
+    pub(super) attack_career: Option<i32>,
+    pub(super) additional_attack_career: Option<i32>,
+    pub(super) force_career_restraint: bool,
+    pub(super) critical_multiplier_remainder: i32,
+    pub(super) is_crit: bool,
+    pub(super) extra_skill_kind: i32,
+    pub(super) performs_extra_action: bool,
+    pub(super) formula: crate::engine::damage::DamageFormula,
+    pub(super) attack_replacement: Option<crate::engine::skill::buff_act::AttackReplacement>,
+    pub(super) credited_source_uid: i64,
+    pub(super) assassination_triggered_by_target: bool,
+    pub(super) origin: CommandOrigin,
+    pub(super) ignore_riposte: bool,
+}
+
+pub(super) enum PendingAdditionalHit {
+    Resolved(LinkedHit),
+    Deferred(Box<DeferredAdditionalDamage>),
+}
+
+impl PendingAdditionalHit {
+    pub(super) fn target_uid(&self) -> i64 {
+        match self {
+            Self::Resolved(hit) => hit.target_uid,
+            Self::Deferred(deferred) => deferred.target_uid,
+        }
+    }
+
+    pub(super) fn resolve(self, pool: &TargetPool, managers: &BattleManagers) -> Option<LinkedHit> {
+        match self {
+            Self::Resolved(hit) => Some(hit),
+            Self::Deferred(deferred) => {
+                let mut command = damage::resolve_additional_damage_command(
+                    damage::DamageRequest {
+                        source_uid: deferred.source_uid,
+                        action_owner_uid: deferred.action_owner_uid,
+                        target_uid: deferred.target_uid,
+                        skill_id: deferred.skill_id,
+                        rate: deferred.rate,
+                        rate_terms: &[],
+                        attack_attributes: &deferred.attack_attributes,
+                        attack_bonus: deferred.attack_bonus,
+                        career_ratio_bonus: deferred.career_ratio_bonus,
+                        attack_career: deferred.attack_career,
+                        additional_attack_career: deferred.additional_attack_career,
+                        force_career_restraint: deferred.force_career_restraint,
+                        critical_multiplier_remainder: deferred.critical_multiplier_remainder,
+                        is_conduit: false,
+                        is_crit: deferred.is_crit,
+                        extra_skill_kind: deferred.extra_skill_kind,
+                        performs_extra_action: deferred.performs_extra_action,
+                    },
+                    damage::DamageRuntime {
+                        fight_version: managers.fight_version(),
+                        pool,
+                        attributes: &managers.attribute,
+                        buffs: &managers.buff,
+                        target_buffs: &managers.buff,
+                        hp: &managers.hp,
+                        fields: Some((&managers.field, managers.catalog())),
+                        emitter: Some(&managers.emitter),
+                        team_inspiration: 0,
+                    },
+                    deferred.formula,
+                    deferred.attack_replacement,
+                    deferred.credited_source_uid,
+                    deferred.assassination_triggered_by_target,
+                    deferred.origin,
+                )?;
+                if let HpCommand::Damage(damage) = &mut command {
+                    damage.ignore_riposte = deferred.ignore_riposte;
+                }
+                Some(LinkedHit {
+                    target_uid: deferred.target_uid,
+                    commands: vec![command],
+                })
+            }
+        }
+    }
+}
+
+pub(super) struct AdditionalDamageBatch {
+    pub(super) hits: Vec<PendingAdditionalHit>,
+    pub(super) remove_buff_id: Option<i32>,
+}
+
 pub(super) struct DamageOps {
     pub(super) buff_act_frame_owner: Option<crate::engine::runtime::record::FrameOwner>,
     pub(super) before_damage: Vec<RuleOp>,
+    pub(super) forced_critical_markers: Vec<RuleOp>,
     pub(super) damage: Vec<HpCommand>,
-    pub(super) additional_damage: Vec<LinkedHit>,
+    pub(super) additional_damage: Vec<AdditionalDamageBatch>,
     pub(super) after_damage: Vec<RuleOp>,
     pub(super) main_target: Option<i64>,
     pub(super) avoided: Vec<(ActiveBuffFeature, Vec<RuleOp>)>,

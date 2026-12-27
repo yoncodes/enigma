@@ -275,3 +275,83 @@ fn entity_scale_grant_starts_with_neutral_offset() {
         }]
     );
 }
+
+#[test]
+fn layered_poison_exposes_each_stack_snapshot_independently() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(50_000),
+                attr: Some(HeroAttribute {
+                    attack: Some(1_640),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let grant = |buff_id, amount| {
+        BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: -2,
+            target_uid: 10,
+            buff_id,
+            amount,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        })
+    };
+
+    let scorch_uid = managers
+        .execute_buff(grant(119401140, Some(1)))
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    managers.execute_buff(grant(119401140, Some(5))).unwrap();
+    managers.execute_buff(grant(119401140, Some(1))).unwrap();
+
+    assert_eq!(
+        managers
+            .buff
+            .dot_stack_damages_for_owner(10, 803, scorch_uid),
+        Some(vec![82; 7])
+    );
+
+    let single_uid = managers
+        .execute_buff(grant(30560101, None))
+        .unwrap()
+        .change
+        .added
+        .unwrap()
+        .buff
+        .uid
+        .unwrap();
+    assert_eq!(
+        managers
+            .buff
+            .dot_stack_damages_for_owner(10, 803, single_uid),
+        Some(vec![492])
+    );
+}

@@ -577,3 +577,62 @@ fn virtual_emitter_triggers_incoming_hurt_not_restraint_modifiers() {
         vec![(AttrId::CriticalDmg, -1000)]
     );
 }
+
+#[test]
+fn incoming_event_source_attr_fix_reports_attacker_attributes_unlike_self_target() {
+    crate::test_support::init_config();
+    let effects = SkillEffectCatalog::from_roots(config::configs::get(), [30390154, 2205], []);
+    for (passive_skill, expected_attacker_attrs) in [
+        (30390154, vec![(AttrId::DmgBonus, -150)]),
+        (2205, Vec::new()),
+    ] {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(100),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        buff_id: Some(300704),
+                        uid: Some(1001),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    passive_skill: vec![passive_skill],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let incoming = super::super::collect_incoming_target_attack_modifiers(
+            -2,
+            10,
+            40110321,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext::default(),
+            },
+            &mut RoundDeterminism::default(),
+        );
+        assert_eq!(
+            incoming.modifiers.attack_attributes,
+            vec![(AttrId::DmgBonus, -150)],
+            "passive={passive_skill}"
+        );
+        assert_eq!(
+            incoming.attacker_attributes, expected_attacker_attrs,
+            "passive={passive_skill}"
+        );
+    }
+}

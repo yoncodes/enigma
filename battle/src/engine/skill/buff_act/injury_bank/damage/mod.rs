@@ -1,18 +1,17 @@
 use crate::engine::{
-    damage::scale_permille,
+    damage::{handler::modified_heal, scale_permille},
     entity::attr::AttrId,
     manager::{
         BattleManagers,
-        buff::{BuffCommand, BuffMarkerResult, BuffSetState},
+        buff::{BuffCommand, BuffSetState},
         entity::RosterLane,
         hp::{HpCommandError, HpHeal, HpHealKind},
     },
-    skill::buff_act::{feature_command_origin, wire},
+    skill::buff_act::feature_command_origin,
 };
 
 pub(crate) struct Gain {
     pub(crate) update: BuffCommand,
-    pub(crate) marker: BuffMarkerResult,
     pub(crate) heals: Vec<HpHeal>,
     pub(crate) remaining_crossings: usize,
 }
@@ -57,34 +56,35 @@ pub(crate) fn plan(
         (0, 0)
     };
     let origin = feature_command_origin(&feature).ok_or(HpCommandError::InvalidHpLossState)?;
-    let amount = scale_permille(max_hp, *heal);
+    let base_amount = scale_permille(max_hp, *heal);
     let team = managers.entity.team_type(uid);
     let heal_commands = (0..heals)
         .flat_map(|_| managers.entity.ordered_uids())
-        .filter(|ally| {
-            amount > 0
+        .filter_map(|ally| {
+            (base_amount > 0
                 && team.is_some()
-                && managers.entity.team_type(*ally) == team
+                && managers.entity.team_type(ally) == team
                 && matches!(
-                    managers.entity.roster_lane(*ally),
+                    managers.entity.roster_lane(ally),
                     Some(RosterLane::Main | RosterLane::Reserve | RosterLane::Special)
                 )
-                && managers.hp.current(*ally) > 0
-        })
-        .map(|ally| HpHeal {
-            origin,
-            source_uid: uid,
-            target_uid: ally,
-            amount,
-            config_effect: *act,
-            kind: HpHealKind::Normal,
+                && managers.hp.current(ally) > 0)
+                .then(|| {
+                    let amount = modified_heal(base_amount, uid, ally, managers, &[]);
+                    HpHeal {
+                        origin,
+                        source_uid: uid,
+                        target_uid: ally,
+                        amount,
+                        config_effect: 0,
+                        kind: HpHealKind::InjuryBank,
+                    }
+                })
+                .filter(|heal| heal.amount > 0)
         })
         .collect();
-    let marker = wire::find(*act, &feature.act_type)
-        .and_then(|wire| wire.markers(wire::WirePhase::Refresh).first())
-        .ok_or(HpCommandError::InvalidHpLossState)?;
     Ok(Some(Gain {
-        update: BuffCommand::SetState(BuffSetState {
+        update: BuffCommand::SetStateSnapshot(BuffSetState {
             ex_info: None,
             origin,
             target_uid: uid,
@@ -92,7 +92,6 @@ pub(crate) fn plan(
             params: Some(format!("{act}#{next}#{}", state.cap)),
             act_info: None,
         }),
-        marker: BuffMarkerResult::new(uid, *marker, stored, 0),
         heals: heal_commands,
         remaining_crossings: usize::try_from(remaining_crossings)
             .map_err(|_| HpCommandError::InvalidHpLossState)?,

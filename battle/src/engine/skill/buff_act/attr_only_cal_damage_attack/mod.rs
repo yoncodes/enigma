@@ -40,6 +40,17 @@ pub fn supports_basic_attacked(args: &[i32]) -> bool {
             && *value != 0)
 }
 
+pub fn supports_damage_type_attr(args: &[i32]) -> bool {
+    matches!(
+        args,
+        [raw_attr, value]
+            if matches!(
+                AttrId::from_raw(*raw_attr),
+                Some(AttrId::CriticalResistRate | AttrId::DmgTakenReduction)
+            ) && *value != 0
+    )
+}
+
 pub fn attribute_delta(feature: &ActiveBuffFeature, attr_id: AttrId) -> i32 {
     match feature.values.as_slice() {
         [113, raw_attr_id, value, ..] if *raw_attr_id == attr_id as i32 => *value,
@@ -84,6 +95,8 @@ pub fn applies_to_incoming_damage(
     damage_type: EntityDamageType,
 ) -> bool {
     match super::feature_kind(feature) {
+        Some(super::registry::BuffActKind::AttrReal) => damage_type == EntityDamageType::Reality,
+        Some(super::registry::BuffActKind::AttrMagic) => damage_type == EntityDamageType::Mental,
         Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttacked) => true,
         Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttackedType) => {
             matches!(feature.values.as_slice(), [_, raw_damage_type, ..]
@@ -103,7 +116,11 @@ pub fn applies_to_any_incoming_damage(
             !is_big_skill && !damage_types.is_empty()
         }
         Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttacked) => true,
-        Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttackedType) => damage_types
+        Some(
+            super::registry::BuffActKind::AttrReal
+            | super::registry::BuffActKind::AttrMagic
+            | super::registry::BuffActKind::AttrOnlyCalDamageBeAttackedType,
+        ) => damage_types
             .iter()
             .any(|damage_type| applies_to_incoming_damage(feature, *damage_type)),
         _ => false,
@@ -119,6 +136,9 @@ pub fn incoming_attribute_delta(
         return 0;
     }
     match super::feature_kind(feature) {
+        Some(super::registry::BuffActKind::AttrReal | super::registry::BuffActKind::AttrMagic) => {
+            attribute_delta(feature, attr_id)
+        }
         Some(super::registry::BuffActKind::AttrOnlyCalDamageBeAttackedType) => {
             match feature.values.as_slice() {
                 [_, _, raw_attr, value, _] if AttrId::from_raw(*raw_attr) == Some(attr_id) => {
@@ -173,9 +193,22 @@ fn consume_command(managers: &BattleManagers, feature: &ActiveBuffFeature) -> Op
     {
         return None;
     }
-    let consumes_effect_count = kind
-        == Some(super::registry::BuffActKind::AttrOnlyCalDamageBasicAttacked)
-        && managers.catalog().buff_has_effect_count(feature.buff_id);
+    if kind == Some(super::registry::BuffActKind::AttrOnlyCalDamageInExtra)
+        && managers.buff.buff_has_act(
+            feature.owner_uid,
+            feature.buff_uid,
+            super::registry::BuffActKind::Bullet,
+        )
+    {
+        return None;
+    }
+    let consumes_effect_count = matches!(
+        kind,
+        Some(
+            super::registry::BuffActKind::AttrOnlyCalDamageBasicAttacked
+                | super::registry::BuffActKind::AttrOnlyCalDamageInExtra
+        )
+    ) && managers.catalog().buff_has_effect_count(feature.buff_id);
     if !consumes_effect_count && !consumes_after_attack(feature) {
         return None;
     }

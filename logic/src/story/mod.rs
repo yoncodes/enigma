@@ -1,10 +1,10 @@
 use crate::{error::AppError, reward, task::TaskEvent};
-use database::db::game::{necrologist_story, stories};
+use database::db::game::{necrologist_story, stories, tasks as task_db};
 use sonettobuf::{
     GetHeroStoryReply, GetNecrologistStoryReply, GetStoryFinishReply, GetStoryReply,
-    HeroStoryPlotFinishReply, NecrologistStory, NecrologistStoryPlotInfo,
-    NecrologistStorySituationValue, UnlocHeroStoryReply, UpdateNecrologistStoryReply,
-    UpdateStoryReply,
+    HeroStoryPlotFinishReply, HeroStoryWeekTaskGetReply, NecrologistStory,
+    NecrologistStoryPlotInfo, NecrologistStorySituationValue, UnlocHeroStoryReply,
+    UpdateNecrologistStoryReply, UpdateStoryReply,
 };
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 mod schedule;
 
 const FINISHED_STEP: i32 = -1;
+const HERO_STORY_WEEK_TASK_BONUS_CONST_ID: i32 = 139;
 
 pub struct StoryUpdate {
     pub reply: UpdateStoryReply,
@@ -74,6 +75,8 @@ impl StoryManager {
     pub async fn hero_story(&self, db: &SqlitePool) -> Result<GetHeroStoryReply, AppError> {
         stories::sync_hero_story_states(db, self.player_id, config::configs::get()).await?;
         let states = stories::get_hero_story_states(db, self.player_id).await?;
+        let (week_progress, week_has_get) =
+            stories::get_hero_story_week_state(db, self.player_id).await?;
 
         Ok(GetHeroStoryReply {
             new_story_list: states
@@ -85,9 +88,54 @@ impl StoryManager {
             times: schedule::times(),
             left_num: Some(0),
             today_exchange: Some(0),
-            week_progress: Some(0),
-            week_has_get: Some(false),
+            week_progress: Some(week_progress),
+            week_has_get: Some(week_has_get),
         })
+    }
+
+    pub async fn sync_week_task_progress(&self, db: &SqlitePool) -> Result<(i32, bool), AppError> {
+        let max_weekly_define_id = config::configs::get()
+            .task_activity_bonus
+            .iter()
+            .filter(|bonus| bonus.r#type == task_db::TaskType::Weekly.id())
+            .map(|bonus| bonus.id)
+            .max()
+            .unwrap_or(0);
+        let reached = if max_weekly_define_id > 0 {
+            task_db::list_activity(db, self.player_id, vec![task_db::TaskType::Weekly.id()])
+                .await?
+                .into_iter()
+                .any(|activity| activity.define_id >= max_weekly_define_id)
+        } else {
+            false
+        };
+        Ok(stories::sync_hero_story_week_progress(db, self.player_id, reached).await?)
+    }
+
+    pub async fn claim_week_task(
+        &self,
+        db: &SqlitePool,
+    ) -> Result<
+        (
+            HeroStoryWeekTaskGetReply,
+            reward::AppliedRewards,
+            Vec<(u32, u32, i32)>,
+        ),
+        AppError,
+    > {
+        let bonus = config::configs::get()
+            .r#const
+            .get(HERO_STORY_WEEK_TASK_BONUS_CONST_ID)
+            .map(|row| reward::parse(&row.value))
+            .unwrap_or_default();
+        let mut tx = db.begin().await?;
+        if !stories::claim_hero_story_week_task_in_transaction(&mut tx, self.player_id).await? {
+            return Err(AppError::InvalidRequest);
+        }
+        let material_changes = bonus.material_changes();
+        let applied = reward::apply_in_transaction(&mut tx, db, self.player_id, bonus).await?;
+        tx.commit().await?;
+        Ok((HeroStoryWeekTaskGetReply {}, applied, material_changes))
     }
 
     pub async fn unlock_hero_story(

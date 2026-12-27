@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use battle::tooling::{
-    replay::{BulletCharge, BulletConditionRoll, ConditionRandomChoice, counted_bullet_act},
+    replay::{
+        BulletCharge, BulletConditionRoll, ConditionRandomChoice, ReplayBattle, counted_bullet_act,
+        loaded_passive_skills,
+    },
     scan::{
         ParsedConditionKind, SkillEffectCatalog, SkillEffectSlot, behavior::registry::BehaviorKind,
     },
@@ -23,11 +26,40 @@ struct Occurrence<'a> {
     rolls: Vec<BulletConditionRoll>,
 }
 
+struct OwnerMoxieState<'a> {
+    moxie_max: Option<i32>,
+    passives: &'a [i32],
+    initial_buffs: Vec<i32>,
+}
+
 pub(super) fn choices(
+    runtime: &ReplayBattle,
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+) -> Vec<BulletConditionRoll> {
+    observed_choices(catalog, round, runtime.uses_current_round_setup(), |uid| {
+        OwnerMoxieState {
+            moxie_max: runtime.ex_point_maximum(uid),
+            passives: loaded_passive_skills(runtime, uid),
+            initial_buffs: runtime
+                .entity_info(uid)
+                .map(|entity| {
+                    entity
+                        .buffs
+                        .into_iter()
+                        .filter_map(|buff| buff.buff_id)
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    })
+}
+
+fn observed_choices<'a>(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
     import_repeated: bool,
-    moxie_max: impl Fn(i64) -> Option<i32>,
+    owner_state: impl Fn(i64) -> OwnerMoxieState<'a>,
 ) -> Vec<BulletConditionRoll> {
     let mut observed = BTreeMap::new();
     for (root_index, step) in round.fight_step.iter().enumerate() {
@@ -44,7 +76,7 @@ pub(super) fn choices(
         }
     }
     if import_repeated {
-        for missed in observability::moxie::misses(catalog, round, &observed, moxie_max) {
+        for missed in observability::moxie::misses(catalog, round, &observed, owner_state) {
             if !rolls.iter().any(|attributed| {
                 attributed.charge == missed.charge
                     && attributed.remaining_count == missed.remaining_count

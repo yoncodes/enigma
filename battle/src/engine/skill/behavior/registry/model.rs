@@ -88,6 +88,11 @@ pub enum CardPlayRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConditionRouteOverride {
     ActiveCompletion(DefinitionKey),
+    ActiveCompletionAndTriggers {
+        completion: DefinitionKey,
+        triggers: &'static [ConditionTrigger],
+        passive_triggers: &'static [ConditionTrigger],
+    },
     OwnerFrame(DefinitionKey),
     CausingFrame(DefinitionKey),
     SubscriberFrame {
@@ -177,6 +182,21 @@ impl BehaviorDefinition {
         cells.iter().all(|cell| !cell.trim().is_empty())
     }
 
+    pub(crate) fn active_completion_key(&self) -> Option<DefinitionKey> {
+        match self.condition_route_override? {
+            ConditionRouteOverride::ActiveCompletion(key)
+            | ConditionRouteOverride::ActiveCompletionAndTriggers {
+                completion: key, ..
+            } => Some(key),
+            ConditionRouteOverride::OwnerFrame(_)
+            | ConditionRouteOverride::CausingFrame(_)
+            | ConditionRouteOverride::SubscriberFrame { .. }
+            | ConditionRouteOverride::Trigger { .. }
+            | ConditionRouteOverride::Triggers(_)
+            | ConditionRouteOverride::Setup { .. } => None,
+        }
+    }
+
     pub(crate) fn reaction_scope(
         &self,
         condition: DefinitionKey,
@@ -208,6 +228,7 @@ impl BehaviorDefinition {
                 Some(target)
             }
             ConditionRouteOverride::ActiveCompletion(_)
+            | ConditionRouteOverride::ActiveCompletionAndTriggers { .. }
             | ConditionRouteOverride::OwnerFrame(_)
             | ConditionRouteOverride::CausingFrame(_)
             | ConditionRouteOverride::SubscriberFrame { .. }
@@ -620,6 +641,7 @@ pub const fn settled_destination_definition<H: BehaviorHandler>(
     BehaviorDefinition {
         destination: true,
         target_emission_mode: TargetEmissionMode::EachSettled,
+        death_settlement: DeathSettlement::Immediate,
         ..definition::<H>(opcode, type_name, kind, phase)
     }
 }

@@ -5,7 +5,7 @@ use crate::engine::{
     skill::{
         behavior::{AttackModifierContext, BehaviorOpContext, registry::BehaviorHandler},
         buff_act::{self, registry::BuffActKind},
-        effect::ParsedBehavior,
+        effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
         rule::output::RuleOp,
     },
 };
@@ -19,32 +19,16 @@ impl BehaviorHandler for Handler {
         attack_bonus_args(behavior).is_some()
     }
 
-    fn emit_ops(context: BehaviorOpContext<'_>, _: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        let Some(BattleEvent::SkillAction(action)) = context.event else {
-            return Some(Vec::new());
-        };
-        if action.source_uid != context.source_uid
-            || action.phase != crate::engine::skill::action::SkillPhase::Immediate
-        {
-            return Some(Vec::new());
-        }
+    fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        emit_with_catalog(context, behavior, &SkillEffectCatalog::default())
+    }
 
-        let mut ops = Vec::new();
-        for feature in context.managers.buff.active_features(&context.managers.hp) {
-            if feature.owner_uid != context.source_uid
-                || !buff_act::is_kind(&feature, BuffActKind::Burn)
-            {
-                continue;
-            }
-            let subscriber = buff_act::subscriber_from_feature(feature, EventKind::RoundEnd)?;
-            ops.extend(buff_act::damage_over_time::damage_rule_ops(
-                context.managers,
-                context.pool,
-                context.determinism,
-                &subscriber,
-            ));
-        }
-        Some(ops)
+    fn emit_runtime_ops(
+        context: BehaviorOpContext<'_>,
+        slot: &SkillEffectSlot,
+        catalog: &SkillEffectCatalog,
+    ) -> Option<Vec<RuleOp>> {
+        emit_with_catalog(context, &slot.behavior, catalog)
     }
 
     fn collect_attack_modifier(
@@ -66,6 +50,39 @@ impl BehaviorHandler for Handler {
         }
         true
     }
+}
+
+fn emit_with_catalog(
+    context: BehaviorOpContext<'_>,
+    _: &ParsedBehavior,
+    catalog: &SkillEffectCatalog,
+) -> Option<Vec<RuleOp>> {
+    let Some(BattleEvent::SkillAction(action)) = context.event else {
+        return Some(Vec::new());
+    };
+    if action.source_uid != context.source_uid
+        || action.phase != crate::engine::skill::action::SkillPhase::Immediate
+    {
+        return Some(Vec::new());
+    }
+
+    let mut ops = Vec::new();
+    for feature in context.managers.buff.active_features(&context.managers.hp) {
+        if feature.owner_uid != context.source_uid
+            || !buff_act::is_kind(&feature, BuffActKind::Burn)
+        {
+            continue;
+        }
+        let subscriber = buff_act::subscriber_from_feature(feature, EventKind::RoundEnd)?;
+        ops.extend(buff_act::damage_over_time::damage_rule_ops(
+            context.managers,
+            context.pool,
+            catalog,
+            context.determinism,
+            &subscriber,
+        ));
+    }
+    Some(ops)
 }
 
 fn attack_bonus_args(behavior: &ParsedBehavior) -> Option<(i32, i32)> {

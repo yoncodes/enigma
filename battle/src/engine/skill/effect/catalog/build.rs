@@ -1,6 +1,6 @@
 use super::parse::{
-    RawSlot, SlotParseError, monster_model_skills, numeric_ids, parse_slot, parse_target,
-    row_slots, rule_issue, target_issue,
+    RawSlot, SlotParseError, monster_model_skills, numeric_ids, parse_slot_with_passive,
+    parse_target, row_slots, rule_issue, target_issue,
 };
 use super::*;
 use crate::engine::skill::behavior::registry::BehaviorConfigError;
@@ -93,6 +93,11 @@ impl SkillEffectCatalog {
                 }
             }
         }
+        skills.extend(
+            crate::catalog::act229_custom_rules(db, &fight.custom_data)
+                .into_iter()
+                .map(|rule| rule.skill_id),
+        );
         skills.extend(crate::catalog::tuning_passive(db, fight));
         skills.extend(
             crate::catalog::rouge2_entry_rule_skills(db, fight)
@@ -307,7 +312,7 @@ impl SkillEffectCatalog {
             if behavior.trim().is_empty() {
                 continue;
             }
-            match parse_slot(
+            match parse_slot_with_passive(
                 db,
                 RawSlot {
                     behavior,
@@ -318,6 +323,7 @@ impl SkillEffectCatalog {
                     limit,
                     round_limit,
                 },
+                row.r#type == 1,
             ) {
                 Ok(mut slot) => {
                     slot.behavior.effect_id = row.id;
@@ -411,13 +417,10 @@ impl SkillEffectCatalog {
         if let Some(target) = &logic_target {
             super::super::delegated_ultimate::bind_reward(&mut slots, target);
         }
-        let mut effect = ParsedSkillEffect {
+        let effect = ParsedSkillEffect {
             skill_id: row.id,
             slots,
         };
-        if effect.has_row_damage(row.damage_rate) {
-            super::super::slot_order::bind_origin_followups(&mut effect.slots);
-        }
         self.insert(effect);
         self.insert_effect_tag(row.id, row.effect_tag);
         if let Some(target) = logic_target {
@@ -744,22 +747,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn two_argument_legacy_progress_initializers_remain_nonblocking() {
+    fn two_argument_legacy_progress_initializers_are_supported_and_malformed_blocks() {
         crate::test_support::init_config();
         let db = crate::test_support::game_data();
         let mut catalog = SkillEffectCatalog::default();
 
-        for effect_id in [823000201, 823500201, 104332241] {
+        for effect_id in [823000201, 104332241] {
             catalog.insert_configured_effect(db, db.skill_effect.get(effect_id).unwrap());
-            let issue = catalog
-                .issues(effect_id)
-                .iter()
-                .find(|issue| issue.slot == 1)
-                .unwrap();
-            assert_eq!(issue.opcode, Some(60106));
-            assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
-            assert!(!issue.reason.is_blocking());
+            assert!(
+                catalog
+                    .issues(effect_id)
+                    .iter()
+                    .all(|issue| issue.slot != 1),
+                "expected 2-arg ProgressInit slot 1 on {effect_id} to be supported"
+            );
         }
+
+        catalog.insert_configured_effect(db, db.skill_effect.get(823500201).unwrap());
+        let issue = catalog
+            .issues(823500201)
+            .iter()
+            .find(|issue| issue.slot == 1)
+            .unwrap();
+        assert_eq!(issue.opcode, Some(60106));
+        assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+        assert!(!issue.reason.is_blocking());
 
         let mut malformed = db.skill_effect.get(823500201).unwrap().clone();
         malformed.behavior1.push('#');
@@ -806,18 +818,30 @@ mod tests {
             );
         }
 
-        for (effect_id, slot) in [(823500202, 1), (104331023, 1)] {
+        for (effect_id, slot) in [(104331023, 1), (104332231, 1), (104332431, 1)] {
             let row = db.skill_effect.get(effect_id).unwrap();
             catalog.insert_configured_effect(db, row);
-            let issue = catalog
-                .issues(effect_id)
-                .iter()
-                .find(|issue| issue.slot == slot)
-                .unwrap();
-            assert_eq!(issue.opcode, Some(60107));
-            assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
-            assert!(!issue.reason.is_blocking());
+            let effect = catalog.get(effect_id).unwrap();
+            assert!(effect.slots.iter().any(|rule| rule.behavior.slot == slot));
+            assert!(
+                !catalog
+                    .issues(effect_id)
+                    .iter()
+                    .any(|issue| issue.slot == slot)
+            );
         }
+
+        let (effect_id, slot) = (823500202, 1);
+        let row = db.skill_effect.get(effect_id).unwrap();
+        catalog.insert_configured_effect(db, row);
+        let issue = catalog
+            .issues(effect_id)
+            .iter()
+            .find(|issue| issue.slot == slot)
+            .unwrap();
+        assert_eq!(issue.opcode, Some(60107));
+        assert_eq!(issue.reason, RuleIssueReason::UnsupportedBehavior);
+        assert!(!issue.reason.is_blocking());
     }
 
     #[test]

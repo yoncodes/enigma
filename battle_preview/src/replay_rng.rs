@@ -1,8 +1,8 @@
 use battle::tooling::{
     moxie_down_resistance_attribute_id, opening_hand_size,
     replay::{
-        CrystalReuseChoice, HandRankChoice, MoxieReductionResistanceChoice, ReplayBattle,
-        RoundDeterminism, SkillTargetChoice,
+        ConfusedTargetChoice, CrystalReuseChoice, HandRankChoice, MoxieReductionResistanceChoice,
+        ReplayBattle, RoundDeterminism, SkillTargetChoice,
     },
     scan::SkillEffectCatalog,
     ultimate_ignores_limit,
@@ -10,6 +10,7 @@ use battle::tooling::{
 use sonettobuf::{CardInfo, Fight, FightRound, FightStep};
 
 mod active_use_chance;
+mod ai_hand;
 mod bullet_chance;
 mod catapult;
 mod conduit_aim;
@@ -24,13 +25,19 @@ mod power_card_rank;
 mod previous_card_repeat;
 mod random_arsenal;
 mod random_buff;
+mod random_dispel;
 mod random_grant_target;
 mod refill_conversion;
 mod ritual_echo;
 mod round_end_ultimate;
+mod scheduled_dot_crit;
 mod shell_moxie;
 mod shown_cast_rolls;
 mod status_grant;
+
+pub use ai_hand::{
+    AiHandReplayPlan, solve as solve_ai_hand, solve_opening_only as solve_opening_ai_hand,
+};
 
 /// Imports observed random choices while leaving card construction and validation to the engine.
 pub fn opening_determinism(
@@ -44,7 +51,8 @@ pub fn opening_determinism(
     determinism.replace_random_buff_pools(
         random_buff::choices(&catalog, round)
             .into_iter()
-            .chain(random_arsenal::choices(&catalog, round)),
+            .chain(random_arsenal::choices(&catalog, round))
+            .chain(random_dispel::choices(game_data, &catalog, round)),
     );
     determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
     let limit_fight = opening_buffs::before_deal(fight, round);
@@ -70,6 +78,15 @@ pub fn opening_determinism(
     determinism.enqueue_hand_rank_choices(card_level_add_choices(round));
     determinism.replace_paid_card_ranks(power_card_rank::choices(&catalog, &round.fight_step));
     determinism.replace_card_energy_allocations(card_energy_allocations(round));
+    determinism.replace_clue_positions(clue_positions(round));
+    let (hidden, additional, indirect_heals) = crit_choices(game_data, round);
+    for ((skill_id, source_uid), crit) in hidden {
+        determinism.enqueue_hidden_crits(skill_id, source_uid, [crit]);
+    }
+    for ((skill_id, source_uid, target_uid), crit) in additional {
+        determinism.enqueue_additional_crits(skill_id, source_uid, target_uid, [crit]);
+    }
+    determinism.enqueue_indirect_heal_crits(indirect_heals);
     let draws = round
         .team_a_cards1
         .iter()
@@ -143,10 +160,7 @@ pub fn seed_round_determinism(
     let harmonization =
         conduit_ex_point_rolls::round_start_outcomes(runtime, catalog, round, earlier);
     runtime.seed_condition_outcomes(harmonization);
-    let bullet_rolls =
-        bullet_chance::choices(catalog, round, runtime.uses_current_round_setup(), |uid| {
-            runtime.ex_point_maximum(uid)
-        });
+    let bullet_rolls = bullet_chance::choices(runtime, catalog, round);
     runtime.seed_bullet_condition_rolls(bullet_rolls);
     if runtime.uses_current_round_setup() {
         let previous_card_repeats = previous_card_repeat::choices(runtime, catalog, round);
@@ -161,6 +175,7 @@ pub fn seed_round_determinism(
             .chain(active_use_rolls),
     );
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
+    runtime.seed_clue_positions(clue_positions(round));
     seed_action_determinism(runtime, catalog, round);
 }
 
@@ -174,7 +189,12 @@ pub fn seed_action_determinism(
     runtime.seed_random_buff_pools(
         random_buff::choices(catalog, round)
             .into_iter()
-            .chain(random_arsenal::choices(catalog, round)),
+            .chain(random_arsenal::choices(catalog, round))
+            .chain(random_dispel::choices(
+                config::configs::get(),
+                catalog,
+                round,
+            )),
     );
     runtime.seed_hand_rank_choices(
         card_level_add_choices(round)
@@ -186,8 +206,13 @@ pub fn seed_action_determinism(
         &round.next_round_begin_step,
     ));
     runtime.seed_skill_targets(skill_target_choices(catalog, round));
+    runtime.seed_confused_targets(confused_target_choices(round));
     runtime.seed_ultimate_repeat_targets(ritual_echo::choices(runtime, catalog, round));
-    runtime.seed_status_grants(status_grant::choices(config::configs::get(), round));
+    runtime.seed_status_grants(status_grant::choices(
+        runtime,
+        config::configs::get(),
+        round,
+    ));
     if runtime.uses_current_round_setup() {
         runtime.seed_conduit_aims(conduit_aim::choices(round));
         runtime.seed_conduit_condition_rolls(conduit_chance::choices(catalog, round));
@@ -203,6 +228,27 @@ pub fn seed_action_determinism(
     runtime.seed_crits(hidden, additional, indirect_heals);
     runtime
         .seed_periodic_origin_crits(periodic_origin_crit::choices(config::configs::get(), round));
+    runtime.seed_scheduled_dot_crits(scheduled_dot_crit::choices(
+        runtime,
+        config::configs::get(),
+        round,
+    ));
+}
+
+fn confused_target_choices(round: &FightRound) -> Vec<ConfusedTargetChoice> {
+    round
+        .fight_step
+        .iter()
+        .filter(|step| step.act_type == Some(1) && step.card_index.unwrap_or_default() > 0)
+        .filter_map(|step| {
+            Some(ConfusedTargetChoice {
+                source_uid: step.from_id?,
+                skill_id: step.act_id?,
+                card_index: step.card_index?,
+                target_uid: step.to_id?,
+            })
+        })
+        .collect()
 }
 
 fn card_energy_allocations(round: &FightRound) -> Vec<Vec<CardInfo>> {
@@ -225,6 +271,33 @@ fn card_energy_allocations(round: &FightRound) -> Vec<Vec<CardInfo>> {
         visit(step, &mut hands);
     }
     hands
+}
+
+fn clue_positions(round: &FightRound) -> Vec<(i32, i64, i32, i32)> {
+    fn visit(step: &FightStep, positions: &mut Vec<(i32, i64, i32, i32)>) {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Clueadd as i32)
+                && let Some(clue_position) = effect.clue_position.as_ref()
+                && let Some(position) = clue_position.position
+            {
+                let team_type = effect.team_type.unwrap_or(1);
+                for clue in &clue_position.clues {
+                    if let (Some(entity_uid), Some(clue_id)) = (clue.entity_uid, clue.clue_id) {
+                        positions.push((team_type, entity_uid, clue_id, position));
+                    }
+                }
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                visit(nested, positions);
+            }
+        }
+    }
+
+    let mut positions = Vec::new();
+    for step in round.fight_step.iter().chain(&round.next_round_begin_step) {
+        visit(step, &mut positions);
+    }
+    positions
 }
 
 fn card_level_add_choices(round: &FightRound) -> Vec<HandRankChoice> {
@@ -429,7 +502,13 @@ fn skill_target_choices(
                 crit_targets: Vec::new(),
                 additional_crit_targets: Vec::new(),
             };
+            let mut nuodika_targets = Vec::new();
             for effect in &step.act_effect {
+                if effect.effect_type == Some(EffectType::Nuodikarandomattack as i32)
+                    && let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0)
+                {
+                    nuodika_targets.push(target_uid);
+                }
                 let Some(hurt) = effect.hurt_info.as_ref() else {
                     continue;
                 };
@@ -452,6 +531,17 @@ fn skill_target_choices(
             }
             if !choice.targets.is_empty() || !choice.additional_targets.is_empty() {
                 choices.push(choice);
+            }
+            if !nuodika_targets.is_empty() {
+                choices.push(SkillTargetChoice {
+                    skill_id,
+                    source_uid,
+                    target_code: 0,
+                    targets: nuodika_targets,
+                    additional_targets: Vec::new(),
+                    crit_targets: Vec::new(),
+                    additional_crit_targets: Vec::new(),
+                });
             }
             for child in step
                 .act_effect
@@ -495,6 +585,7 @@ fn skill_target_choices(
         visit(catalog, step, &mut choices);
     }
     choices.extend(random_grant_target::choices(catalog, round));
+    choices.extend(random_grant_target::round_start_choices(catalog, round));
     choices
 }
 
@@ -581,31 +672,76 @@ fn crit_choices(
                             is_crit,
                         ));
                     } else {
-                        let rolled = crit(EffectType::Damage, EffectType::Crit)
-                            .filter(|_| config_effect == -1)
-                            .or_else(|| {
-                                matches!(
-                                    effect_type,
-                                    value
-                                        if value == EffectType::Eziobigskilldamage as i32
-                                            || value
-                                                == EffectType::Eziobigskillorigindamage as i32
-                                )
-                                .then(|| {
-                                    effect.hurt_info.as_ref().is_some_and(|hurt| {
-                                        hurt.hurt_effect == Some(EffectType::Crit as i32)
+                        let poison_act_id = battle::tooling::replay::poison_crit_act_id();
+                        let deadly_poison_act_id =
+                            battle::tooling::replay::deadly_poison_crit_act_id();
+                        if step.act_type == Some(sonettobuf::fight_step::ActType::Skill as i32)
+                            && config_effect == 0
+                            && effect.buff_act_id == Some(deadly_poison_act_id)
+                            && let Some(is_crit) = crit(
+                                EffectType::Deadlypoisonorigindamage,
+                                EffectType::Deadlypoisonorigincrit,
+                            )
+                        {
+                            let credit_source = effect
+                                .hurt_info
+                                .as_ref()
+                                .and_then(|hurt| hurt.from_uid)
+                                .filter(|uid| *uid != 0)
+                                .unwrap_or(from_id);
+                            hidden.push(((deadly_poison_act_id, credit_source), is_crit));
+                        } else {
+                            let rolled = crit(EffectType::Damage, EffectType::Crit)
+                                .filter(|_| {
+                                    config_effect == -1
+                                        || battle::tooling::replay::behavior_rolls_damage_crit(
+                                            config_effect,
+                                        )
+                                })
+                                .or_else(|| {
+                                    matches!(
+                                        effect_type,
+                                        value
+                                            if value == EffectType::Eziobigskilldamage as i32
+                                                || value
+                                                    == EffectType::Eziobigskillorigindamage as i32
+                                    )
+                                    .then(|| {
+                                        effect.hurt_info.as_ref().is_some_and(|hurt| {
+                                            hurt.hurt_effect == Some(EffectType::Crit as i32)
+                                        })
                                     })
                                 })
-                            })
-                            .or_else(|| {
-                                heal_crit.filter(|_| matches!(config_effect, 20001 | 60179 | 90001))
-                            })
-                            .or_else(|| {
-                                crit(EffectType::Origindamage, EffectType::Origincrit)
-                                    .filter(|_| matches!(config_effect, 30015 | 60127))
-                            });
-                        if let Some(is_crit) = rolled {
-                            hidden.push(((act_id, from_id), is_crit));
+                                .or_else(|| {
+                                    matches!(
+                                        effect_type,
+                                        value
+                                            if value == EffectType::Nuodikarandomattack as i32
+                                                || value == EffectType::Nuodikateamattack as i32
+                                    )
+                                    .then(|| effect.effect_num1 == Some(EffectType::Crit as i32))
+                                })
+                                .or_else(|| {
+                                    heal_crit
+                                        .filter(|_| matches!(config_effect, 20001 | 60179 | 90001))
+                                })
+                                .or_else(|| {
+                                    crit(EffectType::Origindamage, EffectType::Origincrit).filter(
+                                        |_| {
+                                            matches!(config_effect, 30015 | 60127)
+                                                || (step.act_type
+                                                    == Some(
+                                                        sonettobuf::fight_step::ActType::Effect
+                                                            as i32,
+                                                    )
+                                                    && config_effect == 0
+                                                    && effect.buff_act_id == Some(poison_act_id))
+                                        },
+                                    )
+                                });
+                            if let Some(is_crit) = rolled {
+                                hidden.push(((act_id, from_id), is_crit));
+                            }
                         }
                     }
                 }
@@ -819,5 +955,4 @@ fn card_level_changes<'a>(
 }
 
 #[cfg(test)]
-#[path = "replay_rng/tests.rs"]
 mod tests;

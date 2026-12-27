@@ -215,6 +215,10 @@ impl BattleRuntime {
         self.round_state.cur_round
     }
 
+    pub fn current_wave(&self) -> i32 {
+        self.managers.wave.current_wave()
+    }
+
     pub(crate) fn fight_version(&self) -> FightVersion {
         self.wire.version
     }
@@ -235,9 +239,63 @@ impl BattleRuntime {
         Ok(())
     }
 
-    /// Returns the synchronized fight state and most recently committed round for reconnect.
     pub fn reconnect_state(&self) -> (Fight, Option<FightRound>) {
-        (self.fight.clone(), self.round.clone())
+        let mut fight = self.fight.clone();
+        self.managers.sync_reconnect_fight(&mut fight);
+        if self.round.is_some() {
+            fight.cur_round = Some(self.round_state.cur_round);
+            fight.is_finish = Some(self.round_state.is_finish);
+            if let Some(uid) = self.round_state.last_change_hero_uid {
+                fight.last_change_hero_uid = Some(uid);
+            }
+        }
+        let last_round = self.round.as_ref().map(|last| FightRound {
+            fight_step: Vec::new(),
+            act_point: Some(self.round_state.act_point),
+            is_finish: Some(self.round_state.is_finish),
+            move_num: Some(self.round_state.move_num),
+            ex_point_info: self.managers.ex_point_info(&fight),
+            ai_use_cards: self.managers.card.ai_queue().to_vec(),
+            power: Some(self.managers.player.power()),
+            skill_infos: fight
+                .attacker
+                .as_ref()
+                .map(|team| team.skill_infos.clone())
+                .unwrap_or_default(),
+            before_cards1: Vec::new(),
+            team_a_cards1: Vec::new(),
+            before_cards2: Vec::new(),
+            team_a_cards2: Vec::new(),
+            next_round_begin_step: Vec::new(),
+            use_card_list: Vec::new(),
+            cur_round: Some(self.round_state.cur_round),
+            hero_sp_attributes: self.managers.hero_sp_attributes(&fight, self.wire.schema),
+            last_change_hero_uid: self.round_state.last_change_hero_uid,
+            total_step: None,
+            fight_step_bytes: None,
+            qte_total_hurt: last.qte_total_hurt,
+        });
+        (fight, last_round)
+    }
+
+    pub fn reconnect_card_info_push(&self) -> sonettobuf::CardInfoPush {
+        let cards = self
+            .managers
+            .card
+            .hand()
+            .iter()
+            .chain(self.managers.card.team_cards())
+            .cloned()
+            .collect();
+        sonettobuf::CardInfoPush {
+            card_group: cards,
+            act_point: Some(self.round_state.act_point),
+            move_num: Some(self.round_state.move_num),
+            before_cards: Vec::new(),
+            deal_card_group: Vec::new(),
+            extra_move_act: Some(0),
+            is_gm: Some(false),
+        }
     }
 
     pub fn dead_attacker_count(&self) -> usize {
@@ -305,6 +363,18 @@ impl BattleRuntime {
         self.determinism.enqueue_next_ai_card_snapshot(cards);
     }
 
+    pub fn seed_opening_ai_hand(&mut self, cards: Vec<CardInfo>) {
+        self.determinism.enqueue_opening_ai_hand(cards);
+    }
+
+    pub fn seed_ai_card_draws(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
+        self.determinism.replace_ai_card_draws(cards);
+    }
+
+    pub fn seed_ai_play_indices(&mut self, indices: Vec<Option<usize>>) {
+        self.determinism.replace_ai_play_indices(indices);
+    }
+
     pub fn seed_crystal_cards(&mut self, cards: impl IntoIterator<Item = CardInfo>) {
         self.determinism.enqueue_crystal_cards(cards);
     }
@@ -314,6 +384,13 @@ impl BattleRuntime {
         choices: impl IntoIterator<Item = determinism::SkillTargetChoice>,
     ) {
         self.determinism.replace_skill_target_choices(choices);
+    }
+
+    pub fn seed_confused_targets(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::ConfusedTargetChoice>,
+    ) {
+        self.determinism.replace_confused_targets(choices);
     }
 
     pub fn seed_conduit_aims(
@@ -360,9 +437,23 @@ impl BattleRuntime {
         self.determinism.replace_periodic_origin_crits(choices);
     }
 
+    pub fn seed_scheduled_dot_crits(
+        &mut self,
+        choices: impl IntoIterator<Item = ((i32, i64, i64), bool)>,
+    ) {
+        self.determinism.replace_scheduled_dot_crits(choices);
+    }
+
     /// Seeds observed hands after weighted card-energy allocations; each round replaces the last.
     pub fn seed_card_energy_allocations(&mut self, hands: impl IntoIterator<Item = Vec<CardInfo>>) {
         self.determinism.replace_card_energy_allocations(hands);
+    }
+
+    pub fn seed_clue_positions(
+        &mut self,
+        positions: impl IntoIterator<Item = (i32, i64, i32, i32)>,
+    ) {
+        self.determinism.replace_clue_positions(positions);
     }
 
     pub fn seed_random_skills(&mut self, skills: impl IntoIterator<Item = i32>) {
@@ -504,6 +595,42 @@ impl BattleRuntime {
             (*buff_id > 0).then_some((subscriber.owner_uid, *buff_id))
         })
         .collect()
+    }
+
+    pub fn active_status_grant_carriers(&self, actor_uid: i64) -> Vec<(i64, i32, Vec<i32>)> {
+        crate::engine::skill::subscriber::active_buffs_for_owners(
+            &self.managers,
+            crate::engine::event::kind::EventKind::AllyAction,
+            &[actor_uid],
+        )
+        .into_iter()
+        .filter(|subscriber| {
+            crate::engine::skill::buff_act::subscriber_is_kind(
+                subscriber,
+                crate::engine::skill::buff_act::registry::BuffActKind::ProbabilityStatusGrant,
+            )
+        })
+        .filter_map(|subscriber| {
+            let [_, _, categories @ ..] = subscriber.args.as_slice() else {
+                return None;
+            };
+            (!categories.is_empty()).then(|| {
+                (
+                    subscriber.source_uid,
+                    subscriber.buff_id,
+                    categories.to_vec(),
+                )
+            })
+        })
+        .collect()
+    }
+
+    pub fn buff_at_layer_limit(&self, owner_uid: i64, buff_id: i32) -> bool {
+        let limit = self
+            .managers
+            .buff
+            .granted_stack_limit(owner_uid, owner_uid, buff_id);
+        limit > 0 && self.managers.buff.buff_id_amount(owner_uid, buff_id) >= limit
     }
 
     pub fn seed_moxie_reduction_resistance_choices(

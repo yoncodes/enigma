@@ -3,6 +3,7 @@ use crate::{
     net::{context::ConnectionContext, packet::ClientPacket},
     util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use logic::task::TaskEvent;
 use prost::Message;
 use sonettobuf::CmdId;
@@ -103,6 +104,8 @@ pub async fn on_summon(ctx: &mut ConnectionContext, req: ClientPacket) -> Result
         .await?;
     }
     task_events::notify(ctx, player_id, TaskEvent::Summon { pool_id, count }).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroRoster)
+        .await?;
     ctx.send_reply(CmdId::SummonCmd, completion.reply, 0, req.up_tag)
         .await
 }

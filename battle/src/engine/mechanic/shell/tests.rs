@@ -317,6 +317,53 @@ fn retrieve_all_without_deployed_shells_is_a_no_op() {
 }
 
 #[test]
+fn retrieve_without_deployed_shells_is_a_no_op() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(52),
+                    buff_id: Some(31090111),
+                    layer: Some(8),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let changes = execute(
+        &mut managers,
+        ShellCommand::Retrieve {
+            origin: ORIGIN,
+            source_uid: 10,
+            target_uid: -1,
+            stock_buff_id: 31090111,
+            amount: 1,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(managers.buff.buff_id_amount(10, 31090111), 8);
+    assert!(changes.buffs.is_empty());
+    assert!(changes.events.is_empty());
+}
+
+#[test]
 fn configured_progress_emits_one_skill_per_completed_threshold() {
     let mut managers = BattleManagers::default();
     let command = |delta| ShellCommand::AccumulateAndUseSkill {

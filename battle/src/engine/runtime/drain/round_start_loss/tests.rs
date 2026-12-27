@@ -117,4 +117,8 @@ fn raspberry_threshold_cast_waits_for_both_round_start_losses() {
         }
     }
     assert_eq!(sequence, [10, 11, 0]);
+    assert_eq!(
+        result.frames.last().map(|frame| &frame.owner),
+        Some(&FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions))
+    );
 }

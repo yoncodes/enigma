@@ -204,6 +204,16 @@ fn target_status_skill_rate_checks_every_hit_target() {
 
 #[test]
 fn self_buff_type_rate_scales_by_the_configured_buff_amount() {
+    use crate::engine::{
+        manager::buff::{BuffCommand, BuffGrant},
+        runtime::determinism::RoundDeterminism,
+        skill::{
+            behavior::BehaviorOpContext,
+            rule::{CommandOrigin, DefinitionKey, RuleDomain},
+            target::{TargetContext, TargetPool},
+        },
+    };
+
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -222,21 +232,64 @@ fn self_buff_type_rate_scales_by_the_configured_buff_amount() {
         }),
         ..Default::default()
     };
-    let managers = BattleManagers::seeded(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
     let behavior = ParsedBehavior::new(60182, "SkillRateUpBySelfBuffType", vec![31490008, 450]);
+    let pool = TargetPool::default();
+    let mut determinism = RoundDeterminism::default();
     let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = TargetContext::default();
 
     assert!(supports_self_buff_type_rate(&behavior));
-    assert!(emit(
-        &mut modifiers,
-        10,
-        10,
-        Some(&managers),
-        31490141,
-        0,
-        &behavior,
+    assert!(matches!(
+        crate::engine::skill::behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 31490141,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        ),
+        Some(ops) if ops.is_empty()
     ));
-    assert_eq!(modifiers.rates[0].fixed_value(), Some(1_350));
+    assert_eq!(modifiers.rates.len(), 1);
+    assert_eq!(modifiers.rates[0].target_uid, 0);
+    assert_eq!(modifiers.rates[0].fixed_value(), None);
+
+    // Pre-buff freeze (used by 60243 GaugeCurrent) must not snapshot 60182.
+    modifiers.freeze_rate_amounts(&managers.gauge);
+    assert_eq!(modifiers.rates[0].fixed_value(), None);
+    assert_eq!(
+        modifiers.rates[0].amount.resolve_for_damage(&managers),
+        1_350
+    );
+
+    // Stacks added before damage must be observed when damage is planned.
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 31490008,
+            amount: Some(2),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert_eq!(
+        modifiers.rates[0].amount.resolve_for_damage(&managers),
+        2_250
+    );
     assert!(!supports_self_buff_type_rate(&ParsedBehavior::new(
         60182,
         "SkillRateUpBySelfBuffType",

@@ -113,6 +113,14 @@ impl EntityManager {
             .as_ref()
             .and_then(|attr| attr.hp)
             .or(reserve.current_hp);
+        if let Some(battle_rules) = self.battle_rule_passives.get(&team_type)
+            && !battle_rules.is_empty()
+        {
+            reserve
+                .passive_skill
+                .retain(|skill_id| !battle_rules.contains(skill_id));
+            reserve.passive_skill.extend(battle_rules.iter().copied());
+        }
         self.register_in_lane(catalog, &reserve, RosterLane::Reserve);
         ReserveQueued {
             team_type,

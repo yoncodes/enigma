@@ -37,9 +37,9 @@ pub mod replay {
             determinism::{
                 BulletCharge, BulletConditionRoll, CatapultChoice, ConditionOutcomes,
                 ConditionRandomChoice, ConduitAimChoice, ConduitAimSlot, ConduitConditionRoll,
-                CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard, HandEnchantChoice,
-                HandRankChoice, MoxieReductionResistanceChoice, PaidCardRankChoice,
-                PreviousCardRepeatRoll, QteAllyBuffChoice, RandomBuffChoice,
+                ConfusedTargetChoice, CrystalReuseChoice, DelegatedCasterChoice, HandEnchantCard,
+                HandEnchantChoice, HandRankChoice, MoxieReductionResistanceChoice,
+                PaidCardRankChoice, PreviousCardRepeatRoll, QteAllyBuffChoice, RandomBuffChoice,
                 RefillConversionChoice, RoundDeterminism, SkillTargetChoice,
                 StatusGrantObservation, UltimateRepeatTargets,
             },
@@ -84,6 +84,18 @@ pub mod replay {
 
     pub fn delegates_ultimate(catalog: &super::scan::SkillEffectCatalog, skill_id: i32) -> bool {
         catalog.delegated_ultimate_target(skill_id).is_some()
+    }
+
+    pub fn behavior_rolls_damage_crit(config_effect: i32) -> bool {
+        config_effect == crate::engine::skill::behavior::registry::DAMAGE_REAL_LOST_LIFE_KEY.opcode
+    }
+
+    pub fn poison_crit_act_id() -> i32 {
+        crate::engine::skill::buff_act::registry::POISON_KEY.opcode
+    }
+
+    pub fn deadly_poison_crit_act_id() -> i32 {
+        crate::engine::skill::buff_act::registry::DEADLY_POISON_KEY.opcode
     }
 
     pub fn plan_auto_with_ally_aims(

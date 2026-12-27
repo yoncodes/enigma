@@ -1,6 +1,7 @@
 use crate::engine::manager::{
     buff::{BuffChanges, BuffFanoutResult},
     card::CardChanges,
+    clue::ClueChanges,
     conduit::ConduitChange,
     contract::ContractChange,
     emitter::EmitterChange,
@@ -39,6 +40,7 @@ pub enum BattleChange {
     ExPoint(ExPointChanges),
     Eureka(EurekaChanges),
     AssistCooldown(i32),
+    AssistBossSkillChange(Box<crate::engine::manager::assist_cooldown::AssistBossSkillChange>),
     Gauge(GaugeChange),
     NuoDiKa(crate::engine::mechanic::nuo_di_ka::NuoDiKaChange),
     Emitter(EmitterChange),
@@ -53,6 +55,7 @@ pub enum BattleChange {
     Conduit(ConduitChange),
     Contract(ContractChange),
     Qte(QteChange),
+    Clue(ClueChanges),
     Field(FieldChange),
     FightProgress(FightProgressChange),
     FightProgressValue(FightProgressValueChange),

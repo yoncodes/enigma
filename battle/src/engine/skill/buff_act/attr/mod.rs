@@ -70,7 +70,7 @@ fn removed_max_hp_rule_op(
         && replacement_uid
             .and_then(|uid| managers.buff.snapshot(feature.owner_uid, uid))
             .is_some_and(|replacement| replacement.from_uid == Some(feature.source_uid));
-    let command = if self_replaced {
+    let command = if self_replaced || !positive_hp_permille(feature) {
         HpCommand::RemoveReplacedMax
     } else {
         HpCommand::AdjustMax
@@ -106,7 +106,7 @@ fn max_hp_adjustment(
     }))))
 }
 
-pub(super) fn total_hp_permille(
+fn total_hp_permille(
     features: &[ActiveBuffFeature],
     owner_uid: i64,
     excluded_buff_uid: Option<i64>,
@@ -118,6 +118,18 @@ pub(super) fn total_hp_permille(
         })
         .filter_map(hp_permille)
         .sum()
+}
+
+pub(crate) fn preserved_max_hp_delta(managers: &BattleManagers, owner_uid: i64) -> i32 {
+    let permille = total_hp_permille(
+        &managers.buff.active_features(&managers.hp),
+        owner_uid,
+        None,
+    );
+    if permille == 0 {
+        return 0;
+    }
+    scaled_hp(mode_adjusted_base_hp(managers, owner_uid), permille)
 }
 
 fn mode_adjusted_base_hp(managers: &BattleManagers, owner_uid: i64) -> i32 {

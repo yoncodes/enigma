@@ -15,6 +15,67 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                 .iter()
                 .all(|slot| behavior::registry::find(&slot.behavior).is_some())
         {
+            if let [slot] = effect.slots.as_slice() {
+                let rule = &slot.behavior;
+                if let Some(definition) = behavior::registry::find(rule)
+                    && definition.kind == behavior::classify::BehaviorKind::SelfRandomCopyBuffs
+                    && behavior::is_supported(rule)
+                    && let Some(count) = rule.arg(0)
+                    && count > 0
+                    && count != 99
+                {
+                    let mut copied = Vec::<(i64, Vec<i32>)>::new();
+                    for record in &step.act_effect {
+                        let is_add = record.effect_type == Some(EffectType::Buffadd as i32);
+                        let is_update = record.effect_type == Some(EffectType::Buffupdate as i32);
+                        if (!is_add && !is_update)
+                            || record.buff_act_id.unwrap_or_default() != 0
+                            || record.config_effect.unwrap_or_default() != 0
+                        {
+                            continue;
+                        }
+                        let Some((target_uid, buff)) = record.target_id.zip(record.buff.as_ref())
+                        else {
+                            continue;
+                        };
+                        if is_add && buff.from_uid != Some(source_uid) {
+                            continue;
+                        }
+                        let Some(buff_id) = buff.buff_id else {
+                            continue;
+                        };
+                        if let Some((_, ids)) =
+                            copied.iter_mut().find(|(uid, _)| *uid == target_uid)
+                        {
+                            if !is_update || !ids.contains(&buff_id) {
+                                ids.push(buff_id);
+                            }
+                        } else {
+                            copied.push((target_uid, vec![buff_id]));
+                        }
+                    }
+                    for (target_uid, ids) in copied {
+                        if !ids.is_empty() && ids.len() <= count as usize {
+                            choices.push(RandomBuffChoice {
+                                rule: ConfiguredRuleKey::new(
+                                    rule.effect_id,
+                                    rule.slot,
+                                    definition.key,
+                                ),
+                                source_uid,
+                                target_uid,
+                                buff_ids: ids,
+                            });
+                        }
+                    }
+                    for record in &step.act_effect {
+                        if let Some(nested) = &record.fight_step {
+                            visit(catalog, nested, choices);
+                        }
+                    }
+                    return;
+                }
+            }
             let mut grants = Vec::<(i64, Vec<i32>)>::new();
             for record in &step.act_effect {
                 if record.effect_type != Some(EffectType::Buffadd as i32) {
@@ -37,8 +98,7 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                 let mut candidates = effect.slots.iter().filter_map(|slot| {
                     let rule = &slot.behavior;
                     let definition = behavior::registry::find(rule)?;
-                    if definition.key.opcode != 20021
-                        || definition.key.type_name != "AddBuffRanId"
+                    if definition.kind != behavior::classify::BehaviorKind::AddBuffRanId
                         || !behavior::is_supported(rule)
                     {
                         return None;
@@ -94,6 +154,76 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     && candidates.next().is_none()
                 {
                     choices.push(choice);
+                    continue;
+                }
+                let mut seen_pools = Vec::<Vec<i32>>::new();
+                for slot in &effect.slots {
+                    let rule = &slot.behavior;
+                    let Some(definition) = behavior::registry::find(rule) else {
+                        continue;
+                    };
+                    if definition.kind != behavior::classify::BehaviorKind::AddBuffRanTypeId
+                        || !behavior::is_supported(rule)
+                        || behavior::random_arsenal_pool(rule).is_some()
+                    {
+                        continue;
+                    }
+                    let Some(pool) = behavior::random_buff_pool(rule) else {
+                        continue;
+                    };
+                    if seen_pools.contains(&pool) {
+                        continue;
+                    }
+                    seen_pools.push(pool.clone());
+                    let matching_slots = effect
+                        .slots
+                        .iter()
+                        .filter(|other| {
+                            let other_rule = &other.behavior;
+                            behavior::registry::find(other_rule)
+                                .is_some_and(|other_def| other_def.key == definition.key)
+                                && behavior::random_buff_pool(other_rule).as_ref() == Some(&pool)
+                        })
+                        .collect::<Vec<_>>();
+                    let selected = ids
+                        .iter()
+                        .copied()
+                        .filter(|id| pool.contains(id))
+                        .collect::<Vec<_>>();
+                    if selected.is_empty() {
+                        continue;
+                    }
+                    if matching_slots.len() == 1
+                        && matching_slots[0].behavior.arg(1) == Some(selected.len() as i32)
+                    {
+                        choices.push(RandomBuffChoice {
+                            rule: ConfiguredRuleKey::new(
+                                matching_slots[0].behavior.effect_id,
+                                matching_slots[0].behavior.slot,
+                                definition.key,
+                            ),
+                            source_uid,
+                            target_uid,
+                            buff_ids: selected,
+                        });
+                    } else if matching_slots
+                        .iter()
+                        .all(|other| other.behavior.arg(1) == Some(1))
+                        && selected.len() <= matching_slots.len()
+                    {
+                        for (other, buff_id) in matching_slots.into_iter().zip(selected) {
+                            choices.push(RandomBuffChoice {
+                                rule: ConfiguredRuleKey::new(
+                                    other.behavior.effect_id,
+                                    other.behavior.slot,
+                                    definition.key,
+                                ),
+                                source_uid,
+                                target_uid,
+                                buff_ids: vec![buff_id],
+                            });
+                        }
+                    }
                 }
             }
         }

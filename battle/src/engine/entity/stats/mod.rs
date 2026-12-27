@@ -70,7 +70,6 @@ impl BattleBalance {
             .unwrap_or(1);
         if talent > input.talent || (input.rank < 3 && rank >= 3) {
             input.talent = talent;
-            input.talent_style = 0;
             input.talent_placements.clear();
         }
         input.level = level;
@@ -310,11 +309,12 @@ pub(crate) fn monster_instance_ex_stats(
         monster.level_true.max(monster.level)
     };
     let curve = game.monster_level.get(level)?;
+    let normalized = |value: i32| f64::from(value) / 10_000.0;
     let scaled = |initial: i32, equip: i32, resonance: i32| {
-        // The game truncates after combining normalized floating-point terms.
-        ((f64::from(initial) / 10_000.0
-            + f64::from(equip) / 10_000.0 * f64::from(curve.equip_super) / 10_000.0
-            + f64::from(resonance) / 10_000.0 * f64::from(curve.base_super) / 10_000.0)
+        // Normalize each config factor before multiplying, then truncate to permille.
+        ((normalized(initial)
+            + normalized(equip) * normalized(curve.equip_super)
+            + normalized(resonance) * normalized(curve.base_super))
             * 1_000.0) as i32
     };
     Some(Stats {

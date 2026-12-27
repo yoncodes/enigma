@@ -41,8 +41,10 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
     let event = BattleEvent::Kind(EventKind::SmallRoundEnd);
     let mut bus = EventBus::default();
 
+    // Cast round: 0 rounds elapsed -> compound offset = 1 + 0 = 1.
+    assert_eq!(compound_offset(&managers, 10), 1);
     let first = rule_ops(&managers, &pool, &subscriber, &event).unwrap();
-    assert_eq!(first.len(), 2);
+    assert_eq!(first.len(), 1);
     for op in first {
         execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
     }
@@ -53,12 +55,35 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
             .snapshot(10, subscriber.buff_uid)
             .unwrap()
             .ex_info,
-        Some(1)
+        Some(0)
     );
     assert_eq!(managers.buff.buff_id_amount(-1, 31040013), 1);
 
+    // Round transition advances elapsed rounds (0 -> 1) -> compound offset = 1 + 1 = 2.
+    let advance_round = |managers: &mut BattleManagers, bus: &mut EventBus| {
+        let feature = managers
+            .buff
+            .active_features(&managers.hp)
+            .into_iter()
+            .find(|feature| buff_act::is_kind(feature, BuffActKind::DuduBoneContinueChannel))
+            .unwrap();
+        for op in setup_rule_ops(managers, &feature).unwrap() {
+            execute_test_rule_op(managers, bus, op).unwrap();
+        }
+    };
+    advance_round(&mut managers, &mut bus);
+    assert_eq!(
+        managers
+            .buff
+            .snapshot(10, subscriber.buff_uid)
+            .unwrap()
+            .ex_info,
+        Some(1)
+    );
+    assert_eq!(compound_offset(&managers, 10), 2);
+
     let second = rule_ops(&managers, &pool, &subscriber, &event).unwrap();
-    assert_eq!(second.len(), 3);
+    assert_eq!(second.len(), 2);
     for op in second {
         execute_test_rule_op(&mut managers, &mut bus, op).unwrap();
     }
@@ -69,10 +94,21 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
             .snapshot(10, subscriber.buff_uid)
             .unwrap()
             .ex_info,
-        Some(2)
+        Some(1)
     );
     assert_eq!(managers.buff.buff_id_amount(-1, 31040013), 3);
-    assert_eq!(compound_offset(&managers, 10), 2);
+
+    // Next round transition advances elapsed rounds (1 -> 2) -> compound offset = 1 + 2 = 3 (cap).
+    advance_round(&mut managers, &mut bus);
+    assert_eq!(
+        managers
+            .buff
+            .snapshot(10, subscriber.buff_uid)
+            .unwrap()
+            .ex_info,
+        Some(2)
+    );
+    assert_eq!(compound_offset(&managers, 10), 3);
 
     let ending = rule_ops(&managers, &pool, &subscriber, &event).unwrap();
     assert!(matches!(
@@ -104,4 +140,22 @@ fn channel_keeps_elapsed_rounds_in_buff_ex_info_and_ends_when_moxie_is_short() {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(_)))
         ]
     ));
+}
+
+#[test]
+fn channel_registry_advances_elapsed_rounds_in_root_mechanic_frame_without_runtime_marker() {
+    use crate::engine::skill::{
+        buff_act::registry::{self, SetupFrameScope},
+        rule::{SetupStage, setup_priority},
+    };
+
+    let definition = registry::find(846, "DuduBoneContinueChannel").unwrap();
+    assert!(definition.runtime.frame.marker.is_none());
+    assert_eq!(
+        definition.setup_frame(
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_CHANNEL_CLOCK,
+        ),
+        (SetupFrameScope::RootMechanicFrame, 0)
+    );
 }

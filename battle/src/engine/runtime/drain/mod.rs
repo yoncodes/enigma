@@ -15,9 +15,9 @@ use crate::engine::{
         executor::{RuleExecutionError, RuleOutcome, execute_rule_op},
         record::{
             FrameOwner, FramePath, FrameTrigger, RoundPhase, SemanticFrame, SetupSide,
-            active_skill_scope_path, active_skill_target_uid, entity_entry_halo_scope_path,
-            event_scope_path, owner_at_path, push_change, push_child, push_frame_child, push_root,
-            set_skill_target,
+            active_skill_id, active_skill_scope_path, active_skill_target_uid,
+            entity_entry_halo_scope_path, event_scope_path, owner_at_path, push_change, push_child,
+            push_frame_child, push_root, set_skill_target,
         },
         skill::{self, SkillExecution, SkillOpError, SkillOpTrigger},
     },
@@ -80,6 +80,7 @@ use reactions::{
     dispatch_event_batch, ordered_hit_entities, queued_reactions, reaction_counterparty,
     reaction_skill_target,
 };
+pub use round_start_loss::SplitRoundStartLoss;
 use skill_dispatch::drain_skill;
 use state::DrainState;
 
@@ -290,6 +291,7 @@ fn drain_state_queue(
         frames,
     };
     let base_pool = pool;
+    let mut terminal_receipt_groups = std::collections::HashSet::new();
 
     // Eligible skills expand into queued operations. Non-skill operations reach
     // manager commit only after observers at the preceding boundary are released.
@@ -299,7 +301,7 @@ fn drain_state_queue(
         skill_execution,
         frame_path,
         parent_path,
-        mut frame_group,
+        frame_group,
         independent_parent_group,
         frame_owner,
         subscriber,
@@ -337,6 +339,15 @@ fn drain_state_queue(
             | (RuleOp::Skill(invocation), SkillOpTrigger::Active, Some(_)) => {
                 Some(invocation.plan.source_uid)
             }
+            (
+                RuleOp::SkillLifecycle(
+                    crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event),
+                ),
+                _,
+                _,
+            ) if event.phase == crate::engine::skill::action::SkillPhase::AfterHit => {
+                Some(event.source_uid)
+            }
             _ => None,
         };
         let current_pool = base_pool.runtime_view_including(managers, continuing_source);
@@ -349,12 +360,15 @@ fn drain_state_queue(
                 .as_ref()
                 .and_then(|group| group.borrow().clone())
         });
+        let frame_group_key = frame_group.as_ref().map(|group| Rc::as_ptr(group) as usize);
         let frame_group_started = frame_group
             .as_ref()
             .is_some_and(|group| group.borrow().is_some());
+        let started_before_terminal = frame_group_started
+            && !frame_group_key.is_some_and(|key| terminal_receipt_groups.contains(&key));
         if !matches!(op, RuleOp::SubscriberGroupComplete)
             && matches!(trigger, SkillOpTrigger::Event(_))
-            && !frame_group_started
+            && !started_before_terminal
             && managers
                 .terminal_outcome()
                 .and_then(|outcome| outcome.winning_team())
@@ -368,7 +382,9 @@ fn drain_state_queue(
             if !defeating_hit::completes_receipt(managers, &trigger, &op, frame_owner.as_ref()) {
                 continue;
             }
-            frame_group = None;
+            if let Some(key) = frame_group_key {
+                terminal_receipt_groups.insert(key);
+            }
         }
         let parent_path = if let Some(IndependentParent::SharedRoot { root, wrapper }) =
             &independent_parent_group
@@ -431,26 +447,65 @@ fn drain_state_queue(
                     .or(parent_path.as_deref())
                     .expect("action-boundary promotion keeps its action frame");
                 let promotions = managers.promote_immediate_reserves();
-                if promotions.is_empty() {
+                let (mut promoted, attach_path) = if !promotions.is_empty() {
+                    (
+                        crate::engine::runtime::schedule::run_promotions(
+                            base_pool,
+                            managers,
+                            catalog,
+                            determinism,
+                            context,
+                            &promotions,
+                        )?,
+                        parent_path,
+                    )
+                } else if managers.fight_version()
+                    == crate::engine::fight::versions::FightVersion::V7
+                    && !state.has_open_ancestor_action(parent_path)
+                    && !queue.iter().any(|queued| {
+                        matches!(queued.op, RuleOp::ImmediateReservePromotion)
+                            && queued.frame_path.as_deref().is_some_and(|queued_path| {
+                                queued_path.len() < parent_path.len()
+                                    && parent_path.starts_with(queued_path)
+                            })
+                    })
+                    && result.frames.get(parent_path[0]).is_some_and(|root| {
+                        !matches!(
+                            root.owner,
+                            FrameOwner::Skill { .. } | FrameOwner::ConduitAction { .. }
+                        )
+                    })
+                {
+                    let cycle_parent = if parent_path.len() > 1 {
+                        &parent_path[..parent_path.len() - 1]
+                    } else {
+                        parent_path
+                    };
+                    (
+                        crate::engine::runtime::schedule::run_cycles(
+                            managers,
+                            base_pool,
+                            catalog,
+                            determinism,
+                            context,
+                        )?,
+                        cycle_parent,
+                    )
+                } else {
+                    continue;
+                };
+                if promoted.frames.is_empty() {
                     continue;
                 }
-                let mut promoted = crate::engine::runtime::schedule::run_promotions(
-                    base_pool,
-                    managers,
-                    catalog,
-                    determinism,
-                    context,
-                    &promotions,
-                )?;
                 for frame in promoted.frames.drain(..) {
-                    push_frame_child(&mut result.frames, parent_path, frame);
+                    push_frame_child(&mut result.frames, attach_path, frame);
                 }
                 result.outcomes.append(&mut promoted.outcomes);
                 result.events.append(&mut promoted.events);
             }
             RuleOp::CompleteCombatantSummons(entrants) => {
                 let cast = frame_path.expect("summon completion keeps its cast frame");
-                summon_entry::release(queue, &cast, entrants);
+                summon_entry::release(queue, &cast, entrants, pool, managers, state);
             }
             RuleOp::DeathEventGroupComplete(group) => {
                 let parent_path = parent_path
@@ -506,6 +561,55 @@ fn drain_state_queue(
             }
             RuleOp::TerminalSettlement => {
                 commit_terminal(managers, base_pool, context, state, &mut result.events);
+            }
+            RuleOp::ScheduledDot(step) => {
+                if managers.hp.current(step.target_uid()) <= 0 {
+                    continue;
+                }
+                let expanded = crate::engine::skill::behavior::periodic::expand_scheduled_dot(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    *step,
+                );
+                if !expanded.is_empty() {
+                    prepend(
+                        queue,
+                        expanded.into_iter().map(|op| QueuedOp {
+                            op,
+                            trigger: trigger.clone(),
+                            skill_execution: None,
+                            frame_path: frame_path.clone(),
+                            parent_path: parent_path.clone(),
+                            frame_group: frame_group.clone(),
+                            independent_parent_group: independent_parent_group.clone(),
+                            frame_owner: frame_owner.clone(),
+                            subscriber: subscriber.clone(),
+                            caster_frame: caster_frame.clone(),
+                        }),
+                    );
+                }
+            }
+            RuleOp::HeatScaleUseSkill(mut buff_act) => {
+                buff_act.owner_alive = managers.hp.current(buff_act.owner_uid) > 0;
+                if let Some(cast) = crate::engine::mechanic::lingering_glow::ready_cast_rule_ops(
+                    managers, pool, catalog, &buff_act,
+                ) {
+                    let expanded = cast.outputs.into_iter().map(|op| QueuedOp {
+                        op,
+                        trigger: trigger.clone(),
+                        skill_execution: None,
+                        frame_path: frame_path.clone(),
+                        parent_path: parent_path.clone(),
+                        frame_group: frame_group.clone(),
+                        independent_parent_group: independent_parent_group.clone(),
+                        frame_owner: frame_owner.clone(),
+                        subscriber: subscriber.clone(),
+                        caster_frame: caster_frame.clone(),
+                    });
+                    prepend(queue, expanded);
+                }
             }
             RuleOp::ConvertAndUse { owner_uid } => {
                 let parent = frame_path
@@ -576,6 +680,24 @@ fn drain_state_queue(
                     &result.frames,
                     queue,
                     &frame,
+                    action,
+                    (attribute, delta),
+                )?;
+            }
+            RuleOp::ApplyActionStartAttackAttribute {
+                owner_skill_id,
+                args,
+                action,
+                attribute,
+                delta,
+            } => {
+                let frame = frame_path.ok_or(DrainError::MissingActiveSkillContext)?;
+                skill_dispatch::apply_action_start_attack_attribute(
+                    &result.frames,
+                    queue,
+                    &frame,
+                    owner_skill_id,
+                    args,
                     action,
                     (attribute, delta),
                 )?;
@@ -929,27 +1051,6 @@ fn prepend(queue: &mut VecDeque<QueuedOp>, items: impl IntoIterator<Item = Queue
     for item in items.into_iter().rev() {
         queue.push_front(item);
     }
-}
-
-fn take_conduit_activation_completion(
-    queue: &mut VecDeque<QueuedOp>,
-    source_uid: i64,
-    skill_id: i32,
-) -> Option<QueuedOp> {
-    let index = queue.iter().position(|queued| {
-        matches!(
-            queued.op,
-            RuleOp::Command(
-                crate::engine::skill::rule::output::BattleCommand::Conduit(
-                    crate::engine::manager::conduit::ConduitCommand::CompleteActivation {
-                        source_uid: queued_source,
-                        skill_id: queued_skill,
-                    }
-                )
-            ) if queued_source == source_uid && queued_skill == skill_id
-        )
-    })?;
-    queue.remove(index)
 }
 
 // The reaction step inside an action that cast a held skill; the action's own casts have none.

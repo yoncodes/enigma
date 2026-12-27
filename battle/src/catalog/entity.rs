@@ -175,30 +175,41 @@ impl BattleCatalog {
     }
 
     pub(crate) fn entity_damage_type(self, model_id: i32, entity_type: Option<i32>) -> i32 {
-        if entity_type == Some(1) {
-            return self
+        match entity_type {
+            Some(1) => self
                 .game_data
                 .character
                 .get(model_id)
                 .map(|row| row.dmg_type)
-                .unwrap_or_default();
+                .unwrap_or_default(),
+            Some(5) => self
+                .game_data
+                .tower_assist_boss
+                .all()
+                .iter()
+                .find(|row| row.boss_id == model_id)
+                .map(|row| row.dmg_type)
+                .unwrap_or_default(),
+            _ => self
+                .game_data
+                .monster
+                .get(model_id)
+                .and_then(|monster| {
+                    self.game_data
+                        .monster_skill_template
+                        .get(monster.skill_template)
+                })
+                .map(|row| row.dmg_type)
+                .unwrap_or_default(),
         }
-        self.game_data
-            .monster
-            .get(model_id)
-            .and_then(|monster| {
-                self.game_data
-                    .monster_skill_template
-                    .get(monster.skill_template)
-            })
-            .map(|row| row.dmg_type)
-            .unwrap_or_default()
     }
 
     pub(crate) fn resistance_id_for_act(self, act_type: &str) -> Option<i32> {
         self.game_data.resistances_const.iter().find_map(|row| {
             let (name, id) = row.value.split_once('#')?;
-            (name == act_type).then(|| id.parse().ok()).flatten()
+            // Upstream `resistances_const` row 9 spells `Pertrified#403` while `buff_act` 402 is `Petrified`.
+            let matched = name == act_type || (name == "Pertrified" && act_type == "Petrified");
+            matched.then(|| id.parse().ok()).flatten()
         })
     }
 
@@ -246,6 +257,26 @@ impl BattleCatalog {
             .find(|row| row.hero_id == model_id && row.level == level)
             .map(|row| row.technic)
             .unwrap_or(fallback)
+    }
+
+    pub(crate) fn assist_boss_ex_attributes(
+        self,
+        model_id: i32,
+        entity_type: Option<i32>,
+        team_level: i32,
+    ) -> Option<EntityExAttributes> {
+        if entity_type != Some(5) || team_level <= 0 {
+            return None;
+        }
+        self.game_data
+            .tower_assist_attribute
+            .iter()
+            .find(|row| row.boss_id == model_id && row.team_level == team_level)
+            .map(|row| EntityExAttributes {
+                crit_rate: row.cri,
+                crit_dmg: row.cri_dmg,
+                ..EntityExAttributes::default()
+            })
     }
 
     pub(crate) fn entity_ex_attributes(

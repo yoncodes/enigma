@@ -97,6 +97,70 @@ fn parse_integers(raw: &str) -> Vec<i32> {
         .collect()
 }
 
+fn resolve_trigger_actions(
+    game_data: &config::GameDB,
+    battle_id: i32,
+    trigger: &config::trigger::Trigger,
+) -> Result<
+    Vec<crate::engine::fight::trigger::TriggerAction>,
+    crate::engine::fight::trigger::BattleTriggerError,
+> {
+    use crate::engine::fight::trigger::{BattleTriggerError, TriggerAction, TriggerActionKind};
+
+    let mut actions = Vec::new();
+    for value in trigger
+        .action_list
+        .split(['#', '|', ','])
+        .filter(|value| !value.is_empty())
+    {
+        let action_id = value
+            .parse::<i32>()
+            .map_err(|_| BattleTriggerError::InvalidActionId {
+                trigger_id: trigger.id,
+                value: value.to_owned(),
+            })?;
+        let action =
+            game_data
+                .trigger_action
+                .get(action_id)
+                .ok_or(BattleTriggerError::MissingAction {
+                    trigger_id: trigger.id,
+                    action_id,
+                })?;
+        let kind = match action.action_type.as_str() {
+            "Prompt" => {
+                let prompt_id = action.param1.parse::<i32>().map_err(|_| {
+                    BattleTriggerError::InvalidPromptId {
+                        action_id,
+                        value: action.param1.clone(),
+                    }
+                })?;
+                if game_data.fight_prompt.get(prompt_id).is_none() {
+                    return Err(BattleTriggerError::MissingPrompt {
+                        action_id,
+                        prompt_id,
+                    });
+                }
+                TriggerActionKind::Prompt
+            }
+            unsupported => {
+                tracing::warn!(
+                    target: "battle::engine::fight::trigger",
+                    battle_id,
+                    trigger_type = trigger.trigger_type,
+                    trigger_id = trigger.id,
+                    action_id,
+                    action_type = unsupported,
+                    "unsupported battle trigger action"
+                );
+                continue;
+            }
+        };
+        actions.push(TriggerAction { action_id, kind });
+    }
+    Ok(actions)
+}
+
 pub(crate) fn configured_wave_start_actions(
     game_data: &config::GameDB,
     battle_id: i32,
@@ -105,7 +169,7 @@ pub(crate) fn configured_wave_start_actions(
     Vec<crate::engine::fight::trigger::WaveStartAction>,
     crate::engine::fight::trigger::BattleTriggerError,
 > {
-    use crate::engine::fight::trigger::{BattleTriggerError, TriggerActionKind, WaveStartAction};
+    use crate::engine::fight::trigger::{BattleTriggerError, WaveStartAction};
 
     let mut actions = Vec::new();
     for trigger in game_data
@@ -124,62 +188,112 @@ pub(crate) fn configured_wave_start_actions(
         if configured_wave != wave {
             continue;
         }
-
-        for value in trigger
-            .action_list
-            .split(['#', '|', ','])
-            .filter(|value| !value.is_empty())
-        {
-            let action_id =
-                value
-                    .parse::<i32>()
-                    .map_err(|_| BattleTriggerError::InvalidActionId {
-                        trigger_id: trigger.id,
-                        value: value.to_owned(),
-                    })?;
-            let action = game_data.trigger_action.get(action_id).ok_or(
-                BattleTriggerError::MissingAction {
-                    trigger_id: trigger.id,
-                    action_id,
-                },
-            )?;
-            let kind = match action.action_type.as_str() {
-                "Prompt" => {
-                    let prompt_id = action.param1.parse::<i32>().map_err(|_| {
-                        BattleTriggerError::InvalidPromptId {
-                            action_id,
-                            value: action.param1.clone(),
-                        }
-                    })?;
-                    if game_data.fight_prompt.get(prompt_id).is_none() {
-                        return Err(BattleTriggerError::MissingPrompt {
-                            action_id,
-                            prompt_id,
-                        });
-                    }
-                    TriggerActionKind::Prompt
-                }
-                unsupported => {
-                    tracing::warn!(
-                        target: "battle::engine::fight::trigger",
-                        battle_id,
-                        wave,
-                        trigger_id = trigger.id,
-                        action_id,
-                        action_type = unsupported,
-                        "unsupported battle trigger action"
-                    );
-                    continue;
-                }
-            };
+        for action in resolve_trigger_actions(game_data, battle_id, trigger)? {
             actions.push(WaveStartAction {
                 trigger_id: trigger.id,
-                action_id,
-                kind,
+                action_id: action.action_id,
+                kind: action.kind,
             });
         }
     }
     Ok(actions)
+}
+
+pub(crate) fn configured_round_start_actions(
+    game_data: &config::GameDB,
+    battle_id: i32,
+    round: i32,
+) -> Result<
+    Vec<crate::engine::fight::trigger::RoundStartAction>,
+    crate::engine::fight::trigger::BattleTriggerError,
+> {
+    use crate::engine::fight::trigger::{BattleTriggerError, RoundStartAction};
+
+    let mut actions = Vec::new();
+    for trigger in game_data
+        .trigger
+        .iter()
+        .filter(|trigger| trigger.battle_id == battle_id && trigger.trigger_type == "RoundStart")
+    {
+        let configured_round =
+            trigger
+                .param1
+                .parse::<i32>()
+                .map_err(|_| BattleTriggerError::InvalidRound {
+                    trigger_id: trigger.id,
+                    value: trigger.param1.clone(),
+                })?;
+        if configured_round != round {
+            continue;
+        }
+        for action in resolve_trigger_actions(game_data, battle_id, trigger)? {
+            actions.push(RoundStartAction {
+                trigger_id: trigger.id,
+                action_id: action.action_id,
+                kind: action.kind,
+            });
+        }
+    }
+    Ok(actions)
+}
+
+pub(crate) fn configured_get_buff_triggers(
+    game_data: &config::GameDB,
+    battle_id: i32,
+) -> Result<
+    Vec<crate::engine::fight::trigger::GetBuffTrigger>,
+    crate::engine::fight::trigger::BattleTriggerError,
+> {
+    use crate::engine::fight::trigger::{BattleTriggerError, GetBuffTrigger};
+
+    let mut triggers = Vec::new();
+    for trigger in game_data
+        .trigger
+        .iter()
+        .filter(|trigger| trigger.battle_id == battle_id && trigger.trigger_type == "GetBuff")
+    {
+        let target_model = trigger
+            .param1
+            .parse::<i32>()
+            .ok()
+            .filter(|&value| value >= 0)
+            .ok_or_else(|| BattleTriggerError::InvalidTargetModel {
+                trigger_id: trigger.id,
+                value: trigger.param1.clone(),
+            })?;
+        let buff_id = trigger
+            .param2
+            .parse::<i32>()
+            .ok()
+            .filter(|&value| value > 0)
+            .ok_or_else(|| BattleTriggerError::InvalidBuffId {
+                trigger_id: trigger.id,
+                value: trigger.param2.clone(),
+            })?;
+        let required_layers = trigger
+            .param3
+            .parse::<i32>()
+            .ok()
+            .filter(|&value| value >= 1)
+            .ok_or_else(|| BattleTriggerError::InvalidRequiredLayers {
+                trigger_id: trigger.id,
+                value: trigger.param3.clone(),
+            })?;
+        let actions = resolve_trigger_actions(game_data, battle_id, trigger)?;
+        if actions.is_empty() {
+            continue;
+        }
+        triggers.push(GetBuffTrigger {
+            trigger_id: trigger.id,
+            target_model,
+            buff_id,
+            required_layers,
+            limit: trigger.limit,
+            limit_one_turn: trigger.limit_one_turn,
+            actions,
+        });
+    }
+    Ok(triggers)
 }
 
 pub(crate) fn configured_teaching_cards(

@@ -47,6 +47,10 @@ pub enum ParsedConditionKind {
         start_round: i32,
         period: i32,
     },
+    HeroRoundInterval {
+        start_round: i32,
+        period: i32,
+    },
     RoundStartInterval {
         start_round: i32,
         period: i32,
@@ -124,6 +128,7 @@ pub enum ParsedConditionKind {
         type_ids: Vec<i32>,
         layers_per_repeat: i32,
         max_repeats: i32,
+        sum_targets: bool,
     },
     BuffStatusCount {
         status_ids: Vec<i32>,
@@ -132,6 +137,7 @@ pub enum ParsedConditionKind {
     },
     PrimaryStatusPresent(Vec<BuffStatus>),
     PrimaryStatusAbsent(Vec<BuffStatus>),
+    StatusCategoryAbsent(Vec<i32>),
     VisibleBuffStatusTypeCount {
         status_ids: Vec<i32>,
         compare: ConditionCompare,
@@ -150,6 +156,12 @@ pub enum ParsedConditionKind {
         divisor: i32,
         max_count: i32,
     },
+    PerBuffStatusLayerCount {
+        status_ids: Vec<i32>,
+        divisor: i32,
+        max_count: i32,
+    },
+    HaveTriggerBuff(i32),
     PerFieldAllyStatusTypeCount {
         statuses: Vec<crate::engine::manager::buff::BuffStatus>,
         divisor: i32,
@@ -211,6 +223,7 @@ pub enum ParsedConditionKind {
     },
     CardAnchor(card::AnchorOrder),
     HandSkillPresence(Vec<i32>),
+    HandMissingUltimate,
     RoundUsedMinimumRank {
         minimum_rank: i32,
         threshold: i32,
@@ -224,6 +237,12 @@ pub enum ParsedConditionKind {
     ExSkillLevels(Vec<i32>),
     Synchronization {
         threshold: i32,
+    },
+    ClueCountCheck {
+        threshold: i32,
+    },
+    ClueGainHasBuff {
+        buff_id: i32,
     },
     PerExPoint {
         threshold: i32,
@@ -374,6 +393,8 @@ pub enum ParsedConditionKind {
         slot: i32,
     },
     UseSkillRank(Vec<i32>),
+    ReceivedSkillRank(Vec<i32>),
+    ZeroHurt,
     UseHurtSkill,
     DeviceCast,
     UseDeviceSkill,

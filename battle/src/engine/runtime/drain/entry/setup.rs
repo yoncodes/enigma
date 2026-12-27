@@ -24,6 +24,7 @@ pub(in crate::engine::runtime) enum SetupFrameContainer {
     RoundPhase,
     OpeningRoundPhase,
     RoundStartSettlement,
+    RoundStartSync,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -74,8 +75,10 @@ impl SetupFrameContainer {
         registered_scope: Option<crate::engine::skill::condition::registry::SetupFrameScope>,
         owner_uid: i64,
     ) -> bool {
-        matches!(self, Self::RoundPhase | Self::RoundStartSettlement)
-            || is_side_uid(owner_uid)
+        matches!(
+            self,
+            Self::RoundPhase | Self::RoundStartSettlement | Self::RoundStartSync
+        ) || is_side_uid(owner_uid)
             || registered_scope
                 == Some(crate::engine::skill::condition::registry::SetupFrameScope::Side)
     }
@@ -138,6 +141,19 @@ pub(in crate::engine::runtime) fn run_side_round_start_condition(
     )
 }
 
+fn defender_round_interval_context(team: i32, context: TargetContext) -> TargetContext {
+    if Side::Defender.is(team) {
+        TargetContext {
+            current_round: context
+                .defender_start_round
+                .unwrap_or_else(|| context.current_round.saturating_sub(1).max(0)),
+            ..context
+        }
+    } else {
+        context
+    }
+}
+
 pub(in crate::engine::runtime) fn run_side_round_start_late(
     battle: BattleAccess<'_>,
     team: i32,
@@ -151,6 +167,7 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
         determinism,
         context,
     } = battle;
+    let interval_context = defender_round_interval_context(team, context);
     if part == Some(DefenderRoundStartPart::AfterPowerClear) {
         let mut state = SetupStageState::default();
         append_skill_setup_stages(
@@ -168,9 +185,27 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
             DefenderCardCleanupOwner::DeathAction,
             &mut state,
         )?;
+        append_skill_setup_stages(
+            BattleAccess::new(managers, pool, catalog, determinism, interval_context),
+            &[(
+                SetupStage::RoundStartLate,
+                crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
+            )],
+            SetupScopeFilter {
+                owner_uids: Some(owner_uids),
+                excluded_owner_uids: &[],
+                include_both_sides_opening: false,
+                skill_filter: SetupSkillFilter::DefenderRoundStart(
+                    DefenderRoundStartPart::AfterPowerClear,
+                ),
+            },
+            SetupFrameContainer::Standalone,
+            DefenderCardCleanupOwner::DeathAction,
+            &mut state,
+        )?;
         return Ok(state.result);
     }
-    run_skill_then_buff_act_setup_stage_filtered(
+    let mut result = run_skill_then_buff_act_setup_stage_filtered(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         SetupSelection {
             stage: SetupStage::RoundStartLate,
@@ -186,7 +221,28 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
         part != Some(DefenderRoundStartPart::AfterPowerClear),
         SetupFrameContainer::Standalone,
         DefenderCardCleanupOwner::DeathAction,
-    )
+    )?;
+    let interval = run_skill_then_buff_act_setup_stage_filtered(
+        BattleAccess::new(managers, pool, catalog, determinism, interval_context),
+        SetupSelection {
+            stage: SetupStage::RoundStartLate,
+            priority: crate::engine::skill::rule::setup_priority::ROUND_START_INTERVAL,
+            owner_uids: Some(owner_uids),
+            excluded_owner_uids: &[],
+        },
+        false,
+        part.map_or(
+            SetupSkillFilter::SideRoundStart(team),
+            SetupSkillFilter::DefenderRoundStart,
+        ),
+        false,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
+    result.outcomes.extend(interval.outcomes);
+    result.events.extend(interval.events);
+    result.frames.extend(interval.frames);
+    Ok(result)
 }
 
 fn run_owned_setup_stage(
@@ -265,6 +321,78 @@ pub(crate) fn run_opening_setup_stage_for_owners(
     )
 }
 
+pub(crate) fn run_opening_setup_stages_for_owners(
+    battle: BattleAccess<'_>,
+    stages: &[(SetupStage, i32)],
+    player_owner_uids: &[i64],
+    includes: impl Fn(&SetupSubscriber) -> bool,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let select_side = |subscriber: &SetupSubscriber, _: &SkillEffectSlot| {
+        is_side_uid(subscriber.owner_uid) && includes(subscriber)
+    };
+    let mut side_state = SetupStageState::default();
+    append_skill_setup_stages(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        stages,
+        SetupScopeFilter {
+            owner_uids: Some(player_owner_uids),
+            excluded_owner_uids: &[],
+            include_both_sides_opening: true,
+            skill_filter: SetupSkillFilter::Select(&select_side),
+        },
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut side_state,
+    )?;
+    let select_entity = |subscriber: &SetupSubscriber, _: &SkillEffectSlot| {
+        !is_side_uid(subscriber.owner_uid) && includes(subscriber)
+    };
+    let mut entity_state = SetupStageState::default();
+    append_skill_setup_stages(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        stages,
+        SetupScopeFilter {
+            owner_uids: Some(player_owner_uids),
+            excluded_owner_uids: &[],
+            include_both_sides_opening: true,
+            skill_filter: SetupSkillFilter::Select(&select_entity),
+        },
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut entity_state,
+    )?;
+    for &(stage, priority) in stages {
+        let (buff_stage, buff_owners) = if stage == SetupStage::OpeningRoundStart {
+            (SetupStage::RoundStart, None)
+        } else {
+            (stage, Some(player_owner_uids))
+        };
+        append_buff_act_setup_stage(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupSelection {
+                stage: buff_stage,
+                priority,
+                owner_uids: buff_owners,
+                excluded_owner_uids: &[],
+            },
+            DefenderCardCleanupOwner::DeathAction,
+            &mut entity_state,
+        )?;
+    }
+    let mut combined = side_state.result;
+    combined.outcomes.extend(entity_state.result.outcomes);
+    combined.events.extend(entity_state.result.events);
+    combined.frames.extend(entity_state.result.frames);
+    Ok(combined)
+}
+
 #[derive(Default)]
 struct SetupStageState {
     result: DrainResult,
@@ -321,6 +449,46 @@ pub(super) fn run_after_round_start_at(
         false,
         SetupSkillFilter::Select(&in_round_start_card),
         SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut state,
+    )?;
+    Ok(state.result)
+}
+
+pub(super) fn run_card_setup_at(
+    battle: BattleAccess<'_>,
+    result: DrainResult,
+    root: &FramePath,
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let selection = SetupSelection {
+        stage: SetupStage::CardSetup,
+        priority: 0,
+        owner_uids: None,
+        excluded_owner_uids: &[],
+    };
+    let mut state = SetupStageState {
+        result,
+        side_paths: vec![(SetupSide::Attacker, root.clone())],
+    };
+    append_skill_setup_stage(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        selection,
+        false,
+        SetupSkillFilter::All,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+        &mut state,
+    )?;
+    append_buff_act_setup_stage(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        selection,
         DefenderCardCleanupOwner::DeathAction,
         &mut state,
     )?;
@@ -619,16 +787,18 @@ fn append_skill_setup_stages(
             subscriber.key.type_name,
         )
         .map(|definition| definition.setup_frame_scope);
-        let direct_grant = frame_container == SetupFrameContainer::RoundStartSettlement
-            && subscriber.stage == SetupStage::RoundStart
-            && is_side_uid(subscriber.owner_uid)
+        let direct_battle_rule = is_side_uid(subscriber.owner_uid)
             && managers
                 .battle_rule
                 .owns_skill(subscriber.owner_uid, subscriber.skill_id)
-            && catalog
-                .get(subscriber.skill_id)
-                .is_some_and(|effect| effect.slots.iter().all(is_round_start_grant));
-        let owner_path = if direct_grant {
+            && ((frame_container == SetupFrameContainer::RoundStartSettlement
+                && subscriber.stage == SetupStage::RoundStart
+                && catalog
+                    .get(subscriber.skill_id)
+                    .is_some_and(|effect| effect.slots.iter().all(is_round_start_grant)))
+                || (frame_container == SetupFrameContainer::RoundStartSync
+                    && subscriber.stage == SetupStage::RoundStartLate));
+        let owner_path = if direct_battle_rule {
             None
         } else if frame_container.roots_entity_scope(registered_scope, subscriber.owner_uid) {
             Some(
@@ -695,7 +865,7 @@ fn append_skill_setup_stages(
         };
         let frame_group =
             Rc::clone(skill_frame_groups.entry(skill_instance).or_insert_with(|| {
-                let path = direct_grant.then(|| {
+                let path = direct_battle_rule.then(|| {
                     side_paths.clear();
                     push_root(&mut frames, owner.clone(), trigger.clone())
                 });

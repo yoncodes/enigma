@@ -63,6 +63,19 @@ fn registry_requires_exact_id_and_type() {
     assert!(!has_destination(865, "AddPassiveSkills", &[0]));
     assert!(has_destination(933, "SubBuff", &[31260201]));
     assert!(!has_destination(933, "SubBuff", &[0]));
+    let max_hp_add_wire = find(1026, "CreateMaxHpAdditionalDamageAndRemove")
+        .unwrap()
+        .wire
+        .unwrap();
+    assert_eq!(
+        max_hp_add_wire.markers(super::super::super::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(
+        max_hp_add_wire
+            .markers(super::super::super::wire::WirePhase::Refresh)
+            .is_empty()
+    );
     assert!(find(1028, "AddToTarget").is_none());
     assert!(find(999, "RealDamageKill").is_none());
     let source_attribute = find(1152, "AttrFromEntityNoLayer").unwrap();
@@ -221,10 +234,7 @@ fn registry_requires_exact_id_and_type() {
     let emitter = find(875, "EmitterTag").unwrap();
     assert_eq!(
         emitter.runtime.subscription.events,
-        &[
-            EventKind::ActionQueueCommitted,
-            EventKind::ImpromptuResolved,
-        ]
+        &[EventKind::ActionQueueCommitted]
     );
     assert_eq!(
         emitter.runtime.frame.frame_scope,
@@ -255,7 +265,7 @@ fn registry_requires_exact_id_and_type() {
     );
     assert_eq!(
         runtime_publication(953, "BloodPoolTag", EventKind::HpLost),
-        PublicationPhase::AfterPublish
+        PublicationPhase::AfterEachHit
     );
     assert_eq!(
         runtime_publication(953, "BloodPoolTag", EventKind::GaugeChanged),
@@ -431,4 +441,15 @@ fn add_to_buff_entity_2_declares_publish_after_frame_scope() {
             crate::engine::skill::rule::DefinitionKey::new(745, "AddToBuffEntity")
         )
     );
+}
+
+#[test]
+fn hedone_fix_attr_emits_none_wire_marker_on_add() {
+    use crate::engine::skill::buff_act::wire::{WirePhase, find as find_wire};
+    let wire = find_wire(1160, "HedoneFixAttr").unwrap();
+    assert_eq!(
+        wire.markers(WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(wire.markers(WirePhase::Refresh).is_empty());
 }

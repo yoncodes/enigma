@@ -74,7 +74,7 @@ fn reports_only_include_entries_without_runtime_semantics() {
             .unwrap()
             .uid
             .normal_reservations_before_reapply,
-        2
+        0
     );
     let tower_power = BuffPolicy::try_for_buff_id(130100112).unwrap();
     assert!(tower_power.unresolved_include_entries.is_empty());

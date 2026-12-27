@@ -49,7 +49,7 @@ impl LegacyProgress {
     ) -> Result<FightProgressChange, FightProgressError> {
         if command.max <= 0
             || !(0..=command.max).contains(&command.initial)
-            || command.show_id <= 0
+            || command.show_id < 0
             || command.skill_id <= 0
         {
             return Err(FightProgressError::InvalidDefinition);
@@ -82,11 +82,11 @@ impl LegacyProgress {
         &mut self,
         command: LegacyProgressAdd,
     ) -> Result<Option<LegacyProgressDelta>, FightProgressError> {
-        if command.amount <= 0 {
+        if command.amount == 0 {
             return Err(FightProgressError::InvalidDefinition);
         }
         let (before, max) = self.checked_value()?;
-        let after = before.saturating_add(command.amount).min(max);
+        let after = before.saturating_add(command.amount).clamp(0, max);
         self.value = Some(after);
         Ok((after != before).then_some(LegacyProgressDelta {
             max,

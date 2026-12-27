@@ -32,6 +32,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         converted_incantation: false,
         start: SkillStart::Immediate,
         release_progress: None,
+        refund_rule_progress: None,
         action_hand_settlement: None,
         card_enchants: Vec::new(),
         recorded_skill: None,

@@ -80,3 +80,15 @@ fn a_heal_on_the_dying_subject_recovers_its_defeat_whatever_rule_cast_it() {
             .is_none()
     );
 }
+
+#[test]
+fn published_deaths_are_recorded_once_and_consumed_once() {
+    let (_, death) = defeated(10);
+    let mut settlements = Settlements::default();
+
+    settlements.record_published_death(death);
+    settlements.record_published_death(death);
+
+    assert!(settlements.take_published_death(death));
+    assert!(!settlements.take_published_death(death));
+}

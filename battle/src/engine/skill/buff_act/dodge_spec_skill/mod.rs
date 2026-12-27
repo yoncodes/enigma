@@ -12,11 +12,8 @@ use crate::engine::{
     },
 };
 
-pub fn supports_skill_slots(skill_slots: &[i32]) -> bool {
-    !skill_slots.is_empty()
-        && skill_slots
-            .iter()
-            .all(|skill_slot| (1..=2).contains(skill_slot))
+pub fn supports_non_ultimate_damage_types(selectors: &[i32]) -> bool {
+    !selectors.is_empty() && selectors.iter().all(|selector| (1..=2).contains(selector))
 }
 
 pub fn supports_damage_types(selectors: &[i32]) -> bool {
@@ -26,7 +23,7 @@ pub fn supports_damage_types(selectors: &[i32]) -> bool {
 pub fn avoidance(
     managers: &BattleManagers,
     target_uid: i64,
-    skill_slot: i32,
+    is_ultimate: bool,
     damage_type: EntityDamageType,
 ) -> Option<ActiveBuffFeature> {
     managers
@@ -39,10 +36,12 @@ pub fn avoidance(
                 return false;
             };
             match super::feature_kind(feature) {
-                Some(BuffActKind::DodgeSpecSkill) => selectors.contains(&skill_slot),
+                Some(BuffActKind::DodgeSpecSkill) => {
+                    selectors.contains(&damage_type.id()) && !is_ultimate
+                }
                 Some(BuffActKind::DodgeDamageType) => {
                     selectors.contains(&damage_type.id())
-                        && (skill_slot != 3 || selectors.contains(&3))
+                        && (!is_ultimate || selectors.contains(&3))
                 }
                 _ => false,
             }
@@ -109,14 +108,19 @@ pub fn rule_ops(
         Some(BuffActKind::DodgeSpecSkill) => {}
         _ => return None,
     }
-    let BattleEvent::AllyAction(action) = event else {
+    let BattleEvent::SkillEffectStarted(started) = event else {
         return Some(Vec::new());
     };
-    if action.source_uid != subscriber.owner_uid {
+    if started.phase != crate::engine::skill::action::SkillPhase::Immediate
+        || started.source_uid != subscriber.owner_uid
+    {
         return Some(Vec::new());
     }
-    Some(vec![super::BuffActRuleOp::subscriber(
+    Some(vec![super::BuffActRuleOp::skill_action_effect(
         super::owner_attack_expiry::expire(subscriber)?,
+        started.source_uid,
+        started.target_uid,
+        started.skill_id,
     )])
 }
 

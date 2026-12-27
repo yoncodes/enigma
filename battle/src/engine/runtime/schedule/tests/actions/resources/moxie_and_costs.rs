@@ -46,6 +46,7 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             grants_ex_point: true,
             grant_after_action: false,
             composition_rewards: Vec::new(),
+            assist_payment: None,
             prelude: Vec::new(),
         },
     )
@@ -69,6 +70,7 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             grants_ex_point: true,
             grant_after_action: false,
             composition_rewards: Vec::new(),
+            assist_payment: None,
             prelude: Vec::new(),
         },
     ) {
@@ -84,6 +86,93 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             required: 3,
             current: 2,
         }
+    );
+}
+
+#[test]
+fn non_ultimate_composition_and_card_play_moxie_emit_separate_effect_steps() {
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ex_point: Some(0),
+                ex_point_max: Some(5),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 901,
+        slots: Vec::new(),
+    });
+
+    let result = run_active_action(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        ActiveActionRequest {
+            skill: crate::engine::skill::action::SkillRequest {
+                source_uid: 10,
+                skill_id: 901,
+            }
+            .into(),
+            grants_ex_point: true,
+            grant_after_action: false,
+            composition_rewards: vec![ExPointChange {
+                origin: CARD_PLAY_ORIGIN,
+                source_uid: 10,
+                target_uid: 10,
+                delta: 2,
+                config_effect: 0,
+                effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
+            }],
+            assist_payment: None,
+            prelude: Vec::new(),
+        },
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(10), 3);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    type MoxieStep = (Option<i32>, Vec<(Option<i64>, Option<i32>)>);
+    let moxie_steps: Vec<MoxieStep> = steps
+        .iter()
+        .take(2)
+        .map(|step| {
+            let changes = step
+                .act_effect
+                .iter()
+                .filter(|effect| {
+                    effect.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                })
+                .map(|effect| (effect.target_id, effect.effect_num))
+                .collect();
+            (step.act_type, changes)
+        })
+        .collect();
+    assert_eq!(
+        moxie_steps,
+        vec![
+            (
+                Some(sonettobuf::fight_step::ActType::Effect as i32),
+                vec![(Some(10), Some(2))]
+            ),
+            (
+                Some(sonettobuf::fight_step::ActType::Effect as i32),
+                vec![(Some(10), Some(1))]
+            ),
+        ]
     );
 }
 

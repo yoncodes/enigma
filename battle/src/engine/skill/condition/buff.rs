@@ -190,6 +190,23 @@ pub fn per_type_layer(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCond
         layers_per_repeat,
         max_repeats,
         type_ids: parse_buff_ids(std::slice::from_ref(type_ids))?,
+        sum_targets: false,
+    })
+}
+
+pub fn per_team_type_layer(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [layers_per_repeat, type_ids] = raw_args else {
+        return None;
+    };
+    let layers_per_repeat = layers_per_repeat.parse().ok()?;
+    if layers_per_repeat <= 0 {
+        return None;
+    }
+    Some(ParsedConditionKind::PerBuffTypeLayer {
+        layers_per_repeat,
+        max_repeats: i32::MAX,
+        type_ids: parse_buff_ids(std::slice::from_ref(type_ids))?,
+        sum_targets: true,
     })
 }
 
@@ -251,6 +268,14 @@ pub fn status_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedCondi
     Some(ParsedConditionKind::PrimaryStatusAbsent(primary_statuses(
         raw_args,
     )?))
+}
+
+pub fn status_category_absent(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let status_ids = parse_buff_ids(raw_args)?;
+    status_ids
+        .iter()
+        .all(|status_id| *status_id > 0)
+        .then_some(ParsedConditionKind::StatusCategoryAbsent(status_ids))
 }
 
 fn primary_statuses(raw_args: &[String]) -> Option<Vec<BuffStatus>> {
@@ -613,6 +638,73 @@ pub fn per_distinct_status_type_count(
     })
 }
 
+pub fn per_distinct_status_type_count_with_limit(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [max_count, status_ids] = raw_args else {
+        return None;
+    };
+    let max_count = max_count.parse().ok()?;
+    let status_ids = parse_buff_ids(std::slice::from_ref(status_ids))?;
+    if max_count <= 0 || status_ids.iter().any(|status| *status <= 0) {
+        return None;
+    }
+    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        status_ids,
+        divisor: 1,
+        max_count,
+    })
+}
+
+pub fn per_status_type_count_with_limit(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let (status_ids, divisor, max_count) = status_count_with_limit_args(raw_args)?;
+    Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+        status_ids,
+        divisor,
+        max_count,
+    })
+}
+
+pub fn per_status_layer_count_with_limit(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let (status_ids, divisor, max_count) = status_count_with_limit_args(raw_args)?;
+    Some(ParsedConditionKind::PerBuffStatusLayerCount {
+        status_ids,
+        divisor,
+        max_count,
+    })
+}
+
+pub fn have_trigger_buff(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [raw_buff_id] = raw_args else {
+        return None;
+    };
+    let buff_id = raw_buff_id.parse().ok()?;
+    (buff_id > 0).then_some(ParsedConditionKind::HaveTriggerBuff(buff_id))
+}
+
+fn status_count_with_limit_args(raw_args: &[String]) -> Option<(Vec<i32>, i32, i32)> {
+    let [status_ids, divisor, max_count] = raw_args else {
+        return None;
+    };
+    let status_ids = parse_buff_ids(std::slice::from_ref(status_ids))?;
+    let divisor = divisor.parse().ok()?;
+    let max_count = max_count.parse().ok()?;
+    if divisor <= 0 || max_count <= 0 || status_ids.iter().any(|status| *status <= 0) {
+        return None;
+    }
+    Some((status_ids, divisor, max_count))
+}
+
 pub fn enemy_highest_buff_type_at_least(
     _: i32,
     _: &str,
@@ -734,8 +826,10 @@ pub fn per_type_layer_count(
                 type_ids,
                 layers_per_repeat,
                 max_repeats,
+                sum_targets,
             } => {
-                let count = holder_layers(type_ids, targets, managers).unwrap_or_default();
+                let count =
+                    holder_layers(type_ids, targets, managers, *sum_targets).unwrap_or_default();
                 Some((count / layers_per_repeat).min(*max_repeats))
             }
             _ => None,
@@ -748,7 +842,21 @@ pub(super) fn holder_layers(
     type_ids: &[i32],
     targets: &[i64],
     managers: &BattleManagers,
+    sum_targets: bool,
 ) -> Option<i32> {
+    if sum_targets {
+        return (!targets.is_empty()).then(|| {
+            targets
+                .iter()
+                .map(|holder| {
+                    type_ids
+                        .iter()
+                        .map(|id| managers.buff.buff_type_amount(*holder, *id))
+                        .sum::<i32>()
+                })
+                .sum()
+        });
+    }
     let [holder] = targets else {
         return None;
     };
@@ -763,7 +871,9 @@ pub(super) fn holder_layers(
 pub(crate) fn reads_one_holder(conditions: &[ParsedCondition]) -> bool {
     fn reads(kind: &ParsedConditionKind) -> bool {
         match kind {
-            ParsedConditionKind::PerBuffTypeLayer { .. } => true,
+            ParsedConditionKind::PerBuffTypeLayer {
+                sum_targets: false, ..
+            } => true,
             ParsedConditionKind::Not(condition) => reads(condition),
             ParsedConditionKind::Any(branches) => {
                 branches.iter().any(|branch| reads_one_holder(branch))

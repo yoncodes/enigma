@@ -1,4 +1,13 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+static NEXT_DOT_MERGE_GROUP: AtomicU64 = AtomicU64::new(1);
+
+pub(crate) fn next_dot_merge_group() -> u64 {
+    NEXT_DOT_MERGE_GROUP.fetch_add(1, Ordering::Relaxed)
+}
 
 use sonettobuf::{Fight, FightEntityInfo};
 
@@ -54,6 +63,12 @@ impl HurtInfoData {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DeadlyPoisonSettlement {
+    pub compound_index: i32,
+    pub induced: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HpChange {
     pub target_uid: i64,
@@ -66,6 +81,8 @@ pub struct HpChange {
     pub assassinate: bool,
     pub effect_type: i32,
     pub display_amount: Option<i32>,
+    pub hurt_merge_flag: i32,
+    pub deadly_poison: Option<DeadlyPoisonSettlement>,
 }
 
 impl HpChange {
@@ -173,6 +190,7 @@ pub enum HpHealKind {
     Critical,
     Bloodlust,
     Revive,
+    InjuryBank,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -282,8 +300,20 @@ pub struct MaxHpAdjust {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HpCommand {
     Damage(HpDamage),
+    MergedDotDamage {
+        damage: HpDamage,
+        merge_group: u64,
+    },
     SettleAccumulatedDamage(HpDamage),
     Lose(HpLoss),
+    MergedDotLoss {
+        loss: HpLoss,
+        merge_group: u64,
+    },
+    DeadlyPoisonLoss {
+        loss: HpLoss,
+        settlement: DeadlyPoisonSettlement,
+    },
     OriginDamage(HpLoss),
     PayCost(HpLoss),
     Kill(HpKill),
@@ -359,6 +389,7 @@ pub struct HpChanges {
     pub(crate) damage_immunity: Option<DamageImmunity>,
     pub publishes_hit: bool,
     pub fake_hp_consumed: Option<FakeHpConsumption>,
+    pub(crate) team_shared_shield_present: bool,
     pub team_shared_shield_absorbed: Option<TeamSharedShieldAbsorption>,
     pub team_shared_shield_removed: Option<crate::engine::manager::buff::BuffChanges>,
     pub shared_hurt: Option<Box<SharedHurt>>,
@@ -554,6 +585,7 @@ impl HpChanges {
                             .map(|change| change.absorbed)
                             .unwrap_or_default(),
                     ),
+                is_crit: damage.effect_kind == DamageEffectKind::Critical,
                 career_restraint: damage.hurt.career_restraint,
                 damage_from: damage.hurt.damage_from,
                 typed_attack: damage.typed_attack,
@@ -625,11 +657,26 @@ pub struct HpManager {
     shields: HashMap<i64, PersonalShield>,
     segments: HashMap<i64, (i32, i32)>,
     damage_taken: HashMap<i64, i32>,
+    round_damage_taken: HashMap<i64, i64>,
     skill_damage_taken: HashMap<(i64, i64), i32>,
     total_damage_dealt: HashMap<i64, i64>,
     total_damage_taken: HashMap<i64, i64>,
     total_healing_done: HashMap<i64, i64>,
+    next_hurt_merge_flag: i32,
+    hurt_merge_groups: HashMap<u64, i32>,
     order: Vec<i64>,
+}
+
+impl HpManager {
+    pub(super) fn hurt_merge_flag_for_group(&mut self, group: u64) -> i32 {
+        if let Some(&flag) = self.hurt_merge_groups.get(&group) {
+            return flag;
+        }
+        self.next_hurt_merge_flag = self.next_hurt_merge_flag.saturating_add(1);
+        let flag = self.next_hurt_merge_flag;
+        self.hurt_merge_groups.insert(group, flag);
+        flag
+    }
 }
 
 mod command;

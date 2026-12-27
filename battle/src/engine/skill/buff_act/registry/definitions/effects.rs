@@ -19,6 +19,16 @@ buff_act_definitions! {
         supports: buff_act::equip_attr::supports,
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(101, "EquipAttr"), &[EffectType::Attr as i32]));
+    (104, "AttrReal") => AttrReal,
+        effect_time_subscription: false,
+        supports: buff_act::attr_only_cal_damage_attack::supports_damage_type_attr,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(104, "AttrReal"), &[EffectType::Attr as i32]));
+    (105, "AttrMagic") => AttrMagic,
+        effect_time_subscription: false,
+        supports: buff_act::attr_only_cal_damage_attack::supports_damage_type_attr,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(105, "AttrMagic"), &[EffectType::Attr as i32]));
     (108, "Attr") => UltimateAttribute,
         effect_time_subscription: false,
         supports: buff_act::ultimate_attribute::supports,
@@ -54,16 +64,16 @@ buff_act_definitions! {
         runtime: |context| buff_act::cure::round_start(context.managers, context.subscriber, context.event?),
         supports: |args| buff_act::cure::supports(BuffActKind::Cure, args), wire: (buff_act::wire::BuffActWireDefinition::all(PERIODIC_CURE_KEY, &[EffectType::Cure as i32]));
     (202, "Dot") => Dot, stat_read: ByArguments,
-        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_round_end_dot, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(202, "Dot"), &[EffectType::Dot as i32]));
     (203, "Dot") => Dot, stat_read: ByArguments,
-        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_dot, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(203, "Dot"), &[EffectType::Dot as i32]));
     (213, "Dot") => Dot, stat_read: ByArguments,
-        runtime: |context| Some(buff_act::damage_over_time::layered_damage_rule_ops(context.managers, context.pool, context.determinism, context.subscriber)),
+        runtime: |context| Some(buff_act::damage_over_time::layered_damage_rule_ops(context.managers, context.pool, context.catalog, context.determinism, context.subscriber)),
         supports: buff_act::damage_over_time::supports_dot, wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(213, "Dot"), &[], &[EffectType::Dot as i32], &[]));
     (512, "Cure") => Cure,
-        runtime: |context| buff_act::revive::rule_ops(context.managers, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::revive::cure_rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(512, "Cure"), &[EffectType::Cure as i32]));
     (849, "AdvancedCure") => AdvancedCure, events: [EventKind::BeAttacked],
         owns_duration: |_| true,
@@ -117,16 +127,20 @@ buff_act_definitions! {
         runtime: |context| buff_act::riposte::holder_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(302, "BeatBack"), &[EffectType::Beatback as i32]));
     (301, "Taunt") => Taunt, effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(301, "Taunt"), &[EffectType::Taunt as i32]));
+    (848, "Confusion") => Confusion, effect_time_subscription: false,
+        supports: |args| matches!(args, [0]), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(848, "Confusion"), &[EffectType::Confusion as i32]));
     (303, "Rebound") => Rebound, source: Applier,
         timing_override: buff_act::rebound::timing,
         multiplicity: OncePerActionTarget,
         runtime: |context| buff_act::rebound::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::rebound::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(303, "Rebound"), &[EffectType::Rebound as i32]));
     (305, "AddToAttacker") => AddToAttacker,
+        defeating_hit_receipt: EventKind::BeAttacked => buff_act::add_to_target::accepts_defeating_hit,
         runtime_marker: BeforeChanges(EventSource),
         scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
         supports: |args| matches!(args, [buff_id] if *buff_id > 0),
-        wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(305, "AddToAttacker"), &[], &[EffectType::Addtoattacker as i32], &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(305, "AddToAttacker"), &[EffectType::Addtoattacker as i32], &[EffectType::Addtoattacker as i32], &[]));
     (306, "ExPointFix") => ExPointFix, event: EventKind::BeAttacked,
         runtime: |context| buff_act::ex_point_fix::rule_ops(context.subscriber, context.event?),
         supports: buff_act::ex_point_fix::supports_holder,
@@ -144,7 +158,7 @@ buff_act_definitions! {
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
         runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(402, "Petrified"), &[]));
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(402, "Petrified"), &[EffectType::Pertrified as i32]));
     (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(855, "RetainPetrified"), &[EffectType::Retainpertrified as i32])
@@ -175,9 +189,9 @@ buff_act_definitions! {
         scoped_runtime: buff_act::bullet::add_to_target,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(503, "AddToTarget"), &[EffectType::Addtotarget as i32]));
     (505, "DodgeSpecSkill") => DodgeSpecSkill, effect_time_subscription: false,
-        events: [EventKind::AllyAction],
+        events: [EventKind::SkillEffectStarted],
         scoped_runtime: |context| buff_act::dodge_spec_skill::rule_ops(context.managers, context.subscriber, context.event?),
-        supports: buff_act::dodge_spec_skill::supports_skill_slots, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(505, "DodgeSpecSkill"), &[EffectType::Dodgespecskill as i32]));
+        supports: buff_act::dodge_spec_skill::supports_non_ultimate_damage_types, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(505, "DodgeSpecSkill"), &[EffectType::Dodgespecskill as i32]));
     (507, "DodgeSpecSkill2") => DodgeDamageType, effect_time_subscription: false,
         events: [EventKind::AllyAction, EventKind::BuffFeatureTriggered],
         scoped_runtime: |context| buff_act::dodge_spec_skill::rule_ops(context.managers, context.subscriber, context.event?),
@@ -188,10 +202,12 @@ buff_act_definitions! {
         supports: buff_act::damage_not_more_than::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(510, "DamageNotMoreThan"), &[EffectType::Damagenotmorethan as i32]));
     (509, "ImmunityExpointChange") => MoxieReductionImmunity,
         effect_time_subscription: false, supports: |args| args.is_empty(), state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(509, "ImmunityExpointChange"), &[EffectType::None as i32]));
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(509, "ImmunityExpointChange"), &[EffectType::Immunityexpointchange as i32]));
     (518, "AddToTarget") => AddToTarget,
-        scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
-        supports: |_| true;
+        scoped_runtime: buff_act::bullet::before_attack_add_to_target,
+        supports: |_| true,
+        completion_gap: "before-attack exclusion-dispel grant when the primary target holds a removable excluded status is uncaptured; captures with no matching target status emit no 518 wire record or UID",
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(518, "AddToTarget"), &[EffectType::Addtotarget as i32]));
     (519, "RealHurtFix") => RealHurtFix, effect_time_subscription: false,
         supports: |args| matches!(args, [value] if *value != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(519, "RealHurtFix"), &[EffectType::Realhurtfix as i32]));
     (520, "RealHarmFix") => RealHarmFix, effect_time_subscription: false,

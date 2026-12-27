@@ -53,18 +53,11 @@ pub async fn act229_info(
                 round: Some(state.map(|state| state.3).unwrap_or_default()),
                 min_round: Some(state.map(|state| state.4).unwrap_or_default()),
                 heros: heroes,
-                hero_group_sub_id: Some(
-                    state
-                        .map(|state| state.7)
-                        .filter(|sub_id| *sub_id > 0)
-                        .unwrap_or(row.stage),
-                ),
+                hero_group_sub_id: Some(state.map(|state| state.7).unwrap_or(0)),
                 skill_ids: state
                     .and_then(|state| (state.6 != 0).then_some(vec![state.6]))
                     .unwrap_or_default(),
-                last_update_team_time: state
-                    .map(|state| state.8)
-                    .filter(|updated_at| *updated_at > 0),
+                last_update_team_time: Some(state.map(|state| state.8).unwrap_or(0)),
             })
         })
         .collect::<Result<Vec<_>, AppError>>()?;
@@ -468,24 +461,54 @@ pub async fn reset_act229_stage(
     player_id: i64,
     activity_id: i32,
     stage_id: i32,
-) -> Result<Act229ResetStageReply, AppError> {
+) -> Result<(Act229ResetStageReply, Act229StageTeamSubIdPush), AppError> {
     act229_battle_episode(activity_id, stage_id)?;
+    let now = ServerTime::now_ms();
     sqlx::query(
-        "UPDATE user_activity229_stages
-         SET star = 0, round = 0, heroes_json = '[]', updated_at = ?
-         WHERE user_id = ? AND activity_id = ? AND stage_id = ?",
+        "INSERT INTO user_activity229_stages
+            (user_id, activity_id, stage_id, star, round, heroes_json,
+             last_update_team_time, updated_at)
+         VALUES (?, ?, ?, 0, 0, '[]', ?, ?)
+         ON CONFLICT(user_id, activity_id, stage_id) DO UPDATE SET
+            star = 0,
+            round = 0,
+            heroes_json = '[]',
+            last_update_team_time = excluded.last_update_team_time,
+            updated_at = excluded.updated_at",
     )
-    .bind(ServerTime::now_ms())
     .bind(player_id)
     .bind(activity_id)
     .bind(stage_id)
+    .bind(now)
+    .bind(now)
     .execute(db)
     .await?;
+    let hero_group_sub_id = sqlx::query_scalar::<_, i32>(
+        "SELECT hero_group_sub_id
+         FROM user_activity229_stages
+         WHERE user_id = ? AND activity_id = ? AND stage_id = ?",
+    )
+    .bind(player_id)
+    .bind(activity_id)
+    .bind(stage_id)
+    .fetch_optional(db)
+    .await?
+    .unwrap_or(0);
 
-    Ok(Act229ResetStageReply {
-        activity_id: Some(activity_id),
-        stage_id: Some(stage_id),
-    })
+    Ok((
+        Act229ResetStageReply {
+            activity_id: Some(activity_id),
+            stage_id: Some(stage_id),
+        },
+        Act229StageTeamSubIdPush {
+            activity_id: Some(activity_id),
+            stage_sub_ids: vec![Act229StageTeamSubIdNo {
+                stage_id: Some(stage_id),
+                hero_group_sub_id: Some(hero_group_sub_id),
+                last_update_team_time: Some(now),
+            }],
+        },
+    ))
 }
 
 #[cfg(test)]

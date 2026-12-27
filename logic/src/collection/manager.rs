@@ -10,6 +10,10 @@ use sonettobuf::{
 use sqlx::SqlitePool;
 use std::collections::{HashMap, HashSet};
 
+const NAMEPLATE_ACHIEVEMENT_CATEGORY: i32 = 5;
+const MAX_SINGLE_SHOW_COUNT: usize = 6;
+const MAX_NAMEPLATE_SHOW_COUNT: usize = 1;
+
 #[derive(Clone, Debug)]
 pub struct CollectionManager {
     pub(super) player_id: i64,
@@ -36,17 +40,18 @@ impl CollectionManager {
         Ok(achievements)
     }
 
-    pub fn record_updates(
+    pub async fn reconcile_live_achievements(
         &mut self,
-        achievements: Vec<Achievement>,
-    ) -> Option<UpdateAchievementPush> {
-        if achievements.is_empty() {
-            return None;
-        }
+        db: &SqlitePool,
+        scope: achievements::AchievementSnapshotScope,
+    ) -> Result<Vec<Achievement>, AppError> {
+        let achievements = achievements::reconcile_live_snapshot(db, self.player_id, scope).await?;
         self.track(&achievements);
-        Some(UpdateAchievementPush {
-            infos: achievements.into_iter().map(Into::into).collect(),
-        })
+        Ok(achievements)
+    }
+
+    pub fn track_updates(&mut self, achievements: &[Achievement]) {
+        self.track(achievements);
     }
 
     fn track(&mut self, achievements: &[Achievement]) {
@@ -88,20 +93,19 @@ impl CollectionManager {
         &mut self,
         db: &SqlitePool,
         ids: Vec<i32>,
-    ) -> Result<(ReadNewAchievementReply, UpdateAchievementPush), AppError> {
+    ) -> Result<(ReadNewAchievementReply, Option<UpdateAchievementPush>), AppError> {
         let updated = achievements::clear_new_flags(db, self.player_id, ids.clone()).await?;
-        for id in &ids {
-            if let Some(achievement) = self.achievements.get_mut(id) {
-                achievement.is_new = false;
+        for achievement in &updated {
+            if let Some(cached) = self.achievements.get_mut(&achievement.achievement_id) {
+                cached.is_new = false;
             }
         }
 
-        Ok((
-            ReadNewAchievementReply { ids },
-            UpdateAchievementPush {
-                infos: updated.into_iter().map(Into::into).collect(),
-            },
-        ))
+        let push = (!updated.is_empty()).then(|| UpdateAchievementPush {
+            infos: updated.into_iter().map(Into::into).collect(),
+        });
+
+        Ok((ReadNewAchievementReply { ids }, push))
     }
 
     pub async fn show_achievement(
@@ -110,6 +114,7 @@ impl CollectionManager {
         ids: Vec<i32>,
         group_id: Option<i32>,
     ) -> Result<ShowAchievementReply, AppError> {
+        validate_show_achievement(db, self.player_id, &ids, group_id).await?;
         let show_achievement = encode_show_achievement(&ids, group_id);
         player_infos::set_show_achievement(db, self.player_id, show_achievement).await?;
 
@@ -148,6 +153,67 @@ impl CollectionManager {
     }
 }
 
+async fn validate_show_achievement(
+    db: &SqlitePool,
+    player_id: i64,
+    ids: &[i32],
+    group_id: Option<i32>,
+) -> Result<(), AppError> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+
+    let group_id = group_id.unwrap_or_default();
+    if group_id < 0 {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let finished = achievements::finished_task_ids(db, player_id).await?;
+    let tables = config::configs::get();
+    let mut seen_tasks = HashSet::with_capacity(ids.len());
+    let mut seen_achievements = HashSet::with_capacity(ids.len());
+    let mut nameplate_count = 0usize;
+
+    for &task_id in ids {
+        if !seen_tasks.insert(task_id) || !finished.contains(&task_id) {
+            return Err(AppError::InvalidRequest);
+        }
+        let task = tables
+            .achievement_task
+            .get(task_id)
+            .ok_or(AppError::InvalidRequest)?;
+        let achievement = tables
+            .achievement
+            .get(task.achievement_id)
+            .ok_or(AppError::InvalidRequest)?;
+        if achievement.category == achievements::HIDDEN_ACHIEVEMENT_CATEGORY
+            || !seen_achievements.insert(achievement.id)
+        {
+            return Err(AppError::InvalidRequest);
+        }
+        if achievement.category == NAMEPLATE_ACHIEVEMENT_CATEGORY {
+            nameplate_count += 1;
+        }
+        if group_id > 0 && achievement.group_id != group_id {
+            return Err(AppError::InvalidRequest);
+        }
+    }
+
+    if group_id > 0 {
+        if nameplate_count > 0 {
+            return Err(AppError::InvalidRequest);
+        }
+    } else if nameplate_count > 0 {
+        if nameplate_count != ids.len() || ids.len() > MAX_NAMEPLATE_SHOW_COUNT {
+            return Err(AppError::InvalidRequest);
+        }
+    } else if ids.len() > MAX_SINGLE_SHOW_COUNT {
+        return Err(AppError::InvalidRequest);
+    }
+
+    Ok(())
+}
+
 fn encode_show_achievement(ids: &[i32], group_id: Option<i32>) -> String {
     if ids.is_empty() {
         return String::new();
@@ -165,12 +231,177 @@ fn encode_show_achievement(ids: &[i32], group_id: Option<i32>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::encode_show_achievement;
+    use super::{CollectionManager, NAMEPLATE_ACHIEVEMENT_CATEGORY, encode_show_achievement};
+    use database::db::game::achievements;
+    use sqlx::sqlite::SqlitePoolOptions;
+    use std::collections::HashSet;
 
     #[test]
     fn encodes_single_and_group_display_strings() {
         assert_eq!(encode_show_achievement(&[1, 2], Some(0)), "1:1#2");
         assert_eq!(encode_show_achievement(&[3, 4], Some(12)), "2:3#4");
         assert_eq!(encode_show_achievement(&[], Some(12)), "");
+    }
+
+    #[tokio::test]
+    async fn show_achievement_validates_ownership_hidden_limits_and_group_membership() {
+        let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+        let _ = config::init(&data_dir);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        database::run_migrations(&pool).await.unwrap();
+        let player_id = 77;
+        sqlx::query(
+            "INSERT INTO users (id, username, created_at, updated_at) VALUES (?, 'show-ach', 0, 0)",
+        )
+        .bind(player_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO player_info (player_id, created_at, updated_at) VALUES (?, 0, 0)")
+            .bind(player_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let tables = config::configs::get();
+        let mut seen_ach = HashSet::new();
+        let singles: Vec<i32> = tables
+            .achievement_task
+            .iter()
+            .filter_map(|task| {
+                let ach = tables.achievement.get(task.achievement_id)?;
+                if ach.category != achievements::HIDDEN_ACHIEVEMENT_CATEGORY
+                    && ach.category != NAMEPLATE_ACHIEVEMENT_CATEGORY
+                    && seen_ach.insert(ach.id)
+                {
+                    Some(task.id)
+                } else {
+                    None
+                }
+            })
+            .take(7)
+            .collect();
+        let hidden_task = tables
+            .achievement_task
+            .iter()
+            .find(|task| achievements::is_hidden_achievement_task(task.id))
+            .unwrap()
+            .id;
+        let nameplates: Vec<i32> = tables
+            .achievement_task
+            .iter()
+            .filter_map(|task| {
+                let ach = tables.achievement.get(task.achievement_id)?;
+                (ach.category == NAMEPLATE_ACHIEVEMENT_CATEGORY && seen_ach.insert(ach.id))
+                    .then_some(task.id)
+            })
+            .take(2)
+            .collect();
+        let group_task = tables
+            .achievement_task
+            .iter()
+            .find_map(|task| {
+                let ach = tables.achievement.get(task.achievement_id)?;
+                (ach.group_id > 0
+                    && ach.category != achievements::HIDDEN_ACHIEVEMENT_CATEGORY
+                    && ach.category != NAMEPLATE_ACHIEVEMENT_CATEGORY)
+                    .then_some((task.id, ach.group_id))
+            })
+            .unwrap();
+
+        let manager = CollectionManager::new(player_id);
+
+        assert!(
+            manager
+                .show_achievement(&pool, vec![singles[0]], Some(0))
+                .await
+                .is_err()
+        );
+
+        for &task_id in singles
+            .iter()
+            .chain(nameplates.iter())
+            .chain([&hidden_task, &group_task.0])
+        {
+            sqlx::query(
+                "INSERT OR REPLACE INTO user_achievements
+                 (user_id, achievement_id, progress, has_finish, is_new, finish_time, created_at, updated_at)
+                 VALUES (?, ?, 1, 1, 0, 1, 1, 1)",
+            )
+            .bind(player_id)
+            .bind(task_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        assert!(
+            manager
+                .show_achievement(&pool, vec![hidden_task], Some(0))
+                .await
+                .is_err()
+        );
+        assert!(
+            manager
+                .show_achievement(&pool, vec![singles[0], singles[0]], Some(0))
+                .await
+                .is_err()
+        );
+        assert!(
+            manager
+                .show_achievement(&pool, singles.clone(), Some(0))
+                .await
+                .is_err()
+        );
+        if nameplates.len() == 2 {
+            assert!(
+                manager
+                    .show_achievement(&pool, nameplates.clone(), Some(0))
+                    .await
+                    .is_err()
+            );
+        }
+        if let Some(&plate) = nameplates.first() {
+            assert!(
+                manager
+                    .show_achievement(&pool, vec![plate, singles[0]], Some(0))
+                    .await
+                    .is_err()
+            );
+            assert!(
+                manager
+                    .show_achievement(&pool, vec![plate], Some(0))
+                    .await
+                    .is_ok()
+            );
+        }
+        assert!(
+            manager
+                .show_achievement(&pool, vec![group_task.0], Some(group_task.1 + 999))
+                .await
+                .is_err()
+        );
+        assert!(
+            manager
+                .show_achievement(&pool, vec![group_task.0], Some(group_task.1))
+                .await
+                .is_ok()
+        );
+        assert!(
+            manager
+                .show_achievement(&pool, singles[..6].to_vec(), Some(0))
+                .await
+                .is_ok()
+        );
+        assert!(
+            manager
+                .show_achievement(&pool, Vec::new(), Some(0))
+                .await
+                .is_ok()
+        );
     }
 }

@@ -37,6 +37,16 @@ pub fn synchronization(_: i32, _: &str, args: &[String]) -> Option<ParsedConditi
     })
 }
 
+pub fn clue_count_check(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [kind, threshold] = parse_fixed(args)?;
+    (kind == 1 && threshold > 0).then_some(ParsedConditionKind::ClueCountCheck { threshold })
+}
+
+pub fn clue_gain_has_buff(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [buff_id] = parse_fixed(args)?;
+    (buff_id > 0).then_some(ParsedConditionKind::ClueGainHasBuff { buff_id })
+}
+
 pub fn per_ex_point(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::PerExPoint {
         threshold: first_i32(args)?,
@@ -295,6 +305,7 @@ pub(crate) fn has_event_condition(conditions: &[ParsedCondition]) -> bool {
         ParsedConditionKind::ExPointDecrease { .. }
         | ParsedConditionKind::ExPointLost
         | ParsedConditionKind::ExPointIncrChange { .. }
+        | ParsedConditionKind::ClueGainHasBuff { .. }
         | ParsedConditionKind::PowerIncrChange { .. }
         | ParsedConditionKind::PowerOverflow { .. }
         | ParsedConditionKind::PowerConsumed { .. }
@@ -312,6 +323,7 @@ fn has_event_kind(kind: &ParsedConditionKind) -> bool {
         ParsedConditionKind::ExPointDecrease { .. }
         | ParsedConditionKind::ExPointLost
         | ParsedConditionKind::ExPointIncrChange { .. }
+        | ParsedConditionKind::ClueGainHasBuff { .. }
         | ParsedConditionKind::PowerIncrChange { .. }
         | ParsedConditionKind::PowerOverflow { .. }
         | ParsedConditionKind::PowerConsumed { .. }
@@ -353,6 +365,27 @@ fn event_condition_count(
             .map(|group| event_conditions_count(group, context))
             .max()
             .unwrap_or(0),
+        ParsedConditionKind::ClueGainHasBuff { buff_id } => {
+            let ResourceEvent::ExPoint {
+                target_uid,
+                kind,
+                delta,
+            } = event
+            else {
+                return 0;
+            };
+            if delta > 0
+                && kind == crate::engine::manager::ex_point::ExPointKind::Clue.as_wire()
+                && target_uid == source_uid
+                && condition_targets
+                    .iter()
+                    .any(|uid| managers.buff.has_buff_id(*uid, *buff_id))
+            {
+                1
+            } else {
+                0
+            }
+        }
         ParsedConditionKind::ExPointIncrChange {
             threshold,
             kind,
@@ -383,12 +416,16 @@ fn event_condition_count(
         }
         ParsedConditionKind::ExPointDecrease { threshold } => {
             let ResourceEvent::ExPoint {
-                target_uid, delta, ..
+                target_uid,
+                kind,
+                delta,
             } = event
             else {
                 return 0;
             };
-            if condition_targets.contains(&target_uid) {
+            if kind == crate::engine::manager::ex_point::ExPointKind::Common.as_wire()
+                && condition_targets.contains(&target_uid)
+            {
                 super::ex_point::decrease_count(delta, *threshold)
             } else {
                 0

@@ -38,6 +38,7 @@ impl std::ops::Deref for SkillEffectStartedEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BuffAddedTotals {
+    pub added_amount: i32,
     pub owner_total: i32,
     pub team_total: Option<i32>,
     pub owner_type_total: i32,
@@ -135,6 +136,7 @@ pub struct HitEvent {
     pub amount: i32,
     pub resolved_damage: i32,
     pub shield_absorbed: i32,
+    pub is_crit: bool,
     pub career_restraint: bool,
     pub damage_from: crate::engine::manager::hp::HurtDamageFromType,
     pub typed_attack: Option<crate::engine::damage::DamageKind>,
@@ -172,6 +174,7 @@ pub struct HealResolvedEvent {
     pub target_uid: i64,
     pub amount: i32,
     pub cast: Option<HealCast>,
+    pub from_buff: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -323,6 +326,13 @@ impl EntityEntry {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PositionChangeEvent {
+    pub entity_uid: i64,
+    pub before: i32,
+    pub after: i32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum BattleEvent {
     EnterFight,
@@ -370,6 +380,7 @@ pub enum BattleEvent {
     BuffRemoved(BuffChangeEvent),
     BuffRejected(BuffRejectedEvent),
     BuffsSettled(Vec<BuffChangeEvent>),
+    PostSettlement(Vec<BuffChangeEvent>),
     AfterSideFinalExpiry(Vec<BuffChangeEvent>),
     BuffFeatureTriggered(BuffFeatureTriggeredEvent),
     HpLost {
@@ -444,6 +455,7 @@ pub enum BattleEvent {
     QteRoundExit {
         team_type: i32,
     },
+    PositionChanged(PositionChangeEvent),
     Kind(EventKind),
 }
 
@@ -507,6 +519,7 @@ impl BattleEvent {
             Self::SovereignCardCreated(change) => Some(change.owner_uid),
             Self::SummonChanged(change) => Some(change.owner_uid),
             Self::ShellChanged(change) => Some(change.source_uid),
+            Self::PositionChanged(change) => Some(change.entity_uid),
             Self::EnterFight
             | Self::EntityEntered { .. }
             | Self::EntityTransformed { .. }
@@ -517,6 +530,7 @@ impl BattleEvent {
             | Self::FieldTransferred { .. }
             | Self::TeamBuffLayersSettled(_)
             | Self::BuffsSettled(_)
+            | Self::PostSettlement(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
             | Self::QteRoundEnter { .. }
@@ -554,6 +568,7 @@ impl BattleEvent {
             Self::SummonChanged(change) => Some(change.owner_uid),
             Self::ShellChanged(change) => Some(change.target_uid),
             Self::SovereignCardCreated(change) => Some(change.owner_uid),
+            Self::PositionChanged(change) => Some(change.entity_uid),
             Self::EnterFight
             | Self::BattleTerminalCommitted { .. }
             | Self::RoundStart
@@ -568,6 +583,7 @@ impl BattleEvent {
             | Self::FieldTransferred { .. }
             | Self::TeamBuffLayersSettled(_)
             | Self::BuffsSettled(_)
+            | Self::PostSettlement(_)
             | Self::AfterSideFinalExpiry(_)
             | Self::BloodtitheChanged { .. }
             | Self::QteRoundEnter { .. }
@@ -598,6 +614,7 @@ impl BattleEvent {
             Self::BuffRemoved(_) => EventKind::BuffRemoved,
             Self::BuffRejected(_) => EventKind::BuffRejected,
             Self::BuffsSettled(_) => EventKind::RoundEndFinalSettlement,
+            Self::PostSettlement(_) => EventKind::RoundEndPostSettlement,
             Self::AfterSideFinalExpiry(_) => EventKind::RoundEndAfterSideFinalExpiry,
             Self::BuffFeatureTriggered(_) => EventKind::BuffFeatureTriggered,
             Self::HpLost { .. } => EventKind::HpLost,
@@ -631,6 +648,7 @@ impl BattleEvent {
             Self::BloodtitheChanged { .. } => EventKind::BloodtitheChanged,
             Self::QteRoundEnter { .. } => EventKind::QteRoundEnter,
             Self::QteRoundExit { .. } => EventKind::QteRoundExit,
+            Self::PositionChanged(_) => EventKind::PositionChanged,
             Self::Kind(kind) => *kind,
         }
     }

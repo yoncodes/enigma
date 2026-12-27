@@ -22,7 +22,10 @@ pub use compression::expand_compressed_fight_steps;
 pub use normalize::normalize_live_json;
 pub use output::{reply_output_path, take_output_dir, terminal_output_path};
 pub use protocol::take_wire_schema;
-pub use replay_rng::{opening_determinism, seed_action_determinism, seed_round_determinism};
+pub use replay_rng::{
+    AiHandReplayPlan, opening_determinism, seed_action_determinism, seed_round_determinism,
+    solve_ai_hand, solve_opening_ai_hand,
+};
 
 #[cfg(test)]
 pub(crate) fn init_test_config() {
@@ -472,6 +475,11 @@ fn enum_name<'a>(number: &serde_json::Number, raw: &'a str) -> Option<&'a str> {
     let value = number.as_i64()?;
     if sonettobuf::card_info::CardStatus::from_str_name(raw)
         .is_some_and(|status| i64::from(status as i32) == value)
+    {
+        return Some(raw);
+    }
+    if sonettobuf::fight_hurt_info::ImmunityFromType::from_str_name(raw)
+        .is_some_and(|kind| i64::from(kind as i32) == value)
     {
         return Some(raw);
     }

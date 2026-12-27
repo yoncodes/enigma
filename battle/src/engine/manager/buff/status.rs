@@ -9,6 +9,7 @@ pub enum BuffStatus {
     NegativeStatus = 6,
     Shield = 7,
     Special = 8,
+    Hidden = 9,
     Equipment = 13,
     Channel = 14,
 }
@@ -24,6 +25,7 @@ impl BuffStatus {
             6 => Self::NegativeStatus,
             7 => Self::Shield,
             8 => Self::Special,
+            9 => Self::Hidden,
             13 => Self::Equipment,
             14 => Self::Channel,
             _ => Self::Unknown,

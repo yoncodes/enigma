@@ -67,8 +67,45 @@ pub(super) fn settle_reaction_cycles(
         context,
         Window::AfterReaction(&defeated),
     )?;
-    append(result, next);
+    if let Some(frame) = result.frames.last_mut().filter(|frame| {
+        matches!(
+            frame.owner,
+            FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
+                | FrameOwner::BuffAct { .. }
+        )
+    }) {
+        result.outcomes.extend(next.outcomes);
+        result.events.extend(next.events);
+        let children = next
+            .frames
+            .into_iter()
+            .map(|frame| FrameItem::Child(Box::new(frame)));
+        if frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartLossReactions)
+            && let Some(child_items) = frame.items.iter_mut().rev().find_map(|item| match item {
+                FrameItem::Child(child) => Some(&mut child.items),
+                _ => None,
+            })
+        {
+            child_items.extend(children);
+        } else {
+            frame.items.extend(children);
+        }
+    } else {
+        append(result, next);
+    }
     Ok(())
+}
+
+fn record_promotion_entry_rounds(
+    managers: &mut BattleManagers,
+    promotions: &PromotionBatch,
+    current_round: i32,
+) {
+    for promotion in promotions.promotions() {
+        managers
+            .entity
+            .record_entry_round(promotion.entering_uid, current_round);
+    }
 }
 
 fn settle_cycles(
@@ -84,11 +121,15 @@ fn settle_cycles(
         return Ok(DrainResult::default());
     }
     let promotions = reserve_cycle::promote(managers, window);
+    record_promotion_entry_rounds(managers, &promotions, context.current_round);
     let Some(team_type) = promotions
         .promotions()
         .first()
         .map(|promotion| promotion.team_type)
     else {
+        if matches!(window, Window::AfterAction) {
+            return run_wave_wipe_card_cleanup(pool, managers, catalog, determinism, context);
+        }
         return Ok(DrainResult::default());
     };
     let mut result = run_cycles_batch(
@@ -104,6 +145,63 @@ fn settle_cycles(
     Ok(result)
 }
 
+fn run_wave_wipe_card_cleanup(
+    pool: &TargetPool,
+    managers: &mut BattleManagers,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    if managers.fight_version() != crate::engine::fight::versions::FightVersion::V7
+        || !managers.wave.has_next_wave()
+        || !crate::engine::round::outcome::defenders_defeated(pool, managers)
+    {
+        return Ok(DrainResult::default());
+    }
+    let team_type = Side::Defender.team_type();
+    let has_cycle_to_sub = managers.entity.ordered_uids().any(|uid| {
+        managers.entity.team_type(uid) == Some(team_type)
+            && managers.buff.has_buff_act_kind(
+                uid,
+                crate::engine::skill::buff_act::registry::BuffActKind::CycleToSub,
+            )
+    });
+    if !has_cycle_to_sub {
+        return Ok(DrainResult::default());
+    }
+    let defeated_with_cards = managers
+        .entity
+        .ordered_uids()
+        .filter(|&uid| {
+            managers.entity.team_type(uid) == Some(team_type)
+                && managers.hp.current(uid) <= 0
+                && managers.card.has_uncleaned_ai_cards(uid)
+        })
+        .collect::<Vec<_>>();
+    if defeated_with_cards.is_empty() {
+        return Ok(DrainResult::default());
+    }
+    let pool = pool.runtime_view(managers);
+    let mut phase = begin_round_phase(RoundPhase::ReserveCycle);
+    phase.frames[0]
+        .items
+        .push(FrameItem::Cue(RoundCue::ReserveSplitStart { team_type }));
+    let defeated = std::sync::Arc::<[i64]>::from(defeated_with_cards.as_slice());
+    super::refill::append_entity_card_cleanup(
+        &mut phase,
+        BattleAccess::new(managers, &pool, catalog, determinism, context),
+        defeated_with_cards,
+        |owner| CardCommand::RemoveDefeatedAiOwner {
+            owner,
+            defeated: defeated.clone(),
+        },
+    )?;
+    phase.frames[0]
+        .items
+        .push(FrameItem::Cue(RoundCue::ReserveSplitEnd { team_type }));
+    Ok(phase)
+}
+
 pub fn run_promotions(
     pool: &TargetPool,
     managers: &mut BattleManagers,
@@ -112,6 +210,7 @@ pub fn run_promotions(
     context: TargetContext,
     promotions: &PromotionBatch,
 ) -> Result<DrainResult, DrainError> {
+    record_promotion_entry_rounds(managers, promotions, context.current_round);
     let pool = pool.runtime_view(managers);
     let mut result = DrainResult::default();
     for promotion in promotions.promotions() {
@@ -143,6 +242,7 @@ pub(in super::super) fn run_defender_reserve_entries(
         determinism,
         context,
     } = battle;
+    record_promotion_entry_rounds(managers, promotions, context.current_round);
     let pool = pool.runtime_view(managers);
     let mut phase = begin_round_phase(RoundPhase::DefenderReserveEntry);
     let defeated = std::sync::Arc::<[i64]>::from(defeated_defenders);
@@ -272,14 +372,7 @@ fn remove_cards(
         .first_mut()
         .expect("a promotion command group owns one root frame")
         .items
-        .extend(
-            rewards
-                .frames
-                .pop()
-                .expect("composition rewards own one root frame")
-                .items,
-        );
-    debug_assert!(rewards.frames.is_empty());
+        .extend(rewards.frames.into_iter().flat_map(|frame| frame.items));
     Ok(promoted)
 }
 

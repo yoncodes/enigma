@@ -79,7 +79,7 @@ fn defender_actor_late_setup_runs_after_power_clear_in_version_seven() {
             })
             .collect();
         if version == 7 {
-            assert_eq!(sequence, ["HP gate", "power clear", "Aura of Exuberance"]);
+            assert_eq!(sequence, ["power clear", "Aura of Exuberance", "HP gate"]);
             assert!(matches!(
                 result.frames.last().unwrap().owner,
                 FrameOwner::SetupSide(SetupSide::Defender)

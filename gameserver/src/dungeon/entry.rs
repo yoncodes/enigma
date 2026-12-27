@@ -36,14 +36,14 @@ pub(super) async fn active_refund(
         .episode
         .get(active.episode_id)
         .ok_or(AppError::InvalidRequest)?;
-    if active.start_request.is_some()
-        && active.tower_context.is_none()
-        && active.act229_context.is_none()
-    {
+    if active.tower_context.is_none() && active.act229_context.is_none() {
         let record = battle_db::load_active_fight(db, player_id)
             .await?
             .filter(|record| record.id == fight_id)
             .ok_or(AppError::InvalidRequest)?;
+        if record.entry_cost == "{}" {
+            return Ok(reward::RewardSet::default());
+        }
         if !record.entry_cost.is_empty() {
             let paid = serde_json::from_str(&record.entry_cost)?;
             return Ok(super::progression::refund_entry_cost(episode, paid));

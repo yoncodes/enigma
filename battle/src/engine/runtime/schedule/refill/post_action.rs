@@ -133,6 +133,13 @@ impl RefillSlots {
 #[cfg(test)]
 mod tests;
 
+pub(crate) fn runs_post_action_refill(
+    catalog: crate::catalog::BattleCatalog,
+    fight: &Fight,
+) -> bool {
+    !catalog.is_newbie_tutorial(fight.episode_id.unwrap_or_default())
+}
+
 pub fn run_post_action_refill(
     managers: &mut BattleManagers,
     pool: &TargetPool,

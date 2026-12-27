@@ -64,6 +64,13 @@ pub fn selected_precast_card(owner_uid: i64, hero_id: i32, skill_id: i32) -> Car
     }
 }
 
+pub fn battle_selection_card(skill_id: i32) -> CardInfo {
+    CardInfo {
+        temp_card: Some(false),
+        ..temp_card(skill_id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

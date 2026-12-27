@@ -33,7 +33,7 @@ use feature::{BuffActParseError, parse_integer_projection};
 
 #[cfg(test)]
 pub(crate) use definitions::PERIODIC_CURE_KEY;
-pub(crate) use definitions::{ATTR_BY_LOST_HP_KEY, DEADLY_POISON_KEY};
+pub(crate) use definitions::{ATTR_BY_LOST_HP_KEY, DEADLY_POISON_KEY, POISON_KEY};
 
 pub fn definitions() -> impl Iterator<Item = &'static BuffActDefinition> {
     definitions::DEFINITIONS.iter()

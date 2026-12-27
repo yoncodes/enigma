@@ -19,6 +19,7 @@ pub enum ExPointKind {
     Synchronization,
     Adrenaline,
     DevicePower,
+    Clue,
     NoExPoint,
 }
 
@@ -30,6 +31,7 @@ impl ExPointKind {
             2 => Self::Synchronization,
             3 => Self::Adrenaline,
             4 => Self::DevicePower,
+            5 => Self::Clue,
             999 => Self::NoExPoint,
             _ => Self::Common,
         }
@@ -42,6 +44,7 @@ impl ExPointKind {
             Self::Synchronization => 2,
             Self::Adrenaline => 3,
             Self::DevicePower => 4,
+            Self::Clue => 5,
             Self::NoExPoint => 999,
         }
     }
@@ -53,6 +56,7 @@ impl ExPointKind {
             | Self::Synchronization
             | Self::Adrenaline
             | Self::DevicePower
+            | Self::Clue
             | Self::NoExPoint => 0,
         }
     }
@@ -111,6 +115,7 @@ pub(crate) fn parse_unique_skill_point(spec: &str) -> anyhow::Result<(ExPointKin
         2 => ExPointKind::Synchronization,
         3 => ExPointKind::Adrenaline,
         4 => ExPointKind::DevicePower,
+        5 => ExPointKind::Clue,
         _ => anyhow::bail!("unknown unique skill point type {raw_kind} in {spec:?}"),
     };
     let maximum = values
@@ -446,6 +451,8 @@ impl ExPointChanges {
                 amount: damage.amount,
                 resolved_damage: damage.amount,
                 shield_absorbed: 0,
+                is_crit: damage.effect_kind
+                    == crate::engine::manager::hp::DamageEffectKind::Critical,
                 career_restraint: damage.hurt.career_restraint,
                 // Synchronization is projected as skill-effect damage, but it is the QTE skill's
                 // primary hit and therefore publishes the normal attacked-skill reactions.

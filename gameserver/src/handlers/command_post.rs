@@ -137,12 +137,23 @@ pub async fn on_finish_command_post_event(
     req: ClientPacket,
 ) -> Result<(), AppError> {
     let msg = FinishCommandPostEventRequest::decode(&req.data[..])?;
-    let reply = ctx
+    let player_id = ctx.player()?.id;
+    let claim = ctx
         .player()?
         .command_post
         .finish_event(ctx.state.db, msg.id)
         .await?;
+    if !claim.material_changes.is_empty() {
+        push::send_item_first_applied_reward_pushes(
+            ctx,
+            player_id,
+            claim.rewards,
+            claim.material_changes,
+            Some(MaterialGetApproach::CommandStationEventReward),
+        )
+        .await?;
+    }
 
-    ctx.send_reply(CmdId::FinishCommandPostEventCmd, reply, 0, req.up_tag)
+    ctx.send_reply(CmdId::FinishCommandPostEventCmd, claim.reply, 0, req.up_tag)
         .await
 }
