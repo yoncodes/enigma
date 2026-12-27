@@ -231,6 +231,60 @@ pub(super) fn consume_buff_layer_and_team_grant_ops(
     Some(ops)
 }
 
+pub(in crate::engine::skill::behavior) fn supports_add_buff_by_buff_layer_chance(
+    behavior: &ParsedBehavior,
+) -> bool {
+    let exact_shape =
+        behavior.raw_args.is_empty() && behavior.args.len() == 4 || behavior.raw_args.len() == 4;
+    exact_shape && behavior.args.len() == 4 && behavior.args.iter().all(|value| *value > 0)
+}
+
+pub(super) fn add_buff_by_buff_layer_chance_ops(
+    context: &mut BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+) -> Option<Vec<RuleOp>> {
+    let [
+        source_buff_id,
+        chance_per_layer,
+        grant_buff_id,
+        grant_layers,
+    ] = behavior.args.as_slice()
+    else {
+        return None;
+    };
+    if *source_buff_id <= 0 || *chance_per_layer <= 0 || *grant_buff_id <= 0 || *grant_layers <= 0 {
+        return None;
+    }
+    let layers = context
+        .managers
+        .buff
+        .buff_id_or_type_amount(context.target_uid, *source_buff_id);
+    if layers <= 0 {
+        return Some(Vec::new());
+    }
+    let chance = layers.saturating_mul(*chance_per_layer);
+    let triggers = chance >= 1000
+        || context
+            .determinism
+            .lua_random_index(1000)
+            .is_some_and(|roll| i32::try_from(roll).unwrap_or(1000) < chance);
+    if !triggers {
+        return Some(Vec::new());
+    }
+    let origin = super::command_origin(behavior)?;
+    Some(vec![RuleOp::Command(BattleCommand::Buff(
+        BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: context.source_uid,
+            target_uid: context.target_uid,
+            buff_id: *grant_buff_id,
+            amount: Some(*grant_layers),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }),
+    ))])
+}
+
 pub(in crate::engine::skill::behavior) fn supports_consume_buff_add_buff_limit(
     behavior: &ParsedBehavior,
 ) -> bool {
