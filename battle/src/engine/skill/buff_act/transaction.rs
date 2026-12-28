@@ -261,3 +261,34 @@ pub(super) fn power_max_transaction_rule_ops(
         })
         .collect()
 }
+
+pub(super) fn cant_get_exskill_grant_rule_ops(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    let BattleEvent::BuffAdded(change) = event else {
+        return Vec::new();
+    };
+    changed_features(managers, event, registry::BuffActKind::CantGetExskill)
+        .into_iter()
+        .filter_map(|(feature, _)| {
+            if !managers
+                .buff
+                .is_effective(change.target_uid, change.buff_uid)
+                || managers
+                    .buff
+                    .is_fanout_instance(change.target_uid, change.buff_uid)
+            {
+                return None;
+            }
+            let op =
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+                    change.target_uid,
+                    sonettobuf::effect_type_enum::EffectType::Cantgetexskill as i32,
+                    0,
+                    0,
+                ));
+            Some((feature, op))
+        })
+        .collect()
+}

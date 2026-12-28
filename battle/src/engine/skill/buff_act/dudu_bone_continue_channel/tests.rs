@@ -266,3 +266,86 @@ fn channel_grant_transaction_initializes_ex_info_before_publish() {
             .all(|op| op.scope == BuffActFrameScope::SubscriberFrame)
     );
 }
+
+#[test]
+fn ancient_ritual_grant_transactions_emit_ex_point_max_add_before_cant_get_exskill() {
+    use crate::engine::{
+        event::payload::{BuffChangeEvent, BuffExpiry},
+        manager::{buff::BuffMarkerResult, ex_point::ExPointCommand},
+        skill::buff_act::transaction::transaction_rule_ops,
+    };
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(1_000),
+        ex_point_max: Some(5),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let applied = managers
+        .buff
+        .add(&managers.hp, 10, 10, 31040004, 0)
+        .unwrap();
+    assert!(
+        !applied
+            .markers
+            .iter()
+            .any(|marker| marker.effect_type == EffectType::Cantgetexskill as i32),
+        "CantGetExskill marker on BuffAdded should be owned by the AfterPublish grant transaction"
+    );
+    let buff_uid = managers
+        .buff
+        .active_features(&managers.hp)
+        .into_iter()
+        .find(|feature| buff_act::is_kind(feature, BuffActKind::DuduBoneContinueChannel))
+        .unwrap()
+        .buff_uid;
+    let event = BattleEvent::BuffAdded(BuffChangeEvent {
+        source_uid: 10,
+        target_uid: 10,
+        buff_uid,
+        buff_id: 31040004,
+        before_amount: 0,
+        after_amount: 1,
+        added_totals: None,
+        act_id: 0,
+        act_value: 0,
+        replaced_fixed_max_hp: None,
+        replaced_buff_id: None,
+        depleted_by: None,
+        expiry: BuffExpiry::None,
+    });
+
+    let ops = transaction_rule_ops(&managers, &event);
+    let max_add_pos = ops.iter().position(|(_, op)| {
+        matches!(
+            op,
+            RuleOp::Command(BattleCommand::ExPoint(ExPointCommand::ChangeMax(_)))
+        )
+    });
+    let cant_get_pos = ops.iter().position(|(_, op)| {
+        matches!(
+            op,
+            RuleOp::BuffFeatureMarker(BuffMarkerResult { effect_type, .. })
+                if *effect_type == EffectType::Cantgetexskill as i32
+        )
+    });
+    assert!(
+        matches!((max_add_pos, cant_get_pos), (Some(a), Some(b)) if a < b),
+        "expected ExPointMaxAdd before CantGetExskill in BuffAdded transactions, got {:?}",
+        ops
+    );
+}
