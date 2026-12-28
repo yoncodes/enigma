@@ -30,20 +30,11 @@ struct LeechPlan {
 }
 
 impl LeechPlan {
-    fn resolved_heal(&self, amount: i32) -> Option<hp::HpHeal> {
-        let amount = self.leech.amount(amount);
-        (amount > 0).then_some(hp::HpHeal {
-            amount,
-            ..self.heal
-        })
-    }
-
-    fn commit(&self, hp: &mut HpManager, amount: i32) -> Option<Box<hp::HpChanges>> {
-        self.resolved_heal(amount).map(|heal| {
-            Box::new(hp.commit_validated_command(
-                hp::HpCommand::Heal(heal),
-                hp::DamageSettlement::default(),
-            ))
+    fn pending(&self, damage: i32) -> Option<PendingHitLeech> {
+        (damage > 0 && self.leech.rate > 0).then_some(PendingHitLeech {
+            heal: self.heal,
+            rate: self.leech.rate,
+            damage,
         })
     }
 }
@@ -83,15 +74,30 @@ impl BattleManagers {
             return Err(hp::HpCommandError::MissingInjuryBankOutcome);
         }
         let mut commit = self.commit_hp(plan);
-        if let Some(heal) = commit.pending_leech.take() {
-            commit.changes.leech = Some(Box::new(self.commit_hit_leech(heal)));
+        if let Some(pending) = commit.pending_leech.take() {
+            commit.changes.leech = self.commit_hit_leech(pending).map(Box::new);
         }
         Ok(commit.changes)
     }
 
-    pub(crate) fn commit_hit_leech(&mut self, heal: hp::HpHeal) -> hp::HpChanges {
-        self.hp
-            .commit_validated_command(hp::HpCommand::Heal(heal), hp::DamageSettlement::default())
+    pub(crate) fn commit_hit_leech(&mut self, pending: PendingHitLeech) -> Option<hp::HpChanges> {
+        let efficacy =
+            crate::engine::damage::handler::leech_efficacy(self, pending.heal.source_uid);
+        let amount = hp::HpLeech {
+            rate: pending.rate,
+            efficacy,
+            hit_amount: pending.damage,
+        }
+        .amount(pending.damage);
+        (amount > 0).then(|| {
+            self.hp.commit_validated_command(
+                hp::HpCommand::Heal(hp::HpHeal {
+                    amount,
+                    ..pending.heal
+                }),
+                hp::DamageSettlement::default(),
+            )
+        })
     }
 
     pub(crate) fn execute_rule_hp(
@@ -557,8 +563,10 @@ impl BattleManagers {
                         .hp
                         .commit_validated_command(share, hp::DamageSettlement::default());
                     crate::engine::damage::export::settlement(share, &changes, &self.hp, None);
-                    if let (Some(leech), hp::HpCommand::Lose(loss)) = (&plan.leech, share) {
-                        changes.leech = leech.commit(&mut self.hp, loss.amount);
+                    if let (Some(leech), hp::HpCommand::Lose(loss)) = (&plan.leech, share)
+                        && let Some(pending) = leech.pending(loss.amount)
+                    {
+                        changes.leech = self.commit_hit_leech(pending).map(Box::new);
                     }
                     changes
                 })
@@ -670,7 +678,7 @@ impl BattleManagers {
                             .unwrap_or_default(),
                     )
             };
-            leech.resolved_heal(amount)
+            leech.pending(amount)
         });
         crate::engine::damage::export::settlement(
             command,

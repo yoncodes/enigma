@@ -180,6 +180,13 @@ pub(crate) fn flat_feature_attribute_delta(
     ))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PendingHitLeech {
+    pub(crate) heal: hp::HpHeal,
+    pub(crate) rate: i32,
+    pub(crate) damage: i32,
+}
+
 pub(crate) struct HpExecution {
     pub(crate) redirected: Option<Box<HpExecution>>,
     pub changes: hp::HpChanges,
@@ -190,7 +197,7 @@ pub(crate) struct HpExecution {
     pub parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     pub indicator: Option<crate::engine::skill::rule::output::EffectMarker>,
     pub(crate) shield_counter_credits: Vec<crate::engine::skill::buff_act::shield_counter::Credit>,
-    pub(crate) pending_leech: Option<hp::HpHeal>,
+    pub(crate) pending_leech: Option<PendingHitLeech>,
 }
 
 struct HpCommit {
@@ -201,7 +208,7 @@ struct HpCommit {
     before_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
     parent_after_hp_markers: Vec<buff::BuffActInfoMarkerResult>,
-    pending_leech: Option<hp::HpHeal>,
+    pending_leech: Option<PendingHitLeech>,
 }
 
 fn hp_loss(changes: &hp::HpChanges) -> Option<(i64, i32)> {
