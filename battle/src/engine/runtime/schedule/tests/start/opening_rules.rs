@@ -558,6 +558,232 @@ fn version_seven_opening_health_settles_before_round_start_battle_rule_and_condu
 }
 
 #[test]
+fn v7_opening_health_loss_precedes_stage_102_and_capacity_precedes_stage_103() {
+    init_config();
+    let life_shield_skill = 119391091;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3125),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![life_shield_skill],
+                buffs: vec![sonettobuf::BuffInfo {
+                    buff_id: Some(31250151),
+                    from_uid: Some(10),
+                    uid: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(10000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [life_shield_skill], [31250151]);
+    let (start, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    // Committed state: Life Shield calculated from pre-capacity Max HP (10000 * 15% = 1500),
+    // duration ticked from 3 to 2 during stage-103 RoundStartSettlement, and capacity raised Max HP.
+    assert!(
+        managers.hp.max(10) > 10000,
+        "expected opening 1042 capacity to raise Max HP above 10000, got {}",
+        managers.hp.max(10)
+    );
+    let shield_buff = managers
+        .buff
+        .active_for(10)
+        .find(|buff| buff.buff_id == Some(life_shield_skill))
+        .expect("Life Shield (119391091) must remain active after opening");
+    assert_eq!(shield_buff.duration, Some(2));
+    assert_eq!(managers.hp.shield(10), 1500);
+
+    let loss_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Hp(exec) if exec.changes.hp.is_some() && exec.changes.max_hp.is_none()
+            )
+        })
+        .expect("opening Shadow Friend (1042) must emit opening HP loss");
+    let shield_add_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Shield(change)
+                    if change.buff.as_ref().is_some_and(|buff| {
+                        buff.change
+                            .added
+                            .as_ref()
+                            .is_some_and(|grant| grant.buff.buff_id == Some(life_shield_skill))
+                    })
+            )
+        })
+        .expect("stage-102 Life Shield (119391091) must grant Shield buff");
+    let capacity_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::RaspberryCapacity(result)
+                    if matches!(
+                        result.as_ref(),
+                        crate::engine::skill::buff_act::raspberry::CapacityResult::Applied(_)
+                    )
+            )
+        })
+        .expect("opening Shadow Friend (1042) must emit capacity MaxHp change");
+    let shield_tick_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| match outcome {
+            RuleOutcome::Buff(change) => change.change.refreshed.iter().any(|entry| {
+                entry.after.buff_id == Some(life_shield_skill) && entry.after.duration == Some(2)
+            }),
+            RuleOutcome::BuffBatch(changes) => changes.iter().any(|change| {
+                change.change.refreshed.iter().any(|entry| {
+                    entry.after.buff_id == Some(life_shield_skill)
+                        && entry.after.duration == Some(2)
+                })
+            }),
+            _ => false,
+        })
+        .expect("stage-103 duration settlement must tick Life Shield (119391091) to duration 2");
+    let conduit_clear_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Conduit(
+                    crate::engine::manager::conduit::ConduitChange::PowersReset { team: 1 }
+                )
+            )
+        })
+        .expect("attacker action phase start must emit DEVICEPOWERCLEAR");
+
+    assert!(
+        loss_idx < shield_add_idx
+            && shield_add_idx < capacity_idx
+            && capacity_idx < shield_tick_idx
+            && shield_tick_idx < conduit_clear_idx,
+        "expected loss < stage-102 shield < capacity < stage-103 duration tick < DEVICEPOWERCLEAR, got {loss_idx}, {shield_add_idx}, {capacity_idx}, {shield_tick_idx}, {conduit_clear_idx}"
+    );
+
+    let is_opening_loss = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Hp(changes) if changes.hp.is_some() && changes.max_hp.is_none()
+        )
+    };
+    let is_shield_add = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Shield(result)
+                if result.buff.as_ref().is_some_and(|buff| {
+                    buff.change
+                        .added
+                        .as_ref()
+                        .is_some_and(|grant| grant.buff.buff_id == Some(life_shield_skill))
+                })
+        )
+    };
+    let is_capacity = |change: &BattleChange| matches!(change, BattleChange::RaspberryCapacity(_));
+    let is_shield_tick = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Buff(result)
+                if result.change.refreshed.iter().any(|entry| {
+                    entry.after.buff_id == Some(life_shield_skill)
+                        && entry.after.duration == Some(2)
+                })
+        )
+    };
+    let is_conduit_clear = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Conduit(
+                crate::engine::manager::conduit::ConduitChange::PowersReset { team: 1 }
+            )
+        )
+    };
+
+    let loss_frame_idx = start
+        .frames
+        .iter()
+        .position(|frame| {
+            count_frame_changes(frame, is_opening_loss) > 0
+                && count_frame_changes(frame, is_shield_add) > 0
+        })
+        .expect("opening HP loss and stage-102 Life Shield must share one opening loss frame");
+    let settlement_frame_idx = start
+        .frames
+        .iter()
+        .position(|frame| {
+            frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartSettlement)
+                && count_frame_changes(frame, is_capacity) > 0
+                && count_frame_changes(frame, is_shield_tick) > 0
+                && count_frame_changes(frame, is_conduit_clear) > 0
+        })
+        .expect(
+            "1042 capacity, stage-103 duration tick, and DEVICEPOWERCLEAR must share one RoundStartSettlement frame",
+        );
+    assert!(
+        loss_frame_idx < settlement_frame_idx,
+        "expected opening loss frame ({loss_frame_idx}) before shared RoundStartSettlement frame ({settlement_frame_idx})"
+    );
+}
+
+#[test]
 fn version_seven_opening_checks_round_start_skills_before_reset_and_buff_acts() {
     init_config();
     let fight = Fight {
