@@ -14,6 +14,7 @@ pub struct BuffChanges {
     pub lifecycle_transitions: Vec<BuffLifecycleTransition>,
     causing_immunity_charge: Option<BuffLifecycleTransition>,
     pub pre_add_refreshes: usize,
+    pub stack_trim_order: Vec<super::super::BuffTrimEntry>,
     pub fanout: Vec<BuffFanoutResult>,
     pub pre_add_markers_before_remove: bool,
     pub refresh_wire: Vec<BuffRefreshWire>,
@@ -222,6 +223,7 @@ impl BuffChanges {
             lifecycle_transitions: Vec::new(),
             causing_immunity_charge: None,
             pre_add_refreshes: 0,
+            stack_trim_order: Vec::new(),
             depletion: None,
             fanout,
             pre_add_markers_before_remove,
@@ -290,6 +292,43 @@ impl BuffChanges {
 
     pub(super) fn with_pre_add_refreshes(mut self, count: usize) -> Self {
         self.pre_add_refreshes = count.min(self.change.refreshed.len());
+        self
+    }
+
+    pub(super) fn with_stack_trim_order(mut self, removed_count: usize) -> Self {
+        let removed_count = removed_count.min(self.change.removed.len());
+        let refreshed_count = self.pre_add_refreshes.min(self.change.refreshed.len());
+        if removed_count == 0 && refreshed_count == 0 {
+            return self;
+        }
+        let mut entries: Vec<(usize, super::super::BuffTrimEntry)> = self.change.removed
+            [..removed_count]
+            .iter()
+            .enumerate()
+            .map(|(index, removed)| {
+                (
+                    super::super::result::java_long_hashmap_bucket(
+                        removed.buff.uid.unwrap_or_default(),
+                    ),
+                    super::super::BuffTrimEntry::Removed(index),
+                )
+            })
+            .chain(
+                self.change.refreshed[..refreshed_count]
+                    .iter()
+                    .enumerate()
+                    .map(|(index, update)| {
+                        (
+                            super::super::result::java_long_hashmap_bucket(
+                                update.after.uid.unwrap_or_default(),
+                            ),
+                            super::super::BuffTrimEntry::Refreshed(index),
+                        )
+                    }),
+            )
+            .collect();
+        entries.sort_by_key(|(bucket, _)| *bucket);
+        self.stack_trim_order = entries.into_iter().map(|(_, entry)| entry).collect();
         self
     }
 

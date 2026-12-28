@@ -11,6 +11,7 @@ impl BuffManager {
     /// Applies a validated `BuffPlan` exactly once without re-resolving its policies.
     pub(crate) fn commit(&mut self, hp: &HpManager, plan: BuffPlan) -> BuffChanges {
         let pre_add_refreshes = plan.pre_add_refreshes();
+        let stack_trim_removed = plan.stack_trim_removed();
         let stack_replacement = matches!(
             &plan.action,
             BuffPlanAction::Grant(grant) | BuffPlanAction::Accumulate(grant)
@@ -428,6 +429,7 @@ impl BuffManager {
         changes
             .with_depletion(plan.depletion)
             .with_pre_add_refreshes(pre_add_refreshes)
+            .with_stack_trim_order(stack_trim_removed)
             .with_timed_immunity_order(stack_replacement)
     }
 

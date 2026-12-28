@@ -155,6 +155,7 @@ impl BuffManager {
                 replaced: Vec::new(),
                 trimmed: Vec::new(),
                 trim_refreshed: Vec::new(),
+                trim_order: Vec::new(),
                 added: None,
                 refreshed: None,
             };
@@ -167,6 +168,34 @@ impl BuffManager {
                 ally.trimmed.extend(change.removed);
                 ally.trim_refreshed.extend(change.refreshed);
             }
+            let mut trim_entries: Vec<(usize, super::BuffTrimEntry)> = ally
+                .trimmed
+                .iter()
+                .enumerate()
+                .map(|(index, removed)| {
+                    (
+                        super::result::java_long_hashmap_bucket(
+                            removed.buff.uid.unwrap_or_default(),
+                        ),
+                        super::BuffTrimEntry::Removed(index),
+                    )
+                })
+                .chain(
+                    ally.trim_refreshed
+                        .iter()
+                        .enumerate()
+                        .map(|(index, update)| {
+                            (
+                                super::result::java_long_hashmap_bucket(
+                                    update.after.uid.unwrap_or_default(),
+                                ),
+                                super::BuffTrimEntry::Refreshed(index),
+                            )
+                        }),
+                )
+                .collect();
+            trim_entries.sort_by_key(|(bucket, _)| *bucket);
+            ally.trim_order = trim_entries.into_iter().map(|(_, entry)| entry).collect();
             if let Some(add) = adds
                 .iter()
                 .find(|add| add.spec.route.target_uid == target_uid)

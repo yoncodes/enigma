@@ -47,6 +47,18 @@ pub struct BuffFanoutResult {
     pub allies: Vec<LayerHaloAllyResult>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffTrimEntry {
+    Removed(usize),
+    Refreshed(usize),
+}
+
+pub(super) fn java_long_hashmap_bucket(uid: i64) -> usize {
+    let bits = uid as u64;
+    let hash = (bits ^ (bits >> 32)) as u32;
+    ((hash ^ (hash >> 16)) as usize) & 15
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerHaloAllyResult {
     pub target_uid: i64,
@@ -54,6 +66,7 @@ pub struct LayerHaloAllyResult {
     pub replaced: Vec<BuffRemoveResult>,
     pub trimmed: Vec<BuffRemoveResult>,
     pub trim_refreshed: Vec<BuffUpdateResult>,
+    pub trim_order: Vec<BuffTrimEntry>,
     pub added: Option<BuffApplyResult>,
     pub refreshed: Option<BuffFanoutUpdateResult>,
 }

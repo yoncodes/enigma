@@ -54,8 +54,8 @@ pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,
     BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRejection,
-    BuffRemoveResult, BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
-    BuffWireEffectResult, LayerHaloAllyResult,
+    BuffRemoveResult, BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffTrimEntry,
+    BuffUpdateResult, BuffWireEffectResult, LayerHaloAllyResult,
 };
 pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, ExistingBuffMatch};
 pub use status::BuffStatus;

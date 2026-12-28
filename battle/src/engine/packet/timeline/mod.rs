@@ -748,10 +748,28 @@ fn layer_halo_ally_wire(
             .collect::<Vec<_>>()
     };
     let addition = || {
-        ally.trimmed
-            .iter()
-            .map(EffectPacket::buff_delete)
-            .chain(ally.trim_refreshed.iter().map(EffectPacket::buff_update))
+        let trim_effects = if !ally.trim_order.is_empty() {
+            ally.trim_order
+                .iter()
+                .filter_map(|&entry| match entry {
+                    crate::engine::manager::buff::BuffTrimEntry::Removed(index) => {
+                        ally.trimmed.get(index).map(EffectPacket::buff_delete)
+                    }
+                    crate::engine::manager::buff::BuffTrimEntry::Refreshed(index) => ally
+                        .trim_refreshed
+                        .get(index)
+                        .map(EffectPacket::buff_update),
+                })
+                .collect::<Vec<_>>()
+        } else {
+            ally.trimmed
+                .iter()
+                .map(EffectPacket::buff_delete)
+                .chain(ally.trim_refreshed.iter().map(EffectPacket::buff_update))
+                .collect::<Vec<_>>()
+        };
+        trim_effects
+            .into_iter()
             .chain(ally.added.iter().flat_map(|added| {
                 if leads {
                     EffectPacket::buff_add_body(added)

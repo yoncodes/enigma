@@ -489,6 +489,106 @@ fn timed_stack_trim_stays_before_the_new_stack() {
 }
 
 #[test]
+fn timed_stack_trim_interleaves_updates_and_removals_in_java_hashmap_bucket_order() {
+    crate::test_support::init_config();
+    // Case 1: update uid 1465 (bucket 9) precedes removed uid 1261 (bucket 13), post-trim 1735 last.
+    // Case 2: removed uid 1264 (bucket 0) precedes update uid 1468 (bucket 12), post-trim 1738 last.
+    for (del_uid, upd_uid, merge_uid, expected) in [
+        (
+            1261_i64,
+            1465_i64,
+            1735_i64,
+            vec![
+                (EffectType::Buffupdate as i32, 1465),
+                (EffectType::Buffdel as i32, 1261),
+                (EffectType::Buffupdate as i32, 1735),
+            ],
+        ),
+        (
+            1264_i64,
+            1468_i64,
+            1738_i64,
+            vec![
+                (EffectType::Buffdel as i32, 1264),
+                (EffectType::Buffupdate as i32, 1468),
+                (EffectType::Buffupdate as i32, 1738),
+            ],
+        ),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![
+                        sonettobuf::BuffInfo {
+                            uid: Some(del_uid),
+                            buff_id: Some(31460002),
+                            from_uid: Some(10),
+                            duration: Some(1),
+                            layer: Some(1),
+                            r#type: Some(1),
+                            ..Default::default()
+                        },
+                        sonettobuf::BuffInfo {
+                            uid: Some(upd_uid),
+                            buff_id: Some(31460002),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            layer: Some(3),
+                            r#type: Some(1),
+                            ..Default::default()
+                        },
+                        sonettobuf::BuffInfo {
+                            uid: Some(merge_uid),
+                            buff_id: Some(31460002),
+                            from_uid: Some(10),
+                            duration: Some(3),
+                            layer: Some(1),
+                            r#type: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let changes = managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31460002,
+                amount: Some(2),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+
+        let observed = EffectPacket::recorded_buff_changes(&changes)
+            .into_iter()
+            .filter_map(|effect| {
+                let kind = effect.effect_type?;
+                if kind == EffectType::Buffdel as i32 || kind == EffectType::Buffupdate as i32 {
+                    Some((kind, effect.buff.as_ref()?.uid?))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(observed, expected);
+    }
+}
+
+#[test]
 fn projects_a_semantic_skill_frame_without_reading_runtime_state() {
     let origin = CommandOrigin {
         domain: RuleDomain::Behavior,

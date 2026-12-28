@@ -560,6 +560,19 @@ impl BuffPlan {
             .count()
     }
 
+    fn stack_trim_removed(&self) -> usize {
+        let plan = match &self.action {
+            BuffPlanAction::Grant(plan)
+            | BuffPlanAction::GrantInternalChild(plan)
+            | BuffPlanAction::Accumulate(plan) => plan.as_ref(),
+            _ => return 0,
+        };
+        plan.stack_trim
+            .iter()
+            .filter(|action| matches!(action, ConsumeAction::Remove { .. }))
+            .count()
+    }
+
     pub(crate) fn fanout_source_uids(&self) -> Vec<i64> {
         match &self.action {
             BuffPlanAction::Grant(plan) => plan
