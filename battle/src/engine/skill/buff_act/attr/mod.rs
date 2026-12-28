@@ -160,6 +160,28 @@ pub(super) fn settle_mode_hp_change(
     flat_delta.saturating_add(scaled_hp(after, permille) - scaled_hp(before, permille))
 }
 
+pub(super) fn owner_attack_expiry_ops(
+    managers: &BattleManagers,
+    subscriber: &crate::engine::skill::subscriber::BuffActSubscriber,
+    event: &crate::engine::event::payload::BattleEvent,
+) -> Option<Vec<super::BuffActRuleOp>> {
+    let crate::engine::event::payload::BattleEvent::SkillAction(action) = event else {
+        return Some(Vec::new());
+    };
+    if action.phase != crate::engine::skill::action::SkillPhase::HitPassives
+        || action.source_uid != subscriber.owner_uid
+        || !action.is_attack
+        || !managers
+            .catalog()
+            .buff_expires_after_owner_attack(subscriber.buff_id)
+    {
+        return Some(Vec::new());
+    }
+    Some(vec![super::BuffActRuleOp::subscriber_from_owner(
+        super::owner_attack_expiry::expire(subscriber)?,
+    )])
+}
+
 pub fn transaction_rule_ops(
     managers: &BattleManagers,
     event: &crate::engine::event::payload::BattleEvent,

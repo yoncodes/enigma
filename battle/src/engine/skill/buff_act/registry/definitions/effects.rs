@@ -5,12 +5,21 @@ use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
     (100, "Attr") => Attr,
+        effect_time_subscription: false,
+        events: [EventKind::SkillAction],
         transactions: [EventKind::BuffAdded, EventKind::BuffChanged, EventKind::BuffRemoved],
         transaction_wire_markers: [EventKind::BuffChanged],
         publications: [
             EventKind::BuffAdded => BeforePublish
         ],
         frame: CausingFrame,
+        scoped_runtime: |context| {
+            buff_act::attr::owner_attack_expiry_ops(
+                context.managers,
+                context.subscriber,
+                context.event?,
+            )
+        },
         transaction: buff_act::attr::transaction_rule_ops,
         replacement_publication: BeforePublish,
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(100, "Attr"), &[EffectType::Attr as i32]).with_attr_max_hp());

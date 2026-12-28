@@ -463,6 +463,154 @@ fn multi_hit_leech_recomputes_cure_up_by_lost_hp_after_first_hit_heal() {
 }
 
 #[test]
+fn attr_take_act_one_buff_expires_once_from_owner_on_attack_only() {
+    use crate::engine::manager::buff::{BuffCommand, BuffGrant};
+    use crate::engine::runtime::record::{FrameItem, FrameOwner, SemanticFrame};
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(team_type),
+        career: Some(1),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 3120)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1001)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31200231, 31200114], []);
+
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 70022,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert!(
+        managers
+            .buff
+            .active_for(10)
+            .any(|buff| buff.buff_id == Some(70022))
+    );
+
+    // Non-attack skill does not expire 70022.
+    let mut non_attack: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200231,
+    }
+    .into();
+    non_attack.mode = SkillExecutionMode::Active;
+    non_attack.target = SkillTarget::Explicit(10);
+    crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(non_attack)],
+    )
+    .unwrap();
+    assert!(
+        managers
+            .buff
+            .active_for(10)
+            .any(|buff| buff.buff_id == Some(70022)),
+        "non-attack skill must not expire takeAct=1 Attr buff 70022"
+    );
+
+    // Owner attack expires 70022 exactly once in a BuffAct frame sourced from the owner.
+    let mut attack: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    attack.mode = SkillExecutionMode::Active;
+    attack.target = SkillTarget::Explicit(-1);
+    let result = crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(attack)],
+    )
+    .unwrap();
+    assert!(
+        !managers
+            .buff
+            .active_for(10)
+            .any(|buff| buff.buff_id == Some(70022)),
+        "owner attack must expire takeAct=1 Attr buff 70022"
+    );
+
+    fn collect_70022_removals(frames: &[SemanticFrame], owners: &mut Vec<(i64, i64)>) {
+        for frame in frames {
+            if let FrameOwner::BuffAct {
+                source_uid,
+                owner_uid,
+                buff_id: 70022,
+                ..
+            } = frame.owner
+            {
+                let has_removal = frame.items.iter().any(|item| {
+                    matches!(
+                        item,
+                        FrameItem::Change(change)
+                            if matches!(
+                                change.as_ref(),
+                                crate::engine::runtime::change::BattleChange::Buff(buff)
+                                    if buff
+                                        .change
+                                        .removed
+                                        .iter()
+                                        .any(|r| r.buff.buff_id == Some(70022))
+                            )
+                    )
+                });
+                if has_removal {
+                    owners.push((source_uid, owner_uid));
+                }
+            }
+            for item in &frame.items {
+                if let FrameItem::Child(child) = item {
+                    collect_70022_removals(std::slice::from_ref(child), owners);
+                }
+            }
+        }
+    }
+    let mut removals = Vec::new();
+    collect_70022_removals(&result.frames, &mut removals);
+    assert_eq!(removals, vec![(10, 10)]);
+}
+
+#[test]
 fn mei_lei_er_extra_round_attack_forces_afflatus_advantage() {
     crate::test_support::init_config();
     let entity = |uid, team_type| FightEntityInfo {
