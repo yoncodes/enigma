@@ -10,7 +10,7 @@ behavior_definitions! {
     RESOURCES;
     [20002] "AddExPoint" => crate::engine::skill::behavior::resource::Handler, AddExPoint, AfterDamage, aggregated_destination, @flags[DefersSelfOverflowStorage], arguments::at_least_one;
     [100004] "AddAdrenalineExPoint" => crate::engine::skill::behavior::resource::Handler, AddAdrenalineExPoint, AfterDamage, destination, crate::engine::skill::behavior::resource::supports_ex_point_gain;
-    [100014] "EzioAddSynchronization" => crate::engine::skill::behavior::resource::Handler, AddSynchronization, AfterDamage, destination, @route(ConditionRouteOverride::CausingFrame(SKILL_KILL_COUNT)), crate::engine::skill::behavior::resource::supports_ex_point_gain;
+    [100014] "EzioAddSynchronization" => crate::engine::skill::behavior::resource::Handler, AddSynchronization, AfterDamage, destination, @route(ConditionRouteOverride::CausingFrame(&[SKILL_KILL_COUNT, DefinitionKey::new(301, "None")])), crate::engine::skill::behavior::resource::supports_ex_point_gain;
     [30001] "DelExPoint" => crate::engine::skill::behavior::resource::Handler, DelExPoint, AfterDamage, destination, crate::engine::skill::behavior::resource::supports_ex_point_loss;
     [30007] "DelExPoint" => crate::engine::skill::behavior::resource::Handler, DelExPoint, AfterDamage, destination;
     [30013] "DelExPointNotImmunity" => crate::engine::skill::behavior::resource::Handler, DelExPointNotImmunity, AfterDamage, destination;
