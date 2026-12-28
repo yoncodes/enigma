@@ -659,3 +659,133 @@ fn version_seven_runs_late_setup_before_priority_three_setup() {
             })
     );
 }
+
+#[test]
+fn recurring_round_start_orders_card_level_add_before_stage_102_condition_in_one_frame() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3087),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![30870311, 30870312, 30870313],
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30870331),
+                        from_uid: Some(10),
+                        duration: Some(3),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3039),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    passive_skill: vec![30390158],
+                    buffs: vec![BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(30399),
+                        from_uid: Some(11),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            crate::engine::manager::card::CardSetup {
+                hand: vec![sonettobuf::CardInfo {
+                    uid: Some(10),
+                    skill_id: Some(30870311),
+                    hero_id: Some(3087),
+                    ..Default::default()
+                }],
+                draw_pile: Vec::new(),
+                deck_num: 1,
+            },
+        ))
+        .unwrap();
+
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 3,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+
+    assert_eq!(managers.card.hand()[0].skill_id, Some(30870312));
+    assert!(!managers.buff.has_buff_id(11, 30399));
+
+    let stage_102 = started
+        .steps
+        .frames
+        .iter()
+        .find(|frame| {
+            matches!(frame.owner, FrameOwner::Command)
+                && frame.items.iter().any(|item| {
+                    matches!(
+                        item,
+                        FrameItem::Child(child)
+                            if matches!(
+                                child.owner,
+                                FrameOwner::BuffAct {
+                                    buff_id: 30870331,
+                                    ..
+                                }
+                            )
+                    )
+                })
+        })
+        .expect("stage-102 Command frame should host 701 CardLevelAdd");
+
+    let card_level_add_pos = stage_102
+        .items
+        .iter()
+        .position(|item| {
+            matches!(
+                item,
+                FrameItem::Child(child)
+                    if matches!(
+                        child.owner,
+                        FrameOwner::BuffAct {
+                            buff_id: 30870331,
+                            ..
+                        }
+                    )
+            )
+        })
+        .expect("701 CardLevelAdd child frame");
+    let stage_102_condition_pos = stage_102
+        .items
+        .iter()
+        .position(|item| {
+            matches!(
+                item,
+                FrameItem::Child(child)
+                    if matches!(child.owner, FrameOwner::SetupEntity { .. })
+                        && frame_contains_skill(child, 30390158)
+            )
+        })
+        .expect("19102 condition SetupEntity child frame without extra SetupSide wrapper");
+    assert!(card_level_add_pos < stage_102_condition_pos);
+}

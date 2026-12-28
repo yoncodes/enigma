@@ -84,6 +84,12 @@ pub(super) fn run_round_start_before_duration(
         ROUND_START_BEFORE_DURATION_SETUP
     };
     for &(stage, priority) in setup {
+        if split_settlement
+            && stage == SetupStage::RoundStartCondition
+            && priority == setup_priority::CONDITION_BEFORE_DURATION
+        {
+            continue;
+        }
         if stage == SetupStage::RoundStartCondition
             && effect_time::ROUND_START_CONDITION_DURATION_STAGES.contains(&priority)
         {
@@ -141,15 +147,17 @@ pub(super) fn run_round_start_before_duration(
             condition_timers.extend(granted_timers(managers, owner_uids, &before));
         }
     }
-    append(
-        &mut result,
-        drain::run_setup_stage_for_owners(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            SetupStage::RoundTransitionStart,
-            0,
-            &setup_owner_uids,
-        )?,
-    );
+    if !split_settlement {
+        append(
+            &mut result,
+            drain::run_setup_stage_for_owners(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                SetupStage::RoundTransitionStart,
+                0,
+                &setup_owner_uids,
+            )?,
+        );
+    }
     let lane = if split_settlement && policy.defer_after_reaction_channel_to_stage_104 {
         drain::ReactionLane::RoundStart(drain::RoundStartBuffLane::BeforeReactionDuration)
     } else if Side::Defender.is(team)
@@ -164,11 +172,36 @@ pub(super) fn run_round_start_before_duration(
         && Side::Defender.is(action_phase_team)
         && only_periodic_cure(managers, owner_uids, lane);
     if split_settlement {
-        let (losses, settlement_plan) = run_round_start_loss_mechanics_split(
+        let (mut losses, settlement_plan) = run_round_start_loss_mechanics_split(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             lane,
             Some(owner_uids),
         )?;
+        let before_conditions =
+            track_condition_timers.then(|| duration_snapshot(managers, owner_uids));
+        let before_duration_conditions = drain::run_setup_stage_for_owners(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            SetupStage::RoundStartCondition,
+            setup_priority::CONDITION_BEFORE_DURATION,
+            condition_owner_uids,
+        )?;
+        if let Some(before) = before_conditions {
+            condition_timers.extend(granted_timers(managers, owner_uids, &before));
+        }
+        if !losses.losses.frames.is_empty() {
+            append_opening_round_phase(&mut losses.losses, before_duration_conditions);
+        } else {
+            append(&mut losses.losses, before_duration_conditions);
+        }
+        append(
+            &mut losses.losses,
+            drain::run_setup_stage_for_owners(
+                BattleAccess::new(managers, pool, catalog, determinism, context),
+                SetupStage::RoundTransitionStart,
+                0,
+                &setup_owner_uids,
+            )?,
+        );
         return Ok((
             RoundStartConditions {
                 result,
