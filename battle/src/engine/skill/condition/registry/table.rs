@@ -564,7 +564,7 @@ condition_definitions! {
     [623204] "HpLostRatio" => hp::per_lost_hp, incoming_attack_modifier(predicate(&[EventKind::HpLost]));
     [72203] "LifePerGapTimes" => hp::life_per_gap_times, predicate(&[EventKind::HpLost]);
     [72204] "LifePerGapTimes" => hp::life_per_gap_times, incoming_attack_modifier(predicate(&[EventKind::HpLost]));
-    [30208] "AttackCrit" => parse::attack_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
+    [30208] "AttackCrit" => parse::attack_crit, attack_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [302081] "AttackCrit" => parse::attack_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AdditionalDamage));
     [30209] "AttackCrit" => parse::attack_crit, attacked_skills(event_target_observes(predicate(&[EventKind::TargetAttacked])));
     [30402] "AttackCrit" => parse::attack_crit, initial_critical_follow_up(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));

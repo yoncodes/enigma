@@ -33,7 +33,7 @@ fn attack_crit_after_damage_route_is_exact() {
     );
     assert_eq!(
         find_key(30208, "AttackCrit").map(|definition| definition.skill_action_trigger),
-        Some(SkillActionTriggerPolicy::Default)
+        Some(SkillActionTriggerPolicy::AttackOnly)
     );
     assert_eq!(
         find_key(30402, "AttackCrit").map(|definition| definition.skill_action_trigger),
