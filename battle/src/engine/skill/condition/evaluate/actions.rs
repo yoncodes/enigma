@@ -11,10 +11,10 @@ pub(super) fn round_used_minimum_rank(
         let allies = pool.allies(source_uid);
         managers
             .card
-            .played()
+            .completed_cast_ranks()
             .iter()
-            .filter(|played| allies.iter().any(|ally| ally.uid == played.caster_uid))
-            .filter(|played| played.judged_rank.is_some_and(|rank| rank >= *minimum_rank))
+            .filter(|cast| allies.iter().any(|ally| ally.uid == cast.caster_uid))
+            .filter(|cast| cast.ultimate_rank.unwrap_or(cast.judged_rank) >= *minimum_rank)
             .count()
             >= *threshold as usize
     })

@@ -2,8 +2,17 @@ use super::*;
 
 impl CardManager {
     pub(crate) fn record_cast_rank(&mut self, action: &crate::engine::skill::action::ActionEvent) {
-        if let Some(rank) = action.judged_rank
-            && action.card_index > 0
+        let Some(rank) = action.judged_rank else {
+            return;
+        };
+        self.completed_cast_ranks.push(CompletedCastRank {
+            caster_uid: action.source_uid,
+            skill_id: action.skill_id,
+            card_index: action.card_index,
+            judged_rank: rank,
+            ultimate_rank: action.ultimate_rank,
+        });
+        if action.card_index > 0
             && let Some(played) = self.played.iter_mut().find(|played| {
                 played.card_index == action.card_index
                     && played.caster_uid == action.source_uid

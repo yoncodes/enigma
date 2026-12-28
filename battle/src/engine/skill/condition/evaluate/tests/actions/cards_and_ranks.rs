@@ -223,6 +223,122 @@ fn round_incantation_rank_count_reads_completed_allied_judged_ranks() {
 }
 
 #[test]
+fn round_incantation_rank_count_includes_queued_and_direct_extra_casts() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let condition = exact_condition(622304, "RoundUseSkillLevel", &["2", "2"]);
+    let matches = |managers: &BattleManagers| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+
+    // Queued ADDUSECARD (not in `played`) counts once completed.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 11,
+            skill_id: 30970252,
+            card_index: 5,
+            judged_rank: Some(2),
+            ..Default::default()
+        });
+    // Enemy cast does not count.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: -1,
+            skill_id: 30950113,
+            card_index: 0,
+            judged_rank: Some(3),
+            ..Default::default()
+        });
+    assert!(!matches(&managers));
+
+    // Unjudged rank-0 cast (no ultimate_rank) does not count.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 10,
+            skill_id: 30950135,
+            card_index: 1,
+            judged_rank: Some(0),
+            ultimate_rank: None,
+            ..Default::default()
+        });
+    assert!(!matches(&managers));
+
+    // Direct extra cast (`card_index == 0`) pushes the allied count to 2.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 11,
+            skill_id: 30970262,
+            card_index: 0,
+            judged_rank: Some(2),
+            ..Default::default()
+        });
+    assert!(matches(&managers));
+
+    // Allied Ultimate cast with `ultimate_rank: Some(3)` counts toward rank-3 threshold.
+    let rank_three = exact_condition(622304, "RoundUseSkillLevel", &["3", "1"]);
+    let matches_rank_three = |managers: &BattleManagers| {
+        conditions_match(
+            std::slice::from_ref(&rank_three),
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+    assert!(!matches_rank_three(&managers));
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 10,
+            skill_id: 30950135,
+            card_index: 2,
+            judged_rank: Some(0),
+            ultimate_rank: Some(3),
+            ..Default::default()
+        });
+    assert!(matches_rank_three(&managers));
+}
+
+#[test]
 fn owner_incantation_rank_rejects_an_ally_action() {
     init_config();
     let condition = ParsedCondition {
