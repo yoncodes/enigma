@@ -835,3 +835,47 @@ fn solve_falls_back_to_longest_solvable_prefix_when_later_round_fails() {
         plan.rounds[0].draws
     );
 }
+
+#[test]
+fn observe_round_does_not_classify_pre_cast_ex_point_as_cleanup_merge() {
+    let def_uids: HashSet<i64> = [-1, -2, -3].into_iter().collect();
+    let skill_step = |from_uid, act_id, nested| FightStep {
+        act_type: Some(sonettobuf::fight_step::ActType::Skill as i32),
+        from_id: Some(from_uid),
+        to_id: Some(10),
+        act_id: Some(act_id),
+        act_effect: nested,
+        ..Default::default()
+    };
+    let steps = vec![
+        // Defender -2 casts and dies to riposte (removing its cards).
+        skill_step(
+            -2,
+            104331921,
+            vec![effect(EffectType::Removeentitycards, -2, 0)],
+        ),
+        // Defender -1's pre-cast Moxie gain immediately before its skill.
+        bare_step(vec![effect(EffectType::Expointchange, -1, 1)]),
+        // Defender -1 casts and dies to riposte.
+        skill_step(
+            -1,
+            104331921,
+            vec![effect(EffectType::Removeentitycards, -1, 0)],
+        ),
+        // Defender -3's pre-cast Moxie gain immediately before its skill.
+        bare_step(vec![effect(EffectType::Expointchange, -3, 1)]),
+        skill_step(-3, 104331921, Vec::new()),
+        bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+        bare_step(vec![effect(EffectType::Expointchange, -3, 1)]),
+        bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+    ];
+
+    let obs = observe_round(&steps, &def_uids);
+    assert_eq!(obs.dead_before_ai, vec![-2, -1]);
+    assert!(
+        obs.cleanup_merges.is_empty(),
+        "pre-cast ExPointChange before defender SKILL must not be recorded as a cleanup merge: {:?}",
+        obs.cleanup_merges
+    );
+    assert_eq!(obs.sre1_merges, vec![-3]);
+}

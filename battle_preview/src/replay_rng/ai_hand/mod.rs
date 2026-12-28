@@ -648,9 +648,32 @@ fn push_unique_uids(target: &mut Vec<i64>, uids: impl IntoIterator<Item = i64>) 
     }
 }
 
+fn is_pre_cast_ex_point_step(
+    step: &FightStep,
+    next_step: Option<&FightStep>,
+    def_uids: &HashSet<i64>,
+) -> bool {
+    let Some(next) = next_step else {
+        return false;
+    };
+    if next.act_type != Some(sonettobuf::fight_step::ActType::Skill as i32) {
+        return false;
+    }
+    let Some(caster_uid) = next.from_id else {
+        return false;
+    };
+    let [effect] = step.act_effect.as_slice() else {
+        return false;
+    };
+    matches!(
+        is_bare_ex_point_gain(effect, def_uids),
+        Some((target_id, _)) if target_id == caster_uid
+    )
+}
+
 fn observe_round(steps: &[FightStep], def_uids: &HashSet<i64>) -> RoundObservation {
     let mut obs = RoundObservation::default();
-    for step in steps {
+    for (index, step) in steps.iter().enumerate() {
         let bare = is_bare_effect_step(step);
         if !obs.seen_sre1 {
             let mut transformed = Vec::new();
@@ -670,6 +693,7 @@ fn observe_round(steps: &[FightStep], def_uids: &HashSet<i64>) -> RoundObservati
             if obs.in_cleanup_window {
                 let only_bare_ex = bare
                     && !step.act_effect.is_empty()
+                    && !is_pre_cast_ex_point_step(step, steps.get(index + 1), def_uids)
                     && step
                         .act_effect
                         .iter()
