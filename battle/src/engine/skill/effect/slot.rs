@@ -266,6 +266,14 @@ impl SkillEffectSlot {
         Ok(phases)
     }
 
+    pub(crate) fn is_round_end_event_slot(&self) -> Result<bool, RouteError> {
+        let subscriptions = self.compiled_subscriptions()?;
+        Ok(!subscriptions.is_empty()
+            && subscriptions
+                .iter()
+                .all(|subscription| subscription.event.is_round_end()))
+    }
+
     pub(crate) fn completion(&self) -> Result<Option<SubscriptionKey>, RouteError> {
         use crate::engine::skill::behavior::registry::find;
 

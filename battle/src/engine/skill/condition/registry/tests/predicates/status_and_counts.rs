@@ -472,7 +472,7 @@ fn active_skill_buff_threshold_is_inclusive() {
 }
 
 #[test]
-fn child_skill_buff_threshold_stays_a_predicate() {
+fn round_end_buff_threshold_routes_to_after_settlement() {
     assert_eq!(
         parse(
             535304,
@@ -487,7 +487,15 @@ fn child_skill_buff_threshold_stays_a_predicate() {
     );
 
     let definition = find_key(535304, "TypeIdBuffCountMoreThan").unwrap();
-    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_scope, ReactionFrameScope::Causing);
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
     assert!(definition.dependencies.is_empty());
     assert!(find_key(535304, "TypeIdBuffCountLessThan").is_none());
     assert_eq!(

@@ -459,3 +459,41 @@ fn add_buff_with_bare_condition_212_routes_to_active_completion() {
     let compound = compiled_slot("212&203");
     assert_eq!(compound.completion().unwrap(), None);
 }
+
+#[test]
+fn round_end_event_slot_distinguishes_round_end_triggers_from_active_slots() {
+    crate::test_support::init_config();
+    let compiled_slot = |raw| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(
+                60183,
+                "SupplyShield2",
+                vec![116385677, 101, 200, 0, 101, 1000],
+            ),
+            TargetRequest::self_only(),
+        );
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        slot.compiled_route =
+            ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+        slot
+    };
+
+    assert!(
+        compiled_slot("535304#116385672#5")
+            .is_round_end_event_slot()
+            .unwrap()
+    );
+    assert!(
+        compiled_slot("535304#116385672#1&535304#116385672#2！")
+            .is_round_end_event_slot()
+            .unwrap()
+    );
+    assert!(!compiled_slot("").is_round_end_event_slot().unwrap());
+    assert!(
+        !compiled_slot("535203#116385672#5")
+            .is_round_end_event_slot()
+            .unwrap()
+    );
+    assert!(!compiled_slot("2081").is_round_end_event_slot().unwrap());
+}

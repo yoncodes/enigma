@@ -82,7 +82,12 @@ pub(super) fn emit(
                         route,
                     })?;
             if if routed_phases.is_empty() {
-                definition.phase != phase
+                slot.is_round_end_event_slot()
+                    .map_err(|route| SkillOpError::UncompiledRoute {
+                        skill_id: invocation.plan.skill_id,
+                        route,
+                    })?
+                    || definition.phase != phase
                     || invocation.mode.completes_action()
                         && slot
                             .completion()
