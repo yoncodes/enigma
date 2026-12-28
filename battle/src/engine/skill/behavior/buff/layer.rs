@@ -16,7 +16,7 @@ pub(super) fn multiply_buff_count_ops(
     Some(
         (0..additions)
             .map(|_| {
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::Accumulate(BuffGrant {
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
                     origin,
                     source_uid: context.source_uid,
                     target_uid: context.target_uid,

@@ -482,10 +482,10 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
             .ops
             .into_iter()
             .filter_map(|emission| match emission.op {
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::Accumulate(grant)))
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
                     if grant.origin.key.matches(60022, "BuffCountMulti") =>
                 {
-                    Some(BuffCommand::Accumulate(grant))
+                    Some(BuffCommand::Grant(grant))
                 }
                 _ => None,
             })
@@ -500,7 +500,7 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
     let command_targets = commands
         .iter()
         .map(|command| match command {
-            BuffCommand::Accumulate(grant) => grant.target_uid,
+            BuffCommand::Grant(grant) => grant.target_uid,
             _ => unreachable!(),
         })
         .collect::<Vec<_>>();
@@ -511,11 +511,17 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
         ]
     );
 
+    let max_seeded_uid = targets
+        .iter()
+        .filter_map(|&(uid, _, _)| managers.buff.buff_id_uid(uid, CHIRP_SIGNAL))
+        .max()
+        .unwrap();
+    let command_count = commands.len() as i64;
     let mut capped_refreshes = Vec::new();
     let mut capped_noops = 0;
     for command in commands {
         let target_uid = match &command {
-            BuffCommand::Accumulate(grant) => grant.target_uid,
+            BuffCommand::Grant(grant) => grant.target_uid,
             _ => unreachable!(),
         };
         let uid = managers.buff.buff_id_uid(target_uid, CHIRP_SIGNAL);
@@ -532,6 +538,24 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
         }
         assert_eq!(managers.buff.buff_id_uid(target_uid, CHIRP_SIGNAL), uid);
     }
+    let follow_up = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 31250191,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert_eq!(
+        follow_up.change.added.unwrap().buff.uid,
+        Some(max_seeded_uid + 1 + command_count - capped_noops as i64)
+    );
     for &(uid, layer, _) in &targets {
         assert_eq!(
             managers.buff.buff_id_amount(uid, CHIRP_SIGNAL),
