@@ -29,8 +29,9 @@ pub fn rule_ops(
     let [mode, raw_attr, permille] = subscriber.args.as_slice() else {
         return None;
     };
-    // "When being attacked": additional damage riding on an attack is not another attack.
-    if hit.target_uid != subscriber.owner_uid || hit.damage_from == HurtDamageFromType::Additional {
+    // "When being attacked": only direct skill attack hits trigger DotNoLimit
+    // (not Additional damage, SkillEffect Genesis damage, or Buff DoTs).
+    if hit.target_uid != subscriber.owner_uid || !accepts_defeating_hit(hit) {
         return Some(Vec::new());
     }
     let marker = super::BuffActRuleOp::subscriber_from_applier(RuleOp::BuffFeatureMarker(

@@ -114,18 +114,20 @@ fn mode_selects_applier_or_holder_attribute() {
 }
 
 #[test]
-fn additional_damage_is_not_another_attack() {
+fn non_skill_damage_is_not_another_attack() {
     let managers = managers();
 
-    assert_eq!(
-        rule_ops(
-            &managers,
-            &subscriber(0),
-            &hit(HurtDamageFromType::Additional)
-        )
-        .map(|ops| ops.len()),
-        Some(0)
-    );
+    for damage_from in [
+        HurtDamageFromType::Additional,
+        HurtDamageFromType::SkillEffect,
+        HurtDamageFromType::Buff,
+    ] {
+        assert_eq!(
+            rule_ops(&managers, &subscriber(0), &hit(damage_from)).map(|ops| ops.len()),
+            Some(0),
+            "expected {damage_from:?} not to trigger DotNoLimit"
+        );
+    }
 }
 
 #[test]
