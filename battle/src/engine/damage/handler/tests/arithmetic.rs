@@ -592,6 +592,15 @@ fn injury_burn_and_cure_up_apply_in_exact_truncation_order_and_suppress_zero_hea
     );
     let burn_only = BattleManagers::seeded(&build_fight(100_000, 385_422, &[4150001]));
     assert_eq!(super::heal::modified(3_854, 10, 11, &burn_only, &[]), 3_275);
+    // ep=90003901 R2 (2109) and ep=90004401 R3 (3406): healing_done (+220) and Burn (-150) combine before truncation.
+    assert_eq!(
+        super::heal::modified(2_109, 10, 11, &burn_only, &[(AttrId::HealingDone, 220)]),
+        2_187
+    );
+    assert_eq!(
+        super::heal::modified(3_406, 10, 11, &burn_only, &[(AttrId::HealingDone, 220)]),
+        3_532
+    );
 
     // ep=21309 / ep=11320 odd intermediate: 2142 * 1120/1000 = 2399 -> * 500/1000 = 1199 -> * 1650/1000 = 1978.
     let one_injury = BattleManagers::seeded(&build_fight(10_651, 27_291, &[31200124, 70021]));
