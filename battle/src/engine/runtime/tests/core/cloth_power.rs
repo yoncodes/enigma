@@ -612,8 +612,22 @@ fn use_card_queued_cloth_power_excludes_emitter_defender_and_canceled_actions() 
     )
     .unwrap();
     assert_eq!(combined.extra_round_card_index, Some(2));
-    assert_eq!(combined.next_action_index, 3);
+    assert_eq!(combined.next_action_index, 4);
     assert_eq!(combined.canceled_plays, vec![1]);
+
+    let add_use_cards = combined
+        .drain
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            crate::engine::runtime::executor::RuleOutcome::Card(changes) => changes
+                .queued_use_card
+                .as_ref()
+                .map(|queued| (queued.card_index, queued.card.skill_id.unwrap_or_default())),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(add_use_cards, vec![(2, 31460181), (3, 2240001)]);
 
     let mut canceled = combined.canceled_plays.clone();
     canceled.push(combined.extra_round_card_index.unwrap());

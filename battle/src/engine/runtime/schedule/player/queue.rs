@@ -70,6 +70,38 @@ pub(super) fn run_action_queue_committed_with_extra_round(
         &mut result,
         selections.commit(managers, pool, catalog, determinism, context)?,
     );
+    let queued_before_commit = result
+        .outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Card(changes)
+                    if changes
+                        .queued_use_card
+                        .as_ref()
+                        .and_then(|queued| queued.action.as_ref())
+                        .is_some()
+            )
+        })
+        .count();
+    let reserved_slots = (submitted_actions.len()
+        + queued_before_commit
+        + usize::from(!selections.is_empty())) as i32;
+    let extra_card_index = managers
+        .card
+        .queued_use_cards()
+        .iter()
+        .map(|queued| queued.card_index)
+        .fold(reserved_slots, i32::max)
+        .saturating_add(1);
+    let extra_round_card_index = super::card_ops::push_extra_round_use_card(
+        managers,
+        pool,
+        extra_grant,
+        extra_card_index,
+        &mut result,
+    );
     let durations = super::super::duration::action_queue_durations(managers, pool, team);
     let commit = BattleEvent::ActionQueueCommitted {
         team,
@@ -95,37 +127,6 @@ pub(super) fn run_action_queue_committed_with_extra_round(
             drain::run(managers, pool, catalog, determinism, context, preparation)?,
         );
     }
-    let queued_count = result
-        .outcomes
-        .iter()
-        .filter(|outcome| {
-            matches!(
-                outcome,
-                RuleOutcome::Card(changes)
-                    if changes
-                        .queued_use_card
-                        .as_ref()
-                        .and_then(|queued| queued.action.as_ref())
-                        .is_some()
-            )
-        })
-        .count();
-    let reserved_slots =
-        (submitted_actions.len() + queued_count + usize::from(!selections.is_empty())) as i32;
-    let extra_card_index = managers
-        .card
-        .queued_use_cards()
-        .iter()
-        .map(|queued| queued.card_index)
-        .fold(reserved_slots, i32::max)
-        .saturating_add(1);
-    let extra_round_card_index = super::card_ops::push_extra_round_use_card(
-        managers,
-        pool,
-        extra_grant,
-        extra_card_index,
-        &mut result,
-    );
     append(
         &mut result,
         drain::run_event_durations(
@@ -134,7 +135,14 @@ pub(super) fn run_action_queue_committed_with_extra_round(
             durations,
         )?,
     );
-    if let Some(op) = impromptu::queue_use_card_rule_op(managers, team, emitter_uid, action_count) {
+    let impromptu_action_count = action_count.max(
+        extra_round_card_index
+            .and_then(|index| usize::try_from(index).ok())
+            .unwrap_or_default(),
+    );
+    if let Some(op) =
+        impromptu::queue_use_card_rule_op(managers, team, emitter_uid, impromptu_action_count)
+    {
         append(
             &mut result,
             drain::run_command_group(managers, pool, catalog, determinism, context, [op])?,
