@@ -25,6 +25,7 @@ pub(crate) fn projected_hurt_display_amount(changes: &HpChanges) -> Option<i32> 
             crate::engine::manager::hp::HurtDamageFromType::Skill
                 | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
                 | crate::engine::manager::hp::HurtDamageFromType::Buff
+                | crate::engine::manager::hp::HurtDamageFromType::Additional
         )
         && changes
             .shield_absorbed

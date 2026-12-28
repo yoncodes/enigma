@@ -717,7 +717,11 @@ fn partial_personal_shield_projects_incoming_skill_damage_without_mutating_hp_ch
         Some(100)
     );
 
-    for damage_from in [HurtDamageFromType::SkillEffect, HurtDamageFromType::Buff] {
+    for damage_from in [
+        HurtDamageFromType::SkillEffect,
+        HurtDamageFromType::Buff,
+        HurtDamageFromType::Additional,
+    ] {
         let mut from_other = base.clone();
         from_other.damage.as_mut().unwrap().hurt.damage_from = damage_from;
         from_other
