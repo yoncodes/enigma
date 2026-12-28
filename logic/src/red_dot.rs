@@ -52,6 +52,14 @@ impl RedDotManager {
         battle_pass_red_dot_groups(db, self.player_id).await
     }
 
+    pub async fn act128_rank_groups(
+        &self,
+        db: &SqlitePool,
+        activity_id: i32,
+    ) -> Result<Vec<RedDotGroup>, AppError> {
+        act128_rank_red_dot_groups(db, self.player_id, activity_id).await
+    }
+
     pub async fn act233_groups(
         &self,
         db: &SqlitePool,
@@ -266,7 +274,15 @@ async fn apply_dynamic_red_dots(
                 apply_bp_task_red_dot(reply, db, player_id, bp.map(|bp| bp.bp_id)).await?
             }
             RedDotId::BossRushBossSchedule => {}
-            RedDotId::BossRushRankBonus => {}
+            RedDotId::BossRushHankBookBoss => {
+                let group = act128_handbook_red_dot_group(db, player_id).await?;
+                replace_group(reply, group.define_id, group.infos);
+            }
+            RedDotId::BossRushRankBonus => {
+                let activity_id = config::configs::get().latest_open_activity_id(128);
+                let group = act128_rank_bonus_red_dot_group(db, player_id, activity_id).await?;
+                replace_group(reply, group.define_id, group.infos);
+            }
             RedDotId::CommandStationBonus => {}
             RedDotId::CommandStationTaskCatch => {
                 apply_task_red_dot(reply, db, player_id, task_db::TaskType::CopostCatch).await?
@@ -734,6 +750,56 @@ async fn act233_red_dot_state(
     }
 
     Ok((task_infos, i32::from(bonus_ready)))
+}
+
+async fn act128_rank_bonus_red_dot_group(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: Option<i32>,
+) -> Result<RedDotGroup, AppError> {
+    let claimable = match activity_id {
+        Some(activity_id) => {
+            crate::activity::act128::has_claimable_milestone_bonus(db, player_id, activity_id)
+                .await?
+        }
+        None => false,
+    };
+    Ok(RedDotGroup {
+        define_id: RedDotId::BossRushRankBonus.id(),
+        infos: vec![red_dot_info(0, i32::from(claimable))],
+        replace_all: Some(true),
+    })
+}
+
+async fn act128_handbook_red_dot_group(
+    db: &SqlitePool,
+    player_id: i64,
+) -> Result<RedDotGroup, AppError> {
+    let claimable = crate::activity::act128::claimable_boss_types(db, player_id).await?;
+    let infos = if claimable.is_empty() {
+        vec![red_dot_info(0, 0)]
+    } else {
+        claimable
+            .into_iter()
+            .map(|boss_type| red_dot_info(i64::from(boss_type), 1))
+            .collect()
+    };
+    Ok(RedDotGroup {
+        define_id: RedDotId::BossRushHankBookBoss.id(),
+        infos,
+        replace_all: Some(true),
+    })
+}
+
+async fn act128_rank_red_dot_groups(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: i32,
+) -> Result<Vec<RedDotGroup>, AppError> {
+    Ok(vec![
+        act128_rank_bonus_red_dot_group(db, player_id, Some(activity_id)).await?,
+        act128_handbook_red_dot_group(db, player_id).await?,
+    ])
 }
 
 async fn battle_pass_red_dot_groups(

@@ -8,7 +8,8 @@ use database::models::game::heros::UserHeroModel;
 use sonettobuf::{
     Act128ActModeHeroSlot, Act128ChangeActModeReply, Act128ChangeActModeRequest, Act128GetExpReply,
     CurrencyChangePush, Get128InfosReply, Get128InfosRequest, GetGalleryInfosReply,
-    ResetAct128TeamReply, ResetAct128TeamRequest, SetAct128TeamReply, SetAct128TeamRequest,
+    PlayerCardInfoPush, ResetAct128TeamReply, ResetAct128TeamRequest, SetAct128TeamReply,
+    SetAct128TeamRequest, UpdateRedDotPush,
 };
 use sqlx::SqlitePool;
 use tokio::sync::mpsc;
@@ -351,6 +352,38 @@ async fn gallery_commands_route_and_send_currency_before_the_claim_reply() {
             )
         })
         .unwrap();
+    let card = events
+        .iter()
+        .rposition(|event| {
+            matches!(
+                event,
+                CommandPacket::Push {
+                    cmd_id: CmdId::PlayerCardInfoPushCmd,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let red_dot = events
+        .iter()
+        .enumerate()
+        .skip(card + 1)
+        .find_map(|(index, event)| {
+            let CommandPacket::Push {
+                cmd_id: CmdId::UpdateRedDotPushCmd,
+                body,
+                ..
+            } = event
+            else {
+                return None;
+            };
+            let push = UpdateRedDotPush::decode(&**body).unwrap();
+            push.red_dot_infos
+                .iter()
+                .any(|group| group.define_id == 3220)
+                .then_some(index)
+        })
+        .unwrap();
     let reply = events
         .iter()
         .position(|event| {
@@ -365,7 +398,7 @@ async fn gallery_commands_route_and_send_currency_before_the_claim_reply() {
             )
         })
         .unwrap();
-    assert!(currency < reply);
+    assert!(currency < card && card < red_dot && red_dot < reply);
     let CommandPacket::Push { body, .. } = &events[currency] else {
         unreachable!()
     };
@@ -377,6 +410,21 @@ async fn gallery_commands_route_and_send_currency_before_the_claim_reply() {
         ),
         (Some(3206), Some(1150))
     );
+    let CommandPacket::Push { body, .. } = &events[card] else {
+        unreachable!()
+    };
+    let card_push = PlayerCardInfoPush::decode(&**body).unwrap();
+    assert_eq!(card_push.player_card_info.unwrap().act128_level, Some(11));
+    let CommandPacket::Push { body, .. } = &events[red_dot] else {
+        unreachable!()
+    };
+    let dot_push = UpdateRedDotPush::decode(&**body).unwrap();
+    assert_eq!(dot_push.red_dot_infos.len(), 2);
+    assert_eq!(dot_push.red_dot_infos[0].define_id, 3220);
+    assert_eq!(dot_push.red_dot_infos[0].infos[0].value, 1);
+    assert_eq!(dot_push.red_dot_infos[1].define_id, 3246);
+    assert_eq!(dot_push.red_dot_infos[1].infos[0].id, 0);
+    assert_eq!(dot_push.red_dot_infos[1].infos[0].value, 0);
     let CommandPacket::Reply { body, .. } = &events[reply] else {
         unreachable!()
     };

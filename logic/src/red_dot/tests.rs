@@ -575,3 +575,81 @@ async fn trade_order_red_dot_is_derived_from_saved_orders_and_inventory() {
     assert_eq!(ready.red_dot_infos[0].infos[0].value, 1);
     assert_eq!(manager.trade_order_value(&pool).await.unwrap(), 1);
 }
+
+#[tokio::test]
+async fn act128_rank_and_handbook_red_dots_track_claimable_exp_and_milestones() {
+    use database::db::game::activity_state::{self, ActivityStateKind, ActivityStateSet};
+
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (14, 'act128-dot', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let manager = super::RedDotManager::new(14);
+    let initial = manager.act128_rank_groups(&pool, 14009).await.unwrap();
+    assert_eq!(initial[0].define_id, RedDotId::BossRushRankBonus.id());
+    assert_eq!(initial[0].infos[0].value, 0);
+    assert_eq!(initial[1].define_id, RedDotId::BossRushHankBookBoss.id());
+    assert_eq!((initial[1].infos[0].id, initial[1].infos[0].value), (0, 0));
+
+    let mut tx = pool.begin().await.unwrap();
+    crate::activity::settle_act128_score_in_transaction(
+        &mut tx, 14, 13500429, 109380001, 2_500_000,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let after_battle = manager.act128_rank_groups(&pool, 14009).await.unwrap();
+    assert_eq!(after_battle[0].infos[0].value, 0);
+    assert_eq!(
+        (after_battle[1].infos[0].id, after_battle[1].infos[0].value),
+        (109, 1)
+    );
+
+    crate::activity::ActivityManager::new(14)
+        .get_act128_exp(&pool, Some(14009), Some(109))
+        .await
+        .unwrap();
+
+    let after_claim = manager.act128_rank_groups(&pool, 14009).await.unwrap();
+    assert_eq!(after_claim[0].infos[0].value, 1);
+    assert_eq!(
+        (after_claim[1].infos[0].id, after_claim[1].infos[0].value),
+        (0, 0)
+    );
+
+    // Level 31 has an empty bonus string, so 3220 stays 0 when milestones up to 30 are claimed.
+    let currency_id = config::configs::get()
+        .activity128_rank_currency_id()
+        .unwrap();
+    database::db::game::currencies::add_currency(&pool, 14, currency_id, 2_900)
+        .await
+        .unwrap();
+    activity_state::set(
+        &pool,
+        14,
+        14009,
+        ActivityStateSet {
+            kind: ActivityStateKind::Act128Milestone,
+            entry_id: 0,
+            state: 30,
+            progress: 0,
+            ext: "",
+        },
+    )
+    .await
+    .unwrap();
+    let at_lv31 = manager.act128_rank_groups(&pool, 14009).await.unwrap();
+    assert_eq!(at_lv31[0].infos[0].value, 0);
+}
