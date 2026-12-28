@@ -479,3 +479,81 @@ fn self_random_copy_buffs_extracts_target_from_buffupdate_with_original_applier(
     );
     assert_eq!(choice.targets, [-8]);
 }
+
+#[test]
+fn move_front_choices_extracts_explicit_target_noop_front_fallback_and_suppresses_duplicates() {
+    use sonettobuf::{ActEffect, FightExPointInfo};
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [104332132], []);
+    let ex_point_info = vec![
+        FightExPointInfo {
+            uid: Some(-1),
+            ..Default::default()
+        },
+        FightExPointInfo {
+            uid: Some(10),
+            ..Default::default()
+        },
+        FightExPointInfo {
+            uid: Some(11),
+            ..Default::default()
+        },
+    ];
+
+    // 1. Explicit MOVEFRONT target extraction.
+    let explicit_round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(104332132),
+            from_id: Some(-1),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Movefront as i32),
+                target_id: Some(11),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ex_point_info: ex_point_info.clone(),
+        ..Default::default()
+    };
+    let explicit = choices(&catalog, &explicit_round);
+    let [choice] = explicit.as_slice() else {
+        panic!("expected one MoveFront choice, got {explicit:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (104332132, -1, 206)
+    );
+    assert_eq!(choice.targets, [11]);
+
+    // 2. No-op fallback to front opposite-team enemy from ex_point_info when no MOVEFRONT occurs.
+    let noop_step = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(104332132),
+        from_id: Some(-1),
+        ..Default::default()
+    };
+    let noop_round = FightRound {
+        fight_step: vec![noop_step.clone()],
+        ex_point_info: ex_point_info.clone(),
+        ..Default::default()
+    };
+    let noop = choices(&catalog, &noop_round);
+    let [choice] = noop.as_slice() else {
+        panic!("expected one no-op MoveFront choice, got {noop:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (104332132, -1, 206)
+    );
+    assert_eq!(choice.targets, [10]);
+
+    // 3. Ambiguity suppression when the same cast key appears twice in one round.
+    let duplicate_round = FightRound {
+        fight_step: vec![noop_step.clone(), noop_step],
+        ex_point_info,
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &duplicate_round).is_empty());
+}

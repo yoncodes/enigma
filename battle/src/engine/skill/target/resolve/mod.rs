@@ -176,7 +176,11 @@ impl TargetResolver {
                         == crate::engine::skill::action::SkillExecutionMode::DirectBig
                     && context.active_skill_is_attack
                     && context.active_skill_id == skill_id
-                    && context.active_skill_source_uid == source_uid =>
+                    && context.active_skill_source_uid == source_uid
+                    && !pool
+                        .field_enemies(source_uid)
+                        .iter()
+                        .any(|entity| entity.uid == context.runtime_target_uid) =>
             {
                 Some(TargetRule::RandomEnemyByRng)
             }
@@ -374,7 +378,7 @@ impl TargetResolver {
                 single_and_random_enemy(&pool.field_enemies(source_uid), context)
             }
             TargetRule::RandomEnemyByRng => {
-                random_enemy_by_rng(&pool.field_enemies(source_uid), context, determinism)
+                random_enemy_by_rng(&pool.field_enemies(source_uid), determinism)
             }
             TargetRule::EnemiesIncludingSpecial
                 if action && managers.is_some_and(|m| m.fight_version() == FightVersion::V7) =>
