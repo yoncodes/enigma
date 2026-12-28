@@ -868,7 +868,6 @@ impl BuffDefinition {
         self.is_layer_type()
             || (before_layer != Some(1)
                 && !self.is_no_show
-                && self.cannot_remove
                 && (self.has_include_type(BuffIncludeType::Stacked)
                     || (self.has_include_type(BuffIncludeType::TimedIndependentStacks)
                         && self.duration == 0)))
