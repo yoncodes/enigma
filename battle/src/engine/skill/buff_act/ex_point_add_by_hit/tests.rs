@@ -332,3 +332,69 @@ fn hit_runs_passion_drain_after_be_attacked_passive() {
     assert_eq!(managers.ex_point.get(10), 1);
     assert!(managers.buff.snapshot(-1, 22).is_none());
 }
+
+#[test]
+fn non_entity_hit_source_zero_skips_passion_drain_without_consuming() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(30620111),
+                    from_uid: Some(10),
+                    layer: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let subscriber = BuffActSubscriber {
+        owner_uid: -1,
+        source_uid: 10,
+        buff_uid: 20,
+        buff_id: 30620111,
+        team_type: 2,
+        owner_alive: true,
+        amount: 2,
+        key: SubscriptionKey::new(
+            EventKind::BeAttacked,
+            DefinitionKey::new(926, "ExPointAddByHit"),
+        ),
+        act_type: "ExPointAddByHit".to_owned(),
+        effect_time: 209,
+        effect_condition: 0,
+        args: vec![1],
+        raw: "926#1".to_owned(),
+    };
+    let event = BattleEvent::Hit(HitEvent {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(30014, "OriginDamage"),
+        },
+        source_uid: 0,
+        target_uid: -1,
+        skill_id: 104331022,
+        amount: 50,
+        resolved_damage: 50,
+        shield_absorbed: 0,
+        is_crit: false,
+        career_restraint: false,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType::SkillEffect,
+        typed_attack: None,
+        share_count: 0,
+        received_share_count: 0,
+        defeat: None,
+        assassinate: false,
+        ignore_riposte: false,
+    });
+
+    assert!(rule_ops(&managers, &subscriber, &event).unwrap().is_empty());
+    assert_eq!(managers.buff.snapshot(-1, 20).unwrap().layer, Some(2));
+}
