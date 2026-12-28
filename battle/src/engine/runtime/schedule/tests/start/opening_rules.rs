@@ -379,6 +379,185 @@ fn opening_health_lane_requires_authored_effect_time() {
 }
 
 #[test]
+fn version_seven_opening_health_settles_before_round_start_battle_rule_and_conduit_clear() {
+    use crate::engine::fight::rules::{ATTACKER_SIDE_UID, OwnedBattleSkill};
+
+    init_config();
+    let battle_rule = 116385000;
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3125),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10000),
+                    ..Default::default()
+                }),
+                buffs: vec![sonettobuf::BuffInfo {
+                    buff_id: Some(31250151),
+                    from_uid: Some(10),
+                    uid: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(10000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.battle_rule.extend_owned_skills([OwnedBattleSkill {
+        owner_uid: ATTACKER_SIDE_UID,
+        skill_id: battle_rule,
+    }]);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [battle_rule], [31250151]);
+    let (start, _) = run_start(
+        managers.catalog(),
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+        ),
+        CardSetup {
+            hand: Vec::new(),
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        },
+        0,
+    )
+    .unwrap();
+
+    let loss_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Hp(exec) if exec.changes.hp.is_some() && exec.changes.max_hp.is_none()
+            )
+        })
+        .expect("opening Shadow Friend (1042) must emit opening HP loss");
+    let capacity_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::RaspberryCapacity(result)
+                    if matches!(
+                        result.as_ref(),
+                        crate::engine::skill::buff_act::raspberry::CapacityResult::Applied(_)
+                    )
+            )
+        })
+        .expect("opening Shadow Friend (1042) must emit capacity MaxHp change");
+    let rule_buff_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(change)
+                    if change.change.added.as_ref().is_some_and(|grant| grant.buff.buff_id == Some(31440113))
+            )
+        })
+        .expect("Conduit Environment (116385000) must grant Conduit Calibration I (31440113)");
+    let conduit_clear_idx = start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Conduit(
+                    crate::engine::manager::conduit::ConduitChange::PowersReset { team: 1 }
+                )
+            )
+        })
+        .expect("attacker action phase start must emit DEVICEPOWERCLEAR");
+
+    assert!(
+        loss_idx < capacity_idx
+            && capacity_idx < rule_buff_idx
+            && rule_buff_idx < conduit_clear_idx,
+        "expected opening health loss < capacity < battle rule 116385000 < DEVICEPOWERCLEAR, got {loss_idx}, {capacity_idx}, {rule_buff_idx}, {conduit_clear_idx}"
+    );
+
+    let is_opening_loss = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Hp(changes) if changes.hp.is_some() && changes.max_hp.is_none()
+        )
+    };
+    let is_capacity = |change: &BattleChange| matches!(change, BattleChange::RaspberryCapacity(_));
+    let is_rule_buff = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Buff(result)
+                if result
+                    .change
+                    .added
+                    .as_ref()
+                    .is_some_and(|grant| grant.buff.buff_id == Some(31440113))
+        )
+    };
+    let is_conduit_clear = |change: &BattleChange| {
+        matches!(
+            change,
+            BattleChange::Conduit(
+                crate::engine::manager::conduit::ConduitChange::PowersReset { team: 1 }
+            )
+        )
+    };
+
+    let loss_frame_idx = start
+        .frames
+        .iter()
+        .position(|frame| count_frame_changes(frame, is_opening_loss) > 0)
+        .expect("opening HP loss must belong to a root frame");
+    let settlement_frame_idx = start
+        .frames
+        .iter()
+        .position(|frame| {
+            frame.owner == FrameOwner::RoundPhase(RoundPhase::RoundStartSettlement)
+                && count_frame_changes(frame, is_capacity) > 0
+                && count_frame_changes(frame, is_rule_buff) > 0
+                && count_frame_changes(frame, is_conduit_clear) > 0
+        })
+        .expect(
+            "capacity, battle rule 116385000, and DEVICEPOWERCLEAR must share one RoundStartSettlement frame",
+        );
+    assert!(
+        loss_frame_idx < settlement_frame_idx,
+        "expected opening health loss frame ({loss_frame_idx}) before shared RoundStartSettlement frame ({settlement_frame_idx})"
+    );
+}
+
+#[test]
 fn version_seven_opening_checks_round_start_skills_before_reset_and_buff_acts() {
     init_config();
     let fight = Fight {
