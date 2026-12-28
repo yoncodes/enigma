@@ -488,3 +488,25 @@ fn inline_injury_bank_batch_does_not_double_consume_share_hurt_stacks() {
         .count();
     assert_eq!(shared_events, 2, "both hits must split through ShareHurt");
 }
+
+#[test]
+fn full_bank_still_emits_capped_storage_snapshot_without_healing() {
+    let fight = bank_fight(1_000, 200);
+    let managers = BattleManagers::seeded(&fight);
+    let gain = super::plan(&managers, 11, 500)
+        .unwrap()
+        .expect("at-cap bank should still emit STORAGEINJURY snapshot");
+    assert!(gain.heals.is_empty());
+    assert_eq!(gain.remaining_crossings, 0);
+    assert!(matches!(
+        gain.update,
+        crate::engine::manager::buff::BuffCommand::SetStateSnapshot(
+            crate::engine::manager::buff::BuffSetState {
+                target_uid: 11,
+                buff_uid: 21,
+                params: Some(ref params),
+                ..
+            }
+        ) if params == "770#200#200"
+    ));
+}

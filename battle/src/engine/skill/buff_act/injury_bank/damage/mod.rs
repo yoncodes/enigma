@@ -43,10 +43,11 @@ pub(crate) fn plan(
         current: 0,
         cap: scale_permille(max_hp, *cap),
     });
-    let stored = scale_permille(loss, *store).min((state.cap - state.current).max(0));
-    if stored <= 0 {
+    let raw_stored = scale_permille(loss, *store);
+    if raw_stored <= 0 {
         return Ok(None);
     }
+    let stored = raw_stored.min((state.cap - state.current).max(0));
     let threshold = scale_permille(max_hp, *threshold);
     let next = state.current + stored;
     let (heals, remaining_crossings) = if threshold > 0 {
