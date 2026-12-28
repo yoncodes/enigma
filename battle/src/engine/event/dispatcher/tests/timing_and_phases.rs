@@ -216,6 +216,7 @@ fn shared_hit_delay_is_owned_by_the_subscription_timing() {
             typed_attack: None,
             share_count,
             received_share_count: 0,
+            action_receipts: Vec::new(),
             defeat: None,
             assassinate: false,
             ignore_riposte: false,

@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::event::payload::ShareRecipient;
+use crate::engine::event::payload::{HitEvent, ShareRecipient};
 
 #[test]
 fn shared_damage_reaction_counts_only_the_recipients_own_shares() {
@@ -78,6 +78,7 @@ fn shared_damage_reaction_counts_only_the_recipients_own_shares() {
             typed_attack: None,
             share_count: 3,
             received_share_count: 0,
+            action_receipts: Vec::new(),
             defeat: None,
             assassinate: false,
             ignore_riposte: false,
@@ -219,4 +220,113 @@ fn each_ally_gains_a_layer_per_share_it_received_in_the_action() {
     assert_eq!(managers.buff.buff_id_amount(10, 434121), 2);
     assert_eq!(managers.buff.buff_id_amount(11, 434121), 1);
     assert_eq!(managers.buff.buff_id_amount(12, 434121), 1);
+}
+
+#[test]
+fn hit_with_shared_damage_grants_each_ally_its_action_share_count() {
+    crate::test_support::init_config();
+    let entity = |uid, passive_skill| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(1_000),
+        attr: Some(HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        passive_skill,
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, vec![434111]),
+                entity(11, Vec::new()),
+                entity(12, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let receipt = |uid, action_count| ShareRecipient { uid, action_count };
+
+    // Carrier (10) was directly hit AND also received 1 share in the same mass attack;
+    // ally 11 received 2 shares and ally 12 received 1 share.
+    run_event(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::Hit(HitEvent {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(0, "Damage"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            skill_id: 119401034,
+            amount: 200,
+            resolved_damage: 200,
+            shield_absorbed: 0,
+            is_crit: false,
+            career_restraint: false,
+            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
+            share_count: 2,
+            received_share_count: 1,
+            action_receipts: vec![receipt(10, 1), receipt(11, 2), receipt(12, 1)],
+            defeat: None,
+            assassinate: false,
+            ignore_riposte: false,
+        }),
+    )
+    .unwrap();
+
+    assert_eq!(managers.buff.buff_id_amount(10, 434121), 1);
+    assert_eq!(managers.buff.buff_id_amount(11, 434121), 2);
+    assert_eq!(managers.buff.buff_id_amount(12, 434121), 1);
+
+    // Contrasting control: carrier (10) was directly hit without receiving shared damage
+    // (received_share_count == 0), so only BeAttacked (22209) matches and every ally gains 1.
+    let mut single_hit_managers = BattleManagers::seeded(&fight);
+    run_event(
+        &mut single_hit_managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        BattleEvent::Hit(HitEvent {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(0, "Damage"),
+            },
+            source_uid: -1,
+            target_uid: 10,
+            skill_id: 119401034,
+            amount: 200,
+            resolved_damage: 200,
+            shield_absorbed: 0,
+            is_crit: false,
+            career_restraint: false,
+            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
+            share_count: 2,
+            received_share_count: 0,
+            action_receipts: vec![receipt(11, 2), receipt(12, 1)],
+            defeat: None,
+            assassinate: false,
+            ignore_riposte: false,
+        }),
+    )
+    .unwrap();
+
+    assert_eq!(single_hit_managers.buff.buff_id_amount(10, 434121), 1);
+    assert_eq!(single_hit_managers.buff.buff_id_amount(11, 434121), 1);
+    assert_eq!(single_hit_managers.buff.buff_id_amount(12, 434121), 1);
 }

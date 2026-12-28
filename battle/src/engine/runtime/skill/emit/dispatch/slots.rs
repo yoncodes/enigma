@@ -593,18 +593,14 @@ pub(super) fn emit(
             pool,
             &targets,
         );
-        let action_receipts = match selected_event {
-            Some(crate::engine::event::payload::BattleEvent::DamageShared {
-                action_receipts, ..
-            }) if !action_receipts.is_empty()
-                && crate::engine::skill::condition::registry::conditions_repeat_per_share_recipient(
-                    &conditions,
-                ) =>
-            {
-                Some(action_receipts.as_slice())
-            }
-            _ => None,
-        };
+        let action_receipts = selected_event
+            .map(BattleEvent::share_action_receipts)
+            .filter(|receipts| {
+                !receipts.is_empty()
+                    && crate::engine::skill::condition::registry::conditions_repeat_per_share_recipient(
+                        &conditions,
+                    )
+            });
         let outputs_before = outputs.len();
         let target_count = targets.len();
         let target_start = if slot_index == resume_slot {

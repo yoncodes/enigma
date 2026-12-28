@@ -225,7 +225,7 @@ pub(super) fn drain_skill(
         } else {
             (frame_path, parent_path, frame_owner, false)
         };
-    let trigger = if skill_from_buff_act {
+    let mut trigger = if skill_from_buff_act {
         SkillOpTrigger::Active
     } else {
         trigger
@@ -366,7 +366,10 @@ pub(super) fn drain_skill(
     {
         execution.set_team_entity_exit_count(count);
     }
-    if matches!(trigger, SkillOpTrigger::Event(_)) {
+    if let SkillOpTrigger::Event(event) = &mut trigger {
+        if let Some(action_path) = active_skill_scope_path(&result.frames, &frame_path) {
+            state.bind_shared_damage(Some(&action_path), std::slice::from_mut(event));
+        }
         execution.set_causing_skill_target(
             active_skill_target_uid(&result.frames, &frame_path).unwrap_or_default(),
         );

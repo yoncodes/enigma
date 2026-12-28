@@ -127,7 +127,7 @@ pub struct BuffFeatureTriggeredEvent {
     pub act_id: i32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HitEvent {
     pub origin: CommandOrigin,
     pub source_uid: i64,
@@ -142,6 +142,7 @@ pub struct HitEvent {
     pub typed_attack: Option<crate::engine::damage::DamageKind>,
     pub share_count: i32,
     pub received_share_count: i32,
+    pub action_receipts: Vec<ShareRecipient>,
     pub defeat: Option<crate::engine::manager::hp::PendingDeath>,
     pub assassinate: bool,
     pub ignore_riposte: bool,
@@ -589,6 +590,16 @@ impl BattleEvent {
             | Self::QteRoundEnter { .. }
             | Self::QteRoundExit { .. }
             | Self::Kind(_) => None,
+        }
+    }
+
+    pub fn share_action_receipts(&self) -> &[ShareRecipient] {
+        match self {
+            Self::DamageShared {
+                action_receipts, ..
+            } => action_receipts,
+            Self::Hit(hit) => &hit.action_receipts,
+            _ => &[],
         }
     }
 

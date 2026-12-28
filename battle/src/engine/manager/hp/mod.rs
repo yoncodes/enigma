@@ -593,6 +593,7 @@ impl HpChanges {
                 typed_attack: damage.typed_attack,
                 share_count,
                 received_share_count: 0,
+                action_receipts: Vec::new(),
                 defeat: self.death,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,

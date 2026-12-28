@@ -216,6 +216,7 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
