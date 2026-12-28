@@ -338,7 +338,10 @@ impl EffectPacket {
         }
     }
 
-    pub fn monster_change(entity: FightEntityInfo, config_effect: i32) -> ActEffect {
+    pub fn monster_change(mut entity: FightEntityInfo, config_effect: i32) -> ActEffect {
+        entity.toughness_value = None;
+        entity.toughness_point = None;
+        entity.is_broken = None;
         ActEffect {
             target_id: entity.uid,
             effect_type: Some(EffectType::Monsterchange as i32),
@@ -488,6 +491,16 @@ impl EffectPacket {
         ActEffect {
             target_id: Some(change.target_uid),
             effect_type: Some(EffectType::Toughnessreset as i32),
+            reserve_str: change.after.map(|after| {
+                format!(
+                    "{},{}|{},{}|{}",
+                    after.point,
+                    after.value,
+                    after.max_point,
+                    after.segment_value,
+                    i32::from(after.broken),
+                )
+            }),
             ..Default::default()
         }
     }

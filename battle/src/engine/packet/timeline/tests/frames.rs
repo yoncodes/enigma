@@ -615,6 +615,35 @@ fn lifecycle_mechanic_projects_as_nested_fake_timeline() {
         nested.act_effect[0].effect_type,
         Some(EffectType::Toughnessreset as i32)
     );
+    assert_eq!(nested.act_effect[0].reserve_str, None);
+
+    let reset_with_after = SemanticFrame {
+        owner: FrameOwner::LifecycleMechanic,
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::ToughnessReset(
+            crate::engine::manager::toughness::ToughnessReset {
+                target_uid: -2,
+                before: None,
+                after: Some(crate::engine::manager::toughness::ToughnessState {
+                    value: 1125,
+                    point: 6,
+                    segment_value: 1125,
+                    max_point: 6,
+                    team_type: 2,
+                    broken: false,
+                }),
+            },
+        )))],
+    };
+    let steps = project_test(&[reset_with_after]).unwrap();
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(EffectType::Toughnessreset as i32)
+    );
+    assert_eq!(
+        steps[0].act_effect[0].reserve_str.as_deref(),
+        Some("6,1125|6,1125|0")
+    );
 }
 
 #[test]
