@@ -10,7 +10,10 @@ impl BuffManager {
     ) -> Option<i64> {
         let policy = BuffPolicy::configured(self.catalog().game_data(), buff_id).ok()?;
         if policy.storage != BuffStorage::Single
-            || policy.on_duplicate != DuplicateGrant::ReplaceExisting
+            || !matches!(
+                policy.on_duplicate,
+                DuplicateGrant::ReplaceExisting | DuplicateGrant::ReplaceIfLongerDuration
+            )
         {
             return None;
         }

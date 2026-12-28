@@ -410,6 +410,22 @@ impl BuffManager {
         if has_matching && policy.on_duplicate == DuplicateGrant::KeepExisting {
             return GrantAction::KeepExisting;
         }
+        if has_matching && policy.on_duplicate == DuplicateGrant::ReplaceIfLongerDuration {
+            let incoming_duration = definition.duration;
+            let has_at_least_as_long = self.buffs.iter().any(|active| {
+                if !policy.matches(active, route) {
+                    return false;
+                }
+                let existing_duration = active.buff.duration.unwrap_or_default();
+                existing_duration <= 0
+                    || (incoming_duration > 0 && existing_duration >= incoming_duration)
+            });
+            return if has_at_least_as_long {
+                GrantAction::DiscardWeaker
+            } else {
+                GrantAction::ReplaceExisting
+            };
+        }
         if policy.storage == BuffStorage::Counted && repeat > 0 && has_matching {
             return GrantAction::RefreshCount;
         }
