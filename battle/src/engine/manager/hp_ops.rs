@@ -228,7 +228,10 @@ impl BattleManagers {
         }
         .map(|(leech, damage)| {
             let heal = hp::HpHeal {
-                origin: damage.origin,
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                    key: crate::engine::skill::rule::DefinitionKey::new(0, "HitLeech"),
+                },
                 source_uid: damage.source_uid,
                 target_uid: damage.source_uid,
                 amount: 1,

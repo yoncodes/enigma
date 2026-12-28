@@ -789,6 +789,107 @@ fn buff_act_heal_projects_buff_act_id_only_on_v4_0_wire_schema() {
 }
 
 #[test]
+fn buff_act_damage_hit_leech_projects_zero_buff_act_id_on_v4_0_wire_schema() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(5_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let damage = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Damage(
+            crate::engine::manager::hp::HpDamage {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"),
+                },
+                source_uid: 10,
+                target_uid: -1,
+                amount: 1_000,
+                config_effect: -1,
+                effect_kind: crate::engine::manager::hp::DamageEffectKind::Critical,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt: crate::engine::manager::hp::HurtInfoData {
+                    from_uid: 10,
+                    is_crit: true,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 0,
+                    damage_from: crate::engine::manager::hp::HurtDamageFromType::Additional,
+                    buff_act_id: 0,
+                    buff_uid: 0,
+                    hurt_effect_type: EffectType::Additionaldamagecrit as i32,
+                    display_amount: None,
+                },
+                leech: Some(crate::engine::manager::hp::HpLeech {
+                    rate: 2_000,
+                    efficacy: 1_000,
+                    hit_amount: 1_000,
+                }),
+            },
+        ))
+        .unwrap();
+    let leech = *damage.leech.expect("hit leech committed");
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 31200114,
+            card_index: 0,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::Hp(Box::new(
+            leech,
+        ))))],
+    };
+
+    let v4_0 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V4_0,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        v4_0[0].act_effect[0].effect_type,
+        Some(EffectType::Bloodlust as i32)
+    );
+    assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(0));
+}
+
+#[test]
 fn move_back_splits_into_sibling_effect_step_and_cluedel_keeps_removed_clues() {
     let clue = crate::engine::manager::clue::ClueEntry {
         uid: 1,
