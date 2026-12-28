@@ -215,6 +215,57 @@ fn taunt_does_not_redirect_followup_or_riposte_single_target_attacks() {
 }
 
 #[test]
+fn taunt_target_redirects_non_extra_attack_explicit_target_and_skips_non_attacks_or_extras() {
+    init_config();
+    let mut taunter = entity_at(-3, 3);
+    taunter.buffs.push(BuffInfo {
+        uid: Some(20),
+        buff_id: Some(500301),
+        from_uid: Some(-3),
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1), taunter],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    // Redirects both enemy-selected and ally-selected non-extra attack invocations.
+    assert_eq!(taunt_target(10, Some(-1), &pool, true, 0), Some(-3));
+    assert_eq!(taunt_target(10, Some(11), &pool, true, 0), Some(-3));
+    // Keeps target when already pointing at a taunting enemy.
+    assert_eq!(taunt_target(10, Some(-3), &pool, true, 0), None);
+    // Skips non-attack skills and FollowUp/Riposte extra skills.
+    assert_eq!(taunt_target(10, Some(-1), &pool, false, 0), None);
+    assert_eq!(
+        taunt_target(
+            10,
+            Some(-1),
+            &pool,
+            true,
+            crate::engine::skill::condition::extra::ExtraSkillKind::FollowUp.id()
+        ),
+        None
+    );
+    assert_eq!(
+        taunt_target(
+            10,
+            Some(-1),
+            &pool,
+            true,
+            crate::engine::skill::condition::extra::ExtraSkillKind::Riposte.id()
+        ),
+        None
+    );
+}
+
+#[test]
 fn runtime_view_sees_buffs_and_deaths_applied_after_fight_setup() {
     init_config();
     let fight = Fight {

@@ -250,6 +250,26 @@ pub(super) fn drain_skill(
             },
         );
     }
+    if frame_path.is_none()
+        && matches!(trigger, SkillOpTrigger::Active)
+        && invocation.phase.is_none()
+        && invocation.frame_target.is_none()
+        && let SkillTarget::Explicit(current_uid) = invocation.target
+    {
+        let extra_skill_kind = invocation
+            .extra_skill_kind
+            .map(|kind| kind.id())
+            .unwrap_or_else(|| catalog.extra_kind(invocation.plan.skill_id));
+        if let Some(target_uid) = crate::engine::skill::target::resolve::taunt_target(
+            invocation.plan.source_uid,
+            Some(current_uid),
+            pool,
+            catalog.is_attack(invocation.plan.skill_id),
+            extra_skill_kind,
+        ) {
+            invocation.target = SkillTarget::Explicit(target_uid);
+        }
+    }
     let frame_path = ensure_frame(
         &mut result.frames,
         frame_path,

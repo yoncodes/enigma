@@ -628,3 +628,4 @@ use taunt::prioritize_provoked_target;
 pub(crate) use taunt::provoke_target;
 use taunt::redirect_mock_taunted_single_target;
 use taunt::redirect_taunted_single_target;
+pub(crate) use taunt::taunt_target;

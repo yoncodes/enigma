@@ -296,6 +296,20 @@ pub(super) fn run_active_action(
         )
     {
         skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+    } else if let crate::engine::skill::action::SkillTarget::Explicit(current_uid) = skill.target {
+        let extra_skill_kind = skill
+            .extra_skill_kind
+            .map(|kind| kind.id())
+            .unwrap_or_else(|| catalog.extra_kind(skill.plan.skill_id));
+        if let Some(target_uid) = crate::engine::skill::target::resolve::taunt_target(
+            source_uid,
+            Some(current_uid),
+            &live_pool,
+            catalog.is_attack(skill.plan.skill_id),
+            extra_skill_kind,
+        ) {
+            skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+        }
     }
     let is_ultimate = pool.entity(source_uid).is_some_and(|entity| {
         crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
