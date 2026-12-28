@@ -3,7 +3,7 @@ use crate::engine::manager::{
     ex_point::{ExPointChange, ExPointCommand},
 };
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActionPayment {
     ExPoint {
         cost: ExPointCommand,

@@ -374,7 +374,9 @@ pub(super) fn drain_skill(
             defeated_owner_card_cleanups.push(death.transition());
         }
     }
-    let mut execution = skill_execution.unwrap_or_else(|| SkillExecution::new(context));
+    let action_payment = invocation.action_payment.take();
+    let mut execution =
+        skill_execution.unwrap_or_else(|| SkillExecution::with_payment(context, action_payment));
     if matches!(trigger, SkillOpTrigger::Event(BattleEvent::EntityDied(_)))
         && let Some(batch_id) = invocation.reaction_batch_id
         && let Some(count) = state.team_exits.opposing_exit_count(
@@ -531,9 +533,10 @@ pub(super) fn drain_skill(
         let op = attach_buff_grant_relation(op, consequence);
         summons_combatants |= summon_entry::spawns_combatant(&op);
         match op {
-            RuleOp::Skill(child) => {
+            RuleOp::Skill(mut child) => {
                 let after_current_action = child.start.waits_for_current_action();
-                let mut child_execution = SkillExecution::new(context);
+                let mut child_execution =
+                    SkillExecution::with_payment(context, child.action_payment.take());
                 if !after_current_action {
                     child_execution.inherit_assassination_marks(&execution);
                 }

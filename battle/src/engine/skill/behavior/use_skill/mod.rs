@@ -153,7 +153,9 @@ impl BehaviorHandler for Handler {
             let skill_id = slot.behavior.arg(0)?;
             let target = direct::aim(&context, slot, catalog, skill_id);
             let cast = defeat_counter::cast(&context, catalog, slot, skill_id, target)
-                .unwrap_or_else(|| direct::cast(&context, Some(catalog), skill_id, target));
+                .unwrap_or_else(|| {
+                    direct::cast_direct_use_skill(&context, Some(catalog), skill_id, target)
+                });
             return Some(vec![cast]);
         }
         let repeat = ultimate_repeat::UltimateRepeat::from_slot(slot);
@@ -513,7 +515,7 @@ impl BehaviorHandler for Handler {
                 cast.extra_skill_kind = Some(ExtraSkillKind::Riposte);
                 Some(vec![RuleOp::Skill(cast)])
             }
-            BehaviorKind::DirectUseSkill => Some(vec![direct::cast(
+            BehaviorKind::DirectUseSkill => Some(vec![direct::cast_direct_use_skill(
                 &context,
                 None,
                 behavior.arg(0)?,

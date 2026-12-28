@@ -32,6 +32,7 @@ pub(super) fn cast(
         return None;
     }
     let mut counter = direct::invocation(context, Some(catalog), skill_id, target);
+    direct::attach_direct_ultimate_payment(&mut counter, context, Some(catalog), skill_id);
     counter.start = SkillStart::Immediate;
     Some(RuleOp::Skill(counter))
 }

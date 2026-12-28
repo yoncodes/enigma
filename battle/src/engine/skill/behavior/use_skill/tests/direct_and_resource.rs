@@ -1348,3 +1348,149 @@ fn direct_use_skill_runs_immediately_on_self_entity_died() {
                 && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
     ));
 }
+
+#[test]
+fn direct_use_skill_spends_available_moxie_for_non_exempt_big_skill_only() {
+    use crate::engine::{
+        manager::{
+            BattleManagers,
+            ex_point::{ExPointChange, ExPointCommand},
+        },
+        skill::{
+            action::{ActionPayment, SkillModifiers},
+            target::TargetContext,
+        },
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ex_point: Some(2),
+                ex_point_max: Some(5),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [104332132, 725400114], []);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+
+    // 104332132: isBigSkill=1, bigSkillPoint=5, needExPoint=0 -> spends available 2 Moxie.
+    let paid_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![104332132]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let paid_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: 10,
+            active_skill_id: 104332141,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &paid_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        paid_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 104332132
+                && matches!(
+                    &invocation.action_payment,
+                    Some(ActionPayment::ExPoint {
+                        cost: ExPointCommand::Spend(ExPointChange {
+                            origin,
+                            source_uid: -1,
+                            target_uid: -1,
+                            delta: -2,
+                            config_effect: 0,
+                            effect_type,
+                        }),
+                        composition,
+                    }) if composition.is_empty()
+                        && origin.key == crate::engine::skill::behavior::registry::DIRECT_USE_SKILL_KEY
+                        && *effect_type == sonettobuf::effect_type_enum::EffectType::Expointchange as i32
+                )
+    ));
+
+    // 725400114: isBigSkill=1, bigSkillPoint=5, needExPoint=1 -> Moxie-exempt, no payment.
+    let exempt_slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![725400114]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let exempt_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: 10,
+            active_skill_id: 725400121,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &exempt_slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        exempt_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 725400114 && invocation.action_payment.is_none()
+    ));
+
+    // Shared direct::cast (used by 60156 DirectUseSkillByBuff) must not attach 50008 payment.
+    let shared_op = super::super::direct::cast(
+        &BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: 10,
+            active_skill_id: 104332141,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        Some(&catalog),
+        104332132,
+        10,
+    );
+    assert!(matches!(
+        shared_op,
+        RuleOp::Skill(invocation)
+            if invocation.plan.skill_id == 104332132 && invocation.action_payment.is_none()
+    ));
+}

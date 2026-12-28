@@ -1,18 +1,33 @@
+use sonettobuf::effect_type_enum::EffectType;
+
 use crate::engine::{
     event::payload::BattleEvent,
     fight::versions::FightVersion,
-    manager::{field::FieldChangeKind, hp::HpState},
+    manager::{
+        ex_point::{ExPointChange, ExPointCommand},
+        field::FieldChangeKind,
+        hp::HpState,
+    },
     skill::{
-        action::{SkillExecutionMode, SkillInvocation, SkillRequest, SkillStart, SkillTarget},
-        behavior::BehaviorOpContext,
+        action::{
+            ActionPayment, SkillExecutionMode, SkillInvocation, SkillRequest, SkillStart,
+            SkillTarget,
+        },
+        behavior::{BehaviorOpContext, registry::DIRECT_USE_SKILL_KEY},
         condition::extra::{ExtraSkillKind, skill_kind_from_is_extra},
+        cost,
         effect::{SkillEffectCatalog, SkillEffectSlot},
-        rule::output::RuleOp,
+        rule::{CommandOrigin, RuleDomain, output::RuleOp},
         target::{
             TargetResolver,
             request::{ACTION_TARGET_CODE, SELECTED_TARGET_CODE},
         },
     },
+};
+
+const DIRECT_USE_SKILL_ORIGIN: CommandOrigin = CommandOrigin {
+    domain: RuleDomain::Behavior,
+    key: DIRECT_USE_SKILL_KEY,
 };
 
 pub(super) fn aim(
@@ -65,6 +80,38 @@ fn is_incoming_hit(context: &BehaviorOpContext<'_>) -> bool {
     )
 }
 
+fn direct_ultimate_payment(
+    context: &BehaviorOpContext<'_>,
+    catalog: Option<&SkillEffectCatalog>,
+    skill_id: i32,
+) -> Option<ActionPayment> {
+    let is_big_skill = catalog
+        .map(|catalog| catalog.is_big_skill(skill_id))
+        .unwrap_or_else(|| context.managers.catalog().skill_is_big(skill_id));
+    if !is_big_skill || context.managers.catalog().skill_big_skill_point(skill_id) <= 0 {
+        return None;
+    }
+    let caster = context.pool.entity(context.source_uid)?;
+    let required = cost::moxie(context.managers, caster, skill_id);
+    let spent = context
+        .managers
+        .ex_point
+        .get(context.source_uid)
+        .max(0)
+        .min(required);
+    (spent > 0).then(|| ActionPayment::ExPoint {
+        cost: ExPointCommand::Spend(ExPointChange {
+            origin: DIRECT_USE_SKILL_ORIGIN,
+            source_uid: context.source_uid,
+            target_uid: context.source_uid,
+            delta: -spent,
+            config_effect: 0,
+            effect_type: EffectType::Expointchange as i32,
+        }),
+        composition: Vec::new(),
+    })
+}
+
 pub(super) fn invocation(
     context: &BehaviorOpContext<'_>,
     catalog: Option<&SkillEffectCatalog>,
@@ -103,6 +150,15 @@ pub(super) fn invocation(
     invocation
 }
 
+pub(super) fn attach_direct_ultimate_payment(
+    invocation: &mut SkillInvocation,
+    context: &BehaviorOpContext<'_>,
+    catalog: Option<&SkillEffectCatalog>,
+    skill_id: i32,
+) {
+    invocation.action_payment = direct_ultimate_payment(context, catalog, skill_id);
+}
+
 pub(super) fn cast(
     context: &BehaviorOpContext<'_>,
     catalog: Option<&SkillEffectCatalog>,
@@ -124,4 +180,17 @@ pub(super) fn cast(
         invocation.start = SkillStart::AfterCurrentAction;
     }
     RuleOp::Skill(invocation)
+}
+
+pub(super) fn cast_direct_use_skill(
+    context: &BehaviorOpContext<'_>,
+    catalog: Option<&SkillEffectCatalog>,
+    skill_id: i32,
+    target: i64,
+) -> RuleOp {
+    let mut op = cast(context, catalog, skill_id, target);
+    if let RuleOp::Skill(invocation) = &mut op {
+        attach_direct_ultimate_payment(invocation, context, catalog, skill_id);
+    }
+    op
 }
