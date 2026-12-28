@@ -197,4 +197,24 @@ fn non_action_hp_loss_without_skill_id_does_not_record_team_injury() {
             InjuryRecord { injured_targets, counter_owner_uid: 10, .. }
         )))] if injured_targets == &[10]
     ));
+
+    // Enemy attack skill damage on an ally does not count as an ally-action HP loss.
+    let enemy_skill_loss = BattleEvent::HpLost {
+        origin: CommandOrigin {
+            domain: RuleDomain::Skill,
+            key: DefinitionKey::new(116385665, "SkillDamage"),
+        },
+        source_uid: -1,
+        skill_id: 116385665,
+        target_uid: 10,
+        amount: 2_805,
+        requested_loss: None,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        buff_uid: None,
+    };
+    assert!(
+        rule_ops(&managers, &pool, &subscriber, &enemy_skill_loss)
+            .unwrap()
+            .is_empty()
+    );
 }

@@ -53,7 +53,7 @@ pub fn rule_ops(
     else {
         return None;
     };
-    let counts_without_skill_id = origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
+    let is_rebound = origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
         && super::registry::find(origin.key.opcode, origin.key.type_name).is_some_and(
             |definition| {
                 matches!(
@@ -62,7 +62,8 @@ pub fn rule_ops(
                 )
             },
         );
-    if (*skill_id == 0 && !counts_without_skill_id)
+    let from_same_team = pool.team_type(*source_uid) == Some(subscriber.team_type);
+    if (!is_rebound && (*skill_id == 0 || !from_same_team))
         || !super::subscriber_is_kind(subscriber, BuffActKind::ControlTeamInjuryCountRound)
         || !super::is_primary_team_subscriber(
             managers,
