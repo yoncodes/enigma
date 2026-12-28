@@ -133,7 +133,13 @@ pub(in super::super) fn prepare(
             None,
         )?;
         if !removal_reactions.before_publish.is_empty() {
-            drain_nested_queue(
+            let staged_addition = parts.addition.change.added.as_ref().and_then(|added| {
+                let buff_uid = added.buff.uid?;
+                managers
+                    .buff
+                    .stage_unpublished_replacement(added.target_uid, buff_uid)
+            });
+            let nested_result = drain_nested_queue(
                 managers,
                 pool,
                 catalog,
@@ -141,7 +147,11 @@ pub(in super::super) fn prepare(
                 removal_reactions.before_publish.into(),
                 result,
                 state,
-            )?;
+            );
+            if let Some(staged) = staged_addition {
+                managers.buff.restore_unpublished_replacement(staged);
+            }
+            nested_result?;
         }
         if !parts.removed_buff_uids.is_empty() {
             push_change(

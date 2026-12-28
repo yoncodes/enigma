@@ -577,3 +577,109 @@ fn moxie_readiness_survives_another_owners_skill_rewrite() {
             .all(|card| card.uid != Some(10) || card.skill_id != Some(900))
     );
 }
+
+#[test]
+fn same_id_bendith_replacement_omits_incoming_buff_from_removal_heroupgrade_snapshot() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3146),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                skill_group1: vec![31460211, 31460212, 31460213],
+                skill_group2: vec![31460221, 31460222, 31460223],
+                buffs: vec![BuffInfo {
+                    uid: Some(1505),
+                    buff_id: Some(31460133),
+                    from_uid: Some(10),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(db, [31460133], [31460133]);
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 4,
+            ..Default::default()
+        },
+        [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+            BuffGrant {
+                origin,
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31460133,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        )))],
+    )
+    .unwrap();
+
+    let added_uid = managers
+        .buff
+        .active_for(10)
+        .into_iter()
+        .find_map(|buff| (buff.buff_id == Some(31460133)).then_some(buff.uid?))
+        .expect("replacement Bendith buff is active after drain");
+    assert_ne!(added_uid, 1505);
+
+    let snapshots: Vec<Vec<i64>> = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => changes.entity.as_ref().map(|entity| {
+                entity
+                    .buffs
+                    .iter()
+                    .filter_map(|buff| buff.uid)
+                    .collect::<Vec<_>>()
+            }),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        snapshots.len(),
+        2,
+        "expected removal then addition HEROUPGRADE snapshots"
+    );
+    assert!(
+        !snapshots[0].contains(&1505) && !snapshots[0].contains(&added_uid),
+        "removal BeforePublish HEROUPGRADE must omit both removed (1505) and incoming ({added_uid}) buff UIDs: {:?}",
+        snapshots[0]
+    );
+    assert!(
+        !snapshots[1].contains(&1505) && snapshots[1].contains(&added_uid),
+        "addition BeforePublish HEROUPGRADE must include incoming ({added_uid}) buff UID: {:?}",
+        snapshots[1]
+    );
+}

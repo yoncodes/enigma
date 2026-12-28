@@ -146,7 +146,29 @@ struct BuffTransactionState {
     capped_stack_attempts: HashSet<(i64, i32)>,
 }
 
+pub(crate) struct StagedReplacementBuff {
+    index: usize,
+    buff: ActiveBuff,
+}
+
 impl BuffManager {
+    pub(crate) fn stage_unpublished_replacement(
+        &mut self,
+        target_uid: i64,
+        buff_uid: i64,
+    ) -> Option<StagedReplacementBuff> {
+        let index = self.buffs.iter().position(|active| {
+            active.owner_uid == target_uid && active.buff.uid == Some(buff_uid)
+        })?;
+        let buff = self.buffs.remove(index);
+        Some(StagedReplacementBuff { index, buff })
+    }
+
+    pub(crate) fn restore_unpublished_replacement(&mut self, staged: StagedReplacementBuff) {
+        let index = staged.index.min(self.buffs.len());
+        self.buffs.insert(index, staged.buff);
+    }
+
     fn tracks_single_transition(definition: &BuffDefinition) -> bool {
         matches!(definition.stack_transition(), Some((threshold, replacement))
             if threshold > 0 && replacement > 0)
