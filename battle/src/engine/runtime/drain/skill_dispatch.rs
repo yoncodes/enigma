@@ -116,6 +116,14 @@ pub(super) fn drain_skill(
         && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
         && !nested_inline_in_open_action
+        && !admits_winner_non_attack_reaction_after_terminal(
+            outcome,
+            pool,
+            catalog,
+            &invocation,
+            frame_owner.as_ref(),
+            caster_frame.as_ref(),
+        )
         && !(invocation.trigger == SkillTrigger::RoundEndHeal
             && outcome
                 .winning_team()
@@ -665,4 +673,21 @@ pub(super) fn drain_skill(
     prepend(queue, outputs);
 
     Ok(())
+}
+
+fn admits_winner_non_attack_reaction_after_terminal(
+    outcome: crate::engine::round::outcome::BattleOutcome,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    invocation: &crate::engine::skill::action::SkillInvocation,
+    frame_owner: Option<&FrameOwner>,
+    caster_frame: Option<&FrameOwner>,
+) -> bool {
+    frame_owner.is_none()
+        && caster_frame.is_some()
+        && outcome
+            .winning_team()
+            .is_some_and(|winner| pool.team_type(invocation.plan.source_uid) == Some(winner))
+        && !catalog.is_attack(invocation.plan.skill_id)
+        && targets_enemy(catalog.logic_request(invocation.plan.skill_id).code) == Some(false)
 }
