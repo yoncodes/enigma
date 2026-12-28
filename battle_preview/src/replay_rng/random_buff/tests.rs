@@ -260,3 +260,44 @@ fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_appli
         }]
     );
 }
+
+#[test]
+fn self_random_copy_buffs_normalizes_zero_duration_buffadd_to_none() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(370001020),
+            from_id: Some(-7),
+            act_effect: vec![ActEffect {
+                target_id: Some(-4),
+                effect_type: Some(EffectType::Buffadd as i32),
+                buff: Some(BuffInfo {
+                    buff_id: Some(304),
+                    from_uid: Some(-7),
+                    duration: Some(0),
+                    count: Some(1),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = copy_choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs Buffadd choice, got {seeded:?}");
+    };
+    assert_eq!(choice.rule.effect_id, 370001020);
+    assert_eq!(choice.source_uid, -7);
+    assert_eq!(choice.target_uid, -4);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 304,
+            duration: None,
+        }]
+    );
+}

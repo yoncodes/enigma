@@ -53,7 +53,10 @@ pub(super) fn copy_choices(
                     };
                     let choice = CopiedBuffChoice {
                         buff_id,
-                        duration: is_add.then_some(buff.duration).flatten(),
+                        duration: is_add
+                            .then_some(buff.duration)
+                            .flatten()
+                            .filter(|duration| *duration > 0),
                     };
                     if let Some((_, buffs)) = copied.iter_mut().find(|(uid, _)| *uid == target_uid)
                     {
