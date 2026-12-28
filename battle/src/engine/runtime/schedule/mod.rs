@@ -580,7 +580,9 @@ fn run_ai_actions_for_round_body(
     let mut result = DrainResult::default();
     let mut canceled_owners = Vec::new();
     for (index, choice) in choices.into_iter().enumerate() {
-        if crate::engine::round::outcome::battle_ended(fight, pool, managers) {
+        if crate::engine::round::outcome::battle_ended(fight, pool, managers)
+            && managers.hp.current(choice.source_uid) > 0
+        {
             break;
         }
         if canceled_owners.contains(&choice.source_uid) {

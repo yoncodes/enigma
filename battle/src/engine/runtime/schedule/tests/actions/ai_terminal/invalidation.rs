@@ -504,3 +504,127 @@ fn defeated_defender_promoted_to_reserve_does_not_gain_moxie_on_cardinvalid() {
     assert_eq!(card_invalids, 1);
     assert_eq!(moxie_changes, 0);
 }
+
+#[test]
+fn defeated_final_wave_ai_cards_still_emit_card_invalid_and_moxie() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        cur_wave: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    ex_point: Some(0),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    ex_point: Some(1),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "DefeatedFinalWaveCardInvalidTest"),
+                },
+                cards: vec![
+                    CardInfo {
+                        uid: Some(-1),
+                        skill_id: Some(251401),
+                        target_uid: Some(10),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(251401),
+                        target_uid: Some(10),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ))
+        .unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [251401], []);
+    let mut determinism = RoundDeterminism::default();
+
+    let result = run_ai_actions(
+        &fight,
+        BattleAccess {
+            managers: &mut managers,
+            pool: &pool,
+            catalog: &catalog,
+            determinism: &mut determinism,
+            context: TargetContext::default(),
+        },
+        vec![
+            AiSkillChoice {
+                source_uid: -1,
+                skill_id: 251401,
+                target_uid: 10,
+            },
+            AiSkillChoice {
+                source_uid: -2,
+                skill_id: 251401,
+                target_uid: 10,
+            },
+        ],
+        &[],
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-1), 1);
+    assert_eq!(managers.ex_point.get(-2), 2);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let card_invalids = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardinvalid as i32)
+        })
+        .count();
+    let moxie_changes = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+        })
+        .count();
+    assert_eq!(card_invalids, 2);
+    assert_eq!(moxie_changes, 2);
+}
