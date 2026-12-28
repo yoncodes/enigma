@@ -30,11 +30,10 @@ pub(super) fn project_conduit(change: &ConduitChange) -> Vec<ActEffect> {
         ConduitChange::SkillBegan {
             team,
             power_id,
-            activation_cost,
             spent,
             generic_spent,
             ..
-        } if *power_id != 999 && (*spent > 0 || *activation_cost == 0) => {
+        } if *power_id != 999 => {
             vec![EffectPacket::conduit_skill_began(
                 *team,
                 *power_id,
