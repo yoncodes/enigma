@@ -332,18 +332,20 @@ fn run_card_refill(
             .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
             .map(|owner_uid| (owner_uid, 1))
             .collect::<Vec<_>>();
-        append_round_phase(
-            &mut result,
-            run_card_composition_rewards(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                origin,
-                reward_owners,
-            )?,
-        );
+        for reward in reward_owners {
+            append_round_phase(
+                &mut result,
+                run_card_composition_rewards(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    context,
+                    origin,
+                    [reward],
+                )?,
+            );
+        }
         if has_composed {
             let mut cues = DrainResult::default();
             push_cues(&mut cues.frames, [RoundCue::CardsCompose { team_type }]);
