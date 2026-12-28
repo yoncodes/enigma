@@ -27,7 +27,7 @@ pub use conduit_chance::ConduitConditionRoll;
 pub use hand_enchant::{HandEnchantCard, HandEnchantChoice};
 pub use paid_card_rank::PaidCardRankChoice;
 pub use previous_card_repeat::PreviousCardRepeatRoll;
-pub use random_buff::RandomBuffChoice;
+pub use random_buff::{CopiedBuffChoice, RandomBuffChoice, RandomBuffCopyChoice};
 pub use status_grant::StatusGrantObservation;
 pub use ultimate_repeat::UltimateRepeatTargets;
 
@@ -154,6 +154,7 @@ pub struct RoundDeterminism {
     scripted_random_skills: HashSet<i32>,
     random_buff_choices: VecDeque<i32>,
     random_buff_pools: VecDeque<RandomBuffChoice>,
+    random_buff_copies: VecDeque<RandomBuffCopyChoice>,
     catapult_choices: Vec<CatapultChoice>,
     hand_rank_choices: VecDeque<HandRankChoice>,
     paid_card_ranks: VecDeque<PaidCardRankChoice>,

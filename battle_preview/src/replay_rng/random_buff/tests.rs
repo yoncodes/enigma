@@ -180,6 +180,7 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
                 buff: Some(BuffInfo {
                     buff_id: Some(31040005),
                     from_uid: Some(-3),
+                    duration: Some(2),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -189,7 +190,7 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
         ..Default::default()
     };
 
-    let seeded = choices(&catalog, &round);
+    let seeded = copy_choices(&catalog, &round);
     let [choice] = seeded.as_slice() else {
         panic!("expected one SelfRandomCopyBuffs choice, got {seeded:?}");
     };
@@ -197,7 +198,13 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
     assert_eq!(choice.rule.slot, 1);
     assert_eq!(choice.source_uid, -3);
     assert_eq!(choice.target_uid, -6);
-    assert_eq!(choice.buff_ids, vec![31040005]);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 31040005,
+            duration: Some(2),
+        }]
+    );
 }
 
 #[test]
@@ -237,7 +244,7 @@ fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_appli
         ..Default::default()
     };
 
-    let seeded = choices(&catalog, &round);
+    let seeded = copy_choices(&catalog, &round);
     let [choice] = seeded.as_slice() else {
         panic!("expected one SelfRandomCopyBuffs Buffupdate choice, got {seeded:?}");
     };
@@ -245,5 +252,11 @@ fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_appli
     assert_eq!(choice.rule.slot, 1);
     assert_eq!(choice.source_uid, -4);
     assert_eq!(choice.target_uid, -8);
-    assert_eq!(choice.buff_ids, vec![30030210]);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 30030210,
+            duration: None,
+        }]
+    );
 }

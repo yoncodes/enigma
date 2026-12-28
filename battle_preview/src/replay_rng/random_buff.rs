@@ -1,8 +1,94 @@
 use battle::tooling::{
-    replay::{ConfiguredRuleKey, RandomBuffChoice},
+    replay::{ConfiguredRuleKey, CopiedBuffChoice, RandomBuffChoice, RandomBuffCopyChoice},
     scan::{SkillEffectCatalog, behavior},
 };
 use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType};
+
+pub(super) fn copy_choices(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+) -> Vec<RandomBuffCopyChoice> {
+    fn visit(
+        catalog: &SkillEffectCatalog,
+        step: &FightStep,
+        choices: &mut Vec<RandomBuffCopyChoice>,
+    ) {
+        if let Some((effect, source_uid)) = step
+            .act_id
+            .and_then(|id| catalog.get(id))
+            .zip(step.from_id.filter(|uid| *uid != 0))
+            && effect
+                .slots
+                .iter()
+                .all(|slot| behavior::registry::find(&slot.behavior).is_some())
+            && let [slot] = effect.slots.as_slice()
+        {
+            let rule = &slot.behavior;
+            if let Some(definition) = behavior::registry::find(rule)
+                && definition.kind == behavior::classify::BehaviorKind::SelfRandomCopyBuffs
+                && behavior::is_supported(rule)
+                && let Some(count) = rule.arg(0)
+                && count > 0
+                && count != 99
+            {
+                let mut copied = Vec::<(i64, Vec<CopiedBuffChoice>)>::new();
+                for record in &step.act_effect {
+                    let is_add = record.effect_type == Some(EffectType::Buffadd as i32);
+                    let is_update = record.effect_type == Some(EffectType::Buffupdate as i32);
+                    if (!is_add && !is_update)
+                        || record.buff_act_id.unwrap_or_default() != 0
+                        || record.config_effect.unwrap_or_default() != 0
+                    {
+                        continue;
+                    }
+                    let Some((target_uid, buff)) = record.target_id.zip(record.buff.as_ref())
+                    else {
+                        continue;
+                    };
+                    if is_add && buff.from_uid != Some(source_uid) {
+                        continue;
+                    }
+                    let Some(buff_id) = buff.buff_id else {
+                        continue;
+                    };
+                    let choice = CopiedBuffChoice {
+                        buff_id,
+                        duration: is_add.then_some(buff.duration).flatten(),
+                    };
+                    if let Some((_, buffs)) = copied.iter_mut().find(|(uid, _)| *uid == target_uid)
+                    {
+                        if !is_update || !buffs.iter().any(|existing| existing.buff_id == buff_id) {
+                            buffs.push(choice);
+                        }
+                    } else {
+                        copied.push((target_uid, vec![choice]));
+                    }
+                }
+                for (target_uid, buffs) in copied {
+                    if !buffs.is_empty() && buffs.len() <= count as usize {
+                        choices.push(RandomBuffCopyChoice {
+                            rule: ConfiguredRuleKey::new(rule.effect_id, rule.slot, definition.key),
+                            source_uid,
+                            target_uid,
+                            buffs,
+                        });
+                    }
+                }
+            }
+        }
+        for record in &step.act_effect {
+            if let Some(nested) = &record.fight_step {
+                visit(catalog, nested, choices);
+            }
+        }
+    }
+
+    let mut choices = Vec::new();
+    for step in &round.fight_step {
+        visit(catalog, step, &mut choices);
+    }
+    choices
+}
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<RandomBuffChoice> {
     fn visit(catalog: &SkillEffectCatalog, step: &FightStep, choices: &mut Vec<RandomBuffChoice>) {
@@ -15,67 +101,6 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                 .iter()
                 .all(|slot| behavior::registry::find(&slot.behavior).is_some())
         {
-            if let [slot] = effect.slots.as_slice() {
-                let rule = &slot.behavior;
-                if let Some(definition) = behavior::registry::find(rule)
-                    && definition.kind == behavior::classify::BehaviorKind::SelfRandomCopyBuffs
-                    && behavior::is_supported(rule)
-                    && let Some(count) = rule.arg(0)
-                    && count > 0
-                    && count != 99
-                {
-                    let mut copied = Vec::<(i64, Vec<i32>)>::new();
-                    for record in &step.act_effect {
-                        let is_add = record.effect_type == Some(EffectType::Buffadd as i32);
-                        let is_update = record.effect_type == Some(EffectType::Buffupdate as i32);
-                        if (!is_add && !is_update)
-                            || record.buff_act_id.unwrap_or_default() != 0
-                            || record.config_effect.unwrap_or_default() != 0
-                        {
-                            continue;
-                        }
-                        let Some((target_uid, buff)) = record.target_id.zip(record.buff.as_ref())
-                        else {
-                            continue;
-                        };
-                        if is_add && buff.from_uid != Some(source_uid) {
-                            continue;
-                        }
-                        let Some(buff_id) = buff.buff_id else {
-                            continue;
-                        };
-                        if let Some((_, ids)) =
-                            copied.iter_mut().find(|(uid, _)| *uid == target_uid)
-                        {
-                            if !is_update || !ids.contains(&buff_id) {
-                                ids.push(buff_id);
-                            }
-                        } else {
-                            copied.push((target_uid, vec![buff_id]));
-                        }
-                    }
-                    for (target_uid, ids) in copied {
-                        if !ids.is_empty() && ids.len() <= count as usize {
-                            choices.push(RandomBuffChoice {
-                                rule: ConfiguredRuleKey::new(
-                                    rule.effect_id,
-                                    rule.slot,
-                                    definition.key,
-                                ),
-                                source_uid,
-                                target_uid,
-                                buff_ids: ids,
-                            });
-                        }
-                    }
-                    for record in &step.act_effect {
-                        if let Some(nested) = &record.fight_step {
-                            visit(catalog, nested, choices);
-                        }
-                    }
-                    return;
-                }
-            }
             let mut grants = Vec::<(i64, Vec<i32>)>::new();
             for record in &step.act_effect {
                 if record.effect_type != Some(EffectType::Buffadd as i32) {

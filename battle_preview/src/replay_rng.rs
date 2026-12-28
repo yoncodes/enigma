@@ -54,6 +54,7 @@ pub fn opening_determinism(
             .chain(random_arsenal::choices(&catalog, round))
             .chain(random_dispel::choices(game_data, &catalog, round)),
     );
+    determinism.replace_random_buff_copies(random_buff::copy_choices(&catalog, round));
     determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
     determinism.enqueue_hand_card_choices(opening_enchant::remove_buff_to_enchant_choices(
         &catalog,
@@ -200,6 +201,7 @@ pub fn seed_action_determinism(
                 round,
             )),
     );
+    runtime.seed_random_buff_copies(random_buff::copy_choices(catalog, round));
     runtime.seed_hand_rank_choices(
         card_level_add_choices(round)
             .into_iter()
