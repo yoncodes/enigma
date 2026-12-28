@@ -6,7 +6,10 @@ fn direct_use_skill_publishes_an_action_but_no_act_does_not() {
     let pool = TargetPool::default();
     let mut determinism = RoundDeterminism::default();
     let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
-    let mut target = crate::engine::skill::target::TargetContext::default();
+    let mut target = crate::engine::skill::target::TargetContext {
+        active_card_index: 1,
+        ..Default::default()
+    };
     let mut emit = |behavior: &ParsedBehavior| {
         crate::engine::skill::behavior::rule_ops(
             BehaviorOpContext {
@@ -73,6 +76,7 @@ fn direct_use_skill_publishes_an_action_but_no_act_does_not() {
                     == crate::engine::skill::action::SkillTarget::Configured
                 && invocation.mode
                     == crate::engine::skill::action::SkillExecutionMode::Active
+                && invocation.card_index == 1
     ));
 }
 

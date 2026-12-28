@@ -565,6 +565,7 @@ impl BehaviorHandler for Handler {
                     }
                     .into();
                 invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+                invocation.card_index = context.target.active_card_index;
                 Some(vec![RuleOp::Skill(invocation)])
             }
             BehaviorKind::DirectUseSkillNoAct2 => direct_no_action_skill(context, behavior),
