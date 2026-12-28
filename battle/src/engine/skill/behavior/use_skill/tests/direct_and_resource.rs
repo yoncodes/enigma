@@ -1279,3 +1279,72 @@ fn direct_use_skill_runs_immediately_on_self_hp_lost() {
                 && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
     ));
 }
+
+#[test]
+fn direct_use_skill_runs_immediately_on_self_entity_died() {
+    let managers = crate::engine::manager::BattleManagers::default();
+    let pool = TargetPool::default();
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let died_event = crate::engine::event::payload::BattleEvent::EntityDied(
+        crate::engine::event::payload::EntityDiedEvent {
+            source_uid: 10,
+            target_uid: -1,
+        },
+    );
+    let slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![116385670, 1]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let self_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 116385667,
+            transfer_count: 1,
+            event: Some(&died_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        self_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 116385670
+                && invocation.start == crate::engine::skill::action::SkillStart::Immediate
+    ));
+
+    let other_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -2,
+            source_team: 2,
+            target_uid: -2,
+            active_skill_id: 116385667,
+            transfer_count: 1,
+            event: Some(&died_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        other_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 116385670
+                && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
+    ));
+}
