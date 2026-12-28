@@ -71,6 +71,7 @@ pub(crate) enum RuleOutcome {
     FocusAllEntityBuff(Box<FocusAllEntityBuffChanges>),
     Shell(Box<ShellChanges>),
     RaspberryCapacity(Box<CapacityResult>),
+    RaspberryFeastGrant(Box<crate::engine::skill::buff_act::raspberry::FeastGrantChanges>),
     Summon(SummonChanges),
     Upgrade(UpgradeChange),
     ToughnessRecovered(crate::engine::manager::toughness::ToughnessRecovery),
@@ -481,6 +482,9 @@ impl RuleOutcome {
                         result.clone(),
                     )))
                     .collect()
+            }
+            Self::RaspberryFeastGrant(changes) => {
+                vec![BattleChange::RaspberryFeastGrant(changes.clone())]
             }
             Self::Summon(change) => vec![BattleChange::Summon(change.clone())],
             Self::Upgrade(change) => vec![BattleChange::Upgrade(change.clone())],

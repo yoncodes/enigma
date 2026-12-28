@@ -242,13 +242,13 @@ fn raspberry_capacity_at_cap_projects_sync_without_an_hp_change() {
 }
 
 #[test]
-fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
+fn raspberry_capacity_applied_omits_current_hp_change_on_drain_and_emits_on_gain() {
     use crate::engine::skill::buff_act::raspberry::{
         CapacityCommand, CapacityResult, execute_capacity,
     };
 
     crate::test_support::init_config();
-    let run_case = |current_hp: i32| {
+    let run_case = |current_hp: i32, current: i32, delta: i32| {
         let fight = Fight {
             attacker: Some(FightTeam {
                 entitys: vec![FightEntityInfo {
@@ -284,9 +284,9 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
                 target_uid: 11,
                 buff_uid: 77,
                 buff_act_id: 1042,
-                current: 0,
+                current,
                 cap: 2_502,
-                delta: -1_000,
+                delta,
             },
         )
         .unwrap();
@@ -296,9 +296,9 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
         .unwrap()
     };
 
-    let unchanged = run_case(16_209);
+    let unchanged_drain = run_case(16_209, 0, -1_000);
     assert_eq!(
-        unchanged
+        unchanged_drain
             .iter()
             .map(|effect| effect.effect_type.unwrap())
             .collect::<Vec<_>>(),
@@ -308,9 +308,21 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
         ]
     );
 
-    let clamped = run_case(17_000);
+    let clamped_drain = run_case(17_000, 0, -1_000);
     assert_eq!(
-        clamped
+        clamped_drain
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+
+    let positive_gain = run_case(16_209, 2_000, 1_000);
+    assert_eq!(
+        positive_gain
             .iter()
             .map(|effect| effect.effect_type.unwrap())
             .collect::<Vec<_>>(),
@@ -320,7 +332,75 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
             EffectType::Maxhpchange as i32,
         ]
     );
-    assert_eq!(clamped[0].effect_num, Some(16_455));
+    assert_eq!(positive_gain[0].effect_num, Some(17_209));
+}
+
+#[test]
+fn raspberry_feast_grant_projects_add_state_update_and_capacity_hp_order() {
+    use crate::engine::skill::buff_act::raspberry::{FeastGrantCommand, execute_feast_grant};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(8_717),
+                attr: Some(HeroAttribute {
+                    hp: Some(33_289),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let changes = execute_feast_grant(
+        &mut managers,
+        FeastGrantCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60233, "RaspberryBigSkill"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 31250121,
+            act_id: 1041,
+            capacity_act_id: 1042,
+            bonus: 1_501,
+        },
+    )
+    .unwrap();
+    let buff_uid = changes.buff_uid.expect("expected Shadow Feast buff uid");
+
+    let effects =
+        project_change_for_test(&BattleChange::RaspberryFeastGrant(Box::new(changes))).unwrap();
+
+    assert_eq!(
+        effects
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Buffadd as i32,
+            EffectType::None as i32,
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Currenthpchange as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+    assert!(effects[0].buff.as_ref().unwrap().act_info.is_empty());
+    assert_eq!(effects[2].reserve_id, Some(buff_uid));
+    assert_eq!(
+        effects[2].buff_act_info.as_ref().unwrap().act_id,
+        Some(1041)
+    );
+    assert_eq!(effects[2].buff_act_info.as_ref().unwrap().param, [1_501]);
+    assert_eq!(effects[3].effect_num, Some(10_218));
+    assert_eq!(effects[4].effect_num, Some(34_790));
+    assert_eq!(effects[4].buff_act_id, Some(1042));
 }
 
 #[test]

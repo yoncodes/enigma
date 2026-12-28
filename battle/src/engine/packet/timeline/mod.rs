@@ -327,7 +327,7 @@ fn project_change(
                     return Ok(Vec::new());
                 };
                 let mut effects = Vec::with_capacity(3);
-                if max_hp.after_current != max_hp.before_current {
+                if max_hp.delta > 0 && max_hp.after_current != max_hp.before_current {
                     effects.push(EffectPacket::current_hp_change(
                         max_hp.target_uid,
                         max_hp.after_current,
@@ -360,6 +360,33 @@ fn project_change(
                 EffectPacket::max_hp_change(sync.target_uid, sync.max_hp, sync.buff_act_id),
             ],
         },
+        BattleChange::RaspberryFeastGrant(changes) => {
+            let mut effects = EffectPacket::recorded_buff_changes(&changes.grant);
+            if let Some(buff_uid) = changes.buff_uid {
+                effects.push(EffectPacket::buff_act_info(
+                    changes.target_uid,
+                    buff_uid,
+                    changes.act_id,
+                    vec![changes.bonus],
+                    String::new(),
+                    0,
+                ));
+            }
+            if let Some(max_hp) = changes.hp.as_ref().and_then(|hp| hp.max_hp) {
+                if max_hp.delta > 0 && max_hp.after_current != max_hp.before_current {
+                    effects.push(EffectPacket::current_hp_change(
+                        max_hp.target_uid,
+                        max_hp.after_current,
+                    ));
+                }
+                effects.push(EffectPacket::max_hp_change(
+                    max_hp.target_uid,
+                    max_hp.after_max,
+                    changes.capacity_act_id,
+                ));
+            }
+            effects
+        }
         BattleChange::BuffFeatureMarker(marker) => vec![EffectPacket::buff_marker(marker)],
         BattleChange::EffectMarker(marker) => vec![EffectPacket::effect_marker(marker.clone())],
         BattleChange::CopyPreview { target_uid } => vec![EffectPacket::copy_preview(*target_uid)],

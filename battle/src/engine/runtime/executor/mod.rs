@@ -828,6 +828,24 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::RaspberryCapacity(Box::new(changes)))
         }
+        RuleOp::Command(BattleCommand::RaspberryFeastGrant(command)) => {
+            let changes =
+                crate::engine::skill::buff_act::raspberry::execute_feast_grant(managers, command)?;
+            for event in changes.grant.events() {
+                events.push(event);
+            }
+            if let Some(state_update) = &changes.state_update {
+                for event in state_update.events() {
+                    events.push(event);
+                }
+            }
+            if let Some(hp) = &changes.hp {
+                for event in hp.events() {
+                    events.push(event);
+                }
+            }
+            Ok(RuleOutcome::RaspberryFeastGrant(Box::new(changes)))
+        }
         RuleOp::Command(BattleCommand::Summon(command)) => {
             let changes = managers.execute_summon(command)?;
             for event in changes.events() {

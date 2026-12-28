@@ -62,6 +62,7 @@ pub enum BattleChange {
     LegacyProgressDelta(crate::engine::manager::fight_progress::LegacyProgressDelta),
     FightTask(crate::engine::manager::fight_task::FightTaskChange),
     RaspberryCapacity(Box<crate::engine::skill::buff_act::raspberry::CapacityResult>),
+    RaspberryFeastGrant(Box<crate::engine::skill::buff_act::raspberry::FeastGrantChanges>),
     Summon(SummonChanges),
     Upgrade(UpgradeChange),
     ToughnessReset(crate::engine::manager::toughness::ToughnessReset),

@@ -41,7 +41,7 @@ use crate::engine::{
     skill::buff_act::{
         blood_pool::count_add_ex_point::BloodPoolCountAddExPointCommand,
         ex_point_add_by_hit::HitMoxieAward,
-        raspberry::{AddCountCommand, CapacityCommand},
+        raspberry::{AddCountCommand, CapacityCommand, FeastGrantCommand},
     },
 };
 
@@ -198,6 +198,7 @@ pub enum BattleCommand {
     NuoDiKa(NuoDiKaCommand),
     RaspberryCapacity(CapacityCommand),
     RaspberryAddCount(AddCountCommand),
+    RaspberryFeastGrant(FeastGrantCommand),
     BloodPoolCountAddExPoint(BloodPoolCountAddExPointCommand),
     HitMoxieAward(HitMoxieAward),
     Summon(SummonCommand),
