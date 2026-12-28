@@ -195,11 +195,12 @@ fn action_event(
         skill_id: invocation.plan.skill_id,
         target_uid: match invocation.target {
             SkillTarget::Explicit(selected)
-                if !execution.configured_target_replaces(
-                    invocation.target,
-                    invocation.plan.source_uid,
-                    pool,
-                ) =>
+                if invocation.frame_target == Some(selected)
+                    || !execution.configured_target_replaces(
+                        invocation.target,
+                        invocation.plan.source_uid,
+                        pool,
+                    ) =>
             {
                 selected
             }

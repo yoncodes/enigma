@@ -1003,3 +1003,87 @@ fn main_allies_skill_replaces_defeated_selected_frame_target_with_living_ally() 
     assert_eq!(defeated_emission.target_uid, Some(-3));
     assert!(defeated_execution.configured_target_replaces(invocation.target, -3, &live_pool));
 }
+
+#[test]
+fn preserved_frame_target_keeps_defeated_explicit_action_event_target() {
+    crate::test_support::init_config();
+    let entity = |uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-4, 100), entity(-6, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let base_pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+            TargetRequest {
+                code: 202,
+                raw: Vec::new(),
+            },
+        )],
+    });
+    catalog.insert_logic_target(100, 202);
+    assert_eq!(managers.hp.lose(-4, 100, 0, None).unwrap().delta, -100);
+    let live_pool = base_pool.runtime_view(&managers);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-4);
+    invocation.frame_target = Some(-4);
+
+    let mut execution = SkillExecution::new(TargetContext::default());
+    let preserved = emit_ops(
+        invocation.clone(),
+        &managers,
+        &live_pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    let preserved_target = preserved.ops.iter().find_map(|entry| match &entry.op {
+        RuleOp::SkillLifecycle(crate::engine::skill::action::SkillLifecycle::PhaseCompleted(
+            event,
+        )) => Some(event.target_uid),
+        _ => None,
+    });
+    assert_eq!(preserved_target, Some(-4));
+
+    invocation.frame_target = None;
+    let mut fallback_execution = SkillExecution::new(TargetContext::default());
+    let fallback = emit_ops(
+        invocation,
+        &managers,
+        &live_pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut fallback_execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    let fallback_target = fallback.ops.iter().find_map(|entry| match &entry.op {
+        RuleOp::SkillLifecycle(crate::engine::skill::action::SkillLifecycle::PhaseCompleted(
+            event,
+        )) => Some(event.target_uid),
+        _ => None,
+    });
+    assert_eq!(fallback_target, Some(-6));
+}
