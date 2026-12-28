@@ -491,12 +491,21 @@ impl TargetPool {
         let Some(source) = self.entity(source_uid) else {
             return -1;
         };
-        let effect_id = managers.catalog().skill_effect_id(skill_id);
-        if source.skill_group1.contains(&skill_id) || source.skill_group1.contains(&effect_id) {
+        let catalog = managers.catalog();
+        let effect_id = catalog.skill_effect_id(skill_id);
+        let group_contains = |group: &[i32]| {
+            group.contains(&skill_id)
+                || group.contains(&effect_id)
+                || group.iter().any(|&group_skill_id| {
+                    crate::catalog::configured_card_choices(catalog.game_data(), group_skill_id)
+                        .any(|choice_id| {
+                            choice_id == skill_id || catalog.skill_effect_id(choice_id) == effect_id
+                        })
+                })
+        };
+        if group_contains(&source.skill_group1) {
             1
-        } else if source.skill_group2.contains(&skill_id)
-            || source.skill_group2.contains(&effect_id)
-        {
+        } else if group_contains(&source.skill_group2) {
             2
         } else if crate::engine::mechanic::card::CardMechanic
             .is_ultimate_skill(managers, skill_id, source)
