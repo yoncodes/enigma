@@ -1408,3 +1408,109 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
     assert_eq!(managers.buff.buff_id_amount(10, reward), 1);
     assert_eq!(managers.buff.buff_id_amount(11, reward), 1);
 }
+
+#[test]
+fn nested_active_recast_clears_triggered_buff_additions() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        battle_id: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                passive_skill: vec![311101512],
+                ..entity(10)
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [311101512], []);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![
+            SkillEffectSlot::new(
+                ParsedBehavior::new(1, "AddBuff", vec![31110141]),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            ),
+            SkillEffectSlot::new(
+                ParsedBehavior::new(50008, "DirectUseSkill", vec![200]),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            ),
+        ],
+    });
+    catalog.insert_logic_target(100, 202);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 200,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(200, 202);
+    catalog.insert_damage_rate(200, 1_000);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    // 311101512 (7042032#31110141 HaveTriggerBuff) fires once for parent cast 100,
+    // which inflicted 31110141, and must NOT re-fire on chained 50008 recast 200.
+    assert_eq!(managers.buff.buff_id_amount(10, 311101614), 2);
+    assert_eq!(managers.ex_point.get(10), 1);
+    let passive_steps = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .iter()
+        .map(|step| count_steps_by_act_id(step, 311101512))
+        .sum::<usize>();
+    assert_eq!(passive_steps, 1);
+}
+
+fn count_steps_by_act_id(step: &sonettobuf::FightStep, act_id: i32) -> usize {
+    let here = usize::from(step.act_id == Some(act_id));
+    let nested: usize = step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .map(|child| count_steps_by_act_id(child, act_id))
+        .sum();
+    here + nested
+}

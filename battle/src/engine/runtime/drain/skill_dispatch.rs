@@ -298,6 +298,9 @@ pub(super) fn drain_skill(
             },
         );
     }
+    if invocation.phase.is_none() && matches!(trigger, SkillOpTrigger::Active) {
+        managers.buff.clear_triggered_buff_additions();
+    }
     if invocation.phase.is_none()
         && matches!(trigger, SkillOpTrigger::Active)
         && frame_path.len() > 1
