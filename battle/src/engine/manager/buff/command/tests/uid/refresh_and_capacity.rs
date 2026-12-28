@@ -730,7 +730,7 @@ fn ally_action_grants_use_the_configured_uid_for_special_self_layers() {
     assert_eq!(grant_plan(&default_plan).uid.unwrap().uid, 1108);
     assert_eq!(grant_plan(&normal_plan).uid.unwrap().uid, 1109);
 
-    for (buff_id, expected_uid) in [(31430151, 1108), (31430155, 1108), (30530102, 1109)] {
+    for (buff_id, expected_uid) in [(31430151, 1108), (31430155, 1108), (30530102, 1108)] {
         let plan = manager
             .plan(
                 &HpManager::default(),
@@ -742,6 +742,21 @@ fn ally_action_grants_use_the_configured_uid_for_special_self_layers() {
             .unwrap();
         assert_eq!(grant_plan(&plan).uid.unwrap().uid, expected_uid);
     }
+
+    let cross_target_plan = manager
+        .plan(
+            &HpManager::default(),
+            BuffCommand::GrantRelated(RelatedBuffGrant {
+                grant: BuffGrant {
+                    source_uid: 11,
+                    buff_id: 30530102,
+                    ..grant
+                },
+                relation: BuffGrantRelation::AllyAction,
+            }),
+        )
+        .unwrap();
+    assert_eq!(grant_plan(&cross_target_plan).uid.unwrap().uid, 1109);
 }
 
 #[test]
