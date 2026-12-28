@@ -827,3 +827,132 @@ fn ally_action_212_reactions_run_before_late_ally_action_power_compare() {
         .collect::<Vec<_>>();
     assert_eq!(child_skills, vec![31170141, 306601941]);
 }
+
+#[test]
+fn reactive_skill_buff_id_add_sibling_allocates_uid_before_remaining_burn_refreshes() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let catalog = SkillEffectCatalog::from_roots(db, [30940111, 30940141, 30940161], []);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3094),
+                career: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![30940141, 30940161],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(1),
+                career: Some(1),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: 10,
+        skill_id: 30940111,
+    });
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+    let result = crate::engine::runtime::drain::run_round_action(
+        crate::engine::runtime::drain::BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let child_steps = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .collect::<Vec<_>>();
+    let burn_return = child_steps
+        .iter()
+        .find(|step| step.act_id == Some(30940141))
+        .expect("30940141 reactive Burn return step");
+    let immunity = child_steps
+        .iter()
+        .find(|step| step.act_id == Some(30940161))
+        .expect("30940161 sibling BuffIdAdd step");
+    let burn_return_pos = child_steps
+        .iter()
+        .position(|step| step.act_id == Some(30940141))
+        .unwrap();
+    let immunity_pos = child_steps
+        .iter()
+        .position(|step| step.act_id == Some(30940161))
+        .unwrap();
+    assert!(
+        burn_return_pos < immunity_pos,
+        "30940161 must project as a sibling after 30940141"
+    );
+
+    let buff_add_type = sonettobuf::effect_type_enum::EffectType::Buffadd as i32;
+    let buff_update_type = sonettobuf::effect_type_enum::EffectType::Buffupdate as i32;
+    let burn_add_uid = burn_return
+        .act_effect
+        .iter()
+        .find(|effect| {
+            effect.effect_type == Some(buff_add_type)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(4150001)
+        })
+        .and_then(|effect| effect.buff.as_ref()?.uid)
+        .expect("first 4150001 Burn BUFFADD uid");
+    let burn_update_count = burn_return
+        .act_effect
+        .iter()
+        .filter(|effect| {
+            effect.effect_type == Some(buff_update_type)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(4150001)
+        })
+        .count();
+    assert!(
+        burn_update_count >= 1,
+        "expected at least one Burn BUFFUPDATE refresh in 30940141"
+    );
+    let immunity_uid = immunity
+        .act_effect
+        .iter()
+        .find(|effect| {
+            effect.effect_type == Some(buff_add_type)
+                && effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(30940201)
+        })
+        .and_then(|effect| effect.buff.as_ref()?.uid)
+        .expect("30940201 immunity BUFFADD uid");
+    assert_eq!(
+        immunity_uid,
+        burn_add_uid + 2,
+        "30940201 must allocate right after the first Burn BUFFADD + pre-grant reservation, before the remaining {burn_update_count} Burn refreshes"
+    );
+}
