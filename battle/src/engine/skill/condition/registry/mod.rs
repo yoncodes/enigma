@@ -456,6 +456,17 @@ pub struct ConditionDefinition {
 }
 
 impl ConditionDefinition {
+    pub(crate) fn entry_setup_order(&self) -> (u8, i32) {
+        let stage = match self.role {
+            ConditionRole::Setup { stage, priority } => Some((stage, priority)),
+            _ => self.companion_setup.first().copied(),
+        };
+        match stage {
+            Some((stage, priority)) => (stage as u8, priority),
+            None => (u8::MAX, i32::MAX),
+        }
+    }
+
     pub(crate) fn runs_after_card_reactions(
         &self,
         behavior: &crate::engine::skill::behavior::classify::BehaviorKey,

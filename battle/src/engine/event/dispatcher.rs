@@ -819,6 +819,15 @@ fn retain_observing_subscribers(
         subscribers
             .skills
             .retain(|subscriber| subscriber.owner_uid == *target_uid);
+        subscribers.skills.sort_by_key(|subscriber| {
+            crate::engine::skill::condition::registry::find_key(
+                subscriber.key.definition.opcode,
+                subscriber.key.definition.type_name,
+            )
+            .map_or((u8::MAX, i32::MAX), |definition| {
+                definition.entry_setup_order()
+            })
+        });
         subscribers
             .buff_acts
             .retain(|subscriber| subscriber.owner_uid == *target_uid);

@@ -769,3 +769,63 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
     assert!(matches_19004(&managers, carrier_added));
     assert!(!matches_19004(&managers, fanout_added));
 }
+
+#[test]
+fn entity_transformed_orders_entry_passives_by_setup_stage() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                // Intentionally reverse setup-stage order:
+                // 119401150 (55, EnterBattleStatic), 119401151 (5, EnterFight), 70018 (5021, BattleStart).
+                passive_skill: vec![119401150, 119401151, 70018],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let event = BattleEvent::EntityTransformed {
+        target_uid: -2,
+        entry: crate::engine::event::payload::TransformEntry::Sibling,
+    };
+
+    let dispatched = dispatch_event(
+        &TargetPool::from_fight(&fight),
+        &managers,
+        &catalog,
+        &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
+        &event,
+    )
+    .unwrap();
+
+    let skill_ids: Vec<i32> = dispatched
+        .skills
+        .iter()
+        .map(|(subscriber, _)| subscriber.skill_id)
+        .collect();
+    assert_eq!(skill_ids, vec![70018, 119401151, 119401150]);
+}
