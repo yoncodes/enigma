@@ -85,6 +85,7 @@ pub enum BuffActKind {
     BanLostLife,
     Bullet,
     DamageExtraWithSkill,
+    DiamondBullet,
     LockBulletCountDecr,
     Burn,
     DotStable,

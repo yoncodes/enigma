@@ -524,4 +524,9 @@ buff_act_definitions! {
         event: EventKind::SkillCast, phase: HitPassives, source: Owner,
         runtime: buff_act::damage_extra_with_skill::after_damage,
         supports: buff_act::damage_extra_with_skill::supports;
+    (874, "DiamondBullet") => DiamondBullet,
+        effect_time_subscription: false,
+        supports: |args| matches!(args, [1]),
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(874, "DiamondBullet"), &[EffectType::None as i32]));
 }
