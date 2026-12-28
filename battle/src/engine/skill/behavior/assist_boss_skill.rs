@@ -254,6 +254,64 @@ mod tests {
     }
 
     #[test]
+    fn added_active_skill_orders_boss_skills_by_java_hashmap_bucket() {
+        let mut fight = assist_boss_fight();
+        fight
+            .attacker
+            .as_mut()
+            .unwrap()
+            .assist_boss_info
+            .as_mut()
+            .unwrap()
+            .skills = vec![
+            AssistBossSkillInfo {
+                skill_id: Some(12310011),
+                need_power: Some(25),
+                power_low: Some(25),
+                power_high: Some(49),
+            },
+            AssistBossSkillInfo {
+                skill_id: Some(12310013),
+                need_power: Some(100),
+                power_low: Some(100),
+                power_high: Some(999),
+            },
+            AssistBossSkillInfo {
+                skill_id: Some(12310012),
+                need_power: Some(50),
+                power_low: Some(50),
+                power_high: Some(99),
+            },
+        ];
+        let mut managers = BattleManagers::seeded(&fight);
+        let outcome = managers
+            .assist_cooldown
+            .execute(AssistCooldownCommand::AddActiveSkill {
+                target_uid: -1,
+                config_effect: 60123,
+                skill: AssistBossSkillInfo {
+                    skill_id: Some(12310018),
+                    need_power: Some(200),
+                    power_low: Some(200),
+                    power_high: Some(999),
+                },
+            })
+            .expect("adds skill 12310018");
+        let crate::engine::manager::assist_cooldown::AssistCooldownOutcome::SkillChange(change) =
+            outcome
+        else {
+            panic!("expected SkillChange outcome");
+        };
+        let ids: Vec<_> = change
+            .info
+            .skills
+            .iter()
+            .filter_map(|skill| skill.skill_id)
+            .collect();
+        assert_eq!(ids, vec![12310011, 12310018, 12310013, 12310012]);
+    }
+
+    #[test]
     fn updates_existing_skill_without_duplication_and_ignores_other_targets() {
         let fight = assist_boss_fight();
         let mut managers = BattleManagers::seeded(&fight);

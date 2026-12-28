@@ -108,6 +108,7 @@ impl AssistCooldown {
                     *existing = skill;
                 } else {
                     state.info.skills.push(skill);
+                    order_skills_by_java_hash_bucket(&mut state.info.skills);
                 }
                 state.info.curr_cd = Some(state.remaining);
                 Some(AssistCooldownOutcome::SkillChange(AssistBossSkillChange {
@@ -159,4 +160,19 @@ impl AssistCooldown {
             }
         }
     }
+}
+
+fn order_skills_by_java_hash_bucket(skills: &mut [AssistBossSkillInfo]) {
+    let len = skills.len();
+    if len <= 1 {
+        return;
+    }
+    let mut bucket_count = len.next_power_of_two();
+    while len > bucket_count * 3 / 4 {
+        bucket_count *= 2;
+    }
+    skills.sort_by_key(|entry| {
+        let hash = entry.skill_id.unwrap_or_default() as u32;
+        ((hash ^ (hash >> 16)) as usize) & (bucket_count - 1)
+    });
 }
