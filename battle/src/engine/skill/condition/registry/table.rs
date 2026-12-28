@@ -253,7 +253,7 @@ condition_definitions! {
     [615201] "CanUseSkill" => active_skill::can_use_skill, predicate(&[]);
     [578] "TeamInjuryCountRound" => injury::round_count, predicate(&[EventKind::SkillAction]);
     [629210] "TeammateInjuryCount" => injury::teammate_count::<false>, event_trigger(EventKind::SkillAction, None);
-    [630212] "TeammateInjuryCountNotReset" => injury::teammate_count::<true>, skip_energy_cards(event_trigger(EventKind::AllyAction, None));
+    [630212] "TeammateInjuryCountNotReset" => injury::teammate_count::<true>, reaction_targets_causing_frame(skip_energy_cards(event_trigger(EventKind::AllyAction, None)));
     [618012] "TeammateAliveOrDyingNumNoSp" => entity_count::teammates_without_special, predicate(&[EventKind::EntityDied]);
     [616012] "TeammateAliveNumNoSp" => entity_count::teammates_without_special, predicate(&[EventKind::EntityDied]);
     [73102] "TeammateAliveNum" => entity_count::teammates_equal, qualifies_drivers(setup_route(SetupStage::RoundStartCondition, 102, &[]), &[ROUND_START_CONDITION_KEY, ROUND_TRANSITION_INTERVAL_KEY]);
