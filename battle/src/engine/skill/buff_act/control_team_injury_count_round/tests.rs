@@ -174,4 +174,27 @@ fn non_action_hp_loss_without_skill_id_does_not_record_team_injury() {
             .unwrap()
             .is_empty()
     );
+
+    // Action-triggered Rebound (303) carries wire skill_id == 0 for Buff damage and counts.
+    let rebound_loss = BattleEvent::HpLost {
+        origin: CommandOrigin {
+            domain: RuleDomain::BuffAct,
+            key: DefinitionKey::new(303, "Rebound"),
+        },
+        source_uid: -1,
+        skill_id: 0,
+        target_uid: 10,
+        amount: 720,
+        requested_loss: None,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType::Buff,
+        buff_uid: Some(22),
+    };
+    assert!(matches!(
+        rule_ops(&managers, &pool, &subscriber, &rebound_loss)
+            .unwrap()
+            .as_slice(),
+        [RuleOp::Command(BattleCommand::Injury(InjuryCommand::RecordAction(
+            InjuryRecord { injured_targets, counter_owner_uid: 10, .. }
+        )))] if injured_targets == &[10]
+    ));
 }

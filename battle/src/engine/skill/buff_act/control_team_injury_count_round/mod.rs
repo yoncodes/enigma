@@ -44,6 +44,7 @@ pub fn rule_ops(
     event: &BattleEvent,
 ) -> Option<Vec<RuleOp>> {
     let BattleEvent::HpLost {
+        origin,
         source_uid,
         skill_id,
         target_uid,
@@ -52,7 +53,16 @@ pub fn rule_ops(
     else {
         return None;
     };
-    if *skill_id == 0
+    let counts_without_skill_id = origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
+        && super::registry::find(origin.key.opcode, origin.key.type_name).is_some_and(
+            |definition| {
+                matches!(
+                    definition.kind,
+                    BuffActKind::Rebound | BuffActKind::ReboundBasedOnDamage
+                )
+            },
+        );
+    if (*skill_id == 0 && !counts_without_skill_id)
         || !super::subscriber_is_kind(subscriber, BuffActKind::ControlTeamInjuryCountRound)
         || !super::is_primary_team_subscriber(
             managers,
