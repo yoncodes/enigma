@@ -388,10 +388,6 @@ pub(super) fn run_opening_card_setup(
             setup_priority::DEFAULT,
         )?,
     );
-    append(
-        result,
-        run_opening_ai_hand_compose(managers, pool, catalog, determinism, context)?,
-    );
     Ok(OpeningCardDeal {
         hand_limit,
         dealt_cards,
@@ -474,7 +470,34 @@ pub(super) fn run_opening_post_deal_tail(
             catalog,
             determinism,
             context,
-            reaction_duration.into_iter().chain(card_duration),
+            reaction_duration,
+        )?,
+    );
+    append(
+        result,
+        run_opening_ai_hand_compose(managers, pool, catalog, determinism, context)?,
+    );
+    append(
+        result,
+        drain::run_setup_stage(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            SetupStage::RoundStart,
+            setup_priority::ROUND_START_THRESHOLD,
+        )?,
+    );
+    append(
+        result,
+        drain::run_round_start_card_duration(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            card_duration,
         )?,
     );
     append(

@@ -401,18 +401,6 @@ fn run_start_v7(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::RoundStart,
-            setup_priority::ROUND_START_THRESHOLD,
-        )?,
-    );
     Ok(card_deal)
 }
 
@@ -637,18 +625,6 @@ fn run_start_v6(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::RoundStart,
-            setup_priority::ROUND_START_THRESHOLD,
-        )?,
-    );
     Ok(card_deal)
 }
 
