@@ -38,6 +38,10 @@ fn attacked_afflatus_conditions_keep_their_exact_event_route() {
         assert_eq!(definition.role, ConditionRole::Predicate);
         assert_eq!(definition.dependencies, &[EventKind::TargetAttacked]);
         assert_eq!(definition.attack_modifier_side, None);
+        assert_eq!(
+            definition.reaction_timing,
+            ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills)
+        );
     }
 
     assert!(find_key(33209, "HurtNotRestraint").is_none());
