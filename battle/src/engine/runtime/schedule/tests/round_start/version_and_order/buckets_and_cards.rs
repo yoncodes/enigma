@@ -530,3 +530,110 @@ fn round_start_card_event_runs_buff_gated_skill_rules() {
     .unwrap();
     assert_buff_gated_generic_temp_card(&managers, &next_round);
 }
+
+#[test]
+fn round_start_card_splits_buff_acts_and_skills_into_separate_command_steps() {
+    init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3116),
+                    team_type: Some(1),
+                    current_hp: Some(1000),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(1001),
+                            buff_id: Some(31160141),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(1002),
+                            buff_id: Some(31160099),
+                            from_uid: Some(10),
+                            layer: Some(2),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    model_id: Some(3087),
+                    team_type: Some(1),
+                    current_hp: Some(1000),
+                    passive_skill: vec![30870341],
+                    buffs: vec![BuffInfo {
+                        uid: Some(2001),
+                        buff_id: Some(30870131),
+                        from_uid: Some(20),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(db, &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let (_, next_round) = run_round_start_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        1,
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&next_round.frames, FightVersion::V7)
+            .unwrap();
+    use sonettobuf::effect_type_enum::EffectType;
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(EffectType::Dealcard1 as i32)
+    );
+    assert_eq!(steps[1].act_effect.len(), 1);
+    assert_eq!(
+        steps[1].act_effect[0]
+            .fight_step
+            .as_ref()
+            .and_then(|step| step.act_id),
+        Some(31160141),
+        "buff-act RoundStartCard reaction owns its own top-level command step"
+    );
+    assert_eq!(steps[2].act_effect.len(), 1);
+    let skill_act_id = steps[2].act_effect[0]
+        .fight_step
+        .as_ref()
+        .and_then(|step| step.act_effect.first())
+        .and_then(|effect| effect.fight_step.as_ref())
+        .and_then(|step| step.act_id);
+    assert_eq!(
+        skill_act_id,
+        Some(30870341),
+        "skill-lane RoundStartCard reaction opens a separate top-level command step"
+    );
+}

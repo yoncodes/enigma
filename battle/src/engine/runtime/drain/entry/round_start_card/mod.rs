@@ -45,7 +45,7 @@ pub(crate) fn run_phase(
     let mut reaction = duration_snapshot(managers, owner_uids, ROUND_START_CARD_REACTION_DURATION);
     let settled = duration_snapshot(managers, owner_uids, ROUND_START_CARD_SETTLED_DURATION);
     let mut result = DrainResult::default();
-    let root = push_root(
+    let buff_root = push_root(
         &mut result.frames,
         FrameOwner::Command,
         FrameTrigger::Active,
@@ -53,10 +53,24 @@ pub(crate) fn run_phase(
     let mut result = drain_group_event_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &event,
-        &[ReactionLane::BuffActs, ReactionLane::Skills],
+        &[ReactionLane::BuffActs],
         Some(owner_uids),
         result,
-        &root,
+        &buff_root,
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
+    let skill_root = push_root(
+        &mut result.frames,
+        FrameOwner::Command,
+        FrameTrigger::Active,
+    );
+    let mut result = drain_group_event_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &event,
+        &[ReactionLane::Skills],
+        Some(owner_uids),
+        result,
+        &skill_root,
         DefenderCardCleanupOwner::DeathAction,
     )?;
     if let Some(advance) = reaction.take() {
@@ -64,7 +78,7 @@ pub(crate) fn run_phase(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             &event,
             advance,
-            root.clone(),
+            skill_root.clone(),
             std::mem::take(&mut result.frames),
         )?;
         result.outcomes.extend(next.outcomes);
@@ -74,7 +88,7 @@ pub(crate) fn run_phase(
     result = run_after_round_start_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         result,
-        &root,
+        &skill_root,
     )?;
     result.events.insert(0, event);
     Ok((result, settled))
