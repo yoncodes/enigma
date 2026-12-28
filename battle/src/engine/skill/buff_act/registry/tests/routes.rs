@@ -184,6 +184,13 @@ fn skill_target_count_attributes_keep_separate_exact_identities() {
 
     assert_eq!(single.kind, BuffActKind::AttrSkillSingle);
     assert_eq!(multiple.kind, BuffActKind::AttrSkillMultiple);
+    assert_eq!(
+        single
+            .wire
+            .unwrap()
+            .markers(crate::engine::skill::buff_act::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Attr as i32]
+    );
     assert!(single.state.consumer);
     assert!(multiple.state.consumer);
     assert!(has_destination(106, "AttrSkillSingle", &[205, -300]));
