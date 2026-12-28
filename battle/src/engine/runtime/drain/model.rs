@@ -196,11 +196,12 @@ pub(super) fn queued_defeated_owner_card_cleanup(
         || pool.is_special(death.target_uid)
         || managers.entity.roster_lane(death.target_uid)
             == Some(crate::engine::manager::entity::RosterLane::Special)
-        || crate::engine::mechanic::reserve_cycle::has_pending_promotion(
-            managers,
-            death.target_uid,
-            team_type,
-        )
+        || (!owner.owns_pending_promotion_cleanup(team_type)
+            && crate::engine::mechanic::reserve_cycle::has_pending_promotion(
+                managers,
+                death.target_uid,
+                team_type,
+            ))
     {
         return None;
     }
@@ -536,11 +537,16 @@ pub(super) fn assign_subscriber_death_groups(queues: &mut [&mut Vec<QueuedOp>]) 
 pub(in crate::engine::runtime) enum DefenderCardCleanupOwner {
     #[default]
     DeathAction,
+    DefenderAction,
     ScheduledRoundPhase,
 }
 
 impl DefenderCardCleanupOwner {
     pub(super) fn queues_in_drain(self) -> bool {
-        self == Self::DeathAction
+        matches!(self, Self::DeathAction | Self::DefenderAction)
+    }
+
+    pub(super) fn owns_pending_promotion_cleanup(self, team_type: i32) -> bool {
+        self == Self::DefenderAction && crate::engine::fight::rules::Side::Defender.is(team_type)
     }
 }
