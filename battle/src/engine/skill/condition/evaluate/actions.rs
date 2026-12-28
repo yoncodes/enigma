@@ -143,9 +143,16 @@ pub(super) fn specific_skill(
 pub(super) fn received_specific_skill(
     group: &i32,
     rank: &i32,
+    condition_targets: &[i64],
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
+    if context.hit_target_uid == 0 {
+        return false;
+    }
+    if !condition_targets.contains(&context.hit_target_uid) {
+        return false;
+    }
     specific_skill_matches(
         context.active_skill_source_uid,
         *group,

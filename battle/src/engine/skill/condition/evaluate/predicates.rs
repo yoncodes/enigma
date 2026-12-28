@@ -634,7 +634,7 @@ pub(super) fn condition_kind_matches(
             actions::specific_skill(group, rank, source_uid, pool, context)
         }
         ParsedConditionKind::ReceivedSpecificSkill { group, rank } => {
-            actions::received_specific_skill(group, rank, pool, context)
+            actions::received_specific_skill(group, rank, condition_targets, pool, context)
         }
         ParsedConditionKind::UseExSkill { slot } => {
             actions::use_ex_skill(slot, source_uid, managers, pool, context)

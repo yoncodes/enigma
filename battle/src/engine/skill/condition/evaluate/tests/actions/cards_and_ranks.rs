@@ -747,3 +747,74 @@ fn hero_round_interval_alternates_from_its_configured_start_round() {
     assert!(matches(45101, current(2, 2), 4));
     assert!(!matches(45101, current(2, 2), 5));
 }
+
+#[test]
+fn received_specific_skill_requires_hit_target_match_and_accepts_assist_boss_rank_three() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                skill_group1: vec![6300111, 6300112, 6300113],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let rank_two = exact_condition(66209, "UseSpecificSkill", &["5", "2"]);
+    let rank_three = exact_condition(66209, "UseSpecificSkill", &["5", "3"]);
+
+    // Defender's own rank-2 attack hitting an attacker must NOT satisfy defender's 66209.
+    assert!(!conditions_match(
+        std::slice::from_ref(&rank_two),
+        -1,
+        &[-1],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 6300112,
+            active_skill_source_uid: -1,
+            active_skill_rank: 2,
+            hit_source_uid: -1,
+            hit_target_uid: 10,
+            ..Default::default()
+        },
+    ));
+
+    // Assist boss (-2) rank-3 skill (370001002) hitting defender (-1) satisfies 66209#5#3.
+    assert!(conditions_match(
+        std::slice::from_ref(&rank_three),
+        -1,
+        &[-1],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 370001002,
+            active_skill_source_uid: -2,
+            active_skill_rank: 3,
+            hit_source_uid: -2,
+            hit_target_uid: -1,
+            ..Default::default()
+        },
+    ));
+}
