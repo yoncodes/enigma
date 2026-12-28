@@ -1203,3 +1203,79 @@ fn direct_use_skill_runs_immediately_on_self_transform() {
                 && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
     ));
 }
+
+#[test]
+fn direct_use_skill_runs_immediately_on_self_hp_lost() {
+    let managers = crate::engine::manager::BattleManagers::default();
+    let pool = TargetPool::default();
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let hp_lost_event = crate::engine::event::payload::BattleEvent::HpLost {
+        origin: crate::engine::skill::rule::CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::Skill,
+            key: crate::engine::skill::rule::DefinitionKey::new(312451011, "SkillDamage"),
+        },
+        source_uid: 10,
+        skill_id: 312451011,
+        target_uid: -1,
+        amount: 18_152,
+        requested_loss: None,
+        damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+        buff_uid: None,
+    };
+    let slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50008, "DirectUseSkill", vec![119381172, 1]),
+        crate::engine::skill::target::request::TargetRequest::self_only(),
+    );
+    let self_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 119381171,
+            transfer_count: 1,
+            event: Some(&hp_lost_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        self_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 119381172
+                && invocation.start == crate::engine::skill::action::SkillStart::Immediate
+    ));
+
+    let other_ops = Handler::emit_runtime_ops(
+        BehaviorOpContext {
+            source_uid: -2,
+            source_team: 2,
+            target_uid: -2,
+            active_skill_id: 119381171,
+            transfer_count: 1,
+            event: Some(&hp_lost_event),
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &slot,
+        &catalog,
+    )
+    .unwrap();
+    assert!(matches!(
+        other_ops.as_slice(),
+        [RuleOp::Skill(invocation)]
+            if invocation.plan.skill_id == 119381172
+                && invocation.start == crate::engine::skill::action::SkillStart::AfterCurrentAction
+    ));
+}

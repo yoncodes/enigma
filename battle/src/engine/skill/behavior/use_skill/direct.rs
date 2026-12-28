@@ -116,6 +116,7 @@ pub(super) fn cast(
         Some(BattleEvent::EntityTransformed { target_uid, .. }) => {
             *target_uid == context.source_uid
         }
+        Some(BattleEvent::HpLost { target_uid, .. }) => *target_uid == context.source_uid,
         _ => false,
     };
     if !runs_immediately {
