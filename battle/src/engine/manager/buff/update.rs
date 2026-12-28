@@ -10,7 +10,7 @@ impl BuffManager {
     pub(crate) fn clear_replaced_owner(&mut self, owner_uid: i64) {
         let mut removed_uids = Vec::new();
         self.buffs.retain(|active| {
-            if active.owner_uid == owner_uid {
+            if active.owner_uid == owner_uid && active.array_owner.is_none() {
                 if let Some(buff_uid) = active.buff.uid {
                     removed_uids.push(buff_uid);
                 }
