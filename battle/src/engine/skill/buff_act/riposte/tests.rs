@@ -445,3 +445,111 @@ fn immediate_beat_back_308_counters_opposing_combatants_and_skips_assist_boss() 
             .is_empty()
     );
 }
+
+#[test]
+fn holder_beat_back_skips_dead_attacker_without_consuming_buff() {
+    let fight_with_attacker_hp = |attacker_hp| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(attacker_hp),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut subscriber = holder_subscriber();
+    subscriber.buff_id = 312101216;
+    subscriber.args = vec![0, 312191113, 1, 312101216];
+    subscriber.raw = "302#0#312191113#1#312101216".into();
+
+    let dead_pool = TargetPool::from_fight(&fight_with_attacker_hp(0));
+    let dead_ops = holder_rule_ops(&dead_pool, &subscriber, &attack(vec![10], 100)).unwrap();
+    assert!(
+        dead_ops.is_empty(),
+        "dead attacker must not trigger 302:BeatBack or emit RemoveConsumedRiposte"
+    );
+
+    let alive_pool = TargetPool::from_fight(&fight_with_attacker_hp(100));
+    let alive_ops = holder_rule_ops(&alive_pool, &subscriber, &attack(vec![10], 100)).unwrap();
+    assert_eq!(alive_ops.len(), 2);
+    assert!(matches!(
+        &alive_ops[0],
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveConsumedRiposte(remove)))
+            if remove.target_uid == 10
+                && remove.selector == BuffRemoveSelector::ExactId(312101216)
+    ));
+    assert!(matches!(
+        &alive_ops[1],
+        RuleOp::Skill(invocation)
+            if invocation.plan.source_uid == 10
+                && invocation.plan.skill_id == 312191113
+                && invocation.target == SkillTarget::Explicit(-1)
+    ));
+}
+
+#[test]
+fn admits_consumed_riposte_requires_live_attacker_live_holder_and_non_terminal() {
+    let fight_with_hp = |holder_hp, attacker_hp| Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(holder_hp),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(attacker_hp),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let remove = BuffRemove {
+        origin: crate::engine::skill::rule::CommandOrigin {
+            domain: crate::engine::skill::rule::RuleDomain::BuffAct,
+            key: DefinitionKey::new(302, "BeatBack"),
+        },
+        target_uid: 10,
+        selector: BuffRemoveSelector::ExactId(312101216),
+    };
+    let event = attack(vec![10], 100);
+
+    let alive = crate::engine::manager::BattleManagers::seeded(&fight_with_hp(100, 100));
+    assert!(admits_consumed_riposte(&alive, Some(&event), &remove));
+
+    let dead_attacker = crate::engine::manager::BattleManagers::seeded(&fight_with_hp(100, 0));
+    assert!(!admits_consumed_riposte(
+        &dead_attacker,
+        Some(&event),
+        &remove
+    ));
+
+    let dead_holder = crate::engine::manager::BattleManagers::seeded(&fight_with_hp(0, 100));
+    assert!(!admits_consumed_riposte(
+        &dead_holder,
+        Some(&event),
+        &remove
+    ));
+
+    let mut terminal = crate::engine::manager::BattleManagers::seeded(&fight_with_hp(100, 100));
+    terminal.commit_terminal(crate::engine::round::outcome::BattleOutcome::Victory);
+    assert!(!admits_consumed_riposte(&terminal, Some(&event), &remove));
+}

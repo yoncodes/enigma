@@ -778,6 +778,19 @@ fn drain_state_queue(
                     )?;
                 }
             }
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::RemoveConsumedRiposte(ref remove),
+            )) if !crate::engine::skill::buff_act::riposte::admits_consumed_riposte(
+                managers,
+                match &trigger {
+                    SkillOpTrigger::Event(event) => Some(event),
+                    _ => None,
+                },
+                remove,
+            ) =>
+            {
+                continue;
+            }
             command @ (RuleOp::Command(_)
             | RuleOp::Publish(_)
             | RuleOp::SkillLifecycle(_)

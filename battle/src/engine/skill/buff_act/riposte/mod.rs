@@ -84,7 +84,11 @@ pub fn holder_rule_ops(
         .attacked_target_uids
         .iter()
         .any(|target_uid| pool.source_is_attacker(*target_uid) == owner_team);
+    let attacker_alive = pool
+        .entity(action.source_uid)
+        .is_some_and(|entity| entity.current_hp > 0);
     if !subscriber.owner_alive
+        || !attacker_alive
         || !action.is_attack
         || action.ignore_riposte
         || if consumed_buff.is_some() {
@@ -104,6 +108,7 @@ pub fn holder_rule_ops(
     .into();
     invocation.target = SkillTarget::Explicit(action.source_uid);
     invocation.extra_skill_kind = Some(ExtraSkillKind::Riposte);
+    invocation.requires_live_pair = true;
     let mut ops = Vec::new();
     if let Some(buff_id) = consumed_buff {
         ops.push(RuleOp::Command(BattleCommand::Buff(
@@ -116,6 +121,20 @@ pub fn holder_rule_ops(
     }
     ops.push(RuleOp::Skill(invocation));
     Some(ops)
+}
+
+pub(crate) fn admits_consumed_riposte(
+    managers: &BattleManagers,
+    event: Option<&BattleEvent>,
+    remove: &BuffRemove,
+) -> bool {
+    if managers.terminal_outcome().is_some() || managers.hp.current(remove.target_uid) <= 0 {
+        return false;
+    }
+    match event {
+        Some(BattleEvent::SkillAction(action)) => managers.hp.current(action.source_uid) > 0,
+        _ => true,
+    }
 }
 
 pub fn immediate_holder_rule_ops(
