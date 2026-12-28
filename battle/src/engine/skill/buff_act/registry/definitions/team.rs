@@ -170,7 +170,7 @@ buff_act_definitions! {
         supports: |args| args.len() >= 3
             && args.len() % 3 == 0
             && args.chunks_exact(3).all(|values|
-                crate::engine::entity::attr::AttrId::from_raw(values[0]).is_some()), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(922, "AttrAndLayerAttr"), &[EffectType::None as i32]));
+                crate::engine::entity::attr::AttrId::from_raw(values[0]).is_some()), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(922, "AttrAndLayerAttr"), &[EffectType::None as i32]));
     (923, "AddCardCastChannel") => AddCardCastChannel,
         event: EventKind::ActionQueueCommitted,
         events: [EventKind::EmptyActionAreaResolving],
