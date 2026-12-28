@@ -399,7 +399,7 @@ fn after_hit_passive_uses_the_active_skills_successful_buff_additions() {
         ..Default::default()
     };
     for (args, expected) in [
-        (vec![4150001], &[(20, 2, 5)][..]),
+        (vec![4150001], &[(20, 2, 3), (20, 3, 4), (20, 4, 5)][..]),
         (vec![4150001, 1], &[(20, 2, 3), (20, 3, 4), (20, 4, 5)][..]),
     ] {
         let pool = TargetPool::from_fight(&fight);
