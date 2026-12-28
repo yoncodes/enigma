@@ -1,2 +1,5 @@
 [build]
-jobs = 6
+jobs = 12
+
+[target.x86_64-pc-windows-msvc]
+linker = "lld-link.exe"
