@@ -2,7 +2,7 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::BattleManagers,
     skill::{
-        action::{BuffActRoundCap, SkillInvocation, SkillRequest, SkillTarget},
+        action::{BuffActRoundCap, SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget},
         rule::output::RuleOp,
         subscriber::BuffActSubscriber,
     },
@@ -40,6 +40,7 @@ pub fn rule_ops(
         skill_id: *skill_id,
     }
     .into();
+    invocation.mode = SkillExecutionMode::NestedExtra;
     invocation.target = SkillTarget::Explicit(subscriber.owner_uid);
     invocation.round_cap = Some(BuffActRoundCap {
         owner_uid: subscriber.source_uid,

@@ -97,6 +97,7 @@ fn casts(ops: &[RuleOp]) -> Option<(i64, i32, i64)> {
     let [RuleOp::Skill(invocation)] = ops else {
         return None;
     };
+    assert_eq!(invocation.mode, SkillExecutionMode::NestedExtra);
     let SkillTarget::Explicit(target) = invocation.target else {
         return None;
     };
