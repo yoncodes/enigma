@@ -24,6 +24,7 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod direct_by_card_rank;
 pub(crate) mod ultimate_repeat;
 
 pub(super) struct Handler;

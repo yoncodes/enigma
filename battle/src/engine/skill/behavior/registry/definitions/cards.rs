@@ -51,6 +51,7 @@ behavior_definitions! {
     [50010] "DirectUseGroupAndStarSkill" => crate::engine::skill::behavior::use_skill::Handler, DirectUseGroupAndStarSkill, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_group_and_star_skill;
     [50015] "UseExtraSkill" => crate::engine::skill::behavior::prepare_skill::Handler, UseExtraSkill, Immediate, destination;
     [60242] "CrystalReuse" => crate::engine::skill::behavior::use_skill::Handler, CrystalReuse, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_crystal_reuse;
+    [60236] "DirectUseSkillByCardRank" => crate::engine::skill::behavior::use_skill::direct_by_card_rank::Handler, DirectUseSkillByCardRank, Immediate, destination, crate::engine::skill::behavior::use_skill::direct_by_card_rank::supports;
     [60030] "ConvertAndUseCard" => crate::engine::skill::behavior::convert_and_use::Handler, ConvertAndUseCard, AfterHit, destination;
     [40003] "AddAct" => crate::engine::skill::behavior::action_point::Handler, AddAct, Immediate, round_modifier_only;
     [50006] "AddActHero" => crate::engine::skill::behavior::action_point::Handler, AddActHero, Immediate, round_modifier_only;
