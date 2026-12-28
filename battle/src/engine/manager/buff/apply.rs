@@ -564,6 +564,18 @@ impl BuffManager {
             .unwrap_or_default()
     }
 
+    pub(super) fn control_resilience(&self, target_uid: i64) -> i32 {
+        let catalog = self.catalog();
+        let base = self
+            .entities
+            .iter()
+            .find(|tracked| tracked.uid == target_uid)
+            .and_then(|tracked| catalog.monster_resistances(tracked.model_id))
+            .map(|resistances| resistances.control_resilience)
+            .unwrap_or_default();
+        base + self.attribute_delta(target_uid, AttrId::ControlResilience)
+    }
+
     pub(super) fn immunity_blocker(
         &self,
         target_uid: i64,

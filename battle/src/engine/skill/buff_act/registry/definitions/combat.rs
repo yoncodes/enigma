@@ -505,6 +505,13 @@ buff_act_definitions! {
             &[EffectType::Attr as i32],
             &[],
         ).with_initial_state_refresh_projection());
+    (807, "ResistancesAttr") => ResistancesAttr,
+        supports: buff_act::resistances_attr::supports,
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add_refresh(
+            DefinitionKey::new(807, "ResistancesAttr"),
+            &[EffectType::Resistancesattr as i32],
+        ));
     (822, "LayerMasterHalo") => LayerMasterHalo, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(822, "LayerMasterHalo"), &[EffectType::Layermasterhalo as i32]));
     (825, "ConsumeBuffContinueChannel") => ConsumeBuffContinueChannel,
         scoped_runtime: buff_act::consume_buff_continue_channel::rule_ops,

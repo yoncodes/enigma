@@ -5,7 +5,7 @@ use crate::engine::{
 };
 
 impl BuffManager {
-    pub(super) fn plan_grant_with_source_attack(
+    pub(in crate::engine::manager::buff::command) fn plan_grant_with_source_attack(
         &self,
         hp: &HpManager,
         request: GrantRequest,

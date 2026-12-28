@@ -241,6 +241,7 @@ pub enum BuffActKind {
     MockTaunt,
     PerElectricAddBuff,
     Petrified,
+    ResistancesAttr,
     RetainPetrified,
     PassiveSkillInvalid,
     MonsterLabel,

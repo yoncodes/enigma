@@ -638,8 +638,64 @@ impl BuffManager {
             for uid in plan.post_add_uids {
                 super::uid_policy::commit(self, plan.route.target_uid, uid);
             }
+            if let Some(mut added) = change.added.take() {
+                self.commit_control_resilience(
+                    hp,
+                    plan.route.target_uid,
+                    &plan.definition,
+                    &mut added,
+                    &mut change,
+                );
+                change.added = Some(added);
+            }
         }
         change
+    }
+
+    fn commit_control_resilience(
+        &mut self,
+        hp: &HpManager,
+        target_uid: i64,
+        added_definition: &BuffDefinition,
+        added: &mut super::super::BuffApplyResult,
+        change: &mut BuffReplaceResult,
+    ) {
+        let catalog = self.catalog();
+        let Some(resistance_id) = added_definition
+            .features()
+            .iter()
+            .find_map(|feature| catalog.resistance_id_for_act(&feature.act_type))
+        else {
+            return;
+        };
+        let resilience = self.control_resilience(target_uid);
+        if resilience <= 0 {
+            return;
+        }
+        let duration = catalog.control_resilience_duration();
+        let Ok(mut resilience_plan) = self.plan_grant_with_source_attack(
+            hp,
+            GrantRequest {
+                source_uid: target_uid,
+                target_uid,
+                buff_id: resistance_id,
+                input: GrantInput::Default,
+                occurrences: 1,
+                child_uid_reservations: 0,
+                uid_mode: GrantUidMode::Normal,
+            },
+            GrantInputs::default(),
+        ) else {
+            return;
+        };
+        resilience_plan.definition.duration = duration;
+        resilience_plan.initial_params = Some(format!("807#{resistance_id}#{resilience}"));
+        let resilience_change = self.commit_grant_plan(hp, resilience_plan);
+        if let Some(resilience_added) = resilience_change.added {
+            added.fanout.push(resilience_added);
+        }
+        change.removed.extend(resilience_change.removed);
+        change.refreshed.extend(resilience_change.refreshed);
     }
 
     fn commit_replace_plan(&mut self, hp: &HpManager, plan: ReplacePlan) -> BuffReplaceResult {

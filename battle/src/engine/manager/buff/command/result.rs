@@ -194,8 +194,10 @@ impl BuffChanges {
                     let carrier_buff_uid = added.buff.uid.unwrap_or_default();
                     let carrier_buff_id = added.buff.buff_id.unwrap_or_default();
                     let mut groups = Vec::<BuffFanoutResult>::new();
+                    let mut inline_children = Vec::new();
                     for child in std::mem::take(&mut added.fanout) {
                         let Some(rule) = child.derived_by else {
+                            inline_children.push(child);
                             continue;
                         };
                         if let Some(group) = groups.iter_mut().find(|group| group.rule == rule) {
@@ -212,6 +214,7 @@ impl BuffChanges {
                             });
                         }
                     }
+                    added.fanout = inline_children;
                     groups
                 })
                 .unwrap_or_default(),

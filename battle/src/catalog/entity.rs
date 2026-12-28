@@ -213,6 +213,14 @@ impl BattleCatalog {
         })
     }
 
+    pub(crate) fn control_resilience_duration(self) -> i32 {
+        self.game_data
+            .resistances_const
+            .get(6)
+            .and_then(|row| row.value.parse().ok())
+            .unwrap_or(2)
+    }
+
     pub(crate) fn monster_resistances(self, model_id: i32) -> Option<MonsterResistances> {
         let monster = self.game_data.monster.get(model_id)?;
         let template = self

@@ -175,6 +175,7 @@ pub mod record_replace_magic_circle;
 pub mod red_or_blue_count;
 pub mod registry;
 pub(crate) mod repeat_poison;
+pub mod resistances_attr;
 pub mod revive;
 pub mod riposte;
 pub(crate) mod ripple_accrual;
