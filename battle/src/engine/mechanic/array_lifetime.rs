@@ -79,9 +79,16 @@ fn grants_to_remove(
         field_id: field.definition.field_id,
         caster_uid: field.owner_uid,
     };
-    managers
-        .buff
-        .array_buff_uids(owner)
+    let entity_order: Vec<i64> = managers.entity.ordered_uids().collect();
+    let mut owned: Vec<(i64, i64)> = managers.buff.array_buff_uids(owner).collect();
+    owned.sort_by_key(|(target_uid, _)| {
+        entity_order
+            .iter()
+            .position(|uid| uid == target_uid)
+            .unwrap_or(usize::MAX)
+    });
+    owned
+        .into_iter()
         .map(move |(target_uid, buff_uid)| BuffRemove {
             origin,
             target_uid,

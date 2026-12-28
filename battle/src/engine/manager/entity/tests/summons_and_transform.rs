@@ -603,7 +603,14 @@ fn summon_combatant_clears_buffs_on_replaced_defeated_owner_only() {
 
 #[test]
 fn summon_replacement_preserves_array_owned_buffs_and_orders_array_exit_by_entity_order() {
-    use crate::engine::manager::buff::{BuffCommand, BuffGrantChild, array::ArrayBuffOwner};
+    use crate::engine::{
+        manager::{
+            buff::{BuffCommand, BuffGrantChild, array::ArrayBuffOwner},
+            field::{FieldDefinition, FieldState},
+        },
+        mechanic::array_lifetime,
+        skill::rule::output::{BattleCommand, RuleOp},
+    };
 
     crate::test_support::init_config();
     let fight = Fight {
@@ -644,6 +651,14 @@ fn summon_replacement_preserves_array_owned_buffs_and_orders_array_exit_by_entit
                     ..Default::default()
                 },
             ],
+            sp_entitys: vec![FightEntityInfo {
+                uid: Some(-7),
+                model_id: Some(900026101),
+                team_type: Some(2),
+                position: Some(5),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
             ..Default::default()
         }),
         ..Default::default()
@@ -658,9 +673,9 @@ fn summon_replacement_preserves_array_owned_buffs_and_orders_array_exit_by_entit
         field_id: 22_100_003,
         caster_uid: 10,
     };
-    // Grant a non-array buff on -2 (should be cleared) and array-owned 30980131 on -1, -2, -3.
+    // Grant a non-array buff on -2 (should be cleared) and array-owned 30980131 on -1, -2, -3, and spEntity -7.
     managers.buff.add(&managers.hp, 10, -2, 31340001, 0);
-    for target_uid in [-1, -2, -3] {
+    for target_uid in [-1, -2, -3, -7] {
         managers
             .execute_buff(BuffCommand::GrantArray {
                 grant: BuffGrantChild {
@@ -712,11 +727,28 @@ fn summon_replacement_preserves_array_owned_buffs_and_orders_array_exit_by_entit
         })
         .unwrap();
 
-    let exit_owners: Vec<i64> = managers
-        .buff
-        .array_buff_uids(owner)
+    let field = FieldState {
+        origin: array_origin,
+        definition: FieldDefinition {
+            field_id: 22_100_003,
+            duration: 3,
+        },
+        team: 1,
+        owner_uid: 10,
+        create_uid: 10,
+        level: 0,
+        progress: 0,
+        next_upgrade_progress: 0,
+        terminal_progress: 0,
+    };
+    let exit_owners: Vec<i64> = array_lifetime::replace(&managers, field, array_origin)
         .into_iter()
-        .map(|(uid, _)| uid)
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove))) => {
+                Some(remove.target_uid)
+            }
+            _ => None,
+        })
         .collect();
-    assert_eq!(exit_owners, vec![-1, summoned_uid, -3, -2]);
+    assert_eq!(exit_owners, vec![-1, summoned_uid, -3, -7, -2]);
 }
