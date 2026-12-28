@@ -745,7 +745,7 @@ fn round_end_paid_ultimate_spends_before_hitting_the_marked_enemy() {
                             ..payment
                         },
                     ),
-                    Some(-1),
+                    Some(11),
                 ),
                 (
                     BattleEvent::ExPointChanged(
@@ -754,7 +754,7 @@ fn round_end_paid_ultimate_spends_before_hitting_the_marked_enemy() {
                             ..payment
                         },
                     ),
-                    Some(10),
+                    Some(11),
                 ),
             ] {
                 assert_eq!(event.moxie_spender(), None);

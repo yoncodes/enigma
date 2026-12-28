@@ -190,7 +190,6 @@ pub enum ReactionFrameTarget {
     #[default]
     Counterparty,
     Owner,
-    OwnerOnMoxieSpend,
     OwnerOnSide,
     EventTarget,
     EventSource,

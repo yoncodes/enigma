@@ -491,7 +491,7 @@ pub const fn child_targets_event(mut metadata: ConditionMetadata) -> ConditionMe
 }
 
 pub(super) const fn moxie_spend_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnMoxieSpend;
+    metadata.reaction_frame_target = ReactionFrameTarget::Owner;
     metadata.child_target_source = ChildTargetSource::MoxieSpender;
     metadata
 }
