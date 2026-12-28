@@ -48,22 +48,32 @@ pub(super) fn condition_kind_matches(
             period,
         } => {
             let round = managers
-                .map(|managers| managers.entity.hero_round(source_uid, context.current_round))
+                .map(|managers| {
+                    managers.entity.hero_round(
+                        source_uid,
+                        managers.entity.elapsed_round().max(context.current_round),
+                    )
+                })
                 .unwrap_or(context.current_round);
             super::super::lifecycle::interval_matches(round, *start_round, *period)
         }
         ParsedConditionKind::RoundStartInterval {
             start_round,
             period,
-        } => super::super::lifecycle::interval_matches(
-            managers
-                .and_then(|managers| managers.entity.defender_round(source_uid))
-                .map(|round| round.max(1))
-                .or(context.defender_start_round)
-                .unwrap_or(context.current_round),
-            *start_round,
-            *period,
-        ),
+        } => {
+            let elapsed_round = managers
+                .map(|managers| managers.entity.elapsed_round().max(context.current_round))
+                .unwrap_or(context.current_round);
+            super::super::lifecycle::interval_matches(
+                managers
+                    .and_then(|managers| managers.entity.defender_round(source_uid))
+                    .map(|round| round.max(1))
+                    .or(context.defender_start_round)
+                    .unwrap_or(elapsed_round),
+                *start_round,
+                *period,
+            )
+        }
         ParsedConditionKind::ActionOrder(order) => context.action_order == *order,
         ParsedConditionKind::ActionOrderRange { start, count } => {
             *count > 0

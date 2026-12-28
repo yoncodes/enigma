@@ -373,3 +373,104 @@ fn advance_round_records_active_round_as_entry_round_for_reserve_promotion() {
     assert!(runtime.managers.buff.has_buff_id(-2, 119391031));
     assert!(!runtime.managers.buff.has_buff_id(-2, 119391032));
 }
+
+#[test]
+fn extra_round_advances_hero_round_intervals_while_round_after_uses_display_round() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type, position, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(hp),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut boss = entity(-1, 2, 1, 10_000);
+    // 119391031: 45100#2#1 -> High Tide (119391031), 45100#2#2 -> Low Tide (119391032).
+    // 116362110: 727100#4&727100#5! -> 116362004 (active only while display cur_round == 4).
+    boss.passive_skill = vec![119391031, 116362110];
+    let mut runtime = runtime(Fight {
+        version: Some(7),
+        cur_round: Some(4),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1, 10_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![boss],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    runtime.round_state.grant_extra_round(
+        crate::engine::mechanic::extra_round::ExtraRoundGrant::for_skill(
+            crate::engine::skill::action::SkillRequest {
+                source_uid: 10,
+                skill_id: 31460221,
+            },
+        ),
+    );
+
+    // R4 -> Extra Round: display cur_round stays 4 (so 727100 grants 116362004), while
+    // elapsed_round advances to 5 (so 45100#2#1 grants High Tide 119391031, not Low Tide,
+    // and 45101#2#2 skips on elapsed_round == 5).
+    let extra = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    assert_eq!(extra.cur_round, Some(4));
+    assert_eq!(runtime.managers.entity.elapsed_round(), 5);
+    assert!(runtime.managers.buff.has_buff_id(-1, 119391031));
+    assert!(!runtime.managers.buff.has_buff_id(-1, 119391032));
+    assert!(runtime.managers.buff.has_buff_id(-1, 116362004));
+
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&runtime.fight);
+    let extra_ctx = crate::engine::skill::target::TargetContext {
+        current_round: 4,
+        ..Default::default()
+    };
+    let raw_args = vec!["2".to_owned(), "2".to_owned()];
+    let round_start_even = crate::engine::skill::condition::ParsedCondition {
+        opcode: 45101,
+        type_name: "HeroRoundInterval".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(
+            45101,
+            "HeroRoundInterval",
+            &raw_args,
+        )
+        .unwrap(),
+        raw_args,
+    };
+    assert!(
+        !crate::engine::skill::condition::evaluate::conditions_match(
+            std::slice::from_ref(&round_start_even),
+            0,
+            &[0],
+            Some(&runtime.managers),
+            &pool,
+            extra_ctx,
+        )
+    );
+
+    // Extra Round -> Standard R5: display cur_round advances to 5, elapsed_round advances to 6
+    // (so 45100#2#2 grants Low Tide 119391032 and 45101#2#2 fires on elapsed_round == 6).
+    let next = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    assert_eq!(next.cur_round, Some(5));
+    assert_eq!(runtime.managers.entity.elapsed_round(), 6);
+    assert!(runtime.managers.buff.has_buff_id(-1, 119391032));
+    assert!(!runtime.managers.buff.has_buff_id(-1, 119391031));
+    let r5_ctx = crate::engine::skill::target::TargetContext {
+        current_round: 5,
+        ..Default::default()
+    };
+    assert!(crate::engine::skill::condition::evaluate::conditions_match(
+        std::slice::from_ref(&round_start_even),
+        0,
+        &[0],
+        Some(&runtime.managers),
+        &pool,
+        r5_ctx,
+    ));
+}

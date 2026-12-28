@@ -711,6 +711,7 @@ impl BattleRuntime {
         } else {
             let mut prep_refill_limit = refill_limit;
             let prepared = loop {
+                self.managers.entity.advance_elapsed_round();
                 self.round_state.act_point = next_action_points(
                     &self.fight,
                     &pool,
