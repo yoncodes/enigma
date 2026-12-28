@@ -257,7 +257,7 @@ fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
         ]
     );
     assert_eq!(
-        slot.compiled_setup_keys(SetupStage::EnterBattleStatic, 0)
+        slot.compiled_setup_keys(SetupStage::OpeningSync, 0)
             .unwrap(),
         vec![crate::engine::skill::rule::DefinitionKey::new(55, "None")]
     );
@@ -286,21 +286,10 @@ fn defender_entry_condition_routes_each_behavior_to_the_same_activation() {
                 Side::Defender,
                 SetupStage::DefenderEntryActivation,
             ),
-            (
-                FightVersion::V6,
-                Side::Defender,
-                SetupStage::EnterBattleStatic,
-            ),
-            (
-                FightVersion::V7,
-                Side::Attacker,
-                SetupStage::EnterBattleStatic,
-            ),
+            (FightVersion::V6, Side::Defender, SetupStage::OpeningSync),
+            (FightVersion::V7, Side::Attacker, SetupStage::OpeningSync),
         ] {
-            for candidate in [
-                SetupStage::EnterBattleStatic,
-                SetupStage::DefenderEntryActivation,
-            ] {
+            for candidate in [SetupStage::OpeningSync, SetupStage::DefenderEntryActivation] {
                 let keys = slot
                     .compiled_setup_keys_for_owner(
                         candidate,
