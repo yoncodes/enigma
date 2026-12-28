@@ -605,6 +605,19 @@ impl PendingAdditionalHit {
                 )?;
                 if let HpCommand::Damage(damage) = &mut command {
                     damage.ignore_riposte = deferred.ignore_riposte;
+                    let attack_rate = deferred
+                        .attack_attributes
+                        .iter()
+                        .filter(|(attr, _)| *attr == crate::engine::entity::attr::AttrId::LeechRate)
+                        .map(|(_, delta)| *delta)
+                        .sum();
+                    damage.leech = Some(damage::leech(
+                        managers,
+                        damage.source_uid,
+                        attack_rate,
+                        damage.amount,
+                    ))
+                    .filter(|leech| leech.rate > 0 && leech.efficacy > 0);
                 }
                 Some(LinkedHit {
                     target_uid: deferred.target_uid,

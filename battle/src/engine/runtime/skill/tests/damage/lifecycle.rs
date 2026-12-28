@@ -447,6 +447,19 @@ fn multi_hit_leech_recomputes_cure_up_by_lost_hp_after_first_hit_heal() {
     );
     assert_eq!(leeches[0], hit1_expected);
     assert_eq!(leeches[1], hit2_expected);
+    // AdditionalDamage hits (hits[2] and hits[3]) from 60206 also emit BLOODLUST at 200% * 120%.
+    assert_eq!(hits.len(), 4, "hits={hits:?}");
+    assert_eq!(leeches.len(), 4, "leeches={leeches:?}");
+    let add1_expected = crate::engine::damage::scale_permille(
+        crate::engine::damage::scale_permille(hits[2], 2_000),
+        1_200,
+    );
+    let add2_expected = crate::engine::damage::scale_permille(
+        crate::engine::damage::scale_permille(hits[3], 2_000),
+        1_200,
+    );
+    assert_eq!(leeches[2], add1_expected);
+    assert_eq!(leeches[3], add2_expected);
 }
 
 #[test]
