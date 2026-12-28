@@ -413,6 +413,13 @@ impl TargetResolver {
             TargetRule::EnemyPosition(position) => {
                 at_position(&pool.field_enemies(source_uid), position)
             }
+            TargetRule::LeftmostEnemy => pool
+                .field_enemies(source_uid)
+                .into_iter()
+                .min_by_key(|enemy| enemy.position)
+                .map(|enemy| enemy.uid)
+                .into_iter()
+                .collect(),
             TargetRule::RandomEnemy => random_enemy(&pool.field_enemies(source_uid), context),
             TargetRule::EnemyWithSourceModelLabel => enemy_with_source_model_label(
                 &pool.field_enemies(source_uid),

@@ -54,6 +54,51 @@ fn target_309_is_the_selected_bound_ally() {
 }
 
 #[test]
+fn target_217_selects_the_leftmost_living_enemy() {
+    assert_eq!(target_rule(217), Some(TargetRule::LeftmostEnemy));
+    assert_eq!(targets_enemy(217), Some(true));
+
+    let alive = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2), entity_at(12, 3)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        resolve_code(217, -1, &alive, &mut RoundDeterminism::default()),
+        vec![10]
+    );
+
+    let first_defeated = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    current_hp: Some(0),
+                    ..entity_at(10, 1)
+                },
+                entity_at(11, 2),
+                entity_at(12, 3),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        resolve_code(217, -1, &first_defeated, &mut RoundDeterminism::default()),
+        vec![11]
+    );
+}
+
+#[test]
 fn target_203_selects_the_event_source() {
     init_config();
     let fight = Fight {
