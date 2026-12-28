@@ -451,15 +451,6 @@ pub(super) fn run_opening_post_deal_tail(
     );
     append(
         result,
-        drain::run_group_event(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            BattleEvent::Kind(EventKind::RoundStartCard),
-            drain::ReactionLane::Skills,
-            Some(&owner_uids),
-        )?,
-    );
-    append(
-        result,
         super::sovereign::run_unlock(managers, pool, catalog, determinism, context)?,
     );
     append(
@@ -479,14 +470,9 @@ pub(super) fn run_opening_post_deal_tail(
     );
     append(
         result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::RoundStart,
-            setup_priority::ROUND_START_THRESHOLD,
+        drain::run_opening_threshold_and_card_skills(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            &owner_uids,
         )?,
     );
     append(

@@ -16,7 +16,7 @@ pub use event::*;
 pub(crate) use round_start_card::run as run_round_start_card_event;
 pub(crate) use round_start_card::{
     opening_duration as opening_round_start_card_duration, run_card_setup_with_settled_duration,
-    run_phase as run_round_start_card_phase,
+    run_opening_threshold_and_card_skills, run_phase as run_round_start_card_phase,
 };
 pub use schedule::*;
 pub use setup::*;
