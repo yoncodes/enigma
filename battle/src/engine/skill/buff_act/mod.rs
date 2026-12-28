@@ -170,6 +170,7 @@ pub mod raspberry;
 pub mod real_damage_kill;
 pub mod real_hurt_rate_by_origin_dmg;
 pub mod rebound;
+pub mod record_add_buff_layer_to_add_buff;
 pub mod record_replace_magic_circle;
 pub mod red_or_blue_count;
 pub mod registry;

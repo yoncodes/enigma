@@ -206,4 +206,10 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true,
         // Unproven split with 1138; see the note above.
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1140, "SkillNoUseActPoint"), &[EffectType::None as i32]));
+    (10009, "RecordAddBuffLayerToAddBuff") => RecordAddBuffLayerToAddBuff,
+        events: [EventKind::BuffAdded, EventKind::BuffChanged, EventKind::RoundEndAfterSettlement],
+        scoped_runtime: |context| buff_act::record_add_buff_layer_to_add_buff::scoped_rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::record_add_buff_layer_to_add_buff::supports,
+        references: buff_act::record_add_buff_layer_to_add_buff::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10009, "RecordAddBuffLayerToAddBuff"), &[EffectType::None as i32]));
 }
