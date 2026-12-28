@@ -30,6 +30,7 @@ behavior_definitions! {
     [10002 as SKILL_RATE_UP1_KEY] "SkillRateUp1" => crate::engine::skill::behavior::rate::Handler, SkillRateUp1, Immediate, modifier, crate::engine::skill::behavior::rate::supports_status_skill_rate;
     [10003] "SkillRateUp2" => crate::engine::skill::behavior::rate::Handler, SkillRateUp2, Immediate, modifier, crate::engine::skill::behavior::rate::supports_status_skill_rate;
     [60067 as SKILL_RATE_UP_CARD_LEVEL_KEY] "SkillRateUpCardLevel" => crate::engine::skill::behavior::rate::Handler, SkillRateUpCardLevel, Immediate, modifier, crate::engine::skill::behavior::rate::supports_card_rank_skill_rate;
+    [60235] "AddRateAndBuffByCardRank" => crate::engine::skill::behavior::rate::card_rank_buff::Handler, AddRateAndBuffByCardRank, Immediate, destination, crate::engine::skill::behavior::rate::card_rank_buff::supports;
     [60234 as ADD_SKILL_RATE_BY_TARGET_COUNT_KEY] "AddSkillRateByTargetCount" => crate::engine::skill::behavior::rate::Handler, AddSkillRateByTargetCount, Immediate, modifier, crate::engine::skill::behavior::rate::supports_target_count_rate;
     [60182 as SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY] "SkillRateUpBySelfBuffType" => crate::engine::skill::behavior::rate::Handler, SkillRateUpBySelfBuffType, Immediate, modifier, crate::engine::skill::behavior::rate::supports_self_buff_type_rate;
     [60337] "SkillRateAttrByTargetBuffType" => crate::engine::skill::behavior::rate::target_buff_type::Handler, SkillRateAttrByTargetBuffType, Immediate, destination, crate::engine::skill::behavior::rate::target_buff_type::supports;

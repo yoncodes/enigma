@@ -26,6 +26,7 @@ use crate::engine::{
 
 pub(super) struct Handler;
 
+pub(crate) mod card_rank_buff;
 mod opening_might;
 pub(crate) mod target_buff_type;
 

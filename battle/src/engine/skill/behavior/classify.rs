@@ -272,6 +272,7 @@ pub enum BehaviorKind {
     CrystalAddCardRank,
     CrystalAddSkillRate,
     CrystalReuse,
+    AddRateAndBuffByCardRank,
     CreateQteEnergy,
     ReplaceQteSkill,
     SkillRateUpByQteActionCount,
