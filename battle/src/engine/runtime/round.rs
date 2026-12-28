@@ -537,7 +537,7 @@ impl BattleRuntime {
                 ),
                 Side::Attacker.team_type(),
                 &wave_entry_condition_uids,
-                (!wave_defeated_after_attacker_settlement).then_some(Side::Defender.team_type()),
+                Some(Side::Defender.team_type()),
             )
             .map_err(|error| format!("{error:?}"))?;
             ai_turn.observe(&before_ai);
