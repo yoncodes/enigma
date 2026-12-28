@@ -483,6 +483,7 @@ pub(super) fn run_player_card_ops(
             ))],
         )?,
     );
+    let mut canceled_plays = Vec::new();
     let mut skills = skills.into_iter();
     for position in 0..=skills.len() {
         if position == submitted_actions && !pending_rewards.is_empty() {
@@ -505,12 +506,8 @@ pub(super) fn run_player_card_ops(
         if fight
             .is_some_and(|fight| crate::engine::round::outcome::battle_ended(fight, pool, managers))
         {
-            return Ok(PlayerPhaseResult {
-                drain: result,
-                refill_slots,
-                next_action_index,
-                extra_round_card_index,
-                canceled_plays: std::iter::once(queued)
+            canceled_plays.extend(
+                std::iter::once(queued)
                     .chain(skills)
                     .filter(|action| {
                         matches!(
@@ -520,8 +517,14 @@ pub(super) fn run_player_card_ops(
                                 | PlayerActionSource::Queued
                         )
                     })
-                    .map(|action| action.skill.card_index)
-                    .collect(),
+                    .map(|action| action.skill.card_index),
+            );
+            return Ok(PlayerPhaseResult {
+                drain: result,
+                refill_slots,
+                next_action_index,
+                extra_round_card_index,
+                canceled_plays,
             });
         }
         let current_pool = pool
@@ -643,6 +646,7 @@ pub(super) fn run_player_card_ops(
                 rewards.push((source_uid, delta));
             }
             if is_card_action {
+                canceled_plays.push(skill.card_index);
                 let restore = source_alive && !source_blocked && is_ultimate;
                 push_attributed_cue(
                     &mut result.frames,
@@ -730,7 +734,7 @@ pub(super) fn run_player_card_ops(
         refill_slots,
         next_action_index,
         extra_round_card_index,
-        canceled_plays: Vec::new(),
+        canceled_plays,
     })
 }
 
