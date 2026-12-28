@@ -122,7 +122,7 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::ComposeAiHand { origin } => ai::compose_ai_hand(manager, origin),
         CardCommand::CommitAiQueueSlots(commit) => ai::commit_ai_queue_slots(manager, commit),
         CardCommand::SettleAiPlayedCards(settle) => ai::settle_ai_played_cards(manager, settle),
-        CardCommand::RefillAiHandOne(refill) => ai::refill_ai_hand_one(manager, refill),
+        CardCommand::RefillAiHandBatch(refill) => ai::refill_ai_hand_batch(manager, refill),
         CardCommand::PrepareAiSkill(prepare) => ai::prepare_ai_skill(manager, prepare)?,
         CardCommand::RefreshAiQueue(refresh) => ai::refresh_ai_queue(manager, refresh),
         CardCommand::SetAiQueue(set) => ai::set_ai_queue(manager, set),

@@ -553,6 +553,17 @@ impl BattleRuntime {
                 .map_err(|error| format!("{error:?}"))?;
                 ai_turn.observe(&entered);
                 fight_steps.extend(project_result(entered, wire)?);
+                let pre_ai_refill = schedule::run_ai_hand_refill(
+                    &self.fight,
+                    &mut self.managers,
+                    &pool,
+                    catalog,
+                    &mut self.determinism,
+                    defender_context,
+                )
+                .map_err(|error| format!("{error:?}"))?;
+                ai_turn.observe(&pre_ai_refill);
+                fight_steps.extend(project_result(pre_ai_refill, wire)?);
             }
             if let Some(choices) = ai_turn.into_choices() {
                 let ai = schedule::run_ai_actions_for_round(

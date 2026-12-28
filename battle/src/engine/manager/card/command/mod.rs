@@ -331,9 +331,9 @@ pub struct CardSettleAiPlayedCards {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct CardRefillAiHandOne {
+pub struct CardRefillAiHandBatch {
     pub origin: CommandOrigin,
-    pub card: CardInfo,
+    pub cards: Vec<CardInfo>,
     pub defeated: Arc<[i64]>,
 }
 
@@ -623,7 +623,7 @@ pub enum CardCommand {
     },
     CommitAiQueueSlots(CardCommitAiQueueSlots),
     SettleAiPlayedCards(CardSettleAiPlayedCards),
-    RefillAiHandOne(CardRefillAiHandOne),
+    RefillAiHandBatch(CardRefillAiHandBatch),
     RefreshAiQueue(CardRefreshAiQueue),
     PrepareAiSkill(CardPrepareAiSkill),
     SetAiQueue(CardSetAiQueue),

@@ -117,9 +117,9 @@ fn managed_ai_hand_refill_composes_from_left_and_ultimate_leaves_hand_untouched(
 
     // Refilling a matching rank-1 card at index 0 merges (-1, 10) + (-1, 10) -> (-1, 11).
     let refilled = manager
-        .execute_command(CardCommand::RefillAiHandOne(CardRefillAiHandOne {
+        .execute_command(CardCommand::RefillAiHandBatch(CardRefillAiHandBatch {
             origin: origin("AiHandRefill"),
-            card: card(-1, 10),
+            cards: vec![card(-1, 10)],
             defeated: std::sync::Arc::from([]),
         }))
         .unwrap();

@@ -41,7 +41,7 @@ pub use command::{
     CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign, CardInvalidateAiOwner,
     CardInvalidatePlayed, CardMarkTemporary, CardOpeningDraw, CardPersistTemporary, CardPlay,
     CardQueueUse, CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast,
-    CardRecordCastChannel, CardRedealKeepRanks, CardRefillAiHandOne, CardRefillOne,
+    CardRecordCastChannel, CardRedealKeepRanks, CardRefillAiHandBatch, CardRefillOne,
     CardRefillStage, CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue,
     CardSetTeamCards, CardSetUltimateAvailability, CardSettleAiPlayedCards, CardSetup,
     CardUnlockHedone, CardUseUniversal, HandCardRankUp, QueuedCardRankChange, QueuedCardRankUp,

@@ -486,47 +486,47 @@ pub fn run_ai_hand_refill(
     defeated_uids.sort_unstable();
     defeated_uids.dedup();
     let defeated: std::sync::Arc<[i64]> = defeated_uids.into();
-    let mut result = DrainResult::default();
-    let mut merged_owners = Vec::new();
-    let max_draws = crate::engine::manager::card::DEFENDER_HAND_SIZE * 4;
-    for _ in 0..max_draws {
-        if managers.card.ai_hand_len() >= crate::engine::manager::card::DEFENDER_HAND_SIZE {
-            break;
-        }
+    let deficit = crate::engine::manager::card::DEFENDER_HAND_SIZE
+        .saturating_sub(managers.card.ai_hand_len());
+    if deficit == 0 {
+        return Ok(DrainResult::default());
+    }
+    let mut cards = Vec::with_capacity(deficit);
+    for _ in 0..deficit {
         let Some(card) = determinism
             .take_ai_card_draw(&candidates)
             .or_else(|| determinism.draw_random_ai_card(&candidates))
         else {
             break;
         };
-        let draw = drain::run(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            [RuleOp::Command(BattleCommand::Card(
-                CardCommand::RefillAiHandOne(crate::engine::manager::card::CardRefillAiHandOne {
-                    origin,
-                    card,
-                    defeated: defeated.clone(),
-                }),
-            ))],
-        )?;
-        merged_owners.extend(
-            draw.outcomes
-                .iter()
-                .filter_map(|outcome| match outcome {
-                    RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
-                    _ => None,
-                })
-                .flatten()
-                .copied(),
-        );
-        append(&mut result, draw);
+        cards.push(card);
     }
-    let composed_owners = merged_owners
-        .into_iter()
+    if cards.is_empty() {
+        return Ok(DrainResult::default());
+    }
+    let mut result = drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::RefillAiHandBatch(crate::engine::manager::card::CardRefillAiHandBatch {
+                origin,
+                cards,
+                defeated,
+            }),
+        ))],
+    )?;
+    let composed_owners = result
+        .outcomes
+        .iter()
+        .filter_map(|outcome| match outcome {
+            RuleOutcome::Card(changes) => Some(changes.composed_owners.as_slice()),
+            _ => None,
+        })
+        .flatten()
+        .copied()
         .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
         .map(|owner_uid| (owner_uid, 1))
         .collect::<Vec<_>>();

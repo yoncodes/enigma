@@ -32,11 +32,11 @@ pub(super) fn settle_ai_played_cards(
     }
 }
 
-pub(super) fn refill_ai_hand_one(
+pub(super) fn refill_ai_hand_batch(
     manager: &mut CardManager,
-    refill: CardRefillAiHandOne,
+    refill: CardRefillAiHandBatch,
 ) -> CardChanges {
-    let owners = manager.refill_ai_hand_one(refill.card, &refill.defeated);
+    let owners = manager.refill_ai_hand_batch(refill.cards, &refill.defeated);
     CardChanges {
         composed_owners: owners,
         ..CardChanges::new(Some(refill.origin), CardChangeKind::AiHandRefilled)

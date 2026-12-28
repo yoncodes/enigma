@@ -342,10 +342,13 @@ fn ai_hand_refill_awards_composition_moxie_from_real_deck_merges() {
         .unwrap();
 
     let mut determinism = RoundDeterminism::default();
-    // Draw (-3, 200), (-3, 200) -> merges (-3, 200)+(-3, 200) => (-3, 201) (+1 Moxie to -3),
-    // then chains into (-3, 201)+(-3, 201) => (-3, 202) (+1 Moxie to -3).
-    // Next draw (-2, 100), (-2, 100) -> merges (-2, 100)+(-2, 100) => (-2, 101) (+1 Moxie to -2),
-    // followed by non-merging filler draws to reach DEFENDER_HAND_SIZE.
+    // Deficit is 4 (8 - 4). Batch-draw inserts each draw at index 0 before composing once:
+    // [(-2, 100), (-2, 100), (-3, 200), (-3, 200), (-3, 201), (-2, 110), (-3, 210), (-2, 110)]
+    // Left-to-right compose produces:
+    //   (-2, 100)+(-2, 100) => (-2, 101) (+1 Moxie to -2)
+    //   (-3, 200)+(-3, 200) => (-3, 201) (+1 Moxie to -3)
+    //   (-3, 201)+(-3, 201) => (-3, 202) (+1 Moxie to -3)
+    // leaving 8 - 3 = 5 cards without re-drawing after composition.
     determinism.replace_ai_card_draws([
         CardInfo {
             uid: Some(-3),
@@ -367,21 +370,6 @@ fn ai_hand_refill_awards_composition_moxie_from_real_deck_merges() {
             skill_id: Some(100),
             ..Default::default()
         },
-        CardInfo {
-            uid: Some(-3),
-            skill_id: Some(210),
-            ..Default::default()
-        },
-        CardInfo {
-            uid: Some(-2),
-            skill_id: Some(110),
-            ..Default::default()
-        },
-        CardInfo {
-            uid: Some(-3),
-            skill_id: Some(210),
-            ..Default::default()
-        },
     ]);
 
     let result = run_ai_hand_refill(
@@ -398,7 +386,7 @@ fn ai_hand_refill_awards_composition_moxie_from_real_deck_merges() {
     assert_eq!(managers.ex_point.get(-3), 5);
     assert_eq!(
         managers.card.ai_hand_len(),
-        crate::engine::manager::card::DEFENDER_HAND_SIZE
+        crate::engine::manager::card::DEFENDER_HAND_SIZE - 3
     );
     let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
     assert_eq!(steps.len(), 2);
@@ -407,10 +395,10 @@ fn ai_hand_refill_awards_composition_moxie_from_real_deck_merges() {
             .iter()
             .map(|step| step.act_effect[0].target_id)
             .collect::<Vec<_>>(),
-        vec![Some(-3), Some(-2)]
+        vec![Some(-2), Some(-3)]
     );
-    assert_eq!(steps[0].act_effect.len(), 2);
-    assert_eq!(steps[1].act_effect.len(), 1);
+    assert_eq!(steps[0].act_effect.len(), 1);
+    assert_eq!(steps[1].act_effect.len(), 2);
     assert!(
         steps
             .iter()
@@ -506,6 +494,119 @@ fn registered_summoned_defender_composes_in_ai_hand_refill() {
             skill_id: Some(100),
             ..Default::default()
         },
+    ]);
+
+    run_ai_hand_refill(
+        &fight,
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-9), 1);
+    assert_eq!(
+        managers.card.ai_hand_len(),
+        crate::engine::manager::card::DEFENDER_HAND_SIZE - 1
+    );
+}
+
+#[test]
+fn ai_hand_refill_batch_preserves_committed_slot_for_window_a() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                skill_group1: vec![100, 101],
+                skill_group2: vec![110, 111],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "OpeningAiHand"),
+    };
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin,
+                cards: vec![
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(110),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ))
+        .unwrap();
+    // Commit slot 0 ((-2, 100)) as planned AI action before Window A batch refill.
+    managers
+        .execute_card(CardCommand::RefreshAiQueue(
+            crate::engine::manager::card::CardRefreshAiQueue {
+                origin,
+                cards: vec![CardInfo {
+                    uid: Some(-2),
+                    skill_id: Some(100),
+                    ..Default::default()
+                }],
+            },
+        ))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::CommitAiQueueSlots(
+            crate::engine::manager::card::CardCommitAiQueueSlots {
+                origin,
+                indices: vec![Some(0)],
+            },
+        ))
+        .unwrap();
+
+    let mut determinism = RoundDeterminism::default();
+    // Window A deficit is 2: drawing (-2, 100) then (-2, 110) places (-2, 100) adjacent to
+    // committed slot 0 ((-2, 100)), composing them into (-2, 101) while keeping the committed
+    // instance tracked.
+    determinism.replace_ai_card_draws([
+        CardInfo {
+            uid: Some(-2),
+            skill_id: Some(100),
+            ..Default::default()
+        },
         CardInfo {
             uid: Some(-2),
             skill_id: Some(110),
@@ -523,11 +624,32 @@ fn registered_summoned_defender_composes_in_ai_hand_refill() {
     )
     .unwrap();
 
-    assert_eq!(managers.ex_point.get(-9), 1);
+    assert_eq!(managers.ex_point.get(-2), 1);
     assert_eq!(
         managers.card.ai_hand_len(),
-        crate::engine::manager::card::DEFENDER_HAND_SIZE
+        crate::engine::manager::card::DEFENDER_HAND_SIZE - 1
     );
+    // Consuming the committed AI action and settling at SMALLROUNDEND(1) removes the merged
+    // committed card (-2, 101), bringing the two (-2, 110) cards together to compose into
+    // (-2, 111) and leaving 5 cards.
+    managers
+        .execute_card(CardCommand::ConsumeAiQueueHead(
+            crate::engine::manager::card::CardConsumeAiQueueHead {
+                origin,
+                owner_uid: -2,
+            },
+        ))
+        .unwrap();
+    let settled = managers
+        .execute_card(CardCommand::SettleAiPlayedCards(
+            crate::engine::manager::card::CardSettleAiPlayedCards {
+                origin,
+                defeated: std::sync::Arc::from([]),
+            },
+        ))
+        .unwrap();
+    assert_eq!(settled.composed_owners, vec![-2]);
+    assert_eq!(managers.card.ai_hand_len(), 5);
 }
 
 #[test]

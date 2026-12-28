@@ -879,3 +879,89 @@ fn observe_round_does_not_classify_pre_cast_ex_point_as_cleanup_merge() {
     );
     assert_eq!(obs.sre1_merges, vec![-3]);
 }
+
+#[test]
+fn observes_and_solves_window_a_pre_ai_refill_merge() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    skill_group1: vec![100, 101],
+                    skill_group2: vec![110, 111],
+                    ex_skill: Some(199),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    skill_group1: vec![200, 201],
+                    skill_group2: vec![210, 211],
+                    ex_skill: Some(299),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-2, 199)],
+        ..Default::default()
+    };
+    let dpc2 = ActEffect {
+        effect_type: Some(EffectType::Devicepowerclear as i32),
+        target_id: Some(0),
+        team_type: Some(2),
+        ..Default::default()
+    };
+    let r1 = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 2)]),
+            // Defender -3 dies during attacker actions, opening a deficit before Window A.
+            bare_step(vec![effect(EffectType::Removeentitycards, -3, 0)]),
+            bare_step(vec![dpc2]),
+            // Window A batch refill merges a pair for -2 right before -2 casts its ultimate.
+            bare_step(vec![effect(EffectType::Expointchange, -2, 1)]),
+            FightStep {
+                act_type: Some(sonettobuf::fight_step::ActType::Skill as i32),
+                from_id: Some(-2),
+                to_id: Some(10),
+                act_id: Some(199),
+                ..Default::default()
+            },
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+            bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 60)]),
+        ],
+        ai_use_cards: vec![card(-2, 101)],
+        ex_point_info: vec![FightExPointInfo {
+            uid: Some(-2),
+            current_hp: Some(100),
+            ..Default::default()
+        }],
+        is_finish: Some(false),
+        ..Default::default()
+    };
+
+    let def_uids: HashSet<i64> = [-2, -3].into_iter().collect();
+    let ultimates: HashSet<CardKey> = [CardKey {
+        uid: -2,
+        skill_id: 199,
+    }]
+    .into_iter()
+    .collect();
+    let obs = observe_round_with_ultimates(&r1.fight_step, &def_uids, &ultimates);
+    assert!(obs.seen_dpc2);
+    assert_eq!(obs.dead_before_ai, vec![-3]);
+    assert_eq!(obs.pre_ai_refill_merges, vec![-2]);
+
+    let plan = solve(&fight, &start, &[r1]).expect("Window A pre-AI refill merge should solve");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(plan.rounds.len(), 1);
+    assert!(
+        !plan.rounds[0].draws.is_empty(),
+        "Window A + Window C draws should be populated"
+    );
+}
