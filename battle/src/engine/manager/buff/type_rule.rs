@@ -48,6 +48,8 @@ buff_type_rules! {
     8304 => BuffTypeRule::Refuse(&[8111]);
     /// Doctrine: "Cannot gain [Assertiveness]."
     31210132 => BuffTypeRule::Refuse(&[31210131]);
+    /// Spirit Form (buff 523005101, skill 523005101): "Immune to [Bleed], [Corrode], [Poison], [Burn], and [Pollution]."
+    523005101 => BuffTypeRule::Refuse(&[6002, 6003, 6004, 3120001, 4150001]);
     /// Rhiannon Babble-Gabble: ATK +12/13/14% for 3 rounds, one copy across ranks.
     31460111 => BuffTypeRule::ReplaceRank;
     /// Rhiannon Sneaky-Peeky: Max HP +12/13/14% for 3 rounds, one copy across ranks.
@@ -172,5 +174,16 @@ mod tests {
                 super::super::DuplicateGrant::ReplaceExisting
             );
         }
+    }
+
+    #[test]
+    fn spirit_form_refuses_configured_dot_buff_types() {
+        for refused in [6002, 6003, 6004, 3120001, 4150001] {
+            assert!(
+                refuses(523005101, refused),
+                "expected refusal for {refused}"
+            );
+        }
+        assert!(!refuses(523005101, 2001));
     }
 }
