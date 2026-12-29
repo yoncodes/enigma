@@ -71,14 +71,18 @@ pub(super) async fn new_order(
     let first_purchase =
         charges::is_first_purchase_in_transaction(&mut tx, player_id, goods_id).await?;
     let bp_pushes = apply_battle_pass_purchase(&mut tx, player_id, goods_id).await?;
+    let act212 =
+        activate_act212_for_purchase_in_transaction(&mut tx, player_id, goods_id, now).await?;
     let mut parsed_rewards = reward::parse(&attachment);
     parsed_rewards.extend(charge_goods_diamond_bonus(goods, first_purchase));
     parsed_rewards.extend(bp_pushes.rewards);
+    let act212 = act212.map(|activation| {
+        parsed_rewards.extend(activation.day1_rewards);
+        activation.info
+    });
     let material_changes = parsed_rewards.material_changes();
     let rewards = reward::apply_in_transaction(&mut tx, db, player_id, parsed_rewards).await?;
     charges::record_purchase_in_transaction(&mut tx, player_id, goods_id).await?;
-    let act212 =
-        activate_act212_for_purchase_in_transaction(&mut tx, player_id, goods_id, now).await?;
 
     let amount = (goods.price * 100.0) as i64;
     user_stats::update_first_charge_in_transaction(&mut tx, player_id, amount).await?;

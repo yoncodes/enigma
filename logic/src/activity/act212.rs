@@ -3,6 +3,18 @@ use database::db::game::charges;
 use sqlx::{Sqlite, Transaction};
 
 const ACTIVATION_ENTRY_ID: i32 = 0;
+const FIRST_DAY_BONUS_ID: i32 = 1;
+
+pub struct Act212InfoResult {
+    pub reply: GetAct212InfoReply,
+    pub rewards: Option<reward::AppliedRewards>,
+    pub material_changes: Vec<(u32, u32, i32)>,
+}
+
+pub(crate) struct Act212Activation {
+    pub info: Act212InfoNo,
+    pub day1_rewards: reward::RewardSet,
+}
 
 pub struct Act212Claim {
     pub reply: Act212ReceiveBonusReply,
@@ -14,7 +26,7 @@ pub async fn act212_info(
     db: &SqlitePool,
     player_id: i64,
     activity_id: Option<i32>,
-) -> Result<GetAct212InfoReply, AppError> {
+) -> Result<Act212InfoResult, AppError> {
     act212_info_at(
         db,
         player_id,
@@ -29,10 +41,15 @@ async fn act212_info_at(
     player_id: i64,
     activity_id: Option<i32>,
     now_ms: i64,
-) -> Result<GetAct212InfoReply, AppError> {
-    let act212_info = act212_info_no_at(db, player_id, activity_id, now_ms).await?;
-    Ok(GetAct212InfoReply {
-        act212_info: Some(act212_info),
+) -> Result<Act212InfoResult, AppError> {
+    let (act212_info, rewards, material_changes) =
+        act212_info_no_at(db, player_id, activity_id, now_ms).await?;
+    Ok(Act212InfoResult {
+        reply: GetAct212InfoReply {
+            act212_info: Some(act212_info),
+        },
+        rewards,
+        material_changes,
     })
 }
 
@@ -41,7 +58,7 @@ pub(crate) async fn activate_act212_for_purchase_in_transaction(
     player_id: i64,
     goods_id: i32,
     now_ms: i64,
-) -> Result<Option<Act212InfoNo>, AppError> {
+) -> Result<Option<Act212Activation>, AppError> {
     let Some(activity_id) = config::configs::get()
         .activity212_bonus
         .iter()
@@ -69,20 +86,47 @@ pub(crate) async fn activate_act212_for_purchase_in_transaction(
     )
     .await?;
 
-    let states = activity_state::get_in_transaction(
+    let mut states = activity_state::get_in_transaction(
         tx,
         player_id,
         activity_id,
         ActivityStateKind::Act212Bonus,
     )
     .await?;
-    Ok(Some(build_active_act212_info(
-        activity_id,
-        &states,
-        i64::from(purchase_day),
-        end_time,
-        now_ms,
-    )))
+    let mut day1_rewards = reward::RewardSet::default();
+    if states
+        .get(&FIRST_DAY_BONUS_ID)
+        .is_none_or(|(state, _, _)| *state != 2)
+    {
+        activity_state::set_in_transaction(
+            tx,
+            player_id,
+            activity_id,
+            ActivityStateSet {
+                kind: ActivityStateKind::Act212Bonus,
+                entry_id: FIRST_DAY_BONUS_ID,
+                state: 2,
+                progress: 0,
+                ext: "",
+            },
+        )
+        .await?;
+        states.insert(FIRST_DAY_BONUS_ID, (2, 0, String::new()));
+        if let Some(bonus) = act212_day_bonus(activity_id, FIRST_DAY_BONUS_ID) {
+            day1_rewards.extend(reward::parse(bonus));
+        }
+    }
+
+    Ok(Some(Act212Activation {
+        info: build_active_act212_info(
+            activity_id,
+            &states,
+            i64::from(purchase_day),
+            end_time,
+            now_ms,
+        ),
+        day1_rewards,
+    }))
 }
 
 pub async fn receive_act212_bonus(
@@ -115,7 +159,7 @@ async fn receive_act212_bonus_at(
         .iter()
         .find(|row| row.activity_id == activity_id && row.id == id)
         .ok_or(AppError::InvalidRequest)?;
-    let info = act212_info_no_at(db, player_id, Some(activity_id), now_ms).await?;
+    let (info, _, _) = act212_info_no_at(db, player_id, Some(activity_id), now_ms).await?;
     let claimable = info.is_active == Some(true)
         && info
             .bonuss
@@ -159,7 +203,14 @@ async fn act212_info_no_at(
     player_id: i64,
     activity_id: Option<i32>,
     now_ms: i64,
-) -> Result<Act212InfoNo, AppError> {
+) -> Result<
+    (
+        Act212InfoNo,
+        Option<reward::AppliedRewards>,
+        Vec<(u32, u32, i32)>,
+    ),
+    AppError,
+> {
     let activity_id = activity_id.unwrap_or_else(latest_act212_activity_id);
     let mut states =
         activity_state::get(db, player_id, activity_id, ActivityStateKind::Act212Bonus).await?;
@@ -195,20 +246,63 @@ async fn act212_info_no_at(
     };
 
     let Some((purchase_day, end_time)) = activation else {
-        return Ok(Act212InfoNo {
-            activity_id: Some(activity_id),
-            is_active: Some(false),
-            bonuss: Vec::new(),
-            end_time: None,
-        });
+        return Ok((
+            Act212InfoNo {
+                activity_id: Some(activity_id),
+                is_active: Some(false),
+                bonuss: Vec::new(),
+                end_time: None,
+            },
+            None,
+            Vec::new(),
+        ));
     };
 
-    Ok(build_active_act212_info(
-        activity_id,
-        &states,
-        purchase_day,
-        end_time,
-        now_ms,
+    let mut rewards = None;
+    let mut material_changes = Vec::new();
+    if states
+        .get(&FIRST_DAY_BONUS_ID)
+        .is_none_or(|(state, _, _)| *state != 2)
+    {
+        let mut tx = db.begin().await?;
+        let tx_states = activity_state::get_in_transaction(
+            &mut tx,
+            player_id,
+            activity_id,
+            ActivityStateKind::Act212Bonus,
+        )
+        .await?;
+        if tx_states
+            .get(&FIRST_DAY_BONUS_ID)
+            .is_none_or(|(state, _, _)| *state != 2)
+        {
+            activity_state::set_in_transaction(
+                &mut tx,
+                player_id,
+                activity_id,
+                ActivityStateSet {
+                    kind: ActivityStateKind::Act212Bonus,
+                    entry_id: FIRST_DAY_BONUS_ID,
+                    state: 2,
+                    progress: 0,
+                    ext: "",
+                },
+            )
+            .await?;
+            if let Some(bonus) = act212_day_bonus(activity_id, FIRST_DAY_BONUS_ID) {
+                let parsed = reward::parse(bonus);
+                material_changes = parsed.material_changes();
+                rewards = Some(reward::apply_in_transaction(&mut tx, db, player_id, parsed).await?);
+            }
+        }
+        tx.commit().await?;
+        states.insert(FIRST_DAY_BONUS_ID, (2, 0, String::new()));
+    }
+
+    Ok((
+        build_active_act212_info(activity_id, &states, purchase_day, end_time, now_ms),
+        rewards,
+        material_changes,
     ))
 }
 
@@ -246,6 +340,14 @@ fn build_active_act212_info(
         bonuss,
         end_time: Some(end_time),
     }
+}
+
+fn act212_day_bonus(activity_id: i32, day_id: i32) -> Option<&'static str> {
+    config::configs::get()
+        .activity212_bonus
+        .iter()
+        .find(|row| row.activity_id == activity_id && row.id == day_id)
+        .map(|row| row.bonus.as_str())
 }
 
 fn act212_packs_id(activity_id: i32) -> Option<i32> {
@@ -290,22 +392,26 @@ mod tests {
         let before = act212_info_at(&pool, 212, Some(14005), day1_ms)
             .await
             .unwrap()
+            .reply
             .act212_info
             .unwrap();
         assert_eq!(before.is_active, Some(false));
         assert!(before.bonuss.is_empty());
         assert_eq!(before.end_time, None);
 
-        // Purchasing 840009 activates 14005 with Day 1 claimable and Days 2..5 locked.
+        // Purchasing 840009 activates 14005, immediately grants Day 1 (status = 2),
+        // and leaves Days 2..5 locked (status = 0).
         let mut tx = pool.begin().await.unwrap();
         charges::record_purchase_in_transaction(&mut tx, 212, 840009)
             .await
             .unwrap();
-        let pushed = activate_act212_for_purchase_in_transaction(&mut tx, 212, 840009, day1_ms)
+        let activation = activate_act212_for_purchase_in_transaction(&mut tx, 212, 840009, day1_ms)
             .await
             .unwrap()
             .unwrap();
         tx.commit().await.unwrap();
+        assert!(!activation.day1_rewards.is_empty());
+        let pushed = activation.info;
         assert_eq!(pushed.activity_id, Some(14005));
         assert_eq!(pushed.is_active, Some(true));
         assert_eq!(pushed.end_time, Some(day1_ms + 14 * 86_400_000));
@@ -315,14 +421,15 @@ mod tests {
                 .iter()
                 .map(|b| (b.id.unwrap(), b.status.unwrap()))
                 .collect::<Vec<_>>(),
-            vec![(1, 1), (2, 0), (3, 0), (4, 0), (5, 0)]
+            vec![(1, 2), (2, 0), (3, 0), (4, 0), (5, 0)]
         );
 
-        // Day 1 can be claimed; Day 2 cannot yet be claimed on Day 1.
-        let claim1 = receive_act212_bonus_at(&pool, 212, Some(14005), Some(1), day1_ms)
-            .await
-            .unwrap();
-        assert_eq!(claim1.reply.status, Some(2));
+        // Day 1 is already claimed and Day 2 cannot yet be claimed on Day 1.
+        assert!(
+            receive_act212_bonus_at(&pool, 212, Some(14005), Some(1), day1_ms)
+                .await
+                .is_err()
+        );
         assert!(
             receive_act212_bonus_at(&pool, 212, Some(14005), Some(2), day1_ms)
                 .await
@@ -333,6 +440,7 @@ mod tests {
         let day2 = act212_info_at(&pool, 212, Some(14005), day2_ms)
             .await
             .unwrap()
+            .reply
             .act212_info
             .unwrap();
         assert_eq!(
@@ -342,5 +450,64 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(1, 2), (2, 1), (3, 0), (4, 0), (5, 0)]
         );
+        let claim2 = receive_act212_bonus_at(&pool, 212, Some(14005), Some(2), day2_ms)
+            .await
+            .unwrap();
+        assert_eq!(claim2.reply.status, Some(2));
+    }
+
+    #[tokio::test]
+    async fn act212_info_reconciles_ungranted_day1_for_existing_buyers() {
+        let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+        let _ = config::init(&data_dir);
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        database::run_migrations(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO users (id, username, created_at, updated_at) VALUES (213, 'act212-legacy', 0, 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let day1_ms = 20_800_i64 * 86_400_000 + 36_000_000;
+        let purchase_day = common::time::ServerTime::server_day(day1_ms) as i32;
+        let end_time_str = (day1_ms + 14 * 86_400_000).to_string();
+        activity_state::set(
+            &pool,
+            213,
+            14005,
+            ActivityStateSet {
+                kind: ActivityStateKind::Act212Bonus,
+                entry_id: ACTIVATION_ENTRY_ID,
+                state: 1,
+                progress: purchase_day,
+                ext: &end_time_str,
+            },
+        )
+        .await
+        .unwrap();
+
+        let reconciled = act212_info_at(&pool, 213, Some(14005), day1_ms)
+            .await
+            .unwrap();
+        assert!(reconciled.rewards.is_some());
+        assert!(!reconciled.material_changes.is_empty());
+        assert_eq!(
+            reconciled
+                .reply
+                .act212_info
+                .unwrap()
+                .bonuss
+                .iter()
+                .map(|b| (b.id.unwrap(), b.status.unwrap()))
+                .collect::<Vec<_>>(),
+            vec![(1, 2), (2, 0), (3, 0), (4, 0), (5, 0)]
+        );
+
+        let second = act212_info_at(&pool, 213, Some(14005), day1_ms)
+            .await
+            .unwrap();
+        assert!(second.rewards.is_none());
+        assert!(second.material_changes.is_empty());
     }
 }
