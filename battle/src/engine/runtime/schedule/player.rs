@@ -9,6 +9,7 @@ pub struct PlayerPhaseResult {
     pub(crate) next_action_index: i32,
     pub(crate) extra_round_card_index: Option<i32>,
     pub(crate) canceled_plays: Vec<i32>,
+    pub(crate) spent_action_points: i32,
 }
 
 /// Allocates configured card energy before the owning action phase begins.

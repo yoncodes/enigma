@@ -186,6 +186,7 @@ impl BattleRuntime {
             next_action_index,
             extra_round_card_index,
             canceled_plays,
+            spent_action_points,
         } = match action_round {
             crate::engine::round::state::ActionRound::AlliedExtra(grant) => {
                 schedule::run_extra_round_player_phase(
@@ -695,7 +696,11 @@ impl BattleRuntime {
         let round_end_target_victory = !battle_ended(&self.fight, &pool, &self.managers)
             && round_end_win_target_defeated(&self.fight, &self.managers);
         if finish_if_battle_ended(&mut self.round_state, &self.fight, &pool, &self.managers) {
-            self.round_state.act_point = 0;
+            self.round_state.act_point = self
+                .round_state
+                .act_point
+                .saturating_sub(spent_action_points)
+                .max(0);
         }
         let (
             round_start,

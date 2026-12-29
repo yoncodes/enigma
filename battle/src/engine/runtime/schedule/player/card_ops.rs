@@ -97,6 +97,7 @@ pub(super) fn run_player_card_ops(
     let mut skills = Vec::new();
     let mut pending_rewards = Vec::new();
     let mut assist_queued = false;
+    let mut spent_action_points = 0_i32;
     for op in ops {
         let skill_count = skills.len();
         if let PlayerCardOp::AssistBoss {
@@ -242,11 +243,14 @@ pub(super) fn run_player_card_ops(
             PlayerCardOp::Move {
                 from_index,
                 to_index,
-            } => CardCommand::Move {
-                origin: CARD_PLAY_ORIGIN,
-                from_index,
-                to_index,
-            },
+            } => {
+                spent_action_points = spent_action_points.saturating_add(1);
+                CardCommand::Move {
+                    origin: CARD_PLAY_ORIGIN,
+                    from_index,
+                    to_index,
+                }
+            }
             PlayerCardOp::UseUniversal {
                 universal_index,
                 target_index,
@@ -276,6 +280,15 @@ pub(super) fn run_player_card_ops(
                 return None;
             };
             let played = changes.played.as_ref()?;
+            if crate::engine::mechanic::card::CardMechanic.uses_action_point(
+                &played.card,
+                played.caster_uid,
+                played.skill_id,
+                managers,
+                catalog,
+            ) {
+                spent_action_points = spent_action_points.saturating_add(1);
+            }
             let mut invocation: crate::engine::skill::action::SkillInvocation =
                 crate::engine::skill::action::SkillRequest {
                     source_uid: played.caster_uid,
@@ -454,6 +467,7 @@ pub(super) fn run_player_card_ops(
             next_action_index: 1,
             extra_round_card_index,
             canceled_plays: Vec::new(),
+            spent_action_points,
         });
     }
     let reserved_slots = (skills.len() + usize::from(!selections.is_empty())) as i32;
@@ -525,6 +539,7 @@ pub(super) fn run_player_card_ops(
                 next_action_index,
                 extra_round_card_index,
                 canceled_plays,
+                spent_action_points,
             });
         }
         let current_pool = pool
@@ -735,6 +750,7 @@ pub(super) fn run_player_card_ops(
         next_action_index,
         extra_round_card_index,
         canceled_plays,
+        spent_action_points,
     })
 }
 
