@@ -156,6 +156,37 @@ fn incoming_status_type_count_gate_keeps_its_exact_modifier_route() {
 }
 
 #[test]
+fn incoming_lost_life_per_gate_keeps_its_strict_attr_fix_route() {
+    let definition = find_key(12204, "LostLifePer").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.attack_modifier_side,
+        Some(super::super::AttackModifierSide::IncomingTarget)
+    );
+    assert!(definition.strict_arguments);
+    assert_eq!(
+        definition.required_behaviors,
+        &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]
+    );
+    assert_eq!(
+        parse(12204, "LostLifePer", &["100".into()]),
+        Some(ParsedConditionKind::PerLostHp {
+            interval_permille: 100,
+        })
+    );
+    assert_eq!(
+        parse(12204, "LostLifePer", &["200".into()]),
+        Some(ParsedConditionKind::PerLostHp {
+            interval_permille: 200,
+        })
+    );
+    for invalid in [vec![], vec!["0".into()], vec!["900045411".into()]] {
+        assert!(parse(12204, "LostLifePer", &invalid).is_none());
+    }
+    assert!(find_key(12204, "HpLostRatio").is_none());
+}
+
+#[test]
 fn source_life_less_gate_keeps_its_exact_static_route() {
     assert_eq!(
         find_key(1201, "LifeLess").map(|definition| definition.role),

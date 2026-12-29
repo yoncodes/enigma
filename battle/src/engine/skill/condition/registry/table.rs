@@ -577,6 +577,7 @@ condition_definitions! {
     [2304] "LifeMore" => parse::hp_more, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [744203] "PerHp" => hp::per_hp, predicate(&[EventKind::HpLost]);
     [12203] "LostLifePer" => hp::per_lost_hp, predicate(&[EventKind::HpLost]);
+    [12204] "LostLifePer" => hp::per_lost_hp_permille, requires_behaviors(strict_arguments(incoming_attack_modifier(predicate(&[EventKind::HpLost]))), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [623203] "HpLostRatio" => hp::per_lost_hp, predicate(&[EventKind::HpLost]);
     [623204] "HpLostRatio" => hp::per_lost_hp, incoming_attack_modifier(predicate(&[EventKind::HpLost]));
     [72203] "LifePerGapTimes" => hp::life_per_gap_times, predicate(&[EventKind::HpLost]);

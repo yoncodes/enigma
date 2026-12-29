@@ -38,6 +38,13 @@ pub fn per_lost_hp(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKi
     (interval_permille > 0).then_some(ParsedConditionKind::PerLostHp { interval_permille })
 }
 
+pub fn per_lost_hp_permille(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [interval_permille] = parse_fixed(args)?;
+    (1..=1000)
+        .contains(&interval_permille)
+        .then_some(ParsedConditionKind::PerLostHp { interval_permille })
+}
+
 pub fn life_per_gap_times(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let [step_permille] = parse_fixed(args)?;
     (step_permille != 0).then_some(ParsedConditionKind::LifePerGapTimes { step_permille })
