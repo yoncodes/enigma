@@ -97,6 +97,16 @@ async fn reconnect_at(
         .activity
         .sync_act101_login_progress(ctx.state.db, now_ms)
         .await?;
+    let player_id = ctx.player()?.id;
+    let act245_rewards = ctx
+        .player()?
+        .activity
+        .sync_act245_login_tickets(ctx.state.db, now_ms)
+        .await?;
+    for rewards in act245_rewards {
+        crate::util::push::send_applied_reward_pushes(ctx, player_id, rewards, Vec::new(), None)
+            .await?;
+    }
     ctx.send_empty_reply(CmdId::ReconnectCmd, vec![0x01], 0, req.up_tag)
         .await
 }

@@ -107,6 +107,27 @@ pub(super) fn active_act101_activity_ids_at(now_ms: u64) -> Vec<i32> {
     activity_ids
 }
 
+pub(super) fn active_act245_activity_ids_at(now_ms: u64) -> Vec<i32> {
+    let mut activity_ids = config::configs::get()
+        .activity245
+        .iter()
+        .map(|row| row.activity_id)
+        .filter(|activity_id| {
+            super::schedule::get(*activity_id).is_some_and(|schedule| {
+                schedule.start_time <= now_ms
+                    && now_ms <= schedule.end_time
+                    && config::configs::get()
+                        .activity
+                        .get(*activity_id)
+                        .is_none_or(|activity| is_open(activity.open_id))
+            })
+        })
+        .collect::<Vec<_>>();
+    activity_ids.sort_unstable();
+    activity_ids.dedup();
+    activity_ids
+}
+
 pub(super) fn latest_act160_activity_id() -> i32 {
     latest_config_activity_id(
         config::configs::get()

@@ -44,33 +44,50 @@ pub async fn act245_info(
     player_id: i64,
     activity_id: i32,
 ) -> Result<Act245InfoResult, AppError> {
+    let server_day = common::time::ServerTime::server_day(common::time::ServerTime::now_ms());
+    act245_info_at(db, player_id, activity_id, server_day).await
+}
+
+pub(crate) async fn sync_login_tickets(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_ids: &[i32],
+    server_day: i64,
+) -> Result<Vec<reward::AppliedRewards>, AppError> {
+    let mut granted = Vec::new();
+    for &activity_id in activity_ids {
+        let Ok((cfg, _)) = activity_config(activity_id) else {
+            continue;
+        };
+        let mut tx = db.begin().await?;
+        let (rewards, _) = grant_daily_tickets_in_transaction(
+            &mut tx,
+            db,
+            player_id,
+            activity_id,
+            cfg,
+            server_day,
+        )
+        .await?;
+        tx.commit().await?;
+        if let Some(rewards) = rewards {
+            granted.push(rewards);
+        }
+    }
+    Ok(granted)
+}
+
+async fn act245_info_at(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: i32,
+    server_day: i64,
+) -> Result<Act245InfoResult, AppError> {
     let (cfg, _) = activity_config(activity_id)?;
     let mut tx = db.begin().await?;
-    let inserted = activity_state::insert_in_transaction(
-        &mut tx,
-        player_id,
-        activity_id,
-        ActivityStateSet {
-            kind: ActivityStateKind::Act245Init,
-            entry_id: INIT_ENTRY_ID,
-            state: 1,
-            progress: 0,
-            ext: "",
-        },
-    )
-    .await?;
-
-    let (rewards, material_changes) = if inserted && cfg.first_ticket > 0 && cfg.ticket_id > 0 {
-        let initial = reward::RewardSet {
-            currencies: vec![(cfg.ticket_id, cfg.first_ticket)],
-            ..Default::default()
-        };
-        let changes = initial.material_changes();
-        let applied = reward::apply_in_transaction(&mut tx, db, player_id, initial).await?;
-        (Some(applied), changes)
-    } else {
-        (None, Vec::new())
-    };
+    let (rewards, material_changes) =
+        grant_daily_tickets_in_transaction(&mut tx, db, player_id, activity_id, cfg, server_day)
+            .await?;
 
     let states = activity_state::get_in_transaction(
         &mut tx,
@@ -100,6 +117,83 @@ pub async fn act245_info(
         rewards,
         material_changes,
     })
+}
+
+async fn grant_daily_tickets_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: i32,
+    cfg: &Activity245,
+    server_day: i64,
+) -> Result<(Option<reward::AppliedRewards>, Vec<(u32, u32, i32)>), AppError> {
+    if cfg.ticket_id <= 0 {
+        return Ok((None, Vec::new()));
+    }
+    let today = i32::try_from(server_day).unwrap_or(i32::MAX);
+    let init_states = activity_state::get_in_transaction(
+        tx,
+        player_id,
+        activity_id,
+        ActivityStateKind::Act245Init,
+    )
+    .await?;
+
+    let (grant, new_total) = match init_states.get(&INIT_ENTRY_ID) {
+        None => {
+            let initial = cfg.first_ticket.max(0);
+            let grant = if cfg.ticket_limit > 0 {
+                initial.min(cfg.ticket_limit)
+            } else {
+                initial
+            };
+            (grant, grant)
+        }
+        Some(&(last_day, stored_total, _)) => {
+            // Migrate legacy rows that stored (state=1, progress=0) after granting first_ticket.
+            let (effective_last_day, effective_total) = if last_day <= 1 && stored_total == 0 {
+                (1, cfg.first_ticket.max(0))
+            } else {
+                (last_day, stored_total.max(0))
+            };
+            if today <= effective_last_day {
+                return Ok((None, Vec::new()));
+            }
+            let remaining = if cfg.ticket_limit > 0 {
+                (cfg.ticket_limit - effective_total).max(0)
+            } else {
+                i32::MAX
+            };
+            let grant = cfg.daily_ticket.max(0).min(remaining);
+            (grant, effective_total.saturating_add(grant))
+        }
+    };
+
+    activity_state::set_in_transaction(
+        tx,
+        player_id,
+        activity_id,
+        ActivityStateSet {
+            kind: ActivityStateKind::Act245Init,
+            entry_id: INIT_ENTRY_ID,
+            state: today,
+            progress: new_total,
+            ext: "",
+        },
+    )
+    .await?;
+
+    if grant <= 0 {
+        return Ok((None, Vec::new()));
+    }
+
+    let reward_set = reward::RewardSet {
+        currencies: vec![(cfg.ticket_id, grant)],
+        ..Default::default()
+    };
+    let changes = reward_set.material_changes();
+    let applied = reward::apply_in_transaction(tx, db, player_id, reward_set).await?;
+    Ok((Some(applied), changes))
 }
 
 pub async fn act245_summon(
@@ -320,5 +414,76 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(qty, 3);
+    }
+
+    #[tokio::test]
+    async fn act245_grants_daily_tickets_once_per_server_day_up_to_limit() {
+        let db = test_db().await;
+
+        // Day 100: initial 5 tickets.
+        let day1 = act245_info_at(&db, 7, 14021, 100).await.unwrap();
+        assert_eq!(day1.rewards.as_ref().unwrap().currency_ids, vec![(4002, 5)]);
+        // Same day: no extra grant.
+        assert!(
+            act245_info_at(&db, 7, 14021, 100)
+                .await
+                .unwrap()
+                .rewards
+                .is_none()
+        );
+
+        // Next 11 days (days 101..=111): +1 per day -> 5 + 11 = 16 (ticket_limit).
+        for day in 101..=111 {
+            let res = act245_info_at(&db, 7, 14021, day).await.unwrap();
+            assert_eq!(res.rewards.as_ref().unwrap().currency_ids, vec![(4002, 1)]);
+        }
+
+        // Day 112: capped at 16 total granted, no further ticket.
+        assert!(
+            act245_info_at(&db, 7, 14021, 112)
+                .await
+                .unwrap()
+                .rewards
+                .is_none()
+        );
+
+        let qty: i32 = sqlx::query_scalar(
+            "SELECT quantity FROM currencies WHERE user_id = 7 AND currency_id = 4002",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(qty, 16);
+    }
+
+    #[tokio::test]
+    async fn act245_migrates_legacy_init_row_and_grants_daily_ticket() {
+        let db = test_db().await;
+        let mut tx = db.begin().await.unwrap();
+        activity_state::set_in_transaction(
+            &mut tx,
+            7,
+            14021,
+            ActivityStateSet {
+                kind: ActivityStateKind::Act245Init,
+                entry_id: INIT_ENTRY_ID,
+                state: 1,
+                progress: 0,
+                ext: "",
+            },
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+
+        let granted = sync_login_tickets(&db, 7, &[14021], 20_800).await.unwrap();
+        assert_eq!(granted.len(), 1);
+        assert_eq!(granted[0].currency_ids, vec![(4002, 1)]);
+        assert!(
+            sync_login_tickets(&db, 7, &[14021], 20_800)
+                .await
+                .unwrap()
+                .is_empty()
+        );
     }
 }
