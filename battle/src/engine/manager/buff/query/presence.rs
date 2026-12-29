@@ -138,7 +138,7 @@ impl BuffManager {
         })
     }
 
-    pub(crate) fn is_own_permanent_shield(
+    pub(crate) fn is_own_authored_shield(
         &self,
         target_uid: i64,
         source_uid: i64,
@@ -153,7 +153,6 @@ impl BuffManager {
                 && active.buff.buff_id == Some(buff_id)
                 && active.definition.as_ref().is_some_and(|definition| {
                     definition.status == BuffStatus::Shield
-                        && definition.duration == 0
                         && definition.uses_shared_type_family()
                         && definition
                             .features()
