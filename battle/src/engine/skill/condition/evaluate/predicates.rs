@@ -842,6 +842,9 @@ pub(super) fn condition_kind_matches(
                     _ => true,
                 }
         }
+        ParsedConditionKind::InAnyMagicCircle => {
+            current_magic_circle_id(source_uid, managers, pool, context) != 0
+        }
         ParsedConditionKind::InMagicCircleId(ids) => {
             let field_id = current_magic_circle_id(source_uid, managers, pool, context);
             field_id != 0 && ids.contains(&field_id)

@@ -492,6 +492,7 @@ condition_definitions! {
     [544100 as ROUND_START_ELECTRIC_FIELD_ABSENCE_KEY] "NotInMagicCircleId" => magic_circle::absent, qualifies_drivers(setup_route(SetupStage::RoundStartCondition, 100, &[EventKind::FieldChanged]), &[ROUND_INTERVAL_KEY]);
     [544203] "NotInMagicCircleId" => magic_circle::absent, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [544402] "NotInMagicCircleId" => magic_circle::absent, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [541302] "InMagicCircle" => magic_circle::any, reaction_targets_owner(strict_arguments(event_trigger(EventKind::RoundEnd, None)));
     [542103, 542104] "InMagicCircleId" => magic_circle::present, setup_route(SetupStage::RoundStart, 1, &[EventKind::FieldChanged]);
     [542203, 542903] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [542210] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
