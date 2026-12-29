@@ -187,6 +187,46 @@ fn incoming_lost_life_per_gate_keeps_its_strict_attr_fix_route() {
 }
 
 #[test]
+fn after_hit_life_less_gate_keeps_its_strict_skill_action_route() {
+    let definition = find_key(1402, "LifeLess").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert!(definition.strict_arguments);
+    assert!(definition.filters_behavior_targets);
+    assert_eq!(
+        definition.behavior_target_source,
+        super::super::BehaviorTargetSource::HitTargets
+    );
+    assert_eq!(
+        definition.skill_action_trigger,
+        super::super::SkillActionTriggerPolicy::AttackOnly
+    );
+    assert_eq!(
+        parse(1402, "LifeLess", &["800".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 800,
+        })
+    );
+    assert_eq!(
+        parse(1402, "LifeLess", &["300".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 300,
+        })
+    );
+    for invalid in [vec![], vec!["0".into()], vec!["1001".into()]] {
+        assert!(parse(1402, "LifeLess", &invalid).is_none());
+    }
+    assert!(find_key(1402, "LifeMore").is_none());
+}
+
+#[test]
 fn source_life_less_gate_keeps_its_exact_static_route() {
     assert_eq!(
         find_key(1201, "LifeLess").map(|definition| definition.role),
