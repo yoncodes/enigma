@@ -545,6 +545,29 @@ pub fn buff_status_at_most(_: i32, _: &str, raw_args: &[String]) -> Option<Parse
     })
 }
 
+pub fn visible_buff_status_types_at_least(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_threshold, raw_status_ids] = raw_args else {
+        return None;
+    };
+    let threshold = raw_threshold.parse().ok()?;
+    let status_ids = parse_buff_ids(std::slice::from_ref(raw_status_ids))?;
+    (threshold > 0
+        && !status_ids.is_empty()
+        && status_ids.iter().all(|status_id| {
+            crate::engine::manager::buff::BuffStatus::from_id(*status_id)
+                != crate::engine::manager::buff::BuffStatus::Unknown
+        }))
+    .then_some(ParsedConditionKind::VisibleBuffStatusTypeCount {
+        status_ids,
+        compare: ConditionCompare::GreaterThanOrEqual,
+        threshold,
+    })
+}
+
 pub fn visible_stacked_status_types_at_least(
     _: i32,
     _: &str,

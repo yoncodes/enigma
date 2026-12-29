@@ -819,6 +819,54 @@ fn attack_modifier_power_compare_keeps_exact_strict_predicate_route() {
 }
 
 #[test]
+fn round_end_has_type_buff_ids_more_than_511301_keeps_exact_strict_route() {
+    assert_eq!(
+        parse(
+            511301,
+            "HasTypeBuffIdsMoreThan",
+            &["4".into(), "1,3,5".into()]
+        ),
+        Some(ParsedConditionKind::VisibleBuffStatusTypeCount {
+            status_ids: vec![1, 3, 5],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 4,
+        })
+    );
+    assert_eq!(
+        parse(
+            511301,
+            "HasTypeBuffIdsMoreThan",
+            &["2".into(), "2,6".into()]
+        ),
+        Some(ParsedConditionKind::VisibleBuffStatusTypeCount {
+            status_ids: vec![2, 6],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 2,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["4".into()],
+        vec!["0".into(), "1,3,5".into()],
+        vec!["4".into(), "99".into()],
+        vec!["4".into(), "1,3,5".into(), "1".into()],
+    ] {
+        assert_eq!(parse(511301, "HasTypeBuffIdsMoreThan", &invalid), None);
+    }
+    let definition =
+        find_key(511301, "HasTypeBuffIdsMoreThan").expect("511301 HasTypeBuffIdsMoreThan");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SmallRoundEnd,
+            phase: None,
+        }
+    );
+    assert!(definition.strict_arguments);
+    assert!(find_key(511301, "HasTypeBuffMoreThan").is_none());
+}
+
+#[test]
 fn active_device_group_gate_keeps_its_exact_after_hit_route() {
     assert_eq!(
         parse(794210, "DeviceSkillIndex", &["1".into()]),
