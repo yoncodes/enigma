@@ -484,6 +484,22 @@ fn opening_side_buff_maintenance_requires_explicit_targets() {
 }
 
 #[test]
+fn magic_circle_enter_fight_key_keeps_its_setup_lane() {
+    assert_eq!(
+        parse(542005, "InMagicCircleId", &["30003".into()]),
+        Some(ParsedConditionKind::InMagicCircleId(vec![30003]))
+    );
+    assert_eq!(
+        find_key(542005, "InMagicCircleId").map(|definition| definition.role),
+        Some(ConditionRole::Setup {
+            stage: SetupStage::EnterFight,
+            priority: 0,
+        })
+    );
+    assert!(parse(542005, "Other", &["30003".into()]).is_none());
+}
+
+#[test]
 fn magic_circle_round_start_key_keeps_its_setup_lane() {
     assert_eq!(
         parse(542103, "InMagicCircleId", &["30003".into()]),
