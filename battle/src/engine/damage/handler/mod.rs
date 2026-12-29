@@ -235,6 +235,13 @@ impl Handler {
             {
                 return heal::noncritical_ops(context, behavior, origin);
             }
+            BehaviorKind::HealCantCrit
+                if behavior
+                    .spec
+                    .is(crate::engine::skill::behavior::registry::MONSTER_HEAL_CANT_CRIT_KEY) =>
+            {
+                return heal::noncritical_ops(context, behavior, origin);
+            }
             BehaviorKind::HealByTwoAttr
                 if behavior
                     .spec

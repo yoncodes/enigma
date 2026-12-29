@@ -59,6 +59,7 @@ behavior_definitions! {
     [60282 as BUTTERFLY_DAMAGE_KEY] "ButterflyDamage" => crate::engine::damage::handler::Handler, ButterflyDamage, AfterDamage, destination, crate::engine::damage::handler::supports_butterfly_damage;
     [20001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
     [90001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
+    [20012 as MONSTER_HEAL_CANT_CRIT_KEY] "HealCantCrit" => crate::engine::damage::handler::Handler, HealCantCrit, AfterDamage, transfer, @flags[Heals], crate::engine::damage::handler::supports_attr_heal;
     [20016 as HEAL_CANT_CRIT_KEY] "HealCantCrit" => crate::engine::damage::handler::Handler, HealCantCrit, AfterDamage, transfer, @flags[Heals], crate::engine::damage::handler::supports_attr_heal;
     [20018] "HealCantCrit" => crate::engine::damage::handler::fatal_heal::Handler, HealCantCrit, Immediate, destination, @flags[Heals];
     [60232 as HEAL_BY_TWO_ATTR_KEY] "HealByTwoAttr" => crate::engine::damage::handler::Handler, HealByTwoAttr, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_two_attr_heal;

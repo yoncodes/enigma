@@ -386,7 +386,9 @@ fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
     heals.sort_unstable();
     assert_eq!(
         heals,
-        [20001, 20016, 20018, 60179, 60209, 60232, 60309, 90001]
+        [
+            20001, 20012, 20016, 20018, 60179, 60209, 60232, 60309, 90001
+        ]
     );
     let mut consequences = definitions()
         .filter_map(|definition| {
