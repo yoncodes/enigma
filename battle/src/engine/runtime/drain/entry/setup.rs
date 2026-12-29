@@ -172,7 +172,11 @@ pub(in crate::engine::runtime) fn run_side_round_start_late(
         let mut state = SetupStageState::default();
         append_skill_setup_stages(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            &[(SetupStage::RoundStartLate, 0), (SetupStage::BuffSync, 0)],
+            &[
+                (SetupStage::RoundStartLate, 0),
+                (SetupStage::BuffSync, 0),
+                (SetupStage::AfterRoundStart, 0),
+            ],
             SetupScopeFilter {
                 owner_uids: Some(owner_uids),
                 excluded_owner_uids: &[],
@@ -417,17 +421,32 @@ const AFTER_ROUND_START: SetupSelection<'static> = SetupSelection {
 pub(crate) fn run_after_round_start_before_deal(
     battle: BattleAccess<'_>,
 ) -> Result<DrainResult, DrainError> {
-    let filter =
-        if battle.managers.fight_version() == crate::engine::fight::versions::FightVersion::V7 {
-            SetupSkillFilter::Select(&before_round_start_card)
-        } else {
-            SetupSkillFilter::All
-        };
+    if battle.managers.fight_version() != crate::engine::fight::versions::FightVersion::V7 {
+        return run_skill_then_buff_act_setup_stage_filtered(
+            battle,
+            AFTER_ROUND_START,
+            false,
+            SetupSkillFilter::All,
+            true,
+            SetupFrameContainer::Standalone,
+            DefenderCardCleanupOwner::DeathAction,
+        );
+    }
+    let defender_action_owners = battle.pool.defender_action_owner_uids(&battle.managers.hp);
+    let filter_fn = |subscriber: &SetupSubscriber, slot: &SkillEffectSlot| {
+        !(defender_action_owners.contains(&subscriber.owner_uid)
+            && crate::engine::skill::condition::registry::find_key(
+                subscriber.key.opcode,
+                subscriber.key.type_name,
+            )
+            .is_some_and(|definition| definition.defender_setup_after_power_clear))
+            && before_round_start_card(subscriber, slot)
+    };
     run_skill_then_buff_act_setup_stage_filtered(
         battle,
         AFTER_ROUND_START,
         false,
-        filter,
+        SetupSkillFilter::Select(&filter_fn),
         true,
         SetupFrameContainer::Standalone,
         DefenderCardCleanupOwner::DeathAction,

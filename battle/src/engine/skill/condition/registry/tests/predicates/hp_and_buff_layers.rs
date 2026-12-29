@@ -206,8 +206,9 @@ fn round_start_hp_gates_keep_their_exact_setup_stages() {
         (2104, "LifeMore", SetupStage::RoundStartLate),
     ] {
         assert_eq!(
-            find_key(opcode, type_name).map(|definition| definition.role),
-            Some(ConditionRole::Setup { stage, priority: 0 })
+            find_key(opcode, type_name)
+                .map(|definition| (definition.role, definition.defender_setup_after_power_clear)),
+            Some((ConditionRole::Setup { stage, priority: 0 }, true))
         );
     }
     assert_eq!(
