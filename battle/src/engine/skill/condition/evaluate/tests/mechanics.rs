@@ -516,6 +516,76 @@ fn power_compare_codes_form_inclusive_config_ranges() {
 }
 
 #[test]
+fn power_compare_evaluates_resolved_condition_targets() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(1),
+                    num: Some(6),
+                    max: Some(6),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(-1),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(6),
+                    num: Some(2),
+                    max: Some(5),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let self_eureka = exact_condition(180201, "PowerCompare", &["1", "1", "6"]);
+    assert!(conditions_match(
+        &[self_eureka.clone()],
+        10,
+        &[10],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+    assert!(!conditions_match(
+        &[self_eureka],
+        10,
+        &[-1],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+
+    let target_detection = exact_condition(180201, "PowerCompare", &["2", "6", "2"]);
+    assert!(conditions_match(
+        &[target_detection.clone()],
+        10,
+        &[-1],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+    assert!(!conditions_match(
+        &[target_detection],
+        10,
+        &[],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+}
+
+#[test]
 fn fight_progress_value_reads_committed_progress_with_config_comparisons() {
     init_config();
     let fight = Fight {

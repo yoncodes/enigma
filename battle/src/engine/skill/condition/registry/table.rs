@@ -471,6 +471,7 @@ condition_definitions! {
     [403212] "SkillExtraType" => extra::skill_extra_type, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
     [626212] "ActionSkillExtraType" => extra::action_skill_extra_type, event_trigger(EventKind::AllyAction, None);
     [656212] "SelfBuffTypeTargetBuffTypes" => buff::self_buff_type_target_buff_types, event_trigger(EventKind::AllyAction, None);
+    [180201] "PowerCompare" => resource::positive_power_compare, strict_arguments(predicate(&[]));
     [180203] "PowerCompare" => resource::power_compare, event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate));
     [180208] "PowerCompare" => resource::power_compare, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [180210] "PowerCompare" => resource::power_compare, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));

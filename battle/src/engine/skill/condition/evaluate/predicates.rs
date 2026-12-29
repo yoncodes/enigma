@@ -429,7 +429,13 @@ pub(super) fn condition_kind_matches(
             compare_code,
             power_id,
             threshold,
-        } => resources::power_compare(compare_code, power_id, threshold, source_uid, managers),
+        } => resources::power_compare(
+            compare_code,
+            power_id,
+            threshold,
+            condition_targets,
+            managers,
+        ),
         ParsedConditionKind::PowerRatio {
             power_id,
             compare_code,

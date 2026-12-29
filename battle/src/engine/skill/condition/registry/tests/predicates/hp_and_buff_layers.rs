@@ -749,6 +749,76 @@ fn round_start_power_gate_keeps_its_exact_phase_and_payload_order() {
 }
 
 #[test]
+fn attack_modifier_power_compare_keeps_exact_strict_predicate_route() {
+    assert_eq!(
+        parse(
+            180201,
+            "PowerCompare",
+            &["1".into(), "1".into(), "6".into()]
+        ),
+        Some(ParsedConditionKind::PowerCompare {
+            compare_code: 1,
+            power_id: 1,
+            threshold: 6,
+        })
+    );
+    assert_eq!(
+        parse(
+            180201,
+            "PowerCompare",
+            &["1".into(), "2".into(), "500".into()]
+        ),
+        Some(ParsedConditionKind::PowerCompare {
+            compare_code: 1,
+            power_id: 2,
+            threshold: 500,
+        })
+    );
+    assert_eq!(
+        parse(
+            180201,
+            "PowerCompare",
+            &["2".into(), "6".into(), "2".into()]
+        ),
+        Some(ParsedConditionKind::PowerCompare {
+            compare_code: 2,
+            power_id: 6,
+            threshold: 2,
+        })
+    );
+    assert_eq!(parse(180201, "PowerCompare", &[]), None);
+    assert_eq!(
+        parse(
+            180201,
+            "PowerCompare",
+            &["4".into(), "1".into(), "6".into()]
+        ),
+        None
+    );
+    assert_eq!(
+        parse(
+            180201,
+            "PowerCompare",
+            &["1".into(), "0".into(), "6".into()]
+        ),
+        None
+    );
+    assert_eq!(
+        parse(
+            180201,
+            "PowerCompare",
+            &["1".into(), "1".into(), "-1".into()]
+        ),
+        None
+    );
+    let definition = find_key(180201, "PowerCompare").expect("180201 PowerCompare registered");
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert!(definition.dependencies.is_empty());
+    assert!(definition.strict_arguments);
+    assert!(find_key(180201, "PowerCompareOther").is_none());
+}
+
+#[test]
 fn active_device_group_gate_keeps_its_exact_after_hit_route() {
     assert_eq!(
         parse(794210, "DeviceSkillIndex", &["1".into()]),

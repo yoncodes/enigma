@@ -194,17 +194,19 @@ pub(super) fn power_compare(
     compare_code: &i32,
     power_id: &i32,
     threshold: &i32,
-    source_uid: i64,
+    condition_targets: &[i64],
     managers: Option<&BattleManagers>,
 ) -> bool {
     let Some(managers) = managers else {
         return false;
     };
-    compare_resource(
-        managers.eureka.get(source_uid, *power_id).current,
-        *compare_code,
-        *threshold,
-    )
+    condition_targets.iter().any(|uid| {
+        compare_resource(
+            managers.eureka.get(*uid, *power_id).current,
+            *compare_code,
+            *threshold,
+        )
+    })
 }
 
 pub(super) fn power_ratio(
