@@ -335,6 +335,27 @@ fn round_end_per_buff_id_count_keeps_one_repeat_per_layer() {
         parse(61302, "PerBuffIdCount", &["116340011".into(), "2".into()]),
         None
     );
+
+    assert_eq!(
+        parse(61304, "PerBuffIdCount", &["4150001".into()]),
+        Some(ParsedConditionKind::BuffIdCount {
+            buff_ids: vec![4150001],
+            compare: ConditionCompare::GreaterThanOrEqual,
+            threshold: 1,
+        })
+    );
+    assert_eq!(
+        find_key(61304, "PerBuffIdCount").map(|definition| definition.role),
+        Some(ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        })
+    );
+    assert_eq!(parse(61304, "PerBuffIdCount", &[]), None);
+    assert_eq!(
+        parse(61304, "PerBuffIdCount", &["4150001".into(), "2".into()]),
+        None
+    );
 }
 
 #[test]
