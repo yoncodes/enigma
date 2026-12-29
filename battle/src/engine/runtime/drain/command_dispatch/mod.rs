@@ -302,27 +302,32 @@ pub(super) fn drain_command(
         current_skill.map(|(_, id, _)| id),
         &trigger,
     );
-    if matches!(trigger, SkillOpTrigger::Active)
-        && let Some(queued) = queue.iter_mut().find(|queued| {
-            matches!(queued.trigger, SkillOpTrigger::Active)
-                && queued.frame_path.as_ref() == Some(&frame_path)
-                && matches!(queued.op, RuleOp::Skill(_))
-        })
-        && let Some(execution) = queued.skill_execution.as_mut()
+    if matches!(
+        trigger,
+        SkillOpTrigger::Active | SkillOpTrigger::Event(BattleEvent::SkillEffectStarted(_))
+    ) && let Some(queued) = queue.iter_mut().find(|queued| {
+        matches!(queued.trigger, SkillOpTrigger::Active)
+            && queued.frame_path.as_ref() == Some(&frame_path)
+            && matches!(queued.op, RuleOp::Skill(_))
+    }) && let Some(execution) = queued.skill_execution.as_mut()
     {
-        execution.record_attacks(events.iter().filter_map(|event| {
-            let BattleEvent::Hit(hit) = event else {
-                return None;
-            };
-            matches!(
-                hit.damage_from,
-                crate::engine::manager::hp::HurtDamageFromType::Skill
-                    | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
-            )
-            .then_some(hit.target_uid)
-        }));
+        if matches!(trigger, SkillOpTrigger::Active) {
+            execution.record_attacks(events.iter().filter_map(|event| {
+                let BattleEvent::Hit(hit) = event else {
+                    return None;
+                };
+                matches!(
+                    hit.damage_from,
+                    crate::engine::manager::hp::HurtDamageFromType::Skill
+                        | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+                )
+                .then_some(hit.target_uid)
+            }));
+        }
         let source_uid = current_skill.map(|skill| skill.0).unwrap_or_default();
-        if let RuleOutcome::Eureka(EurekaChanges::Changed { change, .. }) = &outcome {
+        if matches!(trigger, SkillOpTrigger::Active)
+            && let RuleOutcome::Eureka(EurekaChanges::Changed { change, .. }) = &outcome
+        {
             execution.record_assist_boss_power_spend(*change, source_uid);
         }
         let results = match &outcome {
