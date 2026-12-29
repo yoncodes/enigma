@@ -173,6 +173,7 @@ condition_definitions! {
     [535201] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [535210] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [535212] "TypeIdBuffCountMoreThan" => buff::any_target_buff_type_at_least, event_trigger(EventKind::AllyAction, None);
+    [696212] "BuffTypeCompare" => buff::positive_buff_type_compare_at_least, strict_arguments(event_trigger(EventKind::AllyAction, None));
     [535203] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
     [535500] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, predicate(&[]);
     [535102] "TypeIdBuffCountMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStartCondition, 102, &[]);

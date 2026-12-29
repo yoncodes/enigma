@@ -172,3 +172,85 @@ fn per_team_buff_type_layer_sums_across_all_condition_targets() {
     };
     assert_eq!(per_type_layer_count(&[condition], &[-1, -2], &managers), 12);
 }
+
+#[test]
+fn buff_type_compare_routes_on_ally_action_and_checks_stack_threshold() {
+    use crate::engine::{
+        event::kind::EventKind,
+        skill::{
+            condition::{
+                evaluate::conditions_match,
+                parse::parse_conditions,
+                registry::{ConditionRole, find_key},
+            },
+            effect::SkillEffectCatalog,
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let def = find_key(696212, "BuffTypeCompare").unwrap();
+    assert_eq!(
+        def.role,
+        ConditionRole::Trigger {
+            event: EventKind::AllyAction,
+            phase: None,
+        }
+    );
+    assert!(
+        positive_buff_type_compare_at_least(
+            696212,
+            "BuffTypeCompare",
+            &["8057".into(), "2".into(), "2".into()],
+        )
+        .is_none()
+    );
+    assert!(
+        positive_buff_type_compare_at_least(
+            696212,
+            "BuffTypeCompare",
+            &["8057".into(), "1".into()],
+        )
+        .is_none()
+    );
+
+    let catalog = SkillEffectCatalog::from_roots(db, [30430144], []);
+    let effect = catalog.get(30430144).unwrap();
+    assert!(effect.slots[0].compiled_route.is_ok());
+
+    let conditions = parse_conditions(
+        db,
+        "696212#8057#1#2&57212#4001,4002,4003,4004,4005,31000121",
+    );
+    let matches = |count: i32| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1000),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(722501),
+                        count: Some(count),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        conditions_match(
+            &conditions,
+            10,
+            &[10],
+            Some(&managers),
+            &TargetPool::from_fight(&fight),
+            TargetContext::default(),
+        )
+    };
+
+    assert!(!matches(1));
+    assert!(matches(2));
+}
