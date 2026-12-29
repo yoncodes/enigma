@@ -15,8 +15,6 @@ use sonettobuf::{
 };
 use std::collections::{HashMap, HashSet};
 
-const SUPPORT_UID: i64 = -1;
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ComposeParams {
@@ -296,21 +294,24 @@ impl Attacker {
             fight_group.cloth_id,
             skill_infos,
         );
+        let configured_aid_count = if use_configured_aids {
+            aid_ids.len() + selected_trials.len()
+        } else {
+            selected_trials.len()
+        };
+        let aid_offset = attacker_aid_offset(fight_group, configured_aid_count);
+        let support_uid = -i64::try_from(aid_offset + 1)?;
         if let Some((support, info, ex, sp)) =
-            Self::compose_support(catalog, roster, setup.compose_support.as_ref())?
+            Self::compose_support(catalog, roster, setup.compose_support.as_ref(), support_uid)?
         {
             team.assist_boss = Some(support);
             team.assist_boss_info = Some(info);
-            ex_attributes.push((SUPPORT_UID, ex));
-            sp_attributes.push((SUPPORT_UID, sp));
+            ex_attributes.push((support_uid, ex));
+            sp_attributes.push((support_uid, sp));
         }
         let reserved_uid_offset = reserved_uid_offset(
             fight_group,
-            if use_configured_aids {
-                aid_ids.len() + selected_trials.len()
-            } else {
-                selected_trials.len()
-            },
+            configured_aid_count,
             team.assist_boss.is_some() || fight_group.assist_boss_id.unwrap_or_default() != 0,
         )?;
 
@@ -326,6 +327,7 @@ impl Attacker {
         catalog: crate::catalog::BattleCatalog,
         roster: &BattleRoster,
         plan: Option<&ComposeSupportPlan>,
+        support_uid: i64,
     ) -> Result<
         Option<(
             FightEntityInfo,
@@ -360,7 +362,7 @@ impl Attacker {
         let stats = Stats::configured(tables, &StatInputs::from_build_input(hero, None), true);
         let attr = stats.base();
         let entity = FightEntityInfo {
-            uid: Some(SUPPORT_UID),
+            uid: Some(support_uid),
             model_id: Some(support.id),
             skin: Some(hero.skin),
             position: Some(0),
@@ -387,7 +389,7 @@ impl Attacker {
             ex_skill_point_change: Some(0),
             team_type: Some(1),
             enhance_info_box: Some(EnhanceInfoBox {
-                uid: Some(SUPPORT_UID),
+                uid: Some(support_uid),
                 ..Default::default()
             }),
             trial_id: Some(0),
@@ -690,12 +692,8 @@ fn selected_trial_heroes(
         .collect()
 }
 
-fn reserved_uid_offset(
-    fight_group: &sonettobuf::FightGroup,
-    configured_aid_count: usize,
-    has_fixed_support: bool,
-) -> Result<usize> {
-    let aid_offset = fight_group
+fn attacker_aid_offset(fight_group: &sonettobuf::FightGroup, configured_aid_count: usize) -> usize {
+    fight_group
         .hero_list
         .iter()
         .chain(&fight_group.sub_hero_list)
@@ -703,12 +701,18 @@ fn reserved_uid_offset(
         .filter_map(|uid| usize::try_from(uid.unsigned_abs()).ok())
         .max()
         .unwrap_or_default()
-        .max(configured_aid_count);
-    ensure!(
-        !has_fixed_support || aid_offset == 0,
-        "configured aid uid collides with fixed support uid"
-    );
-    Ok(aid_offset.max(usize::from(has_fixed_support)))
+        .max(configured_aid_count)
+}
+
+fn reserved_uid_offset(
+    fight_group: &sonettobuf::FightGroup,
+    configured_aid_count: usize,
+    has_fixed_support: bool,
+) -> Result<usize> {
+    let aid_offset = attacker_aid_offset(fight_group, configured_aid_count);
+    aid_offset
+        .checked_add(usize::from(has_fixed_support))
+        .ok_or_else(|| anyhow::anyhow!("reserved attacker uid offset overflow"))
 }
 
 fn selected_support(raw: &str, plane_id: i32) -> Option<i32> {

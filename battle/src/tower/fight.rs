@@ -12,8 +12,6 @@ use sonettobuf::{
 
 use super::{ExtraRules, TowerRuleError};
 
-const ASSIST_BOSS_UID: i64 = -1;
-
 pub fn system_plan_talents(
     tables: &config::GameDB,
     boss_id: i32,
@@ -155,8 +153,19 @@ pub fn apply_assist_boss(
     );
     passives.extend(ids(&boss.teach_skills));
 
+    let aid_offset = attacker
+        .entitys
+        .iter()
+        .chain(&attacker.sub_entitys)
+        .filter_map(|entity| entity.uid)
+        .filter(|uid| *uid < 0)
+        .filter_map(|uid| usize::try_from(uid.unsigned_abs()).ok())
+        .max()
+        .unwrap_or_default();
+    let assist_boss_uid = -i64::try_from(aid_offset + 1)?;
+
     attacker.assist_boss = Some(FightEntityInfo {
-        uid: Some(ASSIST_BOSS_UID),
+        uid: Some(assist_boss_uid),
         model_id: Some(boss_id),
         skin: Some(boss.skin_id),
         position: Some(0),
@@ -183,7 +192,7 @@ pub fn apply_assist_boss(
         ex_skill_point_change: Some(0),
         team_type: Some(1),
         enhance_info_box: Some(EnhanceInfoBox {
-            uid: Some(ASSIST_BOSS_UID),
+            uid: Some(assist_boss_uid),
             ..Default::default()
         }),
         trial_id: Some(0),
@@ -208,7 +217,7 @@ pub fn apply_assist_boss(
         r#type: Some(0),
     });
     built.ex_attributes.push((
-        ASSIST_BOSS_UID,
+        assist_boss_uid,
         HeroExAttribute {
             cri: Some(base.cri),
             cri_dmg: Some(base.cri_dmg),

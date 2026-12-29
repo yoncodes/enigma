@@ -159,3 +159,74 @@ fn extra_rules_preserve_config_order_and_reject_malformed_values() {
         Err(TowerRuleError::UnsupportedKind(3))
     ));
 }
+
+#[test]
+fn tower_teach_stage_allocates_assist_boss_and_defenders_after_trial_heroes() {
+    crate::test_support::init_config();
+    let tables = crate::test_support::game_data();
+    let fight_group = sonettobuf::FightGroup {
+        assist_boss_id: Some(3),
+        trial_hero_list: vec![
+            sonettobuf::TrialHero {
+                trial_id: Some(1273041),
+                pos: Some(1),
+                ..Default::default()
+            },
+            sonettobuf::TrialHero {
+                trial_id: Some(1273042),
+                pos: Some(2),
+                ..Default::default()
+            },
+            sonettobuf::TrialHero {
+                trial_id: Some(1273043),
+                pos: Some(3),
+                ..Default::default()
+            },
+            sonettobuf::TrialHero {
+                trial_id: Some(1273044),
+                pos: Some(4),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let mut built = crate::dungeon::build_fight(
+        crate::catalog::BattleCatalog::new(tables),
+        &crate::dungeon::BattleRoster {
+            user_id: 1,
+            player_level: 80,
+            ..Default::default()
+        },
+        90300301,
+        9030211,
+        &fight_group,
+        crate::dungeon::FightOptions::default(),
+        None,
+    )
+    .unwrap();
+    fight::apply_assist_boss(tables, 1, 3, 10, &[], &mut built).unwrap();
+
+    let attacker = built.fight.attacker.as_ref().unwrap();
+    let trial_uids: Vec<_> = attacker
+        .entitys
+        .iter()
+        .map(|entity| entity.uid.unwrap())
+        .collect();
+    assert_eq!(trial_uids, vec![-1, -2, -3, -4]);
+    let boss = attacker.assist_boss.as_ref().unwrap();
+    assert_eq!(boss.uid, Some(-5));
+    assert_eq!(boss.enhance_info_box.as_ref().unwrap().uid, Some(-5));
+    assert!(built.ex_attributes.iter().any(|(uid, _)| *uid == -5));
+
+    let defender_uids: Vec<_> = built
+        .fight
+        .defender
+        .as_ref()
+        .unwrap()
+        .entitys
+        .iter()
+        .map(|entity| entity.uid.unwrap())
+        .collect();
+    assert!(defender_uids.iter().all(|uid| *uid <= -6));
+}
