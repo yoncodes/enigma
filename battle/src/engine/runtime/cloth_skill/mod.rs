@@ -226,6 +226,29 @@ impl BattleRuntime {
                         },
                     )
                     .ok()?;
+                let bound_moxie = self.managers.ex_point.get(bound_uid);
+                let transferred_moxie = (bound_moxie > 0)
+                    .then(|| {
+                        self.managers
+                            .execute_ex_point(
+                                crate::engine::manager::ex_point::ExPointCommand::Transfer(
+                                    crate::engine::manager::ex_point::ExPointTransfer {
+                                        origin,
+                                        source_uid: owner_uid,
+                                        from_uid: bound_uid,
+                                        to_uid: owner_uid,
+                                        amount: bound_moxie,
+                                        config_effect: 0,
+                                        effect_type:
+                                            sonettobuf::effect_type_enum::EffectType::Expointchange
+                                                as i32,
+                                    },
+                                ),
+                                false,
+                            )
+                            .ok()
+                    })
+                    .flatten();
                 let bound_buff = self
                     .managers
                     .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
@@ -250,17 +273,48 @@ impl BattleRuntime {
                         },
                     )
                     .ok()?;
-                project_changes(
-                    [
-                        change::BattleChange::Buff(Box::new(owner_buff)),
-                        change::BattleChange::Contract(owner_selected),
-                        change::BattleChange::Buff(Box::new(bound_buff)),
-                        change::BattleChange::Contract(bound_selected),
-                    ],
-                    wire,
-                )
-                .inspect_err(|error| tracing::warn!(%error, "contract selection projection failed"))
-                .ok()?
+                let mut items = vec![
+                    record::FrameItem::Change(Box::new(change::BattleChange::Buff(Box::new(
+                        owner_buff,
+                    )))),
+                    record::FrameItem::Change(Box::new(change::BattleChange::Contract(
+                        owner_selected,
+                    ))),
+                ];
+                if let Some(transferred) = transferred_moxie {
+                    items.push(record::FrameItem::Change(Box::new(
+                        change::BattleChange::ExPoint(transferred),
+                    )));
+                }
+                items.push(record::FrameItem::Change(Box::new(
+                    change::BattleChange::Buff(Box::new(bound_buff)),
+                )));
+                items.push(record::FrameItem::Change(Box::new(
+                    change::BattleChange::Contract(bound_selected),
+                )));
+                let mut frames = vec![record::SemanticFrame {
+                    owner: record::FrameOwner::EventEffect {
+                        source_uid: owner_uid,
+                        target_uid: 0,
+                    },
+                    trigger: record::FrameTrigger::Active,
+                    items,
+                }];
+                if fight_version == FightVersion::V7 {
+                    let snapshot = self.managers.card.visible_state_snapshot(1);
+                    frames.push(record::SemanticFrame {
+                        owner: record::FrameOwner::Command,
+                        trigger: record::FrameTrigger::Active,
+                        items: vec![record::FrameItem::Change(Box::new(
+                            change::BattleChange::CardStateSnapshot(snapshot),
+                        ))],
+                    });
+                }
+                crate::engine::packet::timeline::project(&frames, wire)
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "contract selection projection failed")
+                    })
+                    .ok()?
             }
             ClothSkillType::SelectCrystal => self.select_crystal(&request)?,
             ClothSkillType::BattleSelection => {

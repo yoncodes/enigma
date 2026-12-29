@@ -680,6 +680,105 @@ fn contract_selection_uses_the_offered_uid_and_fight_const_buff_pair() {
         .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31000191))
         .unwrap();
     assert!(owner_buff < owner && owner < bound_buff && bound_buff < bound);
+    assert_eq!(round.fight_step[0].from_id, Some(-1));
+    assert!(kinds.contains(&(sonettobuf::effect_type_enum::EffectType::Transferaddexpoint as i32)));
+    assert_eq!(round.fight_step.len(), 2);
+    assert!(round.fight_step[1].act_effect.iter().any(|effect| {
+        effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardspush as i32)
+    }));
+}
+
+#[test]
+fn contract_selection_transfers_existing_common_moxie_from_bound_ally_to_owner() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(3100),
+                    position: Some(1),
+                    team_type: Some(1),
+                    career: Some(4),
+                    ex_skill_level: Some(0),
+                    ex_point: Some(0),
+                    current_hp: Some(100),
+                    passive_skill: vec![31000141],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    model_id: Some(3114),
+                    position: Some(2),
+                    team_type: Some(1),
+                    career: Some(1),
+                    ex_point: Some(3),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime
+        .managers
+        .contract
+        .execute(crate::engine::manager::contract::ContractCommand::Offer {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(60092, "NotifyHeroContract"),
+            },
+            owner_uid: -1,
+            candidates: vec![20],
+        })
+        .unwrap();
+
+    let round = runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(0),
+            from_id: Some(-1),
+            to_id: Some(20),
+            r#type: Some(ClothSkillType::Contract as i32),
+        })
+        .unwrap()
+        .round
+        .unwrap();
+
+    assert_eq!(runtime.managers.ex_point.get(20), 0);
+    assert_eq!(runtime.managers.ex_point.get(-1), 3);
+    let effects = &round.fight_step[0].act_effect;
+    let owner = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Contranct as i32)
+        })
+        .unwrap();
+    let lost = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                && effect.target_id == Some(20)
+                && effect.effect_num == Some(-3)
+        })
+        .unwrap();
+    let gained = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                && effect.target_id == Some(-1)
+                && effect.effect_num == Some(3)
+        })
+        .unwrap();
+    let bound_buff = effects
+        .iter()
+        .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31000191))
+        .unwrap();
+    assert!(owner < lost && lost < gained && gained < bound_buff);
 }
 
 #[test]
