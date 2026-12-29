@@ -952,6 +952,40 @@ fn round_end_after_settlement_teammate_alive_num_73304_keeps_exact_strict_route(
 }
 
 #[test]
+fn skill_action_immediate_teammate_alive_num_73201_keeps_exact_strict_route() {
+    for count in 0..=3 {
+        let raw = count.to_string();
+        assert_eq!(
+            parse(73201, "TeammateAliveNum", &[raw]),
+            Some(ParsedConditionKind::EntityCount {
+                scope: crate::engine::skill::condition::EntityCountScope::AliveOtherTeammates,
+                compare: crate::engine::skill::condition::ConditionCompare::Equal,
+                count,
+            })
+        );
+    }
+    for invalid in [
+        vec![],
+        vec!["-1".into()],
+        vec!["4".into()],
+        vec!["0".into(), "1".into()],
+    ] {
+        assert_eq!(parse(73201, "TeammateAliveNum", &invalid), None);
+    }
+    let definition =
+        find_key(73201, "TeammateAliveNum").expect("73201 TeammateAliveNum registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }
+    );
+    assert!(definition.strict_arguments);
+    assert!(find_key(73201, "EnemyAliveNum").is_none());
+}
+
+#[test]
 fn active_device_group_gate_keeps_its_exact_after_hit_route() {
     assert_eq!(
         parse(794210, "DeviceSkillIndex", &["1".into()]),
