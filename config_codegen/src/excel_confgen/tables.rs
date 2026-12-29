@@ -143,6 +143,8 @@ pub const FILTER_TABLES: &[&str] = &[
     "activity233_bp",
     "activity233_lv_bonus",
     "activity233_task",
+    "activity234_control",
+    "activity234_milestone_bonus",
     "activity236_control",
     "activity236",
     "task_daily",
