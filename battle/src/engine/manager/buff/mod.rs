@@ -91,6 +91,8 @@ pub struct BuffManager {
     added_by_team: HashMap<(i32, i32), i32>,
     added_history: HashMap<i64, Vec<i32>>,
     triggered_buff_additions: Vec<(i64, i32)>,
+    diamond_bullet_triggers: HashMap<i64, i32>,
+    diamond_bullet_casts_this_round: HashMap<i64, i32>,
     layer_settlement: layer_settlement::Ledger,
     act_states: HashMap<(i64, i32), state::DotState>,
     act_values: HashMap<(i64, i32), i32>,
@@ -122,6 +124,8 @@ impl Default for BuffManager {
             added_by_team: HashMap::new(),
             added_history: HashMap::new(),
             triggered_buff_additions: Vec::new(),
+            diamond_bullet_triggers: HashMap::new(),
+            diamond_bullet_casts_this_round: HashMap::new(),
             layer_settlement: layer_settlement::Ledger::default(),
             act_states: HashMap::new(),
             act_values: HashMap::new(),
@@ -152,6 +156,24 @@ pub(crate) struct StagedReplacementBuff {
 }
 
 impl BuffManager {
+    pub fn diamond_bullet_triggers(&self, owner_uid: i64) -> i32 {
+        self.diamond_bullet_triggers
+            .get(&owner_uid)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn diamond_bullet_casts_this_round(&self, owner_uid: i64) -> i32 {
+        self.diamond_bullet_casts_this_round
+            .get(&owner_uid)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn clear_round_diamond_bullet_casts(&mut self) {
+        self.diamond_bullet_casts_this_round.clear();
+    }
+
     pub(crate) fn stage_unpublished_replacement(
         &mut self,
         target_uid: i64,

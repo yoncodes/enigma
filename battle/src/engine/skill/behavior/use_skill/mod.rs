@@ -24,6 +24,7 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod diamond_bullet;
 pub(crate) mod direct_by_card_rank;
 pub(crate) mod ultimate_repeat;
 
@@ -997,7 +998,7 @@ fn nested_skill_kind(args: &[i32]) -> i32 {
         .unwrap_or_else(|| ExtraSkillKind::ExtraAction.id())
 }
 
-fn skill_from_group_and_star(
+pub(super) fn skill_from_group_and_star(
     pool: &TargetPool,
     source_uid: i64,
     group: i32,

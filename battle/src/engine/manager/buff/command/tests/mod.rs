@@ -8,6 +8,8 @@ fn grant_plan(plan: &BuffPlan) -> &GrantPlan {
         BuffPlanAction::GrantInternalChild(plan) => plan.as_ref(),
         BuffPlanAction::Accumulate(plan) => plan.as_ref(),
         BuffPlanAction::Consume(_)
+        | BuffPlanAction::ConsumeAttackCharge { .. }
+        | BuffPlanAction::ConsumeDiamondBulletTrigger { .. }
         | BuffPlanAction::ConsumeEffectCount(_)
         | BuffPlanAction::Convert(_)
         | BuffPlanAction::Replace(_)

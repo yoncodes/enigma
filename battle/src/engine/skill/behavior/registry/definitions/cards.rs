@@ -33,6 +33,7 @@ behavior_definitions! {
     [60121] "ConsumeBuffUseSkill" => crate::engine::skill::behavior::use_skill::Handler, ConsumeBuffUseSkill, Immediate, once_destination, crate::engine::skill::behavior::use_skill::supports_consume_buff_use_skill;
     [60128] "ConsumeBuffUseSkill2" => crate::engine::skill::behavior::use_skill::Handler, ConsumeBuffUseSkill2, Immediate, once_destination, crate::engine::skill::behavior::use_skill::supports_consume_buff_use_skill2;
     [60311] "ConsumeBuffUseSkill3" => crate::engine::skill::behavior::use_skill::Handler, ConsumeBuffUseSkill3, Immediate, once_destination, crate::engine::skill::behavior::use_skill::supports_consume_buff_use_skill3;
+    [60136] "ConsumeDiamondBuffUseSkill" => crate::engine::skill::behavior::use_skill::diamond_bullet::Handler, ConsumeDiamondBuffUseSkill, Immediate, once_destination, crate::engine::skill::behavior::use_skill::diamond_bullet::supports;
     [100007] "EzioReuse" => crate::engine::skill::behavior::use_skill::Handler, ConsumeTargetBuffUseSkill, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_consume_target_buff_use_skill;
     [50018] "RemoveBuffUseSkill" => crate::engine::skill::behavior::use_skill::Handler, RemoveBuffUseSkill, AfterDamage, destination, crate::engine::skill::behavior::use_skill::supports_remove_buff_use_skill;
     [60087] "ReboundBefore" => crate::engine::skill::behavior::use_skill::Handler, ReboundBefore, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_direct_skill_card;

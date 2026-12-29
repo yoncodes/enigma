@@ -74,6 +74,34 @@ impl BuffManager {
                     },
                 ),
             ),
+            BuffPlanAction::ConsumeAttackCharge {
+                consume,
+                diamond_bullet_triggered,
+            } => {
+                let target_uid = consume.target_uid;
+                let result = consume.actions.into_iter().fold(
+                    BuffReplaceResult::default(),
+                    |mut change, action| {
+                        let next = self.commit_consume_action(target_uid, action);
+                        change.removed.extend(next.removed);
+                        change.refreshed.extend(next.refreshed);
+                        change
+                    },
+                );
+                if diamond_bullet_triggered {
+                    *self.diamond_bullet_triggers.entry(target_uid).or_default() += 1;
+                }
+                BuffChanges::without_refresh_echo(catalog, origin, result)
+            }
+            BuffPlanAction::ConsumeDiamondBulletTrigger { owner_uid, amount } => {
+                let triggers = self.diamond_bullet_triggers.entry(owner_uid).or_default();
+                *triggers = triggers.saturating_sub(amount);
+                *self
+                    .diamond_bullet_casts_this_round
+                    .entry(owner_uid)
+                    .or_default() += 1;
+                BuffChanges::new(catalog, origin, BuffReplaceResult::default()).internal()
+            }
             BuffPlanAction::ConsumeEffectCount(plan) => {
                 for action in plan.actions {
                     self.commit_consume_action(plan.target_uid, action);

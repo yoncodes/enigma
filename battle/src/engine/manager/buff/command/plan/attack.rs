@@ -290,10 +290,38 @@ impl BuffManager {
                 consume.origin,
                 BuffPlanAction::Consume(self.plan_consume(consume, false, ConsumeField::Count)?),
             ),
-            BuffCommand::ConsumeAttackCharge(consume) => (
-                consume.origin,
-                BuffPlanAction::Consume(self.plan_attack_charge(consume)?),
-            ),
+            BuffCommand::ConsumeAttackCharge(consume) => {
+                let origin = consume.origin;
+                let diamond_bullet_triggered = matches!(
+                    consume.selector,
+                    BuffSelector::Uid(buff_uid)
+                        if self.buff_has_act(
+                            consume.target_uid,
+                            buff_uid,
+                            crate::engine::skill::buff_act::registry::BuffActKind::DiamondBullet,
+                        )
+                );
+                (
+                    origin,
+                    BuffPlanAction::ConsumeAttackCharge {
+                        consume: self.plan_attack_charge(consume)?,
+                        diamond_bullet_triggered,
+                    },
+                )
+            }
+            BuffCommand::ConsumeDiamondBulletTrigger {
+                origin,
+                owner_uid,
+                amount,
+            } => {
+                if owner_uid == 0 || amount <= 0 {
+                    return Err(BuffCommandError::InvalidConsume);
+                }
+                (
+                    origin,
+                    BuffPlanAction::ConsumeDiamondBulletTrigger { owner_uid, amount },
+                )
+            }
             BuffCommand::ConsumeEffectCount(consume) => (
                 consume.origin,
                 BuffPlanAction::ConsumeEffectCount(self.plan_consume(

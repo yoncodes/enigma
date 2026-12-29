@@ -113,6 +113,7 @@ pub enum BehaviorKind {
     ConsumeBuffUseSkill,
     ConsumeBuffUseSkill2,
     ConsumeBuffUseSkill3,
+    ConsumeDiamondBuffUseSkill,
     ConsumeTargetBuffUseSkill,
     RemoveBuffUseSkill,
     ConsumePowerAddBuff,

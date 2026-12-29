@@ -493,6 +493,11 @@ pub enum BuffCommand {
     RenewTimedChild(BuffGrantChild),
     Consume(BuffConsume),
     ConsumeAttackCharge(BuffConsume),
+    ConsumeDiamondBulletTrigger {
+        origin: CommandOrigin,
+        owner_uid: i64,
+        amount: i32,
+    },
     ConsumeCount(BuffConsume),
     ConsumeEffectCount(BuffConsume),
     ConsumeCoalesced(BuffConsume),
@@ -861,6 +866,14 @@ enum BuffPlanAction {
     GrantInternalChild(Box<GrantPlan>),
     Accumulate(Box<GrantPlan>),
     Consume(ConsumePlan),
+    ConsumeAttackCharge {
+        consume: ConsumePlan,
+        diamond_bullet_triggered: bool,
+    },
+    ConsumeDiamondBulletTrigger {
+        owner_uid: i64,
+        amount: i32,
+    },
     ConsumeEffectCount(ConsumePlan),
     Convert(Box<ConvertPlan>),
     Replace(Box<ReplacePlan>),
