@@ -15,8 +15,23 @@ pub async fn act234_info(
     player_id: i64,
     activity_id: Option<i32>,
 ) -> Result<Get234InfoReply, AppError> {
+    act234_info_at(
+        db,
+        player_id,
+        activity_id,
+        common::time::ServerTime::now_ms(),
+    )
+    .await
+}
+
+async fn act234_info_at(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: Option<i32>,
+    now_ms: i64,
+) -> Result<Get234InfoReply, AppError> {
     let activity_id = resolve_activity_id(activity_id)?;
-    activity234::sync(db, player_id, activity_id).await?;
+    activity234::sync_at(db, player_id, activity_id, now_ms).await?;
     let state = activity234::get(db, player_id, activity_id).await?;
 
     Ok(Get234InfoReply {
@@ -35,18 +50,38 @@ pub async fn finish_act234_game(
     score: Option<i32>,
     game_record: Option<String>,
 ) -> Result<Act234FinishGameReply, AppError> {
+    finish_act234_game_at(
+        db,
+        player_id,
+        activity_id,
+        score,
+        game_record,
+        common::time::ServerTime::now_ms(),
+    )
+    .await
+}
+
+async fn finish_act234_game_at(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: Option<i32>,
+    score: Option<i32>,
+    game_record: Option<String>,
+    now_ms: i64,
+) -> Result<Act234FinishGameReply, AppError> {
     let activity_id = resolve_activity_id(activity_id)?;
     let raw_score = score.unwrap_or_default().max(0);
-    activity234::sync(db, player_id, activity_id).await?;
+    activity234::sync_at(db, player_id, activity_id, now_ms).await?;
     let current = activity234::get(db, player_id, activity_id).await?;
     let points = adjusted_score(activity_id, current.finish_game_count, raw_score);
-    let state = activity234::finish_game(
+    let state = activity234::finish_game_at(
         db,
         player_id,
         activity_id,
         points,
         max_score(activity_id),
         game_record.as_deref().unwrap_or_default(),
+        now_ms,
     )
     .await?;
 
@@ -196,5 +231,50 @@ mod tests {
 
         let explore = explore_act234(Some(13717)).await.unwrap();
         assert_eq!(explore.activity_id, Some(13717));
+    }
+
+    #[tokio::test]
+    async fn act234_resets_finish_game_count_daily_while_keeping_total_score() {
+        let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+        let _ = config::init(&data_dir);
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        database::run_migrations(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO users (id, username, created_at, updated_at) VALUES (235, 'act234_daily', 0, 0)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let day1_ms = 20_800_i64 * 86_400_000 + 36_000_000;
+        let day2_ms = day1_ms + 86_400_000;
+
+        let finish1 = finish_act234_game_at(&pool, 235, Some(14022), Some(200), None, day1_ms)
+            .await
+            .unwrap();
+        assert_eq!(finish1.finish_game_count, Some(1));
+        assert_eq!(finish1.total_score, Some(600));
+
+        let finish2 =
+            finish_act234_game_at(&pool, 235, Some(14022), Some(550), None, day1_ms + 60_000)
+                .await
+                .unwrap();
+        assert_eq!(finish2.finish_game_count, Some(2));
+        assert_eq!(finish2.total_score, Some(1150));
+
+        // Next server day: finish_game_count resets to 0, total_score persists.
+        let day2_info = act234_info_at(&pool, 235, Some(14022), day2_ms)
+            .await
+            .unwrap();
+        assert_eq!(day2_info.finish_game_count, Some(0));
+        assert_eq!(day2_info.total_score, Some(1150));
+
+        // First play of the new day receives the 3x multiplier again.
+        let finish3 =
+            finish_act234_game_at(&pool, 235, Some(14022), Some(200), None, day2_ms + 60_000)
+                .await
+                .unwrap();
+        assert_eq!(finish3.finish_game_count, Some(1));
+        assert_eq!(finish3.total_score, Some(1750));
     }
 }

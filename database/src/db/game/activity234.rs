@@ -9,6 +9,16 @@ pub struct Activity234State {
 }
 
 pub async fn sync(pool: &SqlitePool, user_id: i64, activity_id: i32) -> Result<()> {
+    sync_at(
+        pool,
+        user_id,
+        activity_id,
+        common::time::ServerTime::now_ms(),
+    )
+    .await
+}
+
+pub async fn sync_at(pool: &SqlitePool, user_id: i64, activity_id: i32, now_ms: i64) -> Result<()> {
     sqlx::query(
         "INSERT INTO user_activity234_state (user_id, activity_id, updated_at)
          VALUES (?, ?, ?)
@@ -16,9 +26,35 @@ pub async fn sync(pool: &SqlitePool, user_id: i64, activity_id: i32) -> Result<(
     )
     .bind(user_id)
     .bind(activity_id)
-    .bind(common::time::ServerTime::now_ms())
+    .bind(now_ms)
     .execute(pool)
     .await?;
+
+    let (finish_game_count, updated_at) = sqlx::query_as::<_, (i32, i64)>(
+        "SELECT finish_game_count, updated_at
+         FROM user_activity234_state
+         WHERE user_id = ? AND activity_id = ?",
+    )
+    .bind(user_id)
+    .bind(activity_id)
+    .fetch_one(pool)
+    .await?;
+
+    if finish_game_count > 0
+        && common::time::ServerTime::server_day(updated_at)
+            < common::time::ServerTime::server_day(now_ms)
+    {
+        sqlx::query(
+            "UPDATE user_activity234_state
+             SET finish_game_count = 0, updated_at = ?
+             WHERE user_id = ? AND activity_id = ?",
+        )
+        .bind(now_ms)
+        .bind(user_id)
+        .bind(activity_id)
+        .execute(pool)
+        .await?;
+    }
 
     Ok(())
 }
@@ -31,7 +67,27 @@ pub async fn finish_game(
     max_score: i32,
     game_record: &str,
 ) -> Result<Activity234State> {
-    let now = common::time::ServerTime::now_ms();
+    finish_game_at(
+        pool,
+        user_id,
+        activity_id,
+        points,
+        max_score,
+        game_record,
+        common::time::ServerTime::now_ms(),
+    )
+    .await
+}
+
+pub async fn finish_game_at(
+    pool: &SqlitePool,
+    user_id: i64,
+    activity_id: i32,
+    points: i32,
+    max_score: i32,
+    game_record: &str,
+    now_ms: i64,
+) -> Result<Activity234State> {
     let clamped_points = points.max(0);
     let capped_initial = if max_score > 0 {
         clamped_points.min(max_score)
@@ -57,7 +113,7 @@ pub async fn finish_game(
     .bind(activity_id)
     .bind(capped_initial)
     .bind(game_record)
-    .bind(now)
+    .bind(now_ms)
     .bind(max_score)
     .bind(clamped_points)
     .bind(max_score)
