@@ -171,6 +171,12 @@ pub fn per_bullet(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditio
     (divisor > 0 && max_count > 0).then_some(ParsedConditionKind::PerBullet { divisor, max_count })
 }
 
+pub fn per_ally_bullet(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [scope, divisor, max_count] = parse_fixed(raw_args)?;
+    (scope == 0 && divisor > 0 && max_count > 0)
+        .then_some(ParsedConditionKind::PerAllyBullet { divisor, max_count })
+}
+
 pub fn no_buff_group(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::NoBuffGroup(parse_buff_ids(raw_args)?))
 }

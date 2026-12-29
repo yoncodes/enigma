@@ -130,6 +130,10 @@ pub(super) fn condition_repeat_count(
             ) / *divisor)
                 .clamp(0, *max_count)
         }),
+        ParsedConditionKind::PerAllyBullet { divisor, max_count } => {
+            buff::field_ally_bullet_type_count(source_uid, pool, managers)
+                .map(|count| (count / *divisor).clamp(0, *max_count))
+        }
         ParsedConditionKind::PerHp { interval_permille } => managers.map(|managers| {
             condition_targets
                 .iter()

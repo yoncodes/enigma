@@ -113,6 +113,10 @@ pub enum ParsedConditionKind {
         divisor: i32,
         max_count: i32,
     },
+    PerAllyBullet {
+        divisor: i32,
+        max_count: i32,
+    },
     NoBuffGroup(Vec<i32>),
     FromBuffAndToBuff {
         from_buff_id: i32,

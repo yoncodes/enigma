@@ -237,6 +237,7 @@ condition_definitions! {
     [651103] "PerBullet" => buff::per_bullet, setup_route(SetupStage::RoundStart, 1, &[]);
     [651203] "PerBullet" => buff::per_bullet, uses_active_skill_targets(predicate(&[EventKind::BuffChanged]));
     [651210] "PerBullet" => buff::per_bullet, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
+    [690203] "PerHasBullet" => buff::per_ally_bullet, strict_arguments(predicate(&[EventKind::BuffChanged]));
     [518203] "PerHasBuffTypeLayer" => buff::per_type_layer, predicate(&[EventKind::BuffChanged]);
     [518210] "PerHasBuffTypeLayer" => buff::per_type_layer, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [519101] "PerSelfTeamHasBuffTypeLayer" => buff::per_team_type_layer, event_trigger(EventKind::RoundStart, None);

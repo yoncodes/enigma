@@ -365,6 +365,23 @@ pub(super) fn field_ally_status_type_count(
     Some(managers.buff.status_category_type_count(&allies, statuses))
 }
 
+pub(super) fn field_ally_bullet_type_count(
+    source_uid: i64,
+    pool: &TargetPool,
+    managers: Option<&BattleManagers>,
+) -> Option<i32> {
+    let managers = managers?;
+    let allies = pool
+        .field_allies(source_uid)
+        .into_iter()
+        .map(|ally| ally.uid)
+        .collect::<Vec<_>>();
+    Some(managers.buff.buff_act_type_count(
+        &allies,
+        crate::engine::skill::buff_act::registry::BuffActKind::Bullet,
+    ))
+}
+
 pub(super) fn buff_added(
     buff_ids: &[i32],
     condition_targets: &[i64],

@@ -254,3 +254,142 @@ fn buff_type_compare_routes_on_ally_action_and_checks_stack_threshold() {
     assert!(!matches(1));
     assert!(matches(2));
 }
+
+#[test]
+fn per_has_bullet_counts_distinct_bullet_types_across_field_allies() {
+    use crate::engine::{
+        event::kind::EventKind,
+        skill::{
+            condition::{
+                evaluate::{conditions_fire_count, conditions_match},
+                parse::parse_conditions,
+                registry::{ConditionRole, find_key},
+            },
+            effect::SkillEffectCatalog,
+            target::{TargetContext, TargetPool},
+        },
+    };
+
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let def = find_key(690203, "PerHasBullet").unwrap();
+    assert_eq!(def.role, ConditionRole::Predicate);
+    assert_eq!(def.dependencies, &[EventKind::BuffChanged]);
+    assert!(
+        per_ally_bullet(
+            690203,
+            "PerHasBullet",
+            &["1".into(), "1".into(), "5".into()],
+        )
+        .is_none()
+    );
+    assert!(per_ally_bullet(690203, "PerHasBullet", &["0".into(), "1".into()]).is_none());
+
+    let catalog = SkillEffectCatalog::from_roots(db, [304301311, 30430999], []);
+    assert!(
+        catalog.get(304301311).unwrap().slots[1]
+            .compiled_route
+            .is_ok()
+    );
+    assert!(
+        catalog.get(30430999).unwrap().slots[0]
+            .compiled_route
+            .is_ok()
+    );
+
+    let bullet_buffs: Vec<i32> = db
+        .skill_buff
+        .iter()
+        .filter(|row| {
+            row.features
+                .split('|')
+                .any(|part| part == "827" || part.starts_with("827#"))
+        })
+        .fold(Vec::new(), |mut acc, row| {
+            if !acc
+                .iter()
+                .any(|&id| db.skill_buff.get(id).unwrap().type_id == row.type_id)
+            {
+                acc.push(row.id);
+            }
+            acc
+        });
+    assert!(bullet_buffs.len() >= 3);
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(1000),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(bullet_buffs[0]),
+                        count: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(1000),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(bullet_buffs[0]),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(bullet_buffs[1]),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(bullet_buffs[2]),
+                            count: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+
+    let conditions = parse_conditions(db, "690203#0#1#5");
+    assert!(conditions_match(
+        &conditions,
+        10,
+        &[10],
+        Some(&managers),
+        &pool,
+        TargetContext::default(),
+    ));
+    assert_eq!(
+        conditions_fire_count(
+            &conditions,
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        3
+    );
+
+    let capped = parse_conditions(db, "690203#0#1#2");
+    assert_eq!(
+        conditions_fire_count(
+            &capped,
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            TargetContext::default(),
+        ),
+        2
+    );
+}

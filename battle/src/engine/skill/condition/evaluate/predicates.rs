@@ -151,6 +151,10 @@ pub(super) fn condition_kind_matches(
                 crate::engine::skill::buff_act::registry::BuffActKind::Bullet,
             ) >= *divisor
         }),
+        ParsedConditionKind::PerAllyBullet { divisor, .. } => {
+            buff::field_ally_bullet_type_count(source_uid, pool, managers)
+                .is_some_and(|count| count >= *divisor)
+        }
         ParsedConditionKind::NoBuffGroup(group_ids) => managers.is_some_and(|managers| {
             condition_targets
                 .iter()
