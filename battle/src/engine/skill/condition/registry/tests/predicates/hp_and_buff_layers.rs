@@ -704,6 +704,29 @@ fn per_self_team_buff_type_layer_routes_round_start_and_after_damage() {
             phase: None,
         })
     );
+    let incoming = find_key(519204, "PerSelfTeamHasBuffTypeLayer").expect("519204 registered");
+    assert_eq!(incoming.role, ConditionRole::Predicate);
+    assert_eq!(
+        incoming.attack_modifier_side,
+        Some(crate::engine::skill::condition::registry::AttackModifierSide::IncomingTarget)
+    );
+    assert_eq!(
+        incoming.required_behaviors,
+        &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]
+    );
+    assert_eq!(
+        parse(
+            519204,
+            "PerSelfTeamHasBuffTypeLayer",
+            &["1".into(), "4150001".into()]
+        ),
+        Some(ParsedConditionKind::PerBuffTypeLayer {
+            type_ids: vec![4150001],
+            layers_per_repeat: 1,
+            max_repeats: i32::MAX,
+            sum_targets: true,
+        })
+    );
 }
 
 #[test]
