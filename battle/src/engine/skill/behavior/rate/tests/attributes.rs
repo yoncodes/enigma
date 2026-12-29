@@ -1249,3 +1249,82 @@ fn active_target_attack_attributes_collect_source_opening_inherited_target_slots
     );
     assert!(passive_mods.attack_attributes.is_empty());
 }
+
+#[test]
+fn condition_77201_applies_changeling_damage_bonus_against_poisoned_target() {
+    crate::test_support::init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(crate::test_support::game_data(), [30560141, 30560161], []);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3056),
+                passive_skill: vec![30560141],
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(30560101),
+                        duration: Some(2),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let runtime_for = |target_uid: i64| RateRuntime {
+        effects: &catalog,
+        managers: &managers,
+        pool: &pool,
+        context: TargetContext {
+            hit_source_uid: 10,
+            hit_target_uid: target_uid,
+            runtime_target_uid: target_uid,
+            active_skill_is_attack: true,
+            ..Default::default()
+        },
+    };
+
+    let mut poisoned = SkillModifiers::default();
+    emit_passive_attack_attributes(
+        &mut poisoned,
+        10,
+        30560161,
+        &[30560141],
+        runtime_for(-1),
+        &mut RoundDeterminism::default(),
+    );
+    assert_eq!(poisoned.attack_attributes, vec![(AttrId::DmgBonus, 200)]);
+
+    let mut clean = SkillModifiers::default();
+    emit_passive_attack_attributes(
+        &mut clean,
+        10,
+        30560161,
+        &[30560141],
+        runtime_for(-2),
+        &mut RoundDeterminism::default(),
+    );
+    assert!(clean.attack_attributes.is_empty());
+}
