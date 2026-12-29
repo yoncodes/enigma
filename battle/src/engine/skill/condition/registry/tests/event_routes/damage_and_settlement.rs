@@ -937,10 +937,16 @@ fn full_moxie_keeps_its_exact_post_settlement_route() {
 }
 
 #[test]
-fn follow_up_buff_gate_is_an_exact_inline_predicate() {
+fn follow_up_buff_gate_routes_at_after_hit() {
     let definition = find_key(19402, "HasBuffId").unwrap();
 
-    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
     assert!(definition.dependencies.is_empty());
     assert!(definition.filters_behavior_targets);
     assert_eq!(

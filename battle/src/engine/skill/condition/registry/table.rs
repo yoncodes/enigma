@@ -115,7 +115,7 @@ condition_definitions! {
     [19303] "HasBuffId" => buff::buff_present, reaction_targets_owner(filters_behavior_targets(event_trigger(EventKind::RoundEndEntitySettlement, None)));
     [19304 as ROUND_END_HAS_BUFF_KEY] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [19301] "HasBuffId" => buff::buff_present, reaction_targets_owner(filters_behavior_targets(event_trigger(EventKind::SmallRoundEnd, None)));
-    [19402] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
+    [19402] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [64208] "HasRejectBuffId" => buff::rejected_buff_id_or_type, filters_behavior_targets(event_trigger(EventKind::BuffRejected, None));
     [56102] "NoBuff" => buff::status_category_absent, filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [56208] "NoBuff" => buff::status_absent, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
