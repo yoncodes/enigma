@@ -354,6 +354,10 @@ fn parses_hurt_restraint_conditions_by_type() {
         ParsedConditionKind::HurtRestrained
     );
     assert_eq!(
+        parse_conditions(config::configs::get(), "47201")[0].kind,
+        ParsedConditionKind::HurtNotRestrained
+    );
+    assert_eq!(
         parse_conditions(config::configs::get(), "47203")[0].kind,
         ParsedConditionKind::HurtNotRestrained
     );
@@ -369,7 +373,7 @@ fn parses_hurt_restraint_conditions_by_type() {
         parse_conditions(config::configs::get(), "33201#1")[0].kind,
         ParsedConditionKind::Unsupported("HurtRestraint".into())
     );
-    for raw in ["47203#1", "47204#1", "47209#1"] {
+    for raw in ["47201#1", "47203#1", "47204#1", "47209#1"] {
         assert_eq!(
             parse_conditions(config::configs::get(), raw)[0].kind,
             ParsedConditionKind::Unsupported("HurtNotRestraint".into())
