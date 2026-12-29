@@ -4,7 +4,7 @@ use super::registry::BuffActKind;
 
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [status, rounds]
-        if BuffStatus::from_id(*status).is_good() && *rounds > 0)
+        if (*status == 0 || BuffStatus::from_id(*status).is_good()) && *rounds > 0)
 }
 
 pub fn supports_type_id(args: &[i32]) -> bool {
@@ -14,11 +14,19 @@ pub fn supports_type_id(args: &[i32]) -> bool {
 pub fn duration_delta(kind: Option<BuffActKind>, values: &[i32], status: BuffStatus) -> i32 {
     match (kind, values) {
         (Some(BuffActKind::BuffRoundAdd), [_, configured_status, rounds])
-            if supports(&[*configured_status, *rounds])
+            if *configured_status != 0
+                && supports(&[*configured_status, *rounds])
                 && BuffStatus::from_id(*configured_status) == status =>
         {
             *rounds
         }
+        _ => 0,
+    }
+}
+
+pub fn inflicted_duration_delta(kind: Option<BuffActKind>, values: &[i32]) -> i32 {
+    match (kind, values) {
+        (Some(BuffActKind::BuffRoundAdd), [_, 0, rounds]) if *rounds > 0 => *rounds,
         _ => 0,
     }
 }
@@ -87,5 +95,30 @@ mod tests {
     fn permanent_buffs_remain_permanent() {
         assert_eq!(extend_duration(0, 1), 0);
         assert_eq!(extend_duration(2, 1), 3);
+    }
+
+    #[test]
+    fn zero_status_extends_all_inflicted_timed_buffs_from_source() {
+        let all_inflicted = [604, 0, 1];
+        let good_status = [604, BuffStatus::PositiveStatus as i32, 1];
+
+        assert!(supports(&[0, 1]));
+        assert!(!supports(&[0, 0]));
+        assert_eq!(
+            inflicted_duration_delta(Some(BuffActKind::BuffRoundAdd), &all_inflicted),
+            1
+        );
+        assert_eq!(
+            duration_delta(
+                Some(BuffActKind::BuffRoundAdd),
+                &all_inflicted,
+                BuffStatus::PositiveStatus,
+            ),
+            0
+        );
+        assert_eq!(
+            inflicted_duration_delta(Some(BuffActKind::BuffRoundAdd), &good_status),
+            0
+        );
     }
 }

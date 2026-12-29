@@ -336,6 +336,25 @@ impl BuffManager {
             .sum()
     }
 
+    pub(crate) fn grant_inflicted_duration_delta(&self, hp: &HpManager, source_uid: i64) -> i32 {
+        if hp.current(source_uid) <= 0 {
+            return 0;
+        }
+        self.buffs
+            .iter()
+            .filter(|active| active.effective)
+            .filter(|active| active.owner_uid == source_uid)
+            .filter_map(|active| active.definition.as_ref())
+            .flat_map(BuffDefinition::features)
+            .map(|feature| {
+                crate::engine::skill::buff_act::buff_round_add::inflicted_duration_delta(
+                    feature.kind,
+                    &feature.values,
+                )
+            })
+            .sum()
+    }
+
     pub(crate) fn grant_type_duration_delta(
         &self,
         hp: &HpManager,

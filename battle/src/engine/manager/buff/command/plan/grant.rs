@@ -63,6 +63,7 @@ impl BuffManager {
         } else {
             let duration_delta =
                 self.grant_duration_delta(hp, request.target_uid, definition.status)
+                    + self.grant_inflicted_duration_delta(hp, request.source_uid)
                     + self.grant_type_duration_delta(
                         hp,
                         request.source_uid,
