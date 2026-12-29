@@ -269,6 +269,7 @@ condition_definitions! {
     [73104] "TeammateAliveNum" => entity_count::teammates_up_to_three, setup_route(SetupStage::RoundStartLate, 0, &[EventKind::EntityDied]);
     [73301] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::SmallRoundEnd, None);
     [73302] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::RoundEnd, None);
+    [73304] "TeammateAliveNum" => entity_count::teammates_up_to_three, strict_arguments(reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None)));
     [73203] "TeammateAliveNum" => entity_count::teammates_equal, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [73208] "TeammateAliveNum" => entity_count::teammates_equal, uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [73210] "TeammateAliveNum" => entity_count::teammates_up_to_three, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
