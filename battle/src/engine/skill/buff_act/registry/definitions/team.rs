@@ -135,8 +135,8 @@ buff_act_definitions! {
         runtime: |context| buff_act::fix_attr_team_energy::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: |args| buff_act::fix_attr_team_energy::supports(BuffActKind::FixAttrTeamEnergyAndBuff, args), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(883, "FixAttrTeamEnergyAndBuff"), &[EffectType::Fixattrteamenergyandbuff as i32]));
     (884, "AddToBuffEntity3") => AddBuffAfterAttack,
-        event: EventKind::SkillAction, phase: AfterDamage,
-        runtime: |context| buff_act::add_buff_after_attack::rule_ops(context.subscriber, context.event?),
+        event: EventKind::SkillAction, phase: AfterDamage, source: Applier,
+        scoped_runtime: |context| buff_act::add_buff_after_attack::rule_ops(context.subscriber, context.event?),
         supports: buff_act::add_buff_after_attack::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(884, "AddToBuffEntity3"), &[EffectType::None as i32]));
     (889, "BeAttackByEmitterDamage") => BeAttackByEmitterDamage,
         runtime: |context| buff_act::be_attack_by_emitter_damage::rule_ops(context.managers, context.subscriber, context.event?),

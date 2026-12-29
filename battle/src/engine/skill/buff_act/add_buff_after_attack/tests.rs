@@ -64,10 +64,20 @@ fn event(source_uid: i64, phase: SkillPhase) -> BattleEvent {
 
 #[test]
 fn grants_configured_buff_to_the_attacking_carrier_after_damage() {
+    let ops = rule_ops(&subscriber(), &event(99_998, SkillPhase::AfterDamage)).unwrap();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(
+        ops[0].frame_owner,
+        crate::engine::skill::buff_act::BuffActFrameOwner::Instance
+    );
+    assert_eq!(
+        ops[0].source,
+        crate::engine::skill::buff_act::BuffActFrameSource::Applier
+    );
     assert!(matches!(
-        rule_ops(&subscriber(), &event(99_998, SkillPhase::AfterDamage)).as_deref(),
-        Some([RuleOp::Command(BattleCommand::Buff(
-            BuffCommand::GrantIndependent(BuffGrant {
+        &ops[0].op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantIndependent(
+            BuffGrant {
                 source_uid: 99_998,
                 target_uid: 99_998,
                 buff_id: 31_080_145,
@@ -75,8 +85,8 @@ fn grants_configured_buff_to_the_attacking_carrier_after_damage() {
                 occurrences: 1,
                 child_uid_reservations: 0,
                 ..
-            })
-        ))])
+            }
+        )))
     ));
 }
 
