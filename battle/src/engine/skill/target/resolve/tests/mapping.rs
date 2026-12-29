@@ -54,12 +54,14 @@ fn target_309_is_the_selected_bound_ally() {
 }
 
 #[test]
-fn ally_position_codes_124_through_127_select_positions_1_through_4() {
-    assert_eq!(target_rule(124), Some(TargetRule::AllyPosition(1)));
-    assert_eq!(target_rule(125), Some(TargetRule::AllyPosition(2)));
-    assert_eq!(target_rule(126), Some(TargetRule::AllyPosition(3)));
-    assert_eq!(target_rule(127), Some(TargetRule::AllyPosition(4)));
+fn ally_position_codes_124_through_127_select_living_ally_ordinals_1_through_4() {
+    assert_eq!(target_rule(124), Some(TargetRule::LivingAllyOrdinal(1)));
+    assert_eq!(target_rule(125), Some(TargetRule::LivingAllyOrdinal(2)));
+    assert_eq!(target_rule(126), Some(TargetRule::LivingAllyOrdinal(3)));
+    assert_eq!(target_rule(127), Some(TargetRule::LivingAllyOrdinal(4)));
     assert_eq!(targets_enemy(126), Some(false));
+    assert_eq!(target_rule(113), Some(TargetRule::AllyPosition(1)));
+    assert_eq!(target_rule(116), Some(TargetRule::AllyPosition(4)));
 }
 
 #[test]
@@ -227,6 +229,35 @@ fn captured_ally_slot_targets_select_exact_positions() {
             vec![uid]
         );
     }
+
+    let depleted = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-1, 1, 0, 100, 0),
+                entity_at(-2, 2),
+                entity_at(-3, 3),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let depleted_pool = TargetPool::from_fight(&depleted);
+    assert_eq!(
+        resolve_code(124, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        vec![-2]
+    );
+    assert_eq!(
+        resolve_code(125, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        vec![-3]
+    );
+    assert_eq!(
+        resolve_code(126, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        Vec::<i64>::new()
+    );
+    assert_eq!(
+        resolve_code(115, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        vec![-3]
+    );
 }
 
 #[test]

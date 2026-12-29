@@ -349,6 +349,9 @@ impl TargetResolver {
                 action.then_some(context.runtime_target_uid),
             ),
             TargetRule::AllyPosition(position) => at_position(pool.allies(source_uid), position),
+            TargetRule::LivingAllyOrdinal(ordinal) => {
+                living_ally_ordinal(pool.main_allies(source_uid), ordinal)
+            }
             TargetRule::AdjacentAllies => adjacent_allies(pool.allies(source_uid), source_uid),
             TargetRule::AdjacentAlly(offset) => {
                 adjacent_ally(pool.allies(source_uid), source_uid, offset)
@@ -592,7 +595,6 @@ use pickers::adjacent_allies;
 use pickers::adjacent_ally;
 use pickers::allies_before_or_after;
 use pickers::allies_by_status;
-use pickers::at_position;
 use pickers::enemy_with_buff_act_kind;
 use pickers::enemy_with_most_queued_attacks;
 use pickers::enemy_with_most_shell;
@@ -614,6 +616,7 @@ use pickers::secondary_targets;
 use pickers::selected_target;
 use pickers::single_and_random_enemy;
 use pickers::uids;
+use pickers::{at_position, living_ally_ordinal};
 use rule::TargetRule;
 pub(crate) use rule::compile_logic_target;
 pub(crate) use rule::is_fixed_ally;

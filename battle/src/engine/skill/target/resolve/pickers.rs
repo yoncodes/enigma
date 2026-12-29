@@ -120,6 +120,22 @@ pub(super) fn at_position(entities: &[TargetEntity], position: i32) -> Vec<i64> 
         .collect()
 }
 
+pub(super) fn living_ally_ordinal(entities: &[TargetEntity], ordinal: i32) -> Vec<i64> {
+    let Ok(index) = usize::try_from(ordinal - 1) else {
+        return Vec::new();
+    };
+    let mut living: Vec<_> = entities
+        .iter()
+        .filter(|entity| entity.current_hp > 0 && entity.position > 0)
+        .collect();
+    living.sort_by_key(|entity| entity.position);
+    living
+        .get(index)
+        .map(|entity| entity.uid)
+        .into_iter()
+        .collect()
+}
+
 pub(super) fn adjacent_ally(entities: &[TargetEntity], source_uid: i64, offset: i32) -> Vec<i64> {
     let target_position = position_of(entities, source_uid) + offset;
     if target_position <= 0 {

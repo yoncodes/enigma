@@ -23,6 +23,7 @@ pub(super) enum TargetRule {
     LowestExPointAlly,
     HighestExPointAlly,
     AllyPosition(i32),
+    LivingAllyOrdinal(i32),
     AdjacentAllies,
     AdjacentAlly(i32),
     RelativeAllies { before: bool, include_source: bool },
@@ -79,7 +80,7 @@ pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {
 pub(crate) fn is_fixed_ally(code: i32) -> bool {
     matches!(
         target_rule(code),
-        Some(TargetRule::Source | TargetRule::AllyPosition(_))
+        Some(TargetRule::Source | TargetRule::AllyPosition(_) | TargetRule::LivingAllyOrdinal(_))
     )
 }
 
@@ -124,6 +125,7 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::LowestExPointAlly
         | TargetRule::HighestExPointAlly
         | TargetRule::AllyPosition(_)
+        | TargetRule::LivingAllyOrdinal(_)
         | TargetRule::AdjacentAlly(_)
         | TargetRule::AttackTargets
         | TargetRule::Runtime
@@ -216,6 +218,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::LowestExPointAlly
         | TargetRule::HighestExPointAlly
         | TargetRule::AllyPosition(_)
+        | TargetRule::LivingAllyOrdinal(_)
         | TargetRule::AdjacentAllies
         | TargetRule::AdjacentAlly(_)
         | TargetRule::RelativeAllies { .. }
@@ -317,10 +320,10 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
             before: false,
             include_source: false,
         },
-        124 => TargetRule::AllyPosition(1),
-        125 => TargetRule::AllyPosition(2),
-        126 => TargetRule::AllyPosition(3),
-        127 => TargetRule::AllyPosition(4),
+        124 => TargetRule::LivingAllyOrdinal(1),
+        125 => TargetRule::LivingAllyOrdinal(2),
+        126 => TargetRule::LivingAllyOrdinal(3),
+        127 => TargetRule::LivingAllyOrdinal(4),
         132 => TargetRule::AlliesWithBattleTag,
         1001 => TargetRule::AlliesWithMonsterLabel(1),
         1002 => TargetRule::AlliesWithMonsterLabel(2),
