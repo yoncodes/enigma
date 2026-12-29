@@ -373,4 +373,37 @@ impl ActivityManager {
     ) -> Result<act218::Act218RewardClaim, AppError> {
         accept_act218_reward(db, self.player_id, activity_id).await
     }
+
+    pub async fn act234_info(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+    ) -> Result<Get234InfoReply, AppError> {
+        act234_info(db, self.player_id, activity_id).await
+    }
+
+    pub async fn finish_act234_game(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+        score: Option<i32>,
+        game_record: Option<String>,
+    ) -> Result<Act234FinishGameReply, AppError> {
+        finish_act234_game(db, self.player_id, activity_id, score, game_record).await
+    }
+
+    pub async fn accept_act234_reward(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+    ) -> Result<Act234RewardClaim, AppError> {
+        accept_act234_reward(db, self.player_id, activity_id).await
+    }
+
+    pub async fn explore_act234(
+        &mut self,
+        activity_id: Option<i32>,
+    ) -> Result<Act234ExploreReply, AppError> {
+        explore_act234(activity_id).await
+    }
 }
