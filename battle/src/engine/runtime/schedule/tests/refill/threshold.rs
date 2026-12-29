@@ -384,3 +384,116 @@ fn opening_bloodtithe_moxie_precedes_round_start_card_skill_in_same_step() {
         "1021 BloodPoolCountAddExPoint must precede 742106 PerBloodPoolAddOrDec in opening EFFECT 0"
     );
 }
+
+#[test]
+fn round_start_threshold_skill_runs_in_owner_order_before_later_slot_104() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1_000),
+                        attack: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![30950165],
+                    buffs: vec![BuffInfo {
+                        uid: Some(500),
+                        buff_id: Some(30950113),
+                        from_uid: Some(10),
+                        duration: Some(3),
+                        layer: Some(16),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    team_type: Some(1),
+                    position: Some(2),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1_000),
+                        attack: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![30841431],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut determinism = RoundDeterminism::default();
+    let context = TargetContext {
+        current_round: 2,
+        ..Default::default()
+    };
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        context,
+        &[],
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_wire_fixture(
+        &started.steps.frames,
+        FightVersion::V7,
+    )
+    .unwrap();
+
+    fn collect_skill_ids(steps: &[sonettobuf::FightStep], out: &mut Vec<i32>) {
+        for step in steps {
+            if let Some(act_id) = step.act_id.filter(|&id| id > 0) {
+                out.push(act_id);
+            }
+            for effect in &step.act_effect {
+                if let Some(child) = effect.fight_step.as_ref() {
+                    collect_skill_ids(std::slice::from_ref(child), out);
+                }
+            }
+        }
+    }
+
+    let mut skill_ids = Vec::new();
+    collect_skill_ids(&steps, &mut skill_ids);
+    let threshold_pos = skill_ids
+        .iter()
+        .position(|&id| id == 30950165)
+        .expect("slot-1 51104 passive 30950165 should fire");
+    let late_pos = skill_ids
+        .iter()
+        .position(|&id| id == 30841431)
+        .expect("slot-2 104 passive 30841431 should fire");
+    assert!(
+        threshold_pos < late_pos,
+        "slot-1 51104 (30950165 at {threshold_pos}) must precede slot-2 104 (30841431 at {late_pos}): {skill_ids:?}"
+    );
+}

@@ -304,6 +304,10 @@ pub fn run_round_sync_setup_in_owner_order(
     owner_uids: &[i64],
 ) -> Result<DrainResult, DrainError> {
     const SCHEDULE: &[(SetupStage, i32)] = &[
+        (
+            SetupStage::RoundStart,
+            crate::engine::skill::rule::setup_priority::ROUND_START_THRESHOLD,
+        ),
         (SetupStage::BuffSync, 0),
         (SetupStage::RoundStartLate, 0),
         (
@@ -320,6 +324,7 @@ pub fn run_round_sync_setup_in_owner_order(
             } else {
                 SetupSkillFilter::All
             };
+            let include_buff_acts = stage != SetupStage::RoundStart;
             let owner_result = run_skill_then_buff_act_setup_stage_filtered(
                 BattleAccess::new(managers, pool, catalog, determinism, context),
                 crate::engine::runtime::drain::entry::setup::SetupSelection {
@@ -330,7 +335,7 @@ pub fn run_round_sync_setup_in_owner_order(
                 },
                 false,
                 skill_filter,
-                true,
+                include_buff_acts,
                 SetupFrameContainer::RoundStartSync,
                 DefenderCardCleanupOwner::ScheduledRoundPhase,
             )?;
@@ -358,6 +363,7 @@ pub fn run_round_sync_setup_in_owner_order(
         } else {
             SetupSkillFilter::Select(&exclude_settled_defender_buff_sync)
         };
+        let include_buff_acts = stage != SetupStage::RoundStart;
         let remaining = run_skill_then_buff_act_setup_stage_filtered(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             crate::engine::runtime::drain::entry::setup::SetupSelection {
@@ -368,7 +374,7 @@ pub fn run_round_sync_setup_in_owner_order(
             },
             stage == SetupStage::RoundStartLate,
             skill_filter,
-            true,
+            include_buff_acts,
             SetupFrameContainer::RoundStartSync,
             DefenderCardCleanupOwner::ScheduledRoundPhase,
         )?;

@@ -621,17 +621,6 @@ fn settle_round_start_with_cues(
         scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
     }
     append_round_phase(&mut sync_phase, sync_setup);
-    if policy.unified_round_sync_setup {
-        append_round_phase(
-            &mut sync_phase,
-            drain::run_skill_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                ROUND_START_THRESHOLD_SETUP,
-                None,
-                drain::SetupFrameContainer::Standalone,
-            )?,
-        );
-    }
     let channel_resolution = if policy.defer_after_reaction_channel_to_stage_104 {
         let resolution = drain::run_group_event(
             BattleAccess::new(managers, pool, catalog, determinism, context),
