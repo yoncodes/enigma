@@ -587,7 +587,9 @@ pub(crate) fn configured_timed_stacks(game: &config::GameDB, buff_id: i32) -> Op
 
 pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id).is_some_and(|definition| {
-        definition.stacks_as_copies() || definition.expands_reapply_reserve_as_copies()
+        definition.stacks_as_copies()
+            || definition.expands_reapply_reserve_as_copies()
+            || definition.shared_group_capacity().is_some()
     })
 }
 

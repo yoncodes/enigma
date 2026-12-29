@@ -293,6 +293,15 @@ fn include_type_fourteen_keeps_each_stack_as_a_capped_copy() {
 }
 
 #[test]
+fn shared_group_capacity_thirteen_expands_multi_stack_grants_as_copies() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(130100113).expect("Natural Energon definition");
+
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert!(super::super::grants_stacks_as_copies(130100113));
+}
+
+#[test]
 fn capped_include_fourteen_grant_still_spends_a_normal_uid() {
     init_config();
     let hp = HpManager::default();
