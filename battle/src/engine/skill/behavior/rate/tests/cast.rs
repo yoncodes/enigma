@@ -463,3 +463,100 @@ fn bullet_crit_conversion_counts_configured_buff_group_types() {
         assert_eq!(ultimate.critical_conversion_rate(), expected);
     }
 }
+
+#[test]
+fn condition_57203_gates_skill_rate_up_on_absent_buff() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let condition = crate::engine::skill::condition::parse_conditions(db, "57203#4002");
+    assert_eq!(condition.len(), 1);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(10001, "SkillRateUp", vec![300]),
+        TargetRequest::self_only(),
+    );
+    slot.condition_target = TargetRequest {
+        code: 1,
+        raw: Vec::new(),
+    };
+    slot.conditions = condition;
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile_for_behavior(
+        &slot.conditions,
+        &slot.behavior.spec,
+    );
+    assert!(slot.compiled_route.is_ok());
+
+    let mut invalid_slot = slot.clone();
+    invalid_slot.behavior = ParsedBehavior::new(10004, "AttrFix", vec![205, 200]);
+    assert!(
+        crate::engine::skill::rule::route::ConditionRoute::compile_for_behavior(
+            &invalid_slot.conditions,
+            &invalid_slot.behavior.spec,
+        )
+        .is_err()
+    );
+
+    let mut effects = SkillEffectCatalog::default();
+    effects.insert(ParsedSkillEffect {
+        skill_id: 30560162,
+        slots: vec![slot],
+    });
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(10_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(4002),
+                        duration: Some(1),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    for (target_uid, expected_rate) in [(-1, 300), (-2, 0)] {
+        let modifiers = active_modifiers(
+            10,
+            30560162,
+            target_uid,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    ..Default::default()
+                },
+            },
+            &RoundDeterminism::default(),
+        );
+        let total: i32 = modifiers
+            .rates
+            .iter()
+            .map(|rate| rate.amount.fixed_value().unwrap_or_default())
+            .sum();
+        assert_eq!(total, expected_rate);
+    }
+}
