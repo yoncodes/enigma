@@ -335,6 +335,69 @@ async fn reconcile_necrologist_story_tasks_in_transaction(
         }
     }
 
+    // Reconcile V4.0 Auguries of Innocence (story_id=34, task param 3401) cumulative chapter count
+    // from saved necrologist story plots + answered questions/result so players who completed
+    // chapters before HeroStoryCommonTaskCmd was handled do not get stuck below 10/10.
+    const V4A0_STORY_ID: i32 = 34;
+    const V4A0_FINAL_PLOT_ID: i32 = 313410;
+    const V4A0_COMMON_TASK_PARAM: i32 = 3401;
+    const V4A0_TOTAL_CHAPTERS: i32 = 10;
+    let v4a0_finished_plots = finished
+        .iter()
+        .filter(|(story_id, _)| *story_id == V4A0_STORY_ID)
+        .count() as i32;
+    let v4a0_info = super::necrologist_story::story_info(&mut *tx, user_id, V4A0_STORY_ID).await?;
+    let (has_result, answered_questions) = v4a0_info
+        .as_deref()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+        .map(|val| {
+            let has_result = val
+                .get("lastShowResult")
+                .and_then(serde_json::Value::as_i64)
+                .is_some_and(|result| result != 0);
+            let questions = val
+                .get("questionList")
+                .and_then(serde_json::Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|item| item.get("id").and_then(serde_json::Value::as_i64))
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len() as i32
+                })
+                .unwrap_or(0);
+            (has_result, questions)
+        })
+        .unwrap_or((false, 0));
+    let v4a0_completed = if has_result || finished.contains(&(V4A0_STORY_ID, V4A0_FINAL_PLOT_ID)) {
+        V4A0_TOTAL_CHAPTERS
+    } else {
+        (v4a0_finished_plots + answered_questions).min(V4A0_TOTAL_CHAPTERS)
+    };
+    if v4a0_completed > 0 {
+        for task in configs.hero_story_task.iter().filter(|task| {
+            task.is_online != 0
+                && task.story_id == V4A0_STORY_ID
+                && task.listener_type == "HeroStoryCommonTask"
+                && event::matches_hero_story_common_task_param(
+                    &task.listener_param,
+                    V4A0_COMMON_TASK_PARAM,
+                )
+        }) {
+            if let Some(task) = ensure_min_progress_in_transaction(
+                tx,
+                user_id,
+                TaskType::NecrologistStory.id(),
+                task.id,
+                v4a0_completed,
+                task.max_progress,
+            )
+            .await?
+            {
+                updated.push(task);
+            }
+        }
+    }
+
     Ok(updated)
 }
 
@@ -1568,6 +1631,46 @@ pub(super) async fn add_progress_in_transaction(
 
     let max_progress = max_progress.max(1);
     let progress = (task.progress + delta.max(1)).min(max_progress);
+    update_task_progress_in_transaction(tx, task, progress, max_progress).await
+}
+
+async fn ensure_min_progress_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    type_id: i32,
+    task_id: i32,
+    target_progress: i32,
+    max_progress: i32,
+) -> sqlx::Result<Option<UserTask>> {
+    let Some(task) = sqlx::query_as::<_, UserTask>(
+        "SELECT user_id, type_id, task_id, progress, has_finished, finish_count,
+                expiry_time, min_type_id, activity_id, created_at, updated_at
+         FROM user_tasks
+         WHERE user_id = ? AND type_id = ? AND task_id = ?",
+    )
+    .bind(user_id)
+    .bind(type_id)
+    .bind(task_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(None);
+    };
+
+    let max_progress = max_progress.max(1);
+    let progress = task.progress.max(target_progress).min(max_progress);
+    update_task_progress_in_transaction(tx, task, progress, max_progress).await
+}
+
+async fn update_task_progress_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    task: UserTask,
+    progress: i32,
+    max_progress: i32,
+) -> sqlx::Result<Option<UserTask>> {
+    let user_id = task.user_id;
+    let type_id = task.type_id;
+    let task_id = task.task_id;
     let has_finished =
         progress >= max_progress && task.finish_count < max_finish_count(type_id, task_id);
     if progress == task.progress && has_finished == task.has_finished {

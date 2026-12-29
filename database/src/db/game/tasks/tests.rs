@@ -236,3 +236,32 @@ fn battle_pass_selection_excludes_blank_only_windows() {
 
     assert_eq!(pick_current_battle_pass_id(candidates), Some(26));
 }
+
+#[tokio::test]
+async fn reconcile_necrologist_story_tasks_backfills_v4a0_complete_all_chapters() {
+    let pool = test_pool().await;
+    sqlx::query(
+        "INSERT INTO user_hero_story_state (user_id, story_id, unlock)
+         VALUES (1, 34, 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Simulate a player who finished Malkuth (313410) while 650717 was stuck at 8/10.
+    sqlx::query(
+        "INSERT INTO user_necrologist_story_plots
+         (user_id, story_id, plot_id, state, values_json, selected_options_json,
+          unlock_end_ids_json, last_selected_options_json, last_end_id, updated_at)
+         VALUES (1, 34, 313410, 4, '{}', '[]', '[]', '[]', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    reconcile_necrologist_story_tasks(&pool, 1).await.unwrap();
+    let task = get_by_type_and_id(&pool, 1, TaskType::NecrologistStory.id(), 650717)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(task.progress, 10);
+    assert!(task.has_finished);
+}

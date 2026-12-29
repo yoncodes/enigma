@@ -507,7 +507,7 @@ fn matches_pair_param(value: &str, first: i32, second: i32) -> bool {
     parts.next() == Some(first) && parts.next() == Some(second)
 }
 
-fn matches_hero_story_common_task_param(value: &str, id: i32) -> bool {
+pub(super) fn matches_hero_story_common_task_param(value: &str, id: i32) -> bool {
     let mut parts = value.split('#').filter_map(|part| part.parse::<i32>().ok());
     match (parts.next(), parts.next()) {
         (Some(_), Some(second)) => second == id,
