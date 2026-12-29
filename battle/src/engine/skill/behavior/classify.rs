@@ -97,6 +97,7 @@ pub enum BehaviorKind {
     SkillRateUp,
     SkillRateUp1,
     SkillRateUp2,
+    SkillRateUpBuffType,
     SkillRateUpCardLevel,
     AddSkillRateByTargetCount,
     SkillRateUpBySelfBuffType,

@@ -28,6 +28,7 @@ pub(super) struct Handler;
 
 pub(crate) mod card_rank_buff;
 mod opening_might;
+pub(crate) mod skill_rate_up_buff_type;
 pub(crate) mod target_buff_type;
 
 impl BehaviorHandler for Handler {
