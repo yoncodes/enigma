@@ -68,6 +68,35 @@ impl UserHeroModel {
         Ok(changed)
     }
 
+    pub async fn set_faith(&self, hero_id: i32, faith: i32) -> Result<bool> {
+        let result = sqlx::query(
+            "UPDATE heroes
+             SET faith = ?
+             WHERE user_id = ? AND hero_id = ?",
+        )
+        .bind(faith)
+        .bind(self.user_id)
+        .bind(hero_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    pub async fn set_all_faith(&self, faith: i32) -> Result<Vec<i32>> {
+        let hero_ids = sqlx::query_scalar::<_, i32>(
+            "UPDATE heroes
+             SET faith = ?
+             WHERE user_id = ? AND faith < ?
+             RETURNING hero_id",
+        )
+        .bind(faith)
+        .bind(self.user_id)
+        .bind(faith)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(hero_ids)
+    }
+
     pub async fn set_favor(&self, hero_id: i32, is_favor: bool) -> Result<()> {
         HeroModel::<HeroData>::set_favor(self, hero_id, is_favor).await
     }

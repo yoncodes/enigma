@@ -290,3 +290,61 @@ async fn muip_insight_grant_pushes_all_uids_before_material_change_push() {
     assert_eq!(material_push.data_list[0].materil_id, Some(489094));
     assert_eq!(material_push.data_list[0].quantity, Some(2));
 }
+
+#[tokio::test]
+async fn hero_editor_maxes_bond_and_updates_catalog_percent() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (48, 'bond-editor-gm', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let heroes = UserHeroModel::new(48, pool.clone());
+    heroes.create_hero(3003).await.unwrap();
+    heroes.create_hero(3052).await.unwrap();
+    let state = Box::leak(Box::new(AppState::new(
+        pool.clone(),
+        config::configs::get(),
+    )));
+
+    let before = build_hero_upgrade_catalog(state, 48).await.unwrap();
+    assert_eq!(
+        before
+            .heroes
+            .iter()
+            .find(|hero| hero.id == 3003)
+            .unwrap()
+            .bond_percent,
+        0
+    );
+
+    run_command(state, 48, "hero bond 3003 max").await.unwrap();
+    let after_one = build_hero_upgrade_catalog(state, 48).await.unwrap();
+    assert_eq!(
+        after_one
+            .heroes
+            .iter()
+            .find(|hero| hero.id == 3003)
+            .unwrap()
+            .bond_percent,
+        100
+    );
+    assert_eq!(
+        after_one
+            .heroes
+            .iter()
+            .find(|hero| hero.id == 3052)
+            .unwrap()
+            .bond_percent,
+        0
+    );
+
+    run_command(state, 48, "hero bond all").await.unwrap();
+    let after_all = build_hero_upgrade_catalog(state, 48).await.unwrap();
+    assert!(after_all.heroes.iter().all(|hero| hero.bond_percent == 100));
+}

@@ -222,3 +222,33 @@ async fn bulk_portrait_upgrade_rolls_back_when_any_hero_has_no_config() {
         .unwrap();
     assert_eq!(shard_rows, 0);
 }
+
+#[tokio::test]
+async fn hero_editor_maxes_single_and_all_hero_bonds() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let tables = config::configs::get();
+    let max_faith = tables.max_faith();
+    assert!(max_faith > 0);
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (47, 'bond-editor', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let heroes = UserHeroModel::new(47, pool.clone());
+    heroes.create_hero(3003).await.unwrap();
+    heroes.create_hero(3125).await.unwrap();
+
+    let updated = HeroManager::new(47).max_bond(&pool, 3003).await.unwrap();
+    assert_eq!(updated.faith, Some(max_faith));
+    assert_eq!(heroes.get_hero(3003).await.unwrap().record.faith, max_faith);
+    assert_eq!(heroes.get_hero(3125).await.unwrap().record.faith, 0);
+
+    let changed = HeroManager::new(47).max_all_bonds(&pool).await.unwrap();
+    assert_eq!(changed, vec![3125]);
+    assert_eq!(heroes.get_hero(3125).await.unwrap().record.faith, max_faith);
+}

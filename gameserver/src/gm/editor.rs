@@ -251,8 +251,34 @@ pub(super) async fn hero(
                 update,
             ))
         }
+        [bond, all] if bond.eq_ignore_ascii_case("bond") && all.eq_ignore_ascii_case("all") => {
+            let hero_ids = HeroManager::new(player_id).max_all_bonds(state.db).await?;
+            let mut data = GrantData::empty(player_id);
+            data.changed_hero_ids = hero_ids;
+            data.deduplicate();
+            send_snapshot_pushes(state, &data).await?;
+            Ok(GmResponse::ok_data(
+                format!("maxed {} hero bonds", data.changed_hero_ids.len()),
+                data,
+            ))
+        }
+        [bond, hero_id, max]
+            if bond.eq_ignore_ascii_case("bond") && max.eq_ignore_ascii_case("max") =>
+        {
+            let hero_id = parse_positive(hero_id, "hero id")?;
+            let update = HeroManager::new(player_id)
+                .max_bond(state.db, hero_id)
+                .await?;
+            let mut data = GrantData::empty(player_id);
+            data.changed_hero_ids.push(hero_id);
+            send_snapshot_pushes(state, &data).await?;
+            Ok(GmResponse::ok_data(
+                format!("maxed hero {hero_id} bond"),
+                update,
+            ))
+        }
         _ => anyhow::bail!(
-            "usage: hero level <hero id> <level>, hero resonance <hero id> <level>, hero destiny <hero id> <stone id or 0> [rank|max], hero portrait <hero id> <1-5>, or hero portrait all"
+            "usage: hero level <hero id> <level>, hero resonance <hero id> <level>, hero destiny <hero id> <stone id or 0> [rank|max], hero portrait <hero id> <1-5>, hero portrait all, hero bond <hero id> max, or hero bond all"
         ),
     }
 }

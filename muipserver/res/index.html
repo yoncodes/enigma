@@ -96,7 +96,7 @@
       <span id="server">server: checking</span>
       <span id="players">players: checking</span>
     </div>
-    <pre id="out">commands: help, status, players, achievement unlock all, background unlock all, bgm unlock all, garment unlock all, guide complete all, hero level &lt;hero id&gt; &lt;level&gt;, hero resonance &lt;hero id&gt; &lt;level&gt;, hero destiny &lt;hero id&gt; &lt;stone id or 0&gt;, hero portrait &lt;hero id&gt; &lt;1-5&gt;, hero portrait all, hero upgrade materials &lt;hero id&gt; &lt;1-180&gt; &lt;resonance 1-15&gt; [destiny rank] [destiny stone id], psychube max &lt;uid&gt;, dungeon unlock &lt;stage|chapter&gt; &lt;id&gt;, material &lt;type&gt; &lt;id&gt; &lt;amount&gt;</pre>
+    <pre id="out">commands: help, status, players, achievement unlock all, background unlock all, bgm unlock all, garment unlock all, guide complete all, hero level &lt;hero id&gt; &lt;level&gt;, hero resonance &lt;hero id&gt; &lt;level&gt;, hero destiny &lt;hero id&gt; &lt;stone id or 0&gt;, hero portrait &lt;hero id&gt; &lt;1-5&gt;, hero portrait all, hero bond &lt;hero id&gt; max, hero bond all, hero upgrade materials &lt;hero id&gt; &lt;1-180&gt; &lt;resonance 1-15&gt; [destiny rank] [destiny stone id], psychube max &lt;uid&gt;, dungeon unlock &lt;stage|chapter&gt; &lt;id&gt;, material &lt;type&gt; &lt;id&gt; &lt;amount&gt;</pre>
     <dialog id="heroUpgradeDialog">
       <div class="dialog-head">
         <h2>Hero editor</h2>
@@ -120,6 +120,7 @@
               <button type="button" onclick="grantHeroUpgradeMaterials()">Grant missing materials</button>
               <button type="button" onclick="setHeroLevel()">Set hero level</button>
               <button type="button" onclick="setHeroPortrait()">Set Portrait level</button>
+              <button id="maxHeroBond" type="button" onclick="maxHeroBond()">Max Bond</button>
             </div>
             <div class="destiny wide">
               <label>Target Resonance<select id="heroEditResonance"></select></label>
@@ -373,7 +374,7 @@
       const hero = selectedUpgradeHero();
       document.getElementById('heroUpgradeFields').hidden = !hero;
       document.getElementById('heroUpgradeCurrent').textContent = hero
-        ? `Current: R${hero.rank} Lv${hero.level} · Resonance ${hero.resonance} · Portrait ${hero.portraitLevel}`
+        ? `Current: R${hero.rank} Lv${hero.level} · Resonance ${hero.resonance} · Portrait ${hero.portraitLevel} · Bond ${hero.bondPercent ?? 0}%`
         : 'No matching owned heroes.';
       if (!hero) return;
       const ranks = hero.ranks.filter(rank => rank.rank >= hero.rank);
@@ -462,6 +463,11 @@
       const level = Number(document.getElementById('heroUpgradePortrait').value);
       await runHeroEdit(`hero portrait ${hero.id} ${level}`);
     }
+    async function maxHeroBond() {
+      const hero = selectedUpgradeHero();
+      if (!hero || document.getElementById('maxHeroBond').disabled) return;
+      await runHeroEdit(`hero bond ${hero.id} max`);
+    }
     async function setHeroResonance() {
       const hero = selectedUpgradeHero();
       if (!hero || document.getElementById('applyHeroResonance').disabled) return;
@@ -485,6 +491,7 @@
       if (!hero) return;
       const resonance = Number(document.getElementById('heroEditResonance').value);
       document.getElementById('applyHeroResonance').disabled = !resonance || resonance < hero.resonance;
+      document.getElementById('maxHeroBond').disabled = (hero.bondPercent ?? 0) >= 100;
       const stone = Number(document.getElementById('heroEditDestinyStone').value);
       const selected = hero.destinyStoneOptions?.find(option => option.id === stone);
       const button = document.getElementById('applyHeroDestiny');
