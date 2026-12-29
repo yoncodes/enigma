@@ -496,6 +496,7 @@ condition_definitions! {
     [544402] "NotInMagicCircleId" => magic_circle::absent, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [541302] "InMagicCircle" => magic_circle::any, reaction_targets_owner(strict_arguments(event_trigger(EventKind::RoundEnd, None)));
     [542103, 542104] "InMagicCircleId" => magic_circle::present, setup_route(SetupStage::RoundStart, 1, &[EventKind::FieldChanged]);
+    [542201] "InMagicCircleId" => magic_circle::present, requires_behaviors(predicate(&[EventKind::FieldChanged]), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [542203, 542903] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [542210] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [542402] "InMagicCircleId" => magic_circle::present, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));

@@ -1328,3 +1328,77 @@ fn condition_77201_applies_changeling_damage_bonus_against_poisoned_target() {
     );
     assert!(clean.attack_attributes.is_empty());
 }
+
+#[test]
+fn in_magic_circle_id_542201_applies_attr_fix_only_when_matching_array_is_active() {
+    crate::test_support::init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30841511], []);
+    assert!(catalog.issues(30841511).is_empty());
+
+    let fight_with_circle = |circle_id: Option<i32>| Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        magic_circle: circle_id.map(|id| sonettobuf::MagicCircleInfo {
+            magic_circle_id: Some(id),
+            round: Some(2),
+            create_uid: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let eval = |circle_id: Option<i32>| {
+        let fight = fight_with_circle(circle_id);
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        active_modifiers(
+            10,
+            30841511,
+            -1,
+            RateRuntime {
+                effects: &catalog,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_id: 30841511,
+                    active_skill_source_uid: 10,
+                    active_skill_is_attack: true,
+                    hit_source_uid: 10,
+                    hit_target_uid: -1,
+                    runtime_target_uid: -1,
+                    magic_circle_id: circle_id.unwrap_or_default(),
+                    ..Default::default()
+                },
+            },
+            &mut RoundDeterminism::default(),
+        )
+        .attack_attributes
+    };
+
+    assert!(eval(None).is_empty());
+    assert_eq!(
+        eval(Some(100021)),
+        vec![(AttrId::CriticalRate, 200), (AttrId::CriticalDmg, 200)]
+    );
+    assert_eq!(
+        eval(Some(100031)),
+        vec![(AttrId::CriticalRate, 400), (AttrId::CriticalDmg, 400)]
+    );
+}
