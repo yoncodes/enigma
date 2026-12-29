@@ -5,15 +5,7 @@ pub(super) async fn use_items(
     player_id: i64,
     entries: Vec<M2qEntry>,
     target_id: Option<u64>,
-) -> Result<
-    (
-        UseItemReply,
-        reward::AppliedRewards,
-        Vec<u32>,
-        Vec<(u32, u32, i32)>,
-    ),
-    AppError,
-> {
+) -> Result<UseItemsOutcome, AppError> {
     if entries.len() == 1 {
         let entry = &entries[0];
         let item_id = entry.material_id.ok_or(AppError::InvalidRequest)?;
@@ -39,28 +31,30 @@ pub(super) async fn use_items(
                     hero_ids: vec![hero_id],
                     ..Default::default()
                 };
-                return Ok((
-                    UseItemReply {
+                return Ok(UseItemsOutcome {
+                    reply: UseItemReply {
                         entry: entries,
                         target_id,
                     },
                     changed,
-                    vec![item_id],
-                    Vec::new(),
-                ));
+                    consumed_items: vec![item_id],
+                    material_changes: Vec::new(),
+                    subtype_use_pushes: Vec::new(),
+                });
             }
             if item.sub_type == ItemSubType::NewDestinyStone as i32 {
                 let (changed, consumed_items, material_changes) =
                     convert_maxed_destiny_stone_item(db, player_id, item_id, &item.effect).await?;
-                return Ok((
-                    UseItemReply {
+                return Ok(UseItemsOutcome {
+                    reply: UseItemReply {
                         entry: entries,
                         target_id,
                     },
                     changed,
                     consumed_items,
                     material_changes,
-                ));
+                    subtype_use_pushes: Vec::new(),
+                });
             }
             return Err(AppError::InvalidRequest);
         }
@@ -76,15 +70,16 @@ pub(super) async fn use_items(
                 equip_uids: vec![target_uid],
                 ..Default::default()
             };
-            return Ok((
-                UseItemReply {
+            return Ok(UseItemsOutcome {
+                reply: UseItemReply {
                     entry: entries,
                     target_id,
                 },
                 changed,
-                vec![item_id],
-                Vec::new(),
-            ));
+                consumed_items: vec![item_id],
+                material_changes: Vec::new(),
+                subtype_use_pushes: Vec::new(),
+            });
         }
     } else if target_id.is_some_and(|target_id| target_id != 0) {
         for entry in &entries {
@@ -108,11 +103,27 @@ pub(super) async fn use_items(
     let mut material_changes = Vec::new();
     let mut costs = reward::RewardSet::default();
     let mut rewards = reward::RewardSet::default();
+    let mut subtype_use_pushes = Vec::new();
 
     for entry in &entries {
         let item_id = entry.material_id.ok_or(AppError::InvalidRequest)?;
         let quantity = entry.quantity.unwrap_or(1).max(1);
-        let item_rewards = item_rewards(item_id as i32, quantity, target_id)?;
+        let item = config::configs::get()
+            .item
+            .get(item_id as i32)
+            .ok_or(AppError::InvalidRequest)?;
+        let item_rewards = if item.sub_type == ItemSubType::SelfSelectSixInvite as i32
+            || item.sub_type == ItemSubType::LifeCircleHeroInvite as i32
+        {
+            let (resolved, subtype_push) =
+                resolve_hero_invite_rewards(db, player_id, item, quantity, target_id).await?;
+            if let Some(subtype_push) = subtype_push {
+                subtype_use_pushes.push(subtype_push);
+            }
+            resolved
+        } else {
+            item_rewards(item_id as i32, quantity, target_id)?
+        };
         material_changes.extend(item_rewards.material_changes());
         costs.items.push((item_id, quantity));
         rewards.extend(item_rewards);
@@ -123,15 +134,16 @@ pub(super) async fn use_items(
     let changed = reward::apply_in_transaction(&mut tx, db, player_id, rewards).await?;
     tx.commit().await?;
 
-    Ok((
-        UseItemReply {
+    Ok(UseItemsOutcome {
+        reply: UseItemReply {
             entry: entries,
             target_id,
         },
         changed,
-        consumed.item_ids,
+        consumed_items: consumed.item_ids,
         material_changes,
-    ))
+        subtype_use_pushes,
+    })
 }
 
 pub(super) async fn use_insight_item(
@@ -238,6 +250,14 @@ pub(super) fn item_rewards(
         reward::parse(&item.effect)
     } else if item.sub_type == ItemSubType::OptionalGift as i32 {
         optional_gift_rewards(item, target_id)?
+    } else if item.sub_type == ItemSubType::OptionalHeroGift as i32
+        || item.sub_type == ItemSubType::SelfSelectSix as i32
+    {
+        let target_id = target_id
+            .filter(|id| *id != 0)
+            .and_then(|id| i32::try_from(id).ok())
+            .ok_or(AppError::InvalidRequest)?;
+        target_item_rewards(&item.effect, target_id).ok_or(AppError::InvalidRequest)?
     } else if item.sub_type == ItemSubType::SpecifiedGift as i32 {
         let target_id = target_id.ok_or(AppError::InvalidRequest)?;
         target_item_rewards(&item.effect, target_id as i32).ok_or(AppError::InvalidRequest)?

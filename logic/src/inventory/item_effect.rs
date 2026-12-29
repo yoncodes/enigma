@@ -459,3 +459,74 @@ fn effect_ids(effect: &str) -> Vec<i32> {
         .filter_map(|part| part.parse().ok())
         .collect()
 }
+
+pub(super) async fn resolve_hero_invite_rewards(
+    db: &SqlitePool,
+    player_id: i64,
+    item: &config::item::Item,
+    quantity: i32,
+    target_id: Option<u64>,
+) -> Result<(reward::RewardSet, Option<ItemSubTypeUsePush>), AppError> {
+    if quantity <= 0 {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let tables = config::configs::get();
+    let candidates: Vec<i32> = effect_ids(&item.effect)
+        .into_iter()
+        .filter(|hero_id| tables.character.get(*hero_id).is_some())
+        .collect();
+    if candidates.is_empty() {
+        return Err(AppError::InvalidRequest);
+    }
+
+    let mut rewards = reward::RewardSet::default();
+    let picked_hero_id = if let Some(selected) = target_id.filter(|id| *id != 0) {
+        let hero_id = i32::try_from(selected).map_err(|_| AppError::InvalidRequest)?;
+        if !candidates.contains(&hero_id) {
+            return Err(AppError::InvalidRequest);
+        }
+        rewards.heroes.push((hero_id, quantity));
+        hero_id
+    } else {
+        let owned_rows: Vec<i32> =
+            sqlx::query_scalar("SELECT hero_id FROM heroes WHERE user_id = ?")
+                .bind(player_id)
+                .fetch_all(db)
+                .await?;
+        let mut owned: std::collections::BTreeSet<i32> = owned_rows.into_iter().collect();
+        let mut counts = BTreeMap::<i32, i32>::new();
+        let mut rng = rand::rng();
+        let mut last_picked = 0;
+
+        for _ in 0..quantity {
+            let unowned: Vec<i32> = candidates
+                .iter()
+                .copied()
+                .filter(|hero_id| !owned.contains(hero_id))
+                .collect();
+            let pool = if unowned.is_empty() {
+                &candidates
+            } else {
+                &unowned
+            };
+            let picked = pool[rng.random_range(0..pool.len())];
+            owned.insert(picked);
+            *counts.entry(picked).or_default() += 1;
+            last_picked = picked;
+        }
+
+        rewards.heroes.extend(counts);
+        last_picked
+    };
+
+    let subtype_push =
+        (item.sub_type == ItemSubType::SelfSelectSixInvite as i32).then(|| ItemSubTypeUsePush {
+            item_id: Some(item.id as u32),
+            target_id,
+            num: Some(quantity as u32),
+            msg: Some(picked_hero_id.to_string()),
+        });
+
+    Ok((rewards, subtype_push))
+}
