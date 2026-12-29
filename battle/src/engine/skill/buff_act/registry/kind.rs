@@ -47,6 +47,7 @@ pub enum BuffActKind {
     AttrByHeroId,
     AttrByLostHp,
     AttrByShield,
+    AttrWhenHaveShield,
     AttrSkillMultiple,
     AttrSkillSingle,
     AssassinateCreateAdditionalDamage,

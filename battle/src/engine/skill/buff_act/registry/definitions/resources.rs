@@ -40,6 +40,9 @@ buff_act_definitions! {
     (955, "AttrByShield") => AttrByShield,
         supports: buff_act::attr_by_shield::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(955, "AttrByShield"), &[EffectType::Attr as i32]));
+    (852, "AttrWhenHaveShield") => AttrWhenHaveShield, effect_time_subscription: false,
+        supports: buff_act::attr_by_shield::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(852, "AttrWhenHaveShield"), &[EffectType::None as i32]));
     (1005, "AttrOnlyCalDamageReplaceAttrADCreator") => AttrOnlyCalDamageReplaceAttrAdCreator,
         attack_replacement: buff_act::attr_only_cal_damage_replace_attr_ad_creator::additional_damage_attack_replacement, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"), &[EffectType::None as i32]));
     (1007, "AttrOnlyCalDamageReplaceAttr") => AttrOnlyCalDamageReplaceAttr,

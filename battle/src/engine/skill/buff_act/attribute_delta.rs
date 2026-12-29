@@ -30,7 +30,7 @@ pub fn attack_attribute_delta_for_skill(
         Some(registry::BuffActKind::FixTempAttrByBuffLayer) if extra_action => {
             fix_temp_attr_by_buff_layer::attribute_delta(feature, attr_id, buffs)
         }
-        Some(registry::BuffActKind::AttrByShield) => {
+        Some(registry::BuffActKind::AttrByShield | registry::BuffActKind::AttrWhenHaveShield) => {
             attr_by_shield::attribute_delta(feature, attr_id, hp)
         }
         _ => 0,
