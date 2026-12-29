@@ -153,6 +153,10 @@ buff_act_definitions! {
         recurring_round_start: RecurringRoundStart::ChannelResolution,
         scoped_runtime: |context| buff_act::cast_channel::scoped_rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::cast_channel::supports, references: references_for_feature, card_block: Every, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(731, "CastChannel"), &[]));
+    (732, "ContinueChannel") => ContinueChannel,
+        event: EventKind::RoundEnd, scoped_runtime: buff_act::continue_channel::round_end_rule_ops,
+        supports: buff_act::continue_channel::supports_round_end, references: references_for_feature, effect_route: (302, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(732, "ContinueChannel"), &[EffectType::None as i32]));
     (1093, "ContinueChannel") => ContinueChannel,
         event: EventKind::RoundStart, scoped_runtime: buff_act::continue_channel::rule_ops,
         supports: buff_act::continue_channel::supports, references: references_for_feature, effect_route: (103, 0),
