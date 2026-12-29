@@ -486,3 +486,27 @@ fn round_end_event_slot_distinguishes_round_end_triggers_from_active_slots() {
     );
     assert!(!compiled_slot("2081").is_round_end_event_slot().unwrap());
 }
+
+#[test]
+fn disjoined_buff_id_add_conditions_subscribe_to_buff_added_reactivation() {
+    crate::test_support::init_config();
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50012, "DirectUseSkillNoAct", vec![3180251, 1]),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = crate::engine::skill::condition::parse_conditions(
+        config::configs::get(),
+        "10#91130031|10#91130032|10#91130038|10#91130039",
+    );
+    slot.compiled_route =
+        ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+
+    let events = slot
+        .compiled_subscriptions()
+        .unwrap()
+        .into_iter()
+        .map(|key| key.event)
+        .collect::<Vec<_>>();
+    assert!(events.contains(&EventKind::BuffChanged));
+    assert!(events.contains(&EventKind::BuffAdded));
+}
