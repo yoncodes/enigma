@@ -128,6 +128,34 @@ fn incoming_life_more_gate_keeps_its_exact_modifier_route() {
 }
 
 #[test]
+fn incoming_status_type_count_gate_keeps_its_exact_modifier_route() {
+    let definition = find_key(42204, "HasTypeBuffMoreThan").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.attack_modifier_side,
+        Some(super::super::AttackModifierSide::IncomingTarget)
+    );
+    assert_eq!(
+        parse(42204, "HasTypeBuffMoreThan", &["3".into(), "6".into()]),
+        Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
+            status_ids: vec![6],
+            compare: super::super::super::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 3,
+        })
+    );
+    assert_eq!(
+        parse(42204, "HasTypeBuffMoreThan", &["4".into(), "1".into()]),
+        Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
+            status_ids: vec![1],
+            compare: super::super::super::parse::ConditionCompare::GreaterThanOrEqual,
+            threshold: 4,
+        })
+    );
+    assert!(parse(42204, "HasTypeBuffMoreThan", &[]).is_none());
+    assert!(find_key(42204, "HasTypeBuffLessThan").is_none());
+}
+
+#[test]
 fn source_life_less_gate_keeps_its_exact_static_route() {
     assert_eq!(
         find_key(1201, "LifeLess").map(|definition| definition.role),
