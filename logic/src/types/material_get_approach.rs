@@ -7,6 +7,7 @@ pub enum MaterialGetApproach {
     TaskAct = 13,
     StorePurchase = 15,
     SignIn = 20,
+    HeroItemUnlock = 21,
     Activity = 25,
     DungeonRewardPoint = 28,
     Charge = 31,
@@ -87,5 +88,10 @@ mod tests {
     #[test]
     fn arcade_reward_uses_its_captured_approach() {
         assert_eq!(MaterialGetApproach::ArcadeReward.id(), 154);
+    }
+
+    #[test]
+    fn hero_item_unlock_uses_its_captured_approach() {
+        assert_eq!(MaterialGetApproach::HeroItemUnlock.id(), 21);
     }
 }
