@@ -371,33 +371,6 @@ pub(super) fn drain_command(
         state.record_action_shared_damage(path, &events);
     }
     let is_big_skill = current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id));
-    let active_skill_mode = skill_execution
-        .as_ref()
-        .or_else(|| {
-            queue.iter().find_map(|queued| {
-                (queued.frame_path.as_ref() == Some(&frame_path))
-                    .then_some(queued.skill_execution.as_ref())
-                    .flatten()
-            })
-        })
-        .map(|execution| execution.active_skill_mode());
-    let extra_action_owner = match owner_at_path(&result.frames, &frame_path) {
-        FrameOwner::Skill {
-            source_uid,
-            skill_id,
-            card_index,
-            ..
-        } => active_skill_mode
-            .is_some_and(|mode| {
-                crate::engine::skill::action::performs_extra_action(
-                    *card_index,
-                    mode,
-                    catalog.extra_kind(*skill_id),
-                )
-            })
-            .then_some(*source_uid),
-        _ => None,
-    };
     let attack_hit_sources = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
         reactions::ordered_hit_entities(&events, |hit| hit.source_uid)
             .into_iter()
@@ -707,7 +680,6 @@ pub(super) fn drain_command(
                     managers,
                     source_uid,
                     is_big_skill,
-                    extra_action_owner == Some(source_uid),
                 )
             {
                 inline_ops.push_back(reactions::queued_buff_act_feature_op(

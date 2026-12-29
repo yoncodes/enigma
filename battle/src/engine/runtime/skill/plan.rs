@@ -83,12 +83,6 @@ impl SkillExecution {
         self.context.causing_skill_is_attack = true;
     }
 
-    pub(in crate::engine::runtime) fn active_skill_mode(
-        &self,
-    ) -> crate::engine::skill::action::SkillExecutionMode {
-        self.context.active_skill_mode
-    }
-
     pub(in crate::engine::runtime) fn preserves_selected_frame_target(
         &self,
         target: SkillTarget,
