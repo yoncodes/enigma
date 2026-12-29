@@ -208,7 +208,7 @@ pub(super) fn team_attribute_amount(
     Some(trace.amount)
 }
 
-fn genesis_multiplier(
+pub(super) fn genesis_multiplier(
     managers: &BattleManagers,
     source_uid: i64,
     target_uid: i64,

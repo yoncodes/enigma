@@ -23,6 +23,7 @@ use sonettobuf::effect_type_enum::EffectType;
 use crate::engine::manager::buff::BuffManager;
 
 mod affinity;
+pub(crate) mod consume_hp_origin;
 mod critical;
 pub(crate) mod fatal_heal;
 pub(super) mod heal;

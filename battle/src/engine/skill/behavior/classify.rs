@@ -221,6 +221,7 @@ pub enum BehaviorKind {
     OriginDamage,
     OriginDamageCanCrit,
     OriginDamageByTeamAttr,
+    ConsumeHpOriginDamage,
     OriginDamageByAttrAndBuffGroupSize,
     ButterflyDamage,
     OriginDamageFromInjuryBankBuff,
