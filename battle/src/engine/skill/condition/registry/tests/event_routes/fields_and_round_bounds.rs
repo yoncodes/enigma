@@ -278,6 +278,24 @@ fn field_presence_modifier_keeps_its_exact_immediate_route() {
 }
 
 #[test]
+fn after_damage_field_presence_uses_the_after_damage_skill_action_route() {
+    let definition = find_key(542208, "InMagicCircleId").unwrap();
+
+    assert_eq!(
+        parse(542208, "InMagicCircleId", &["100031".into()]),
+        Some(ParsedConditionKind::InMagicCircleId(vec![100031]))
+    );
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterDamage),
+        }
+    );
+    assert!(find_key(542208, "NotInMagicCircleId").is_none());
+}
+
+#[test]
 fn allied_action_field_presence_is_a_single_array_predicate() {
     let definition = find_key(542212, "InMagicCircleId").unwrap();
     assert_eq!(definition.role, ConditionRole::Predicate);
