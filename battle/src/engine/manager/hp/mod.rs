@@ -189,6 +189,7 @@ pub enum HpHealKind {
     Normal,
     Critical,
     Bloodlust,
+    DamageHeal,
     Revive,
     InjuryBank,
 }

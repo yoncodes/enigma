@@ -168,7 +168,7 @@ impl HpManager {
                 changes.hp = self.heal(target_uid, value.amount, value.config_effect);
                 if let Some(change) = &mut changes.hp {
                     change.effect_type = match value.kind {
-                        HpHealKind::Normal => 0,
+                        HpHealKind::Normal | HpHealKind::DamageHeal => 0,
                         HpHealKind::Critical => {
                             sonettobuf::effect_type_enum::EffectType::Healcrit as i32
                         }

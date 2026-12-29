@@ -58,7 +58,7 @@ pub fn take_settlement_rule_ops(
                     target_uid,
                     amount,
                     config_effect: 0,
-                    kind: HpHealKind::Normal,
+                    kind: HpHealKind::DamageHeal,
                 })),
             ))
         })
@@ -359,9 +359,50 @@ mod tests {
                 HpHeal {
                     target_uid: 10,
                     amount: 33,
+                    kind: HpHealKind::DamageHeal,
                     ..
                 }
             )))]
         ));
+    }
+
+    #[test]
+    fn damage_heal_settlement_does_not_emit_heal_resolved_event() {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(500),
+                    attr: Some(HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_sp(
+            10,
+            &HeroSpAttribute {
+                revive: Some(100),
+                ..Default::default()
+            },
+        );
+        assert_eq!(managers.hp.lose(10, 400, 0, None).unwrap().delta, -400);
+
+        let ops = take_ops(&mut managers, &fight, 1);
+        let [RuleOp::Command(BattleCommand::Hp(command))] = ops.as_slice() else {
+            panic!("expected single HpCommand::Heal, got {ops:?}");
+        };
+        let execution = managers.execute_rule_hp(*command).unwrap();
+        assert_eq!(execution.changes.hp.unwrap().effect_type, 0);
+        assert!(!execution.events().iter().any(|event| matches!(
+            event,
+            crate::engine::event::payload::BattleEvent::HealResolved(_)
+        )));
     }
 }
