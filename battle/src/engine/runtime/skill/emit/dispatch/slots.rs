@@ -468,8 +468,18 @@ pub(super) fn emit(
                     && slot.target.code == ALL_ENEMIES_TARGET_CODE
                     && slot.target.raw.is_empty()
                     && managers.fight_version() == FightVersion::V7));
-        let uses_attack_targets = !slot.target_from_condition
-            && crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code);
+        let uses_attack_targets =
+            crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code)
+                && selected_event.is_some_and(|event| {
+                    event.skill_action_event().is_some_and(|action| {
+                        matches!(
+                            action.phase,
+                            SkillPhase::AfterDamage
+                                | SkillPhase::HitPassives
+                                | SkillPhase::AfterHit
+                        )
+                    })
+                });
         let event_targets = if (condition_uses_hit_targets || uses_attack_targets)
             && slot.target.code != SOURCE_TARGET_CODE
         {

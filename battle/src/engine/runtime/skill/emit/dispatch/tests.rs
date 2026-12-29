@@ -340,3 +340,263 @@ fn reactive_after_damage_attack_skill_slot_skips_dead_targets() {
         .collect();
     assert_eq!(grant_targets, vec![-4]);
 }
+
+#[test]
+fn target_from_condition_204_uses_active_skill_hit_targets() {
+    use crate::engine::{
+        event::payload::BattleEvent,
+        skill::action::{SkillActionEvent, SkillRequest},
+    };
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3056),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(901),
+                        buff_id: Some(30560101),
+                        duration: Some(2),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        crate::test_support::game_data(),
+        [305601411, 30560143, 30560161],
+        [],
+    );
+    let emit_30560143 = |event: BattleEvent| {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 30560143,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Nested;
+        invocation.target = SkillTarget::LogicRule(0);
+        invocation.phase = Some(SkillPhase::AfterDamage);
+        invocation.condition_key = Some(crate::engine::skill::rule::DefinitionKey::new(
+            78208,
+            "NoBuffGroup",
+        ));
+        let mut execution =
+            SkillExecution::new(crate::engine::skill::target::TargetContext::default());
+        emit_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Event(event),
+        )
+        .expect("emit 30560143")
+        .ops
+        .into_iter()
+        .filter_map(|op| match op.op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+                if grant.buff_id == 30560101 =>
+            {
+                Some(grant.target_uid)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+
+    // Non-attack skill 305601411 has no attacked targets -> must not inflict Poison on self.
+    let non_attack = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
+        source_uid: 10,
+        card_index: 0,
+        skill_id: 305601411,
+        target_uid: 10,
+        target_uids: vec![-1, -2],
+        attacked_target_uids: Vec::new(),
+        phase: SkillPhase::AfterDamage,
+        skill_slot: 0,
+        is_attack: false,
+        rank: 1,
+        skill_type: 2,
+        effect_tag: 3,
+        assassinate: false,
+        ignore_riposte: false,
+        damage_amount: 0,
+        kill_count: 0,
+        crit_count: 0,
+        guard_break_count: 0,
+        additional_moxie: 0,
+        extra_skill_kind: 0,
+        mode: SkillExecutionMode::Nested,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
+        team_injury_count_round: 0,
+        card_enchants: Vec::new(),
+        buff_additions: Box::default(),
+    });
+    assert!(emit_30560143(non_attack).is_empty());
+
+    // Attack skill hitting [-1, -2] (where -2 already has Poison) inflicts Poison only on -1.
+    let attack = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
+        source_uid: 10,
+        card_index: 1,
+        skill_id: 30560161,
+        target_uid: -1,
+        target_uids: vec![-1, -2],
+        attacked_target_uids: vec![-1, -2],
+        phase: SkillPhase::AfterDamage,
+        skill_slot: 1,
+        is_attack: true,
+        rank: 1,
+        skill_type: 2,
+        effect_tag: 1,
+        assassinate: false,
+        ignore_riposte: false,
+        damage_amount: 1000,
+        kill_count: 0,
+        crit_count: 0,
+        guard_break_count: 0,
+        additional_moxie: 0,
+        extra_skill_kind: 0,
+        mode: SkillExecutionMode::Active,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
+        team_injury_count_round: 0,
+        card_enchants: Vec::new(),
+        buff_additions: Box::default(),
+    });
+    assert_eq!(emit_30560143(attack), vec![-1]);
+
+    // Pre-damage Immediate phase (attacked_target_uids still empty) still resolves runtime target.
+    let immediate_fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(902),
+                    buff_id: Some(3120001),
+                    duration: Some(2),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let immediate_managers = BattleManagers::seeded(&immediate_fight);
+    let immediate_pool = TargetPool::from_fight(&immediate_fight);
+    let immediate_catalog =
+        SkillEffectCatalog::from_roots(crate::test_support::game_data(), [6190225], []);
+    let immediate_event = BattleEvent::SkillAction(SkillActionEvent {
+        attack_afflatus: Default::default(),
+        trigger: Default::default(),
+        source_uid: 10,
+        card_index: 1,
+        skill_id: 30560161,
+        target_uid: -1,
+        target_uids: vec![-1],
+        attacked_target_uids: Vec::new(),
+        phase: SkillPhase::Immediate,
+        skill_slot: 1,
+        is_attack: true,
+        rank: 1,
+        skill_type: 1,
+        effect_tag: 1,
+        assassinate: false,
+        ignore_riposte: false,
+        damage_amount: 0,
+        kill_count: 0,
+        crit_count: 0,
+        guard_break_count: 0,
+        additional_moxie: 0,
+        extra_skill_kind: 0,
+        mode: SkillExecutionMode::Active,
+        teammate_injury_count: 0,
+        teammate_injury_count_not_reset: 0,
+        team_injury_count_round: 0,
+        card_enchants: Vec::new(),
+        buff_additions: Box::default(),
+    });
+    let mut immediate_invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 6190225,
+    }
+    .into();
+    immediate_invocation.mode = SkillExecutionMode::Nested;
+    immediate_invocation.target = SkillTarget::LogicRule(0);
+    immediate_invocation.phase = Some(SkillPhase::Immediate);
+    immediate_invocation.condition_key = Some(crate::engine::skill::rule::DefinitionKey::new(
+        19203,
+        "HasBuffId",
+    ));
+    let mut immediate_execution =
+        SkillExecution::new(crate::engine::skill::target::TargetContext::default());
+    let immediate_grants: Vec<i64> = emit_ops(
+        immediate_invocation,
+        &immediate_managers,
+        &immediate_pool,
+        &immediate_catalog,
+        &mut RoundDeterminism::default(),
+        &mut immediate_execution,
+        &SkillOpTrigger::Event(immediate_event),
+    )
+    .expect("emit 6190225")
+    .ops
+    .into_iter()
+    .filter_map(|op| match op.op {
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+            if grant.buff_id == 90222 =>
+        {
+            Some(grant.target_uid)
+        }
+        _ => None,
+    })
+    .collect();
+    assert_eq!(immediate_grants, vec![-1]);
+}
