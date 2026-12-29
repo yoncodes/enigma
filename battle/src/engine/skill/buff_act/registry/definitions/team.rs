@@ -77,7 +77,7 @@ buff_act_definitions! {
     (870, "Shell") => Shell, event: EventKind::BeAttacked, events: [EventKind::DamageShared], frame: CausingFrame, timing: AfterHitShell,
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(870, "Shell"), &[EffectType::None as i32]));
-    (871, "ShellDebuff") => ShellDebuff, event: EventKind::BeAttacked, frame: CausingFrame, timing: BeforeAfterHitObservers,
+    (871, "ShellDebuff") => ShellDebuff, event: EventKind::BeAttacked, events: [EventKind::AttackAvoided], frame: CausingFrame, timing: BeforeAfterHitObservers,
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(871, "ShellDebuff"), &[EffectType::None as i32]));
     (872, "ShareHurt") => ShareHurt, effect_time_subscription: false,

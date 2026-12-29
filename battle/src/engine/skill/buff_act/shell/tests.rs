@@ -625,3 +625,72 @@ fn retrieved_shell_suppresses_zero_amount_heals() {
             )
     ));
 }
+
+#[test]
+fn dodged_attack_retrieves_shell_debuff_for_matching_target() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(30),
+                    buff_id: Some(31090112),
+                    from_uid: Some(10),
+                    layer: Some(4),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let sub = subscriber(
+        -1,
+        10,
+        31090112,
+        871,
+        "ShellDebuff",
+        vec![1, 203, 50, 205, 50],
+    );
+
+    let avoided = BattleEvent::AttackAvoided {
+        source_uid: 10,
+        target_uid: -1,
+    };
+    let ops = rule_ops(&managers, &pool, &mut determinism, &sub, &avoided).unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [RuleOp::Command(BattleCommand::Shell(
+            ShellCommand::Retrieve {
+                source_uid: 10,
+                target_uid: -1,
+                stock_buff_id: 31090111,
+                amount: 1,
+                ..
+            }
+        ))]
+    ));
+
+    let other_target = BattleEvent::AttackAvoided {
+        source_uid: 10,
+        target_uid: -2,
+    };
+    assert_eq!(
+        rule_ops(&managers, &pool, &mut determinism, &sub, &other_target),
+        Some(Vec::new())
+    );
+}
