@@ -18,6 +18,7 @@ behavior_definitions! {
             ConditionTrigger { key: DefinitionKey::new(19201, "HasBuffId"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
         ],
         passive_triggers: &[
+            ConditionTrigger { key: DefinitionKey::new(16201, "TargetCareer"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) },
             ConditionTrigger { key: DefinitionKey::new(16210, "TargetCareer"), event: EventKind::SkillAction, phase: Some(SkillPhase::AfterHit) },
         ],
     }), arguments::at_least_one;

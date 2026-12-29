@@ -374,6 +374,7 @@ condition_definitions! {
     [760212] "CurUseCardEnchant" => card::current_enchant, event_trigger(EventKind::AllyAction, None);
     [760402] "CurUseCardEnchant" => card::current_enchant, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [16010, 16203] "TargetCareer" => career::target_career, predicate(&[]);
+    [16201] "TargetCareer" => career::non_empty_target_career, strict_arguments(predicate(&[]));
     [16210] "TargetCareer" => career::target_career, actions_only(filters_behavior_targets(predicate(&[])));
     [36021] "HeroReal" => parse::hero_reality, setup_route(SetupStage::BattleStart, 0, &[]);
     [37021] "HeroMagic" => parse::hero_mental, setup_route(SetupStage::BattleStart, 0, &[]);

@@ -273,6 +273,27 @@ fn target_attacked_no_crit_gate_keeps_its_exact_predicate_route() {
 }
 
 #[test]
+fn source_opening_target_career_gate_keeps_its_exact_predicate_route() {
+    let definition = find_key(16201, "TargetCareer").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert!(definition.dependencies.is_empty());
+    assert_eq!(
+        parse(16201, "TargetCareer", &["5".into()]),
+        Some(ParsedConditionKind::TargetCareer(vec![5]))
+    );
+    assert_eq!(
+        parse(
+            16201,
+            "TargetCareer",
+            &["1".into(), "2".into(), "3".into(), "4".into()]
+        ),
+        Some(ParsedConditionKind::TargetCareer(vec![1, 2, 3, 4]))
+    );
+    assert!(parse(16201, "TargetCareer", &[]).is_none());
+    assert!(find_key(16201, "CareerCheck").is_none());
+}
+
+#[test]
 fn source_life_less_gate_keeps_its_exact_static_route() {
     assert_eq!(
         find_key(1201, "LifeLess").map(|definition| definition.role),
