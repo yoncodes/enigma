@@ -117,6 +117,17 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
         ))
     );
     assert_eq!(
+        parse(21202, "HurtMagic", &[]),
+        Some(ParsedConditionKind::AttackerDamageType(
+            crate::engine::skill::target::EntityDamageType::Mental,
+        ))
+    );
+    assert!(parse(21202, "HurtMagic", &["1".into()]).is_none());
+    assert_eq!(
+        find_key(21202, "HurtMagic").and_then(|definition| definition.attack_modifier_side),
+        Some(AttackModifierSide::IncomingTarget)
+    );
+    assert_eq!(
         parse(21204, "HurtMagic", &[]),
         Some(ParsedConditionKind::AttackerDamageType(
             crate::engine::skill::target::EntityDamageType::Mental,
@@ -250,6 +261,7 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
         (25204, "UseExSkill"),
         (33204, "HurtRestraint"),
         (47204, "HurtNotRestraint"),
+        (21202, "HurtMagic"),
         (53204, "HurtNumType"),
         (1204, "LifeLess"),
     ] {
