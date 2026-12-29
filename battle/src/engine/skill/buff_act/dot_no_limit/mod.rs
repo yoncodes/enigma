@@ -23,15 +23,22 @@ pub fn rule_ops(
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<super::BuffActRuleOp>> {
-    let BattleEvent::Hit(hit) = event else {
+    let target_uid = if let BattleEvent::Hit(hit) = event {
+        if !accepts_defeating_hit(hit) {
+            return Some(Vec::new());
+        }
+        hit.target_uid
+    } else if let BattleEvent::AttackAvoided { target_uid, .. } = event {
+        *target_uid
+    } else {
         return None;
     };
     let [mode, raw_attr, permille] = subscriber.args.as_slice() else {
         return None;
     };
-    // "When being attacked": only direct skill attack hits trigger DotNoLimit
-    // (not Additional damage, SkillEffect Genesis damage, or Buff DoTs).
-    if hit.target_uid != subscriber.owner_uid || !accepts_defeating_hit(hit) {
+    // "When being attacked": direct skill attacks (including dodged attacks) trigger DotNoLimit,
+    // not Additional damage, SkillEffect Genesis damage, or Buff DoTs.
+    if target_uid != subscriber.owner_uid {
         return Some(Vec::new());
     }
     let marker = super::BuffActRuleOp::subscriber_from_applier(RuleOp::BuffFeatureMarker(

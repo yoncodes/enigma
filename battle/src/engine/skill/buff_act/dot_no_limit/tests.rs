@@ -222,3 +222,43 @@ fn registry_path_does_not_duplicate_owned_markers() {
         );
     }
 }
+
+#[test]
+fn dodged_attack_triggers_dot_no_limit_for_matching_target() {
+    let managers = managers();
+    let subscriber = subscriber(0);
+    let avoided = BattleEvent::AttackAvoided {
+        source_uid: 10,
+        target_uid: 20,
+    };
+    let ops = rule_ops(&managers, &subscriber, &avoided).unwrap();
+    assert_eq!(ops.len(), 2);
+    assert!(matches!(
+        &ops[0],
+        BuffActRuleOp {
+            source: BuffActFrameSource::Applier,
+            op: RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+                buff_act_id: 721,
+                ..
+            }),
+            ..
+        }
+    ));
+    assert!(matches!(
+        &ops[1].op,
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
+            target_uid: 20,
+            amount: 200,
+            ..
+        })))
+    ));
+
+    let other_target = BattleEvent::AttackAvoided {
+        source_uid: 10,
+        target_uid: 99,
+    };
+    assert_eq!(
+        rule_ops(&managers, &subscriber, &other_target),
+        Some(Vec::new())
+    );
+}
