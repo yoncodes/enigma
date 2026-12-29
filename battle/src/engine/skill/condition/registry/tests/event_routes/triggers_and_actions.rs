@@ -79,6 +79,41 @@ fn immediate_buff_type_threshold_observes_add_and_update() {
 }
 
 #[test]
+fn late_ally_action_buff_type_threshold_uses_exact_key_and_metadata() {
+    let definition = find_key(51212999, "HasTypeIdBuffMoreThan").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::AllyAction,
+            phase: None,
+        }
+    );
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::LateAllyAction)
+    );
+    assert_eq!(definition.skill_action_observer, SkillActionObserver::Team);
+    assert_eq!(
+        definition.reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
+    );
+    assert!(definition.dependencies.is_empty());
+    assert_eq!(
+        parse(
+            51212999,
+            "HasTypeIdBuffMoreThan",
+            &["303052011".into(), "3".into()]
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![303052011],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 3,
+        })
+    );
+    assert!(find_key(51212999, "HasBuffId").is_none());
+}
+
+#[test]
 fn buff_presence_action_opcodes_keep_their_exact_phases() {
     for (opcode, type_name, phase) in [
         (19203, "HasBuffId", SkillPhase::Immediate),

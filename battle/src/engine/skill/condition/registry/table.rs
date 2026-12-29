@@ -211,6 +211,7 @@ condition_definitions! {
     [43203] "HasTypeBuffLessThan" => buff::visible_stacked_status_at_most, predicate(&[]);
     [42208] "HasTypeBuffMoreThan" => buff::buff_status_at_least, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [512210] "HasTypeBuffIdsLessThan" => buff::buff_status_at_most, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
+    [51212999] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, reaction_targets_causing_frame(late_ally_action(team_observes(event_trigger(EventKind::AllyAction, None))));
     [51213999] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, reaction_targets_causing_frame(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [51104] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, setup_in_side_frame(setup_route(SetupStage::RoundStart, 4, &[EventKind::BuffChanged]));
     [51106] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::CardSetup, 0, &[EventKind::BuffChanged]);
