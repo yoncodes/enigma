@@ -600,3 +600,116 @@ fn target_from_condition_204_uses_active_skill_hit_targets() {
     .collect();
     assert_eq!(immediate_grants, vec![-1]);
 }
+
+#[test]
+fn after_hit_514210_and_513210_branch_7253203_on_team_true_form_marker() {
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let catalog = SkillEffectCatalog::from_roots(crate::test_support::game_data(), [7253203], []);
+    let run_branch = |true_bag_alive: bool| {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(-3),
+                        team_type: Some(2),
+                        current_hp: Some(10_000),
+                        attr: Some(sonettobuf::HeroAttribute {
+                            hp: Some(20_000),
+                            ..Default::default()
+                        }),
+                        buffs: vec![BuffInfo {
+                            uid: Some(1001),
+                            buff_id: Some(7253204),
+                            duration: Some(1),
+                            from_uid: Some(-3),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(-5),
+                        team_type: Some(2),
+                        current_hp: Some(if true_bag_alive { 10_000 } else { 0 }),
+                        attr: Some(sonettobuf::HeroAttribute {
+                            hp: Some(20_000),
+                            ..Default::default()
+                        }),
+                        buffs: vec![BuffInfo {
+                            uid: Some(1002),
+                            buff_id: Some(7253202),
+                            duration: Some(-1),
+                            layer: Some(1),
+                            from_uid: Some(-5),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut invocation: SkillInvocation = crate::engine::skill::action::SkillRequest {
+            source_uid: -3,
+            skill_id: 7253203,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.phase = Some(SkillPhase::AfterHit);
+        let mut execution =
+            SkillExecution::new(crate::engine::skill::target::TargetContext::default());
+        emit_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Active,
+        )
+        .expect("emit 7253203 AfterHit")
+        .ops
+    };
+
+    let has_heal = |ops: &[SkillEmissionOp]| {
+        ops.iter().any(|op| match &op.op {
+            RuleOp::Command(BattleCommand::Hp(crate::engine::manager::hp::HpCommand::Heal(_))) => {
+                true
+            }
+            RuleOp::Command(BattleCommand::HpBatch(batch)) => batch
+                .iter()
+                .any(|cmd| matches!(cmd, crate::engine::manager::hp::HpCommand::Heal(_))),
+            _ => false,
+        })
+    };
+
+    // True Garbage Bag alive -> 513210 fires Heal + DisperseForce2; 514210 does not fire.
+    let alive_ops = run_branch(true);
+    assert!(has_heal(&alive_ops));
+    assert!(!alive_ops.iter().any(|op| matches!(
+        &op.op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) if grant.buff_id == 27391
+    )));
+
+    // True Garbage Bag dead -> 514210 fires AddBuff(27391) + Kill; 513210 does not fire.
+    let dead_ops = run_branch(false);
+    assert!(dead_ops.iter().any(|op| matches!(
+        &op.op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) if grant.buff_id == 27391
+    )));
+    assert!(!has_heal(&dead_ops));
+}
