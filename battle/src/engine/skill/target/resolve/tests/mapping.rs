@@ -54,6 +54,15 @@ fn target_309_is_the_selected_bound_ally() {
 }
 
 #[test]
+fn ally_position_codes_124_through_127_select_positions_1_through_4() {
+    assert_eq!(target_rule(124), Some(TargetRule::AllyPosition(1)));
+    assert_eq!(target_rule(125), Some(TargetRule::AllyPosition(2)));
+    assert_eq!(target_rule(126), Some(TargetRule::AllyPosition(3)));
+    assert_eq!(target_rule(127), Some(TargetRule::AllyPosition(4)));
+    assert_eq!(targets_enemy(126), Some(false));
+}
+
+#[test]
 fn target_217_selects_the_leftmost_living_enemy() {
     assert_eq!(target_rule(217), Some(TargetRule::LeftmostEnemy));
     assert_eq!(targets_enemy(217), Some(true));
@@ -212,13 +221,12 @@ fn captured_ally_slot_targets_select_exact_positions() {
     };
     let pool = TargetPool::from_fight(&fight);
 
-    for (code, uid) in [(124, 10), (125, 11), (127, 13)] {
+    for (code, uid) in [(124, 10), (125, 11), (126, 12), (127, 13)] {
         assert_eq!(
             resolve_code(code, 0, &pool, &mut RoundDeterminism::default()),
             vec![uid]
         );
     }
-    assert!(target_rule(126).is_none());
 }
 
 #[test]

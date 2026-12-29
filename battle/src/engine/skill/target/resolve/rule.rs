@@ -319,6 +319,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         },
         124 => TargetRule::AllyPosition(1),
         125 => TargetRule::AllyPosition(2),
+        126 => TargetRule::AllyPosition(3),
         127 => TargetRule::AllyPosition(4),
         132 => TargetRule::AlliesWithBattleTag,
         1001 => TargetRule::AlliesWithMonsterLabel(1),
