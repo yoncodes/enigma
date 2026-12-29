@@ -1,5 +1,8 @@
 use crate::{
-    activity::{Act236ChargeUpdate, act236_charge_update, active_act236_activity_id_at},
+    activity::{
+        Act236ChargeUpdate, act236_charge_update, activate_act212_for_purchase_in_transaction,
+        active_act236_activity_id_at,
+    },
     error::AppError,
     reward,
 };
@@ -19,6 +22,7 @@ pub struct NewOrderResult {
     pub bp_score: Option<BpScoreUpdatePush>,
     pub rewards: reward::AppliedRewards,
     pub material_changes: Vec<(u32, u32, i32)>,
+    pub act212: Option<sonettobuf::Act212InfoNo>,
     pub act236: Option<Act236ChargeUpdate>,
 }
 
@@ -73,6 +77,8 @@ pub(super) async fn new_order(
     let material_changes = parsed_rewards.material_changes();
     let rewards = reward::apply_in_transaction(&mut tx, db, player_id, parsed_rewards).await?;
     charges::record_purchase_in_transaction(&mut tx, player_id, goods_id).await?;
+    let act212 =
+        activate_act212_for_purchase_in_transaction(&mut tx, player_id, goods_id, now).await?;
 
     let amount = (goods.price * 100.0) as i64;
     user_stats::update_first_charge_in_transaction(&mut tx, player_id, amount).await?;
@@ -125,6 +131,7 @@ pub(super) async fn new_order(
         bp_score: bp_pushes.score,
         rewards,
         material_changes,
+        act212,
         act236,
     })
 }

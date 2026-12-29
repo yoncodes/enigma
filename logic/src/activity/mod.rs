@@ -130,6 +130,7 @@ use act205::{act205_finish_game, act205_get_game_info, act205_get_info};
 use act206::{act206_choose_direction, act206_get_bonus, act206_get_info};
 use act208::{act208_info, receive_act208_bonus};
 use act209::act209_info;
+pub(crate) use act212::activate_act212_for_purchase_in_transaction;
 use act212::{act212_info, receive_act212_bonus};
 use act216::{act216_info, finish_act216_task, get_act216_once_bonus};
 use act217::act217_infos;
