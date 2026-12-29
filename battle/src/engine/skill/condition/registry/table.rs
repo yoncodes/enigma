@@ -11,7 +11,8 @@ condition_definitions! {
     [0] "None" => none::always, predicate(&[]);
     [5 as ENTER_FIGHT_KEY] "EnterFight" => lifecycle::enter_fight, reactivates_on(in_event_sibling_frame(setup_route(SetupStage::EnterFight, 0, &[])), &[EventKind::EntityEntered, EventKind::EntityTransformed]);
     [55] "None" => none::enter_battle, reactivates_on(reaction_targets_owner(in_event_sibling_frame(with_defender_companion_setup(companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::OpeningSync, 0)]), SetupStage::DefenderEntryActivation, 0))), &[EventKind::EntityTransformed]);
-    [1050, 655036, 655038] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0)]);
+    [1050] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0), (SetupStage::AfterRoundStart, crate::engine::skill::rule::setup_priority::AFTER_ROUND_START_SETTLEMENT)]);
+    [655036, 655038] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0)]);
     [6] "None" => none::unconditional, setup_route(SetupStage::Unconditional, 0, &[]);
     [5021 as BATTLE_START_KEY] "EnterFight" => lifecycle::battle_start, reactivates_on(in_event_sibling_frame(setup_route(SetupStage::BattleStart, 0, &[])), &[EventKind::ReserveEntry, EventKind::WaveEntry, EventKind::EntityTransformed]);
     [100 as ROUND_START_KEY] "None" => none::round_start, opening_owner_both_sides(setup_route(SetupStage::RoundStart, -1, &[]));

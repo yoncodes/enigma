@@ -24,6 +24,14 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        if context
+            .managers
+            .contract
+            .bound_uid(context.source_uid)
+            .is_some()
+        {
+            return Some(Vec::new());
+        }
         let origin = super::command_origin(behavior)?;
         let candidates = context
             .pool
