@@ -102,6 +102,10 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     BuffGroup(Vec<i32>),
+    BuffGroupCountAtLeast {
+        group_id: i32,
+        threshold: i32,
+    },
     PerBuffGroupCount {
         group_id: i32,
     },

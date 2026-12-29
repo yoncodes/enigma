@@ -560,3 +560,83 @@ fn condition_57203_gates_skill_rate_up_on_absent_buff() {
         assert_eq!(total, expected_rate);
     }
 }
+
+#[test]
+fn white_blankie_668203_scales_rate_by_poison_count_and_petrify_cap() {
+    crate::test_support::init_config();
+    let effects = SkillEffectCatalog::from_roots(config::configs::get(), [30560162], []);
+    let rate_for = |poison_count: usize, petrified: bool| {
+        let mut buffs: Vec<BuffInfo> = (0..poison_count)
+            .map(|index| BuffInfo {
+                uid: Some(100 + index as i64),
+                buff_id: Some(30560101),
+                duration: Some(2),
+                from_uid: Some(10),
+                ..Default::default()
+            })
+            .collect();
+        if petrified {
+            buffs.push(BuffInfo {
+                uid: Some(500),
+                buff_id: Some(4002),
+                duration: Some(1),
+                from_uid: Some(10),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3056),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let modifiers = active_modifiers(
+            10,
+            30560162,
+            -1,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    ..Default::default()
+                },
+            },
+            &RoundDeterminism::default(),
+        );
+        modifiers
+            .rates
+            .iter()
+            .map(|rate| rate.amount.fixed_value().unwrap_or_default())
+            .sum::<i32>()
+    };
+
+    assert_eq!(rate_for(0, false), 0);
+    assert_eq!(rate_for(1, false), 600);
+    assert_eq!(rate_for(2, false), 900);
+    assert_eq!(rate_for(3, false), 1200);
+    assert_eq!(rate_for(4, false), 1500);
+    assert_eq!(rate_for(5, false), 1800);
+    assert_eq!(rate_for(1, true), 1200);
+    assert_eq!(rate_for(3, true), 1800);
+    assert_eq!(rate_for(5, true), 1800);
+}

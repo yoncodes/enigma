@@ -132,6 +132,14 @@ pub(super) fn condition_kind_matches(
                 .iter()
                 .any(|uid| managers.buff.buff_group_type_count(*uid, group_ids) > 0)
         }),
+        ParsedConditionKind::BuffGroupCountAtLeast {
+            group_id,
+            threshold,
+        } => managers.is_some_and(|managers| {
+            condition_targets
+                .iter()
+                .any(|uid| managers.buff.buff_group_amount(*uid, *group_id) >= *threshold)
+        }),
         ParsedConditionKind::PerBuffGroupCount { group_id } => managers.is_some_and(|managers| {
             condition_targets
                 .iter()

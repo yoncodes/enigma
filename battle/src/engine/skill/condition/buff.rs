@@ -138,6 +138,22 @@ pub fn buff_group(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditio
     Some(ParsedConditionKind::BuffGroup(parse_buff_ids(raw_args)?))
 }
 
+pub fn buff_group_count_at_least(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [group_id, threshold] = raw_args else {
+        return None;
+    };
+    let group_id = group_id.parse().ok()?;
+    let threshold = threshold.parse().ok()?;
+    (group_id > 0 && threshold > 0).then_some(ParsedConditionKind::BuffGroupCountAtLeast {
+        group_id,
+        threshold,
+    })
+}
+
 pub fn per_buff_group_count(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     let [group_id] = raw_args else {
         return None;
