@@ -105,7 +105,26 @@ fn active_life_more_gate_keeps_its_exact_static_route() {
             threshold: 500,
         })
     );
-    assert!(find_key(2204, "LifeMore").is_none());
+    assert!(find_key(2205, "LifeMore").is_none());
+}
+
+#[test]
+fn incoming_life_more_gate_keeps_its_exact_modifier_route() {
+    let definition = find_key(2204, "LifeMore").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.attack_modifier_side,
+        Some(super::super::AttackModifierSide::IncomingTarget)
+    );
+    assert_eq!(
+        parse(2204, "LifeMore", &["800".into()]),
+        Some(ParsedConditionKind::HpRatioAbove {
+            threshold_permille: 800,
+        })
+    );
+    assert!(parse(2204, "LifeMore", &[]).is_none());
+    assert!(parse(2204, "LifeMore", &["1001".into()]).is_none());
+    assert!(find_key(2204, "LifeLess").is_none());
 }
 
 #[test]
