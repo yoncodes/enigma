@@ -742,6 +742,7 @@ impl BattleRuntime {
                 let round_start_refill = prep_refill_limit.round_start(&self.fight, &self.managers);
                 let started = match action_round {
                     crate::engine::round::state::ActionRound::AlliedExtra(_) => {
+                        self.round_state.record_extra_round_flag_increment();
                         schedule::settle_extra_round_start(
                             &mut self.managers,
                             &pool,
@@ -752,14 +753,26 @@ impl BattleRuntime {
                         )
                     }
                     crate::engine::round::state::ActionRound::Standard => {
-                        schedule::settle_round_start(
-                            &mut self.managers,
-                            &pool,
-                            catalog,
-                            &mut self.determinism,
-                            context,
-                            &wave_entering_uids,
-                        )
+                        if let Some(delta) = self.round_state.take_extra_round_flag_clear() {
+                            schedule::settle_standard_round_start_after_extra_round(
+                                &mut self.managers,
+                                &pool,
+                                catalog,
+                                &mut self.determinism,
+                                context,
+                                &wave_entering_uids,
+                                delta,
+                            )
+                        } else {
+                            schedule::settle_round_start(
+                                &mut self.managers,
+                                &pool,
+                                catalog,
+                                &mut self.determinism,
+                                context,
+                                &wave_entering_uids,
+                            )
+                        }
                     }
                 }
                 .map_err(|error| format!("{error:?}"))?;

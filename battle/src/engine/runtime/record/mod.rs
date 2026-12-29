@@ -181,6 +181,9 @@ pub enum RoundCue {
         team_type: i32,
     },
     ExtraRoundGranted,
+    ExtraRoundCleared {
+        delta: i32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

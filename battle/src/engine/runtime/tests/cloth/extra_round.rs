@@ -332,6 +332,138 @@ fn owned_charge_starts_the_captured_extra_round_flow() {
 }
 
 #[test]
+fn returning_to_standard_round_after_extra_round_clears_flag_once() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3146),
+                current_hp: Some(100_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(10),
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                buffs: vec![sonettobuf::BuffInfo {
+                    uid: Some(1008),
+                    buff_id: Some(31460143),
+                    from_uid: Some(10),
+                    act_info: vec![sonettobuf::BuffActInfo {
+                        act_id: Some(1139),
+                        param: vec![102_000],
+                        str_param: Some(String::new()),
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                model_id: Some(109390001),
+                skill_group1: vec![109390002],
+                current_hp: Some(100_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    attack: Some(10),
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(0),
+            from_id: Some(10),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ExtraRound as i32),
+        })
+        .unwrap();
+
+    // Extra round emits CHANGEROUND + 18#1 (flag: 1 -> 2).
+    let extra = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    let extra_change_round = extra
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        extra_change_round
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type.unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            sonettobuf::effect_type_enum::EffectType::Changeround as i32,
+            sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32,
+        ]
+    );
+    assert_eq!(
+        extra_change_round.act_effect[1].reserve_str.as_deref(),
+        Some("18#1")
+    );
+
+    // Returning to a standard round emits CHANGEROUND + 18#-2 (flag: 2 -> 0).
+    let standard = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    let standard_change_round = standard
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert_eq!(
+        standard_change_round
+            .act_effect
+            .iter()
+            .map(|effect| effect.effect_type.unwrap_or_default())
+            .collect::<Vec<_>>(),
+        [
+            sonettobuf::effect_type_enum::EffectType::Changeround as i32,
+            sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32,
+        ]
+    );
+    assert_eq!(
+        standard_change_round.act_effect[1].reserve_str.as_deref(),
+        Some("18#-2")
+    );
+
+    // Subsequent standard round has no extra-round flag change.
+    let next_standard = runtime.advance_round(BeginRoundRequest::default()).unwrap();
+    let next_change_round = next_standard
+        .fight_step
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Changeround as i32)
+            })
+        })
+        .unwrap();
+    assert!(next_change_round.act_effect.iter().all(|effect| {
+        effect.effect_type
+            != Some(sonettobuf::effect_type_enum::EffectType::Fightparamchange as i32)
+    }));
+}
+
+#[test]
 fn extra_round_linked_skill_runs_in_extra_round_mode() {
     crate::test_support::init_config();
     fn has_act(steps: &[sonettobuf::FightStep], act_id: i32) -> bool {

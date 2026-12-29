@@ -890,6 +890,7 @@ fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
             )]
         }
         RoundCue::ExtraRoundGranted => vec![EffectPacket::fight_param_change(18, 1)],
+        RoundCue::ExtraRoundCleared { delta } => vec![EffectPacket::fight_param_change(18, *delta)],
     }
 }
 

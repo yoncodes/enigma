@@ -585,6 +585,7 @@ impl BattleRuntime {
                 let granted =
                     crate::engine::mechanic::extra_round::grant(&mut self.managers, owner_uid)?;
                 self.round_state.grant_extra_round(granted.grant);
+                self.round_state.record_extra_round_flag_increment();
                 let team_type = granted.team_type;
                 let frames = [
                     record::SemanticFrame {

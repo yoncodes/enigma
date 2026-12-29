@@ -34,6 +34,7 @@ pub struct RoundState {
     pub hero_sp_attributes: Vec<FightHeroSpAttributeInfo>,
     pub last_change_hero_uid: Option<i64>,
     pub(crate) extra_rounds: VecDeque<ExtraRoundGrant>,
+    pub(crate) cur_extra_round_flag: i32,
     pub(crate) defender_starts: i32,
 }
 
@@ -51,6 +52,15 @@ impl RoundState {
 
     pub(crate) fn grant_extra_round(&mut self, grant: ExtraRoundGrant) {
         self.extra_rounds.push_back(grant);
+    }
+
+    pub(crate) fn record_extra_round_flag_increment(&mut self) {
+        self.cur_extra_round_flag = self.cur_extra_round_flag.saturating_add(1);
+    }
+
+    pub(crate) fn take_extra_round_flag_clear(&mut self) -> Option<i32> {
+        let current = std::mem::take(&mut self.cur_extra_round_flag);
+        (current > 0).then_some(-current)
     }
 
     pub(crate) fn next_round_number(&self) -> i32 {

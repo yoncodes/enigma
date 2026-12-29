@@ -667,4 +667,6 @@ pub use settle::run_round_start_after_ai_split;
 pub(super) use settle::run_round_start_owner_settlement;
 #[cfg(test)]
 pub use settle::run_round_start_split;
-pub(crate) use settle::{settle_extra_round_start, settle_round_start};
+pub(crate) use settle::{
+    settle_extra_round_start, settle_round_start, settle_standard_round_start_after_extra_round,
+};

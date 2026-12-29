@@ -328,6 +328,33 @@ pub(crate) fn settle_extra_round_start(
     )
 }
 
+pub(crate) fn settle_standard_round_start_after_extra_round(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    entering_uids: &[i64],
+    extra_round_flag_delta: i32,
+) -> Result<RoundStart, DrainError> {
+    settle_round_start_with_cues(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        entering_uids,
+        [
+            RoundCue::ChangeRound {
+                round: context.current_round,
+            },
+            RoundCue::ExtraRoundCleared {
+                delta: extra_round_flag_delta,
+            },
+        ],
+    )
+}
+
 fn settle_round_start_with_cues(
     managers: &mut BattleManagers,
     pool: &TargetPool,
