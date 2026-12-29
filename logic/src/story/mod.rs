@@ -2,9 +2,9 @@ use crate::{error::AppError, reward, task::TaskEvent};
 use database::db::game::{necrologist_story, stories, tasks as task_db};
 use sonettobuf::{
     GetHeroStoryReply, GetNecrologistStoryReply, GetStoryFinishReply, GetStoryReply,
-    HeroStoryPlotFinishReply, HeroStoryWeekTaskGetReply, NecrologistStory,
-    NecrologistStoryPlotInfo, NecrologistStorySituationValue, UnlocHeroStoryReply,
-    UpdateNecrologistStoryReply, UpdateStoryReply,
+    HeroStoryCommonTaskReply, HeroStoryPlotFinishReply, HeroStoryWeekTaskGetReply,
+    NecrologistStory, NecrologistStoryPlotInfo, NecrologistStorySituationValue,
+    UnlocHeroStoryReply, UpdateNecrologistStoryReply, UpdateStoryReply,
 };
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -249,6 +249,23 @@ impl StoryManager {
                 activity_id: story.activity_id,
                 plot_group_id: group.id,
             },
+        ))
+    }
+
+    pub fn hero_story_common_task(
+        &self,
+        id: i32,
+        num: i32,
+    ) -> Result<(HeroStoryCommonTaskReply, TaskEvent), AppError> {
+        if id <= 0 || num <= 0 {
+            return Err(AppError::InvalidRequest);
+        }
+        Ok((
+            HeroStoryCommonTaskReply {
+                id: Some(id),
+                num: Some(num),
+            },
+            TaskEvent::HeroStoryCommonTask { id, num },
         ))
     }
 

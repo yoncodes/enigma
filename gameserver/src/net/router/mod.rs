@@ -488,6 +488,7 @@ fn dispatch_registered_command<'a>(
         CmdId::UnlocHeroStoryCmd => story::on_unlock_hero_story,
         CmdId::GetNecrologistStoryCmd => story::on_get_necrologist_story,
         CmdId::HeroStoryPlotFinishCmd => story::on_finish_hero_story_plot,
+        CmdId::HeroStoryCommonTaskCmd => story::on_hero_story_common_task,
         CmdId::UpdateNecrologistStoryCmd => story::on_update_necrologist_story,
         CmdId::FinishNecrologistStoryModeCmd => story::on_finish_necrologist_story_mode,
         CmdId::GetExploreSimpleInfoCmd => exploration::on_get_explore_simple_info,
