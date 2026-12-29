@@ -90,6 +90,18 @@ fn completed_attack_target_count_keeps_its_after_damage_route() {
 }
 
 #[test]
+fn before_attack_target_count_keeps_its_source_opening_phased_predicate_route() {
+    assert_eq!(
+        parse(53201, "HurtNumType", &["1".into()]),
+        Some(ParsedConditionKind::DamageTargetCountKind(1))
+    );
+    let definition = find_key(53201, "HurtNumType").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::SkillAction]);
+    assert_eq!(definition.dependency_phase, Some(SkillPhase::SourceOpening));
+}
+
+#[test]
 fn attack_modifier_target_count_keeps_its_exact_predicate_route() {
     assert_eq!(
         parse(53203, "HurtNumType", &["1".into()]),

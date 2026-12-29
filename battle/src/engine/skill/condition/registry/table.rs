@@ -532,7 +532,7 @@ condition_definitions! {
     [33209] "HurtRestraint" => parse::hurt_restrained, attacked_skills(predicate(&[EventKind::TargetAttacked]));
     [47204] "HurtNotRestraint" => parse::hurt_not_restrained, incoming_attack_modifier(predicate(&[]));
     [47209] "HurtNotRestraint" => parse::hurt_not_restrained, attacked_skills(predicate(&[EventKind::TargetAttacked]));
-    [53201] "HurtNumType" => parse::damage_target_count_kind, predicate(&[]);
+    [53201] "HurtNumType" => parse::damage_target_count_kind, phased_predicate(&[EventKind::SkillAction], SkillPhase::SourceOpening);
     [53203] "HurtNumType" => parse::damage_target_count_kind, predicate(&[]);
     [53204] "HurtNumType" => parse::received_damage_target_count_kind, requires_behaviors(incoming_attack_modifier(predicate(&[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [53208] "HurtNumType" => parse::damage_target_count_kind, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
