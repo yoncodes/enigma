@@ -80,6 +80,7 @@ pub mod crit_rate_alter2;
 pub mod crit_rate_alter_by_other_buff;
 pub mod crystal_add_buff;
 pub mod cure;
+pub mod cure_be_attacked;
 pub mod cure_up_by_lost_hp;
 pub(crate) mod cycle_to_sub;
 pub(crate) mod damage_extra_with_skill;

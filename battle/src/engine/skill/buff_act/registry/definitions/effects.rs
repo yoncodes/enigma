@@ -84,6 +84,11 @@ buff_act_definitions! {
     (512, "Cure") => Cure,
         scoped_runtime: |context| buff_act::revive::cure_rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(512, "Cure"), &[EffectType::Cure as i32]));
+    (718, "CureBeAttacked") => CureBeAttacked, source: Applier,
+        multiplicity: OncePerActionTarget,
+        runtime: buff_act::cure_be_attacked::runtime_rule_ops,
+        supports: buff_act::cure_be_attacked::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(718, "CureBeAttacked"), &[EffectType::Cure as i32]));
     (849, "AdvancedCure") => AdvancedCure, events: [EventKind::BeAttacked],
         owns_duration: |_| true,
         runtime_marker: BeforeChanges(Owner),
