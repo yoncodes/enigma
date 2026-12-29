@@ -330,6 +330,10 @@ pub enum ParsedConditionKind {
     PowerUseAddBuff {
         threshold: i32,
     },
+    AddPower {
+        power_id: i32,
+        threshold: i32,
+    },
     LostPower {
         power_id: i32,
         threshold: i32,

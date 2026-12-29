@@ -471,7 +471,8 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::PowerIncrChange { .. }
         | ParsedConditionKind::PerConduitCurrentCost { .. }
         | ParsedConditionKind::CurrentEntityPowerDecrease
-        | ParsedConditionKind::PowerUseAddBuff { .. } => false,
+        | ParsedConditionKind::PowerUseAddBuff { .. }
+        | ParsedConditionKind::AddPower { .. } => false,
         ParsedConditionKind::PowerOverflow {
             power_id,
             max_count,

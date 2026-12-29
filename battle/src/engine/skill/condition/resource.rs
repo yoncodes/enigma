@@ -258,6 +258,14 @@ pub fn current_entity_power_decrease(_: i32, _: &str, _: &[String]) -> Option<Pa
     Some(ParsedConditionKind::CurrentEntityPowerDecrease)
 }
 
+pub fn add_power(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [power_id, threshold] = parse_fixed(args)?;
+    (power_id > 0 && threshold > 0).then_some(ParsedConditionKind::AddPower {
+        power_id,
+        threshold,
+    })
+}
+
 pub fn lost_power(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let [power_id, threshold] = parse_fixed(args)?;
     Some(ParsedConditionKind::LostPower {
@@ -312,6 +320,7 @@ pub(crate) fn has_event_condition(conditions: &[ParsedCondition]) -> bool {
         | ParsedConditionKind::PerConduitCurrentCost { .. }
         | ParsedConditionKind::CurrentEntityPowerDecrease
         | ParsedConditionKind::PowerUseAddBuff { .. }
+        | ParsedConditionKind::AddPower { .. }
         | ParsedConditionKind::LostPower { .. } => true,
         _ => false,
     })
@@ -330,6 +339,7 @@ fn has_event_kind(kind: &ParsedConditionKind) -> bool {
         | ParsedConditionKind::PerConduitCurrentCost { .. }
         | ParsedConditionKind::CurrentEntityPowerDecrease
         | ParsedConditionKind::PowerUseAddBuff { .. }
+        | ParsedConditionKind::AddPower { .. }
         | ParsedConditionKind::LostPower { .. } => true,
         _ => false,
     }
@@ -583,6 +593,34 @@ fn event_condition_count(
                 .consumed;
             let consumed_before_event = consumed.saturating_sub(-applied_delta);
             i32::from(consumed_before_event < threshold && consumed >= threshold)
+        }
+        ParsedConditionKind::AddPower {
+            power_id,
+            threshold,
+        } => {
+            let ResourceEvent::Eureka {
+                target_uid,
+                eureka_id,
+                applied_delta,
+                ..
+            } = event
+            else {
+                return 0;
+            };
+            if eureka_id == *power_id
+                && applied_delta > 0
+                && event_in_scope(
+                    target_uid,
+                    source_uid,
+                    condition_targets,
+                    condition_target_code,
+                    pool,
+                )
+            {
+                applied_delta / (*threshold).max(1)
+            } else {
+                0
+            }
         }
         ParsedConditionKind::LostPower {
             power_id,

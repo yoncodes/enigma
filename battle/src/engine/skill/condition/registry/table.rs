@@ -306,6 +306,7 @@ condition_definitions! {
     [719104] "HandCardHaveNeedCard" => card::hand_missing_ultimate, setup_route(SetupStage::RoundStartLate, 0, &[]);
     [622304] "RoundUseSkillLevel" => card::round_used_minimum_rank, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [745304] "ExPointMax" => resource::ex_point_full, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
+    [570016] "AddPower" => resource::add_power, strict_arguments(child_targets_event(reaction_targets_owner(event_trigger(EventKind::EurekaChanged, None))));
     [571017] "LostPower" => resource::lost_power, child_targets_event(reaction_targets_owner(event_trigger(EventKind::EurekaChanged, None)));
     [788210 as OWNER_CONDUIT_CURRENT_COST_KEY] "PerDeviceCurrCost" => resource::owner_conduit_current_cost, in_causing_frame(reaction_targets_owner(team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)))));
     [788212] "PerDeviceCurrCost" => resource::team_conduit_current_cost, psychube_after_action(reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None)));
