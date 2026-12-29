@@ -323,6 +323,15 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::PerLostHp { interval_permille } => {
             resources::per_lost_hp(interval_permille, condition_targets, managers, context)
         }
+        ParsedConditionKind::ActionStartPerLostHp { interval_permille } => {
+            resources::action_start_per_lost_hp(
+                interval_permille,
+                source_uid,
+                condition_targets,
+                managers,
+                context,
+            )
+        }
         ParsedConditionKind::LifePerGapTimes { step_permille } => managers.is_some_and(|managers| {
             crate::engine::skill::condition::hp::life_per_gap_count(
                 source_uid,

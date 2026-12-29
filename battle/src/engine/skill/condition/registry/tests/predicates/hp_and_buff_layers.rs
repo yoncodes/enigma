@@ -187,6 +187,97 @@ fn incoming_lost_life_per_gate_keeps_its_strict_attr_fix_route() {
 }
 
 #[test]
+fn action_start_lost_life_per_12201_keeps_its_strict_attr_fix_route_and_reads_opening_hp() {
+    let definition = find_key(12201, "LostLifePer").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.attack_modifier_side, None);
+    assert_eq!(
+        definition.read_timing,
+        crate::engine::skill::condition::registry::ConditionReadTiming::ActionStart
+    );
+    assert!(definition.strict_arguments);
+    assert_eq!(
+        definition.required_behaviors,
+        &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]
+    );
+    assert_eq!(
+        parse(12201, "LostLifePer", &["50".into()]),
+        Some(ParsedConditionKind::ActionStartPerLostHp {
+            interval_permille: 50,
+        })
+    );
+    assert_eq!(
+        parse(12201, "LostLifePer", &["100".into()]),
+        Some(ParsedConditionKind::ActionStartPerLostHp {
+            interval_permille: 100,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["0".into()],
+        vec!["1001".into()],
+        vec!["50".into(), "1".into()],
+    ] {
+        assert!(parse(12201, "LostLifePer", &invalid).is_none());
+    }
+    assert!(find_key(12201, "HpLostRatio").is_none());
+
+    let fight = sonettobuf::Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(7_296),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(12_865),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    let condition = crate::engine::skill::condition::ParsedCondition {
+        opcode: 12201,
+        type_name: "LostLifePer".into(),
+        kind: ParsedConditionKind::ActionStartPerLostHp {
+            interval_permille: 50,
+        },
+        raw_args: vec!["50".into()],
+    };
+    // Current HP (7296/12865 = 43.3% missing) would be 8 stacks, while action-start HP
+    // (8106/12865 = 37.0% missing) before an Immediate self-HP-loss yields 7 stacks.
+    assert_eq!(
+        crate::engine::skill::condition::conditions_fire_count(
+            &[condition.clone()],
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            crate::engine::skill::target::TargetContext {
+                action_start_hp: Some((8_106, 12_865)),
+                ..Default::default()
+            },
+        ),
+        7
+    );
+    assert_eq!(
+        crate::engine::skill::condition::conditions_fire_count(
+            &[condition],
+            10,
+            &[10],
+            Some(&managers),
+            &pool,
+            crate::engine::skill::target::TargetContext::default(),
+        ),
+        8
+    );
+}
+
+#[test]
 fn after_hit_life_less_gate_keeps_its_strict_skill_action_route() {
     let definition = find_key(1402, "LifeLess").unwrap();
     assert_eq!(

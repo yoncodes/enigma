@@ -211,6 +211,9 @@ pub enum ParsedConditionKind {
     PerLostHp {
         interval_permille: i32,
     },
+    ActionStartPerLostHp {
+        interval_permille: i32,
+    },
     LifePerGapTimes {
         step_permille: i32,
     },

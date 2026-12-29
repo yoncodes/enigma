@@ -128,6 +128,7 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn new(mut context: TargetContext) -> Self {
         context.action_start_ex_point = None;
+        context.action_start_hp = None;
         context.action_moxie_cost = None;
         context.assist_boss_power_spent = 0;
         Self {
@@ -174,6 +175,7 @@ impl SkillExecution {
         modifiers: SkillModifiers,
     ) -> Self {
         context.action_start_ex_point = None;
+        context.action_start_hp = None;
         context.action_moxie_cost = None;
         context.assist_boss_power_spent = 0;
         Self {

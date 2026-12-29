@@ -45,6 +45,17 @@ pub fn per_lost_hp_permille(_: i32, _: &str, args: &[String]) -> Option<ParsedCo
         .then_some(ParsedConditionKind::PerLostHp { interval_permille })
 }
 
+pub fn action_start_per_lost_hp_permille(
+    _: i32,
+    _: &str,
+    args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [interval_permille] = parse_fixed(args)?;
+    (1..=1000)
+        .contains(&interval_permille)
+        .then_some(ParsedConditionKind::ActionStartPerLostHp { interval_permille })
+}
+
 pub fn life_per_gap_times(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     let [step_permille] = parse_fixed(args)?;
     (step_permille != 0).then_some(ParsedConditionKind::LifePerGapTimes { step_permille })
@@ -101,12 +112,18 @@ pub fn hit_damage_percent_more_than(
 }
 
 pub fn lost_hp_interval_count(uid: i64, interval_permille: i32, managers: &BattleManagers) -> i32 {
-    let max = managers.hp.max(uid);
+    lost_hp_interval_count_for(
+        managers.hp.current(uid),
+        managers.hp.max(uid),
+        interval_permille,
+    )
+}
+
+pub fn lost_hp_interval_count_for(current: i32, max: i32, interval_permille: i32) -> i32 {
     if max <= 0 || interval_permille <= 0 {
         return 0;
     }
-    let missing_permille =
-        ((max - managers.hp.current(uid)).max(0) as i64 * 1000 / max as i64) as i32;
+    let missing_permille = ((max - current).max(0) as i64 * 1000 / max as i64) as i32;
     missing_permille / interval_permille
 }
 

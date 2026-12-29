@@ -124,6 +124,7 @@ pub struct TargetContext {
     pub ex_point_kind: i32,
     pub ex_point_delta: i32,
     pub action_start_ex_point: Option<i32>,
+    pub action_start_hp: Option<(i32, i32)>,
     pub(crate) action_moxie_cost: Option<i32>,
     pub additional_moxie: i32,
     pub lost_power_id: i32,

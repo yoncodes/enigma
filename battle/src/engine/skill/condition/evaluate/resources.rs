@@ -159,6 +159,35 @@ pub(super) fn per_ex_point(
     })
 }
 
+pub(super) fn action_start_per_lost_hp(
+    interval_permille: &i32,
+    source_uid: i64,
+    condition_targets: &[i64],
+    managers: Option<&BattleManagers>,
+    context: TargetContext,
+) -> bool {
+    managers.is_some_and(|managers| {
+        condition_targets.iter().any(|uid| {
+            let count = if *uid == source_uid
+                && let Some((current, max)) = context.action_start_hp
+            {
+                crate::engine::skill::condition::hp::lost_hp_interval_count_for(
+                    current,
+                    max,
+                    *interval_permille,
+                )
+            } else {
+                crate::engine::skill::condition::hp::lost_hp_interval_count(
+                    *uid,
+                    *interval_permille,
+                    managers,
+                )
+            };
+            count > 0
+        })
+    })
+}
+
 pub(super) fn per_eureka(source_uid: i64, managers: Option<&BattleManagers>) -> bool {
     managers.is_some_and(|managers| {
         managers

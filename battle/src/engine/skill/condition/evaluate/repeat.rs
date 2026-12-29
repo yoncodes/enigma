@@ -165,6 +165,31 @@ pub(super) fn condition_repeat_count(
                 .min()
                 .unwrap_or_default()
         }),
+        ParsedConditionKind::ActionStartPerLostHp { interval_permille } => {
+            managers.map(|managers| {
+                condition_targets
+                    .iter()
+                    .map(|uid| {
+                        if *uid == source_uid
+                            && let Some((current, max)) = context.action_start_hp
+                        {
+                            super::super::hp::lost_hp_interval_count_for(
+                                current,
+                                max,
+                                *interval_permille,
+                            )
+                        } else {
+                            super::super::hp::lost_hp_interval_count(
+                                *uid,
+                                *interval_permille,
+                                managers,
+                            )
+                        }
+                    })
+                    .min()
+                    .unwrap_or_default()
+            })
+        }
         ParsedConditionKind::LifePerGapTimes { step_permille } => managers.map(|managers| {
             super::super::hp::life_per_gap_count(
                 source_uid,

@@ -97,6 +97,10 @@ pub(super) fn prepare<'a>(
         .context
         .action_start_ex_point
         .get_or_insert_with(|| managers.ex_point.get(invocation.plan.source_uid));
+    execution.context.action_start_hp.get_or_insert_with(|| {
+        let hp = managers.hp.get(invocation.plan.source_uid);
+        (hp.current, hp.max)
+    });
     if invocation.card_index > 0 {
         execution.context.active_card_index = invocation.card_index;
     }
