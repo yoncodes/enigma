@@ -257,6 +257,11 @@ pub(in super::super) fn damage_ops(
             .team_injury_count_consumed
             .or(target_modifiers.consume_team_injury_count_round);
         let crit_conversion_rate = target_modifiers.critical_conversion_rate()
+            + crate::engine::skill::buff_act::crit_rate_alter::owner_conversion_rate(
+                source_uid,
+                &managers.buff,
+                &managers.hp,
+            )
             + crate::engine::skill::buff_act::crit_rate_alter2::owner_conversion_rate(
                 source_uid,
                 &managers.buff,
@@ -640,6 +645,11 @@ pub(in super::super) fn damage_ops(
                     }
                 }
                 let linked_crit_conversion_rate = linked_modifiers.critical_conversion_rate()
+                    + crate::engine::skill::buff_act::crit_rate_alter::owner_conversion_rate(
+                        additional.credited_source_uid,
+                        &managers.buff,
+                        &managers.hp,
+                    )
                     + crate::engine::skill::buff_act::crit_rate_alter2::owner_conversion_rate(
                         additional.credited_source_uid,
                         &managers.buff,

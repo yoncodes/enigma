@@ -75,6 +75,7 @@ pub mod create_hero_cards;
 pub mod create_max_hp_additional_damage_and_remove;
 pub mod create_sovereign_card;
 pub mod create_temp_card;
+pub mod crit_rate_alter;
 pub mod crit_rate_alter2;
 pub mod crit_rate_alter_by_other_buff;
 pub mod crystal_add_buff;

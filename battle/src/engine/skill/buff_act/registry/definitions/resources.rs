@@ -154,6 +154,10 @@ buff_act_definitions! {
         effect_time_subscription: false,
         supports: buff_act::add_attr_by_other_buff_layer::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1029, "AddAttrByOtherBuffLayer"), &[EffectType::Attr as i32]));
+    (854, "CritRateAlter") => CritRateAlter,
+        effect_time_subscription: false,
+        supports: buff_act::crit_rate_alter::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(854, "CritRateAlter"), &[EffectType::None as i32]));
     (945, "CritRateAlter2") => CritRateAlter2,
         runtime: |context| buff_act::crit_rate_alter2::supports(&context.subscriber.args).then(Vec::new),
         supports: buff_act::crit_rate_alter2::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(945, "CritRateAlter2"), &[EffectType::None as i32]));

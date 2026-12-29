@@ -125,6 +125,7 @@ pub enum BuffActKind {
     SovereignCardCharge,
     GuardBreakReward,
     CreateMaxHpAdditionalDamageAndRemove,
+    CritRateAlter,
     CritRateAlter2,
     CritRateAlterByOtherBuff,
     CrystalNotifySelect,
