@@ -347,6 +347,15 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::BloodPoolMoxie(settlement))
         }
+        RuleOp::Command(BattleCommand::AssistBossChange(command)) => {
+            let Some(changes) =
+                crate::engine::mechanic::assist_boss_change::execute(managers, command)?
+            else {
+                return Ok(RuleOutcome::StateChanged);
+            };
+            events.push(changes.event());
+            Ok(RuleOutcome::AssistBossChange(Box::new(changes)))
+        }
         RuleOp::Command(BattleCommand::AssistCooldown(command)) => {
             Ok(match managers.assist_cooldown.execute(command) {
                 Some(crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(

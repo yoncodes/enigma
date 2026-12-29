@@ -1,5 +1,6 @@
 pub mod action_point;
 pub mod additional_damage;
+pub mod assist_boss_change;
 pub mod assist_boss_skill;
 pub mod attr_fix_by_burn_layer;
 pub mod attr_fix_by_lost_hp;

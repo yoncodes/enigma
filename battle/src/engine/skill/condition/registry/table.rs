@@ -73,7 +73,7 @@ condition_definitions! {
     [620402] "CurrSkillLevel" => active_skill::rank, active_actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [931] "None" => none::impromptu_resolved, event_trigger(EventKind::ImpromptuResolved, None);
     [19] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
-    [19002] "HasBuffId" => buff::buff_present, companion_setup(filters_behavior_targets(predicate(&[])), &[(SetupStage::EnterFight, 0)]);
+    [19002] "HasBuffId" => buff::buff_present, reactivates_on(in_event_sibling_frame(companion_setup(filters_behavior_targets(predicate(&[])), &[(SetupStage::EnterFight, 0)])), &[EventKind::EntityEntered, EventKind::EntityTransformed]);
     [19003] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [19004] "HasBuffId" => buff::direct_buff_present, filters_behavior_targets(predicate(&[EventKind::BuffAdded, EventKind::BuffChanged]));
     [19012] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));

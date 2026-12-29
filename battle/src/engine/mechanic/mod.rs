@@ -1,4 +1,5 @@
 pub(crate) mod array_lifetime;
+pub mod assist_boss_change;
 pub mod bloodtithe;
 pub mod buff_precast;
 pub mod card;

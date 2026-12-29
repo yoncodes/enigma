@@ -15,6 +15,13 @@ pub enum AssistCooldownCommand {
         config_effect: i32,
         skill: AssistBossSkillInfo,
     },
+    ChangeForm {
+        target_uid: i64,
+        config_effect: i32,
+        form_id: i32,
+        cd_cfg: i32,
+        skills: Vec<AssistBossSkillInfo>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +124,28 @@ impl AssistCooldown {
                     info: state.info.clone(),
                 }))
             }
+            AssistCooldownCommand::ChangeForm {
+                target_uid,
+                config_effect,
+                form_id,
+                cd_cfg,
+                mut skills,
+            } => {
+                if target_uid != state.source_uid {
+                    return None;
+                }
+                order_skills_by_java_hash_bucket(&mut skills);
+                state.duration = cd_cfg.max(0);
+                state.info.cd_cfg = Some(state.duration);
+                state.info.form_id = Some(form_id);
+                state.info.skills = skills;
+                state.info.curr_cd = Some(state.remaining);
+                Some(AssistCooldownOutcome::SkillChange(AssistBossSkillChange {
+                    target_uid,
+                    config_effect,
+                    info: state.info.clone(),
+                }))
+            }
             command => {
                 let remaining = match command {
                     AssistCooldownCommand::Start { source_uid }
@@ -133,7 +162,8 @@ impl AssistCooldown {
                         return None;
                     }
                     AssistCooldownCommand::Tick => (state.remaining - 1).max(0),
-                    AssistCooldownCommand::AddActiveSkill { .. } => unreachable!(),
+                    AssistCooldownCommand::AddActiveSkill { .. }
+                    | AssistCooldownCommand::ChangeForm { .. } => unreachable!(),
                 };
                 if remaining == state.remaining {
                     return None;
@@ -154,6 +184,12 @@ impl AssistCooldown {
         {
             if info.curr_cd.unwrap_or_default() != state.remaining {
                 info.curr_cd = Some(state.remaining);
+            }
+            if info.cd_cfg != state.info.cd_cfg {
+                info.cd_cfg = state.info.cd_cfg;
+            }
+            if info.form_id != state.info.form_id {
+                info.form_id = state.info.form_id;
             }
             if info.skills != state.info.skills {
                 info.skills = state.info.skills.clone();

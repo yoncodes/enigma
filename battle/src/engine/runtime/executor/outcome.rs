@@ -38,6 +38,7 @@ pub(crate) enum RuleOutcome {
     HitMoxieAward(HitMoxieSettlement),
     Eureka(EurekaChanges),
     AssistCooldown(i32),
+    AssistBossChange(Box<crate::engine::mechanic::assist_boss_change::AssistBossChangeChanges>),
     AssistBossSkillChange(Box<crate::engine::manager::assist_cooldown::AssistBossSkillChange>),
     Gauge(GaugeChange),
     RawGaugeContribution,
@@ -383,6 +384,9 @@ impl RuleOutcome {
                 .collect(),
             Self::Eureka(change) => vec![BattleChange::Eureka(change.clone())],
             Self::AssistCooldown(remaining) => vec![BattleChange::AssistCooldown(*remaining)],
+            Self::AssistBossChange(change) => {
+                vec![BattleChange::AssistBossChange(change.clone())]
+            }
             Self::AssistBossSkillChange(change) => {
                 vec![BattleChange::AssistBossSkillChange(change.clone())]
             }

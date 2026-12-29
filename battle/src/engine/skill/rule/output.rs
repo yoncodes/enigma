@@ -30,8 +30,8 @@ use crate::engine::{
         upgrade::UpgradeCommand,
     },
     mechanic::{
-        buff_precast::BuffPrecastCommand, field_transfer::FieldTransferCommand,
-        focus_all_entity_buff::FocusAllEntityBuffCommand,
+        assist_boss_change::AssistBossChangeCommand, buff_precast::BuffPrecastCommand,
+        field_transfer::FieldTransferCommand, focus_all_entity_buff::FocusAllEntityBuffCommand,
         hedone_device_power::HedoneDevicePowerCommand,
         hedone_starting_charge::HedoneStartingChargeCommand,
         magic_circle_level::MagicCircleLevelCommand, monster_change::MonsterChangeCommand,
@@ -195,6 +195,7 @@ pub enum BattleCommand {
     MagicCircleLevel(MagicCircleLevelCommand),
     FocusAllEntityBuff(FocusAllEntityBuffCommand),
     Shell(ShellCommand),
+    AssistBossChange(AssistBossChangeCommand),
     NuoDiKa(NuoDiKaCommand),
     RaspberryCapacity(CapacityCommand),
     RaspberryAddCount(AddCountCommand),

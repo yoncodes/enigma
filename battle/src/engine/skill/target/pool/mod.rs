@@ -380,12 +380,25 @@ impl TargetPool {
             teams: self.teams.clone(),
         };
 
+        for (uid, skills) in &mut pool.assist_boss_skills {
+            if let Some(identity) = managers.entity.identity(*uid) {
+                *skills = identity.passive_skill.clone();
+            }
+        }
         for entity in &mut pool.virtual_entities {
-            if let Some(identity) = managers
+            if let Some(mut identity) = managers
                 .entity
                 .identity(entity.uid)
                 .and_then(|entity| TargetEntity::from_fight_entity_with_catalog(catalog, entity))
             {
+                if pool
+                    .assist_bosses
+                    .values()
+                    .any(|&boss_uid| boss_uid == entity.uid)
+                {
+                    identity.crit_rate = entity.crit_rate;
+                    identity.crit_dmg = entity.crit_dmg;
+                }
                 *entity = identity;
             }
             if managers.hp.max(entity.uid) <= 0 {

@@ -11,6 +11,7 @@ pub(crate) enum RuleExecutionError {
     MoveFront(MoveFrontError),
     MoveBack(MoveBackError),
     MonsterChange(MonsterChangeError),
+    AssistBossChange(crate::engine::mechanic::assist_boss_change::AssistBossChangeError),
     Gauge(GaugeCommandError),
     BloodtitheSpend(crate::engine::mechanic::bloodtithe::spend::SpendError),
     NuoDiKa(crate::engine::mechanic::nuo_di_ka::NuoDiKaError),
@@ -89,6 +90,14 @@ impl From<MoveBackError> for RuleExecutionError {
 impl From<MonsterChangeError> for RuleExecutionError {
     fn from(value: MonsterChangeError) -> Self {
         Self::MonsterChange(value)
+    }
+}
+
+impl From<crate::engine::mechanic::assist_boss_change::AssistBossChangeError>
+    for RuleExecutionError
+{
+    fn from(value: crate::engine::mechanic::assist_boss_change::AssistBossChangeError) -> Self {
+        Self::AssistBossChange(value)
     }
 }
 

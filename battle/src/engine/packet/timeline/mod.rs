@@ -500,6 +500,27 @@ fn project_change(
             target_id: Some(0),
             ..Default::default()
         }],
+        BattleChange::AssistBossChange(change) => vec![
+            ActEffect {
+                effect_type: Some(
+                    sonettobuf::effect_type_enum::EffectType::Assistbosschange as i32,
+                ),
+                target_id: Some(change.target_uid),
+                config_effect: Some(change.config_effect),
+                effect_num: Some(change.form_id),
+                entity: Some(change.entity.clone()),
+                ..Default::default()
+            },
+            ActEffect {
+                effect_type: Some(
+                    sonettobuf::effect_type_enum::EffectType::Assistbossskillchange as i32,
+                ),
+                target_id: Some(change.target_uid),
+                config_effect: Some(change.config_effect),
+                assist_boss_info: Some(change.info.clone()),
+                ..Default::default()
+            },
+        ],
         BattleChange::AssistBossSkillChange(change) => vec![ActEffect {
             effect_type: Some(
                 sonettobuf::effect_type_enum::EffectType::Assistbossskillchange as i32,
