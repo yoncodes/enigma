@@ -7,7 +7,7 @@ use sonettobuf::{
 const DEFENDER_HAND_SIZE: usize = 8;
 const MAX_OPENING_ATTEMPTS: usize = 16_000;
 const MAX_REFILL_VISITS: usize = 4_000;
-const MAX_REFILL_ALTERNATIVES: usize = 6;
+const MAX_REFILL_ALTERNATIVES: usize = 3;
 const MAX_WAVE_VISITS: usize = 100_000;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1220,6 +1220,7 @@ fn can_satisfy_next_round_merges(
     hand: &[CardKey],
     next: &RoundTarget,
     alive_now: &HashSet<i64>,
+    remaining_visits: &mut usize,
 ) -> bool {
     let mut choices = Vec::new();
     collect_play_indices(
@@ -1231,10 +1232,15 @@ fn can_satisfy_next_round_merges(
         &mut choices,
     );
     choices.iter().any(|chosen| {
-        let mut lookahead_visits = 256;
-        let Some((post_sre, _)) =
-            simulate_pre_ai_and_sre1(spec, hand, chosen, next, alive_now, &mut lookahead_visits)
-        else {
+        if *remaining_visits == 0 {
+            return false;
+        }
+        let budget = (*remaining_visits).min(64);
+        let mut lookahead_visits = budget;
+        let result =
+            simulate_pre_ai_and_sre1(spec, hand, chosen, next, alive_now, &mut lookahead_visits);
+        *remaining_visits -= budget - lookahead_visits;
+        let Some((post_sre, _)) = result else {
             return false;
         };
         if next.terminal {
@@ -1510,8 +1516,9 @@ fn refill_dfs(
             && want_deck[merge_index..] == tail_owners[..]
             && !tried_refills.contains(&composed)
             && satisfies_counts(&composed, need_counts)
-            && next_round
-                .is_none_or(|next| can_satisfy_next_round_merges(spec, &composed, next, alive_uids))
+            && next_round.is_none_or(|next| {
+                can_satisfy_next_round_merges(spec, &composed, next, alive_uids, remaining_visits)
+            })
         {
             let draws = prefix.iter().rev().copied().collect();
             return Some((composed, draws));
