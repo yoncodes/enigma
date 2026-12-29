@@ -134,7 +134,7 @@ fn initial_state(activity_id: i32) -> Act244PersistedState {
         }
     }
 
-    Act244PersistedState {
+    let mut state = Act244PersistedState {
         heroes,
         items,
         talents: BTreeSet::new(),
@@ -144,7 +144,58 @@ fn initial_state(activity_id: i32) -> Act244PersistedState {
         episodes: BTreeMap::new(),
         challenge_episodes,
         received_challenge_bonus_id: 0,
+    };
+    sync_unlocked_episodes(&mut state);
+    state
+}
+
+fn chapter_is_unlocked(unlock: &str, state: &Act244PersistedState) -> bool {
+    if unlock.is_empty() {
+        return true;
     }
+    unlock
+        .split('|')
+        .filter(|part| !part.is_empty())
+        .all(|cond| {
+            let Some((kind, raw_val)) = cond.split_once('#') else {
+                return false;
+            };
+            let Ok(val) = raw_val.parse::<i32>() else {
+                return false;
+            };
+            match kind {
+                "star" => total_stars(state) >= val,
+                "episode" => state.episodes.get(&val).is_some_and(|ep| ep.is_pass),
+                _ => false,
+            }
+        })
+}
+
+fn sync_unlocked_episodes(state: &mut Act244PersistedState) -> Vec<Act244EpisodeNo> {
+    let tables = config::configs::get();
+    let mut newly_unlocked = Vec::new();
+    for ep in tables.activity244_episode.iter() {
+        let Some(chapter) = tables.activity244_chapter.get(ep.chapter_id) else {
+            continue;
+        };
+        if chapter.level_type == CHALLENGE_LEVEL_TYPE || state.episodes.contains_key(&ep.id) {
+            continue;
+        }
+        let pre_ok = ep.pre_episode == 0
+            || state
+                .episodes
+                .get(&ep.pre_episode)
+                .is_some_and(|prev| prev.is_pass);
+        if pre_ok && chapter_is_unlocked(&chapter.unlock, state) {
+            state.episodes.insert(ep.id, Act244EpisodeState::default());
+            newly_unlocked.push(Act244EpisodeNo {
+                episode_id: Some(ep.id),
+                stars: Vec::new(),
+                is_pass: Some(false),
+            });
+        }
+    }
+    newly_unlocked
 }
 
 async fn load_or_init_in_transaction(
@@ -162,9 +213,17 @@ async fn load_or_init_in_transaction(
     .await?;
     if let Some((_, _, ext)) = existing.get(&0) {
         let mut state: Act244PersistedState = serde_json::from_str(ext)?;
+        let mut dirty = false;
         // Ensure challenge episodes stay synced with config if empty.
         if state.challenge_episodes.is_empty() {
             state.challenge_episodes = initial_state(activity_id).challenge_episodes;
+            dirty = true;
+        }
+        if !sync_unlocked_episodes(&mut state).is_empty() {
+            dirty = true;
+        }
+        if dirty {
+            save_in_transaction(tx, player_id, activity_id, &state).await?;
         }
         return Ok(state);
     }
@@ -468,6 +527,7 @@ pub async fn act244_settle_episode(
             if !ep_cfg.bonus.is_empty() {
                 item_grants.extend(parse_item_pairs(&ep_cfg.bonus)?);
             }
+            update_episodes.extend(sync_unlocked_episodes(&mut state));
         }
     }
 
@@ -852,6 +912,13 @@ mod tests {
         assert_eq!(info.teams.len(), 3);
         assert_eq!(info.team_index, Some(1));
         assert_eq!(
+            info.episodes
+                .iter()
+                .map(|ep| (ep.episode_id.unwrap(), ep.is_pass.unwrap()))
+                .collect::<Vec<_>>(),
+            vec![(14010101, false)]
+        );
+        assert_eq!(
             info.challenge.as_ref().unwrap().curr_episode_ids,
             vec![14020101, 14020102, 14020103]
         );
@@ -863,7 +930,15 @@ mod tests {
         let settle1 = act244_settle_episode(&db, 1, 14012, 14010101, true, vec![1, 2, 3], None)
             .await
             .unwrap();
-        assert!(settle1.episode_push.is_some());
+        let push1 = settle1.episode_push.as_ref().unwrap();
+        assert_eq!(
+            push1
+                .update_episodes
+                .iter()
+                .map(|ep| (ep.episode_id.unwrap(), ep.is_pass.unwrap()))
+                .collect::<Vec<_>>(),
+            vec![(14010101, true), (14010102, false)]
+        );
         assert!(settle1.item_push.is_some());
 
         let settle2 = act244_settle_episode(&db, 1, 14012, 14010102, true, vec![1, 2, 3], None)
