@@ -159,6 +159,11 @@ buff_act_definitions! {
         scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
         supports: |args| matches!(args, [buff_id] if *buff_id > 0),
         wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(305, "AddToAttacker"), &[EffectType::Addtoattacker as i32], &[EffectType::Addtoattacker as i32], &[]));
+    (304, "ExPointFix") => ExPointFix, event: EventKind::BeAttacked,
+        runtime: |context| buff_act::ex_point_fix::on_attacked_gain_rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::ex_point_fix::supports_on_attacked_gain,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(304, "ExPointFix"), &[])
+            .without_initial_state_marker());
     (306, "ExPointFix") => ExPointFix, event: EventKind::BeAttacked,
         runtime: |context| buff_act::ex_point_fix::rule_ops(context.subscriber, context.event?),
         supports: buff_act::ex_point_fix::supports_holder,
