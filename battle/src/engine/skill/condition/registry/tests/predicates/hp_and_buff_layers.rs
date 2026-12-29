@@ -259,6 +259,20 @@ fn round_start_condition_life_less_gate_keeps_its_strict_target_filtered_setup_r
 }
 
 #[test]
+fn target_attacked_no_crit_gate_keeps_its_exact_predicate_route() {
+    let definition = find_key(29209, "NoCrit").unwrap();
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::TargetAttacked]);
+    assert!(definition.strict_arguments);
+    assert_eq!(
+        parse(29209, "NoCrit", &[]),
+        Some(ParsedConditionKind::NoCrit)
+    );
+    assert!(parse(29209, "NoCrit", &["1".into()]).is_none());
+    assert!(find_key(29209, "AttackCrit").is_none());
+}
+
+#[test]
 fn source_life_less_gate_keeps_its_exact_static_route() {
     assert_eq!(
         find_key(1201, "LifeLess").map(|definition| definition.role),

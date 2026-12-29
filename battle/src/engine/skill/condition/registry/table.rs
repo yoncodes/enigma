@@ -587,6 +587,7 @@ condition_definitions! {
     [30208] "AttackCrit" => parse::attack_crit, attack_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [302081] "AttackCrit" => parse::attack_crit, event_trigger(EventKind::SkillAction, Some(SkillPhase::AdditionalDamage));
     [30209] "AttackCrit" => parse::attack_crit, attacked_skills(event_target_observes(predicate(&[EventKind::TargetAttacked])));
+    [29209] "NoCrit" => parse::no_crit, strict_arguments(attacked_skills(event_target_observes(predicate(&[EventKind::TargetAttacked]))));
     [30402] "AttackCrit" => parse::attack_crit, initial_critical_follow_up(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [30210] "AttackCrit" => parse::attack_crit, phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterHit);
     [572212] "PerTeamEntityCritical" => parse::per_team_entity_critical, reaction_targets_causing_frame(team_observes(event_trigger(EventKind::AllyAction, None)));

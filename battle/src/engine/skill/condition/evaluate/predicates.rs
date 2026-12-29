@@ -708,6 +708,7 @@ pub(super) fn condition_kind_matches(
             })
         }
         ParsedConditionKind::AttackCrit => context.action_crit_count > 0,
+        ParsedConditionKind::NoCrit => is_non_critical_hit(context),
         ParsedConditionKind::PerTeamEntityCritical => context.action_direct_criticals.count() > 0,
         ParsedConditionKind::BeforeCrit => context.action_crit_count > 0,
         ParsedConditionKind::TargetGuardBroken => context.action_guard_break_count > 0,
@@ -885,6 +886,10 @@ pub(super) fn condition_kind_matches(
         }),
         ParsedConditionKind::Unsupported(_) => false,
     }
+}
+
+fn is_non_critical_hit(context: TargetContext) -> bool {
+    context.hit_target_uid != 0 && context.action_crit_count == 0
 }
 
 fn received_damage_type_matches(

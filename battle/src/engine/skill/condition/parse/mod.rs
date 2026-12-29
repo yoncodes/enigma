@@ -443,6 +443,7 @@ pub enum ParsedConditionKind {
     ReceivedDamageType(crate::engine::skill::target::EntityDamageType),
     IncomingRealityAttack,
     AttackCrit,
+    NoCrit,
     PerTeamEntityCritical,
     BeforeCrit,
     GuardBroken,
@@ -817,6 +818,10 @@ pub(super) fn attack_crit(_: i32, _: &str, raw_args: &[String]) -> Option<Parsed
     raw_args
         .is_empty()
         .then_some(ParsedConditionKind::AttackCrit)
+}
+
+pub(super) fn no_crit(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    raw_args.is_empty().then_some(ParsedConditionKind::NoCrit)
 }
 
 pub(super) fn per_team_entity_critical(
