@@ -867,6 +867,53 @@ fn round_end_has_type_buff_ids_more_than_511301_keeps_exact_strict_route() {
 }
 
 #[test]
+fn round_start_has_type_buff_more_than_42102_keeps_exact_strict_route() {
+    assert_eq!(
+        parse(42102, "HasTypeBuffMoreThan", &["3".into(), "2,4,6".into()]),
+        Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
+            status_ids: vec![2, 4, 6],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 3,
+        })
+    );
+    assert_eq!(
+        parse(42102, "HasTypeBuffMoreThan", &["6".into(), "6".into()]),
+        Some(ParsedConditionKind::VisibleStackedStatusTypeCount {
+            status_ids: vec![6],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 6,
+        })
+    );
+    for invalid in [
+        vec![],
+        vec!["3".into()],
+        vec!["0".into(), "2,4,6".into()],
+        vec!["3".into(), "99".into()],
+        vec!["3".into(), "2,4,6".into(), "1".into()],
+    ] {
+        assert_eq!(parse(42102, "HasTypeBuffMoreThan", &invalid), None);
+    }
+    let definition =
+        find_key(42102, "HasTypeBuffMoreThan").expect("42102 HasTypeBuffMoreThan registered");
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        }
+    );
+    assert_eq!(
+        definition.qualifies_driver,
+        Some(crate::engine::skill::rule::DefinitionKey::new(
+            45102,
+            "HeroRoundInterval",
+        ))
+    );
+    assert!(definition.strict_arguments);
+    assert!(find_key(42102, "HasTypeBuffIdsMoreThan").is_none());
+}
+
+#[test]
 fn active_device_group_gate_keeps_its_exact_after_hit_route() {
     assert_eq!(
         parse(794210, "DeviceSkillIndex", &["1".into()]),

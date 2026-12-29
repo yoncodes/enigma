@@ -202,6 +202,7 @@ condition_definitions! {
     [51103] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStart, 1, &[]);
     [511201] "HasTypeBuffIdsMoreThan" => buff::buff_status_at_least, predicate(&[EventKind::BuffChanged]);
     [511301] "HasTypeBuffIdsMoreThan" => buff::visible_buff_status_types_at_least, strict_arguments(event_trigger(EventKind::SmallRoundEnd, None));
+    [42102] "HasTypeBuffMoreThan" => buff::positive_visible_stacked_status_types_at_least, strict_arguments(qualifies_driver(setup_route(SetupStage::RoundStartCondition, 102, &[]), ROUND_TRANSITION_INTERVAL_KEY));
     [42201] "HasTypeBuffMoreThan" => buff::visible_status_threshold, attack_only(event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate)));
     [42203] "HasTypeBuffMoreThan" => buff::visible_stacked_status_types_at_least, reaction_targets_causing_frame(skip_energy_cards(event_trigger(EventKind::SkillEffectsPrepared, Some(SkillPhase::Immediate))));
     [42204] "HasTypeBuffMoreThan" => buff::visible_stacked_status_types_at_least, incoming_attack_modifier(predicate(&[]));
