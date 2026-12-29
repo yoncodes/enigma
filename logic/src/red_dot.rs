@@ -442,6 +442,10 @@ async fn apply_task_red_dot(
         task_db::TaskType::Daily => RedDotId::DailyTask.id(),
         task_db::TaskType::Weekly => RedDotId::WeeklyTask.id(),
         task_db::TaskType::VersionActivity => RedDotId::CommandStationTaskNormal.id(),
+        task_db::TaskType::CopostCatch => RedDotId::CommandStationTaskCatch.id(),
+        task_db::TaskType::Novice => RedDotId::NoviceTask.id(),
+        task_db::TaskType::Odyssey => RedDotId::OdysseyTask.id(),
+        task_db::TaskType::Sonnet => RedDotId::SonnetTask.id(),
         _ => return Ok(()),
     };
     replace_group(
@@ -853,6 +857,11 @@ async fn apply_state_overlay(
     player_id: i64,
     requested_ids: Vec<i32>,
 ) -> Result<(), AppError> {
+    let dynamic_ids: HashSet<i32> = reply
+        .red_dot_infos
+        .iter()
+        .map(|group| group.define_id)
+        .collect();
     let define_ids = if requested_ids.is_empty() {
         reply
             .red_dot_infos
@@ -865,6 +874,11 @@ async fn apply_state_overlay(
     let states = red_dots::get_red_dots_by_defines(db, player_id, define_ids).await?;
 
     for state in states {
+        // Dynamically computed red dots are authoritative when active; never let a stale
+        // persisted `value != 0` row resurrect a cleared dynamic red dot.
+        if state.value != 0 && dynamic_ids.contains(&state.define_id) {
+            continue;
+        }
         apply_state(reply, state);
     }
 
@@ -951,7 +965,7 @@ async fn current_info_ids(
     };
     apply_dynamic_red_dots(&mut reply, db, player_id, vec![define_id]).await?;
 
-    let ids = reply
+    let mut ids = reply
         .red_dot_infos
         .into_iter()
         .find(|group| group.define_id == define_id)
@@ -961,12 +975,18 @@ async fn current_info_ids(
                 .into_iter()
                 .filter(|info| info.value > 0)
                 .map(|info| info.id as i32)
-                .collect::<Vec<_>>()
+                .collect::<BTreeSet<_>>()
         })
-        .filter(|ids| !ids.is_empty())
-        .unwrap_or_else(|| vec![0]);
+        .unwrap_or_default();
 
-    Ok(ids)
+    for state in red_dots::get_red_dots_by_defines(db, player_id, vec![define_id]).await? {
+        if state.value != 0 {
+            ids.insert(state.info_id);
+        }
+    }
+
+    let ids: Vec<i32> = ids.into_iter().collect();
+    Ok(if ids.is_empty() { vec![0] } else { ids })
 }
 
 fn expand_requested_ids(ids: &[i32]) -> Result<Vec<i32>, AppError> {

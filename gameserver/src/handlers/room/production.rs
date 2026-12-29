@@ -81,6 +81,16 @@ pub async fn on_gain_production_line(
         )
         .await?;
     }
+    let production_red_dots = ctx
+        .player()?
+        .red_dot
+        .infos(
+            ctx.state.db,
+            vec![crate::types::red_dot_id::RedDotId::RoomProductionFull.id()],
+        )
+        .await?
+        .red_dot_infos;
+    push::send_red_dot_groups(ctx, production_red_dots).await?;
     ctx.send_reply(CmdId::GainProductionLineCmd, outcome.reply, 0, req.up_tag)
         .await
 }

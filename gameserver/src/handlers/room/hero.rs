@@ -50,13 +50,13 @@ pub async fn on_gain_room_hero_faith(
         Some(MaterialGetApproach::RoomGainFaith),
     )
     .await?;
-    push::send_red_dot_push(
-        ctx,
-        RedDotId::RoomCharacterFaithGetFull.id(),
-        vec![0],
-        false,
-    )
-    .await?;
+    let faith_red_dots = ctx
+        .player()?
+        .red_dot
+        .infos(ctx.state.db, vec![RedDotId::RoomCharacterFaithGetFull.id()])
+        .await?
+        .red_dot_infos;
+    push::send_red_dot_groups(ctx, faith_red_dots).await?;
     task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroProgress)
         .await?;
     ctx.send_reply(CmdId::GainRoomHeroFaithCmd, gain.reply, 0, req.up_tag)

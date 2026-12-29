@@ -653,3 +653,97 @@ async fn act128_rank_and_handbook_red_dots_track_claimable_exp_and_milestones() 
     let at_lv31 = manager.act128_rank_groups(&pool, 14009).await.unwrap();
     assert_eq!(at_lv31[0].infos[0].value, 0);
 }
+
+#[tokio::test]
+async fn show_red_dot_hides_persisted_nonzero_info_ids_and_stale_db_rows_cannot_resurrect_dynamic_dots()
+ {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (15, 'red-dot-cleanup', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Seed non-zero persisted info_ids under StoreTab and a stale value=1 row under MailBtn.
+    database::db::game::red_dots::upsert_red_dot(
+        &pool,
+        15,
+        RedDotId::StoreTab.id(),
+        1001,
+        database::db::game::red_dots::RedDotValue {
+            value: 1,
+            time: 0,
+            ext: String::new(),
+            replace_all: false,
+        },
+    )
+    .await
+    .unwrap();
+    database::db::game::red_dots::upsert_red_dot(
+        &pool,
+        15,
+        RedDotId::StoreTab.id(),
+        1002,
+        database::db::game::red_dots::RedDotValue {
+            value: 1,
+            time: 0,
+            ext: String::new(),
+            replace_all: false,
+        },
+    )
+    .await
+    .unwrap();
+    database::db::game::red_dots::upsert_red_dot(
+        &pool,
+        15,
+        RedDotId::MailBtn.id(),
+        0,
+        database::db::game::red_dots::RedDotValue {
+            value: 1,
+            time: 0,
+            ext: String::new(),
+            replace_all: true,
+        },
+    )
+    .await
+    .unwrap();
+
+    let manager = super::RedDotManager::new(15);
+
+    // MailBtn is dynamically computed (no unread mail), so stale DB value=1 must not resurrect it.
+    let mail_reply = manager
+        .infos(&pool, vec![RedDotId::MailBtn.id()])
+        .await
+        .unwrap();
+    let mail_group = mail_reply
+        .red_dot_infos
+        .iter()
+        .find(|group| group.define_id == RedDotId::MailBtn.id())
+        .unwrap();
+    assert!(mail_group.infos.iter().all(|info| info.value == 0));
+
+    // Dismissing StoreTab via ShowRedDot(false) must hide every non-zero persisted info_id.
+    let (_, changed_ids) = manager
+        .show(&pool, RedDotId::StoreTab.id(), false)
+        .await
+        .unwrap();
+    assert_eq!(changed_ids, vec![1001, 1002]);
+    let store_reply = manager
+        .infos(&pool, vec![RedDotId::StoreTab.id()])
+        .await
+        .unwrap();
+    let store_group = store_reply
+        .red_dot_infos
+        .iter()
+        .find(|group| group.define_id == RedDotId::StoreTab.id())
+        .unwrap();
+    assert!(store_group.infos.iter().all(|info| info.value == 0));
+}
