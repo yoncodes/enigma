@@ -556,6 +556,7 @@ condition_definitions! {
     [765203] "PerAura" => resource::per_eureka, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [1] "LifeLess" => parse::hp_less, after_each_hit(reaction_targets_owner(predicate(&[EventKind::HpLost])));
     [1201] "LifeLess" => parse::hp_less, predicate(&[]);
+    [1100] "LifeLess" => parse::hp_less_permille, strict_arguments(filters_behavior_targets(setup_route(SetupStage::RoundStartCondition, 100, &[])));
     [1101] "LifeLess" => parse::hp_less_permille, setup_route(SetupStage::RoundStartCondition, 101, &[]);
     [1102] "LifeLess" => parse::hp_less_permille, strict_arguments(setup_route(SetupStage::RoundStartCondition, 102, &[]));
     [1103] "LifeLess" => parse::hp_less, setup_route(SetupStage::RoundStart, 1, &[]);

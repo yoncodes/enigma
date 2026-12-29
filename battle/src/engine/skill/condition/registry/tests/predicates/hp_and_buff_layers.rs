@@ -227,6 +227,38 @@ fn after_hit_life_less_gate_keeps_its_strict_skill_action_route() {
 }
 
 #[test]
+fn round_start_condition_life_less_gate_keeps_its_strict_target_filtered_setup_route() {
+    let definition = find_key(1100, "LifeLess").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::RoundStartCondition,
+            priority: 100,
+        }
+    );
+    assert!(definition.strict_arguments);
+    assert!(definition.filters_behavior_targets);
+    assert_eq!(
+        parse(1100, "LifeLess", &["900".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 900,
+        })
+    );
+    assert_eq!(
+        parse(1100, "LifeLess", &["100".into()]),
+        Some(ParsedConditionKind::HpPermille {
+            compare: super::super::super::parse::ConditionCompare::LessThan,
+            threshold: 100,
+        })
+    );
+    for invalid in [vec![], vec!["0".into()], vec!["1001".into()]] {
+        assert!(parse(1100, "LifeLess", &invalid).is_none());
+    }
+    assert!(find_key(1100, "LifeMore").is_none());
+}
+
+#[test]
 fn source_life_less_gate_keeps_its_exact_static_route() {
     assert_eq!(
         find_key(1201, "LifeLess").map(|definition| definition.role),
