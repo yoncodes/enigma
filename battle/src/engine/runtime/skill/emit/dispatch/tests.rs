@@ -713,3 +713,120 @@ fn after_hit_514210_and_513210_branch_7253203_on_team_true_form_marker() {
     )));
     assert!(!has_heal(&dead_ops));
 }
+
+#[test]
+fn condition_502201_triggers_jessica_pre_cast_petrify_when_ready() {
+    use crate::engine::{event::payload::BattleEvent, skill::action::SkillActionEvent};
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(crate::test_support::game_data(), [30560151, 30560161], []);
+    let run_case = |has_ready_marker: bool, is_attack: bool| {
+        let mut buffs = Vec::new();
+        if has_ready_marker {
+            buffs.push(BuffInfo {
+                uid: Some(901),
+                buff_id: Some(30560121),
+                duration: Some(1),
+                layer: Some(1),
+                from_uid: Some(10),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3056),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let event = BattleEvent::SkillAction(SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: Default::default(),
+            source_uid: 10,
+            card_index: 1,
+            skill_id: 30560161,
+            target_uid: -1,
+            target_uids: vec![-1],
+            attacked_target_uids: Vec::new(),
+            phase: SkillPhase::Immediate,
+            skill_slot: 1,
+            is_attack,
+            rank: 1,
+            skill_type: 1,
+            effect_tag: if is_attack { 1 } else { 3 },
+            assassinate: false,
+            ignore_riposte: false,
+            damage_amount: 0,
+            kill_count: 0,
+            crit_count: 0,
+            guard_break_count: 0,
+            additional_moxie: 0,
+            extra_skill_kind: 0,
+            mode: SkillExecutionMode::Active,
+            teammate_injury_count: 0,
+            teammate_injury_count_not_reset: 0,
+            team_injury_count_round: 0,
+            card_enchants: Vec::new(),
+            buff_additions: Box::default(),
+        });
+        let mut invocation: SkillInvocation = crate::engine::skill::action::SkillRequest {
+            source_uid: 10,
+            skill_id: 30560151,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Nested;
+        invocation.phase = Some(SkillPhase::Immediate);
+        invocation.condition_key = Some(crate::engine::skill::rule::DefinitionKey::new(
+            502201,
+            "ActiveUseSkill",
+        ));
+        let mut execution =
+            SkillExecution::new(crate::engine::skill::target::TargetContext::default());
+        emit_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            &mut execution,
+            &SkillOpTrigger::Event(event),
+        )
+        .expect("emit 30560151 Immediate")
+        .ops
+        .into_iter()
+        .filter_map(|op| match op.op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
+                if grant.buff_id == 4020 =>
+            {
+                Some(grant.target_uid)
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+
+    assert_eq!(run_case(true, true), vec![-1]);
+    assert!(run_case(false, true).is_empty());
+    assert!(run_case(true, false).is_empty());
+}
