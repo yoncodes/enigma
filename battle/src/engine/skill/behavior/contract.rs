@@ -6,7 +6,6 @@ use crate::engine::{
     },
     skill::{
         behavior::{BehaviorOpContext, registry::BehaviorHandler},
-        buff_act::contract_cast_channel,
         effect::ParsedBehavior,
         rule::{
             RuleReferences,
@@ -85,11 +84,6 @@ impl BehaviorHandler for EndHandler {
                     .map(|buff_id| remove_buff(origin, bound_uid, buff_id)),
             )
             .collect::<Vec<_>>();
-        ops.extend(contract_cast_channel::carrier_removal_rule_ops(
-            context.managers,
-            context.source_uid,
-            origin,
-        ));
         ops.push(RuleOp::Command(BattleCommand::Contract(
             ContractCommand::Clear {
                 owner_uid: context.source_uid,

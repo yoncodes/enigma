@@ -500,7 +500,7 @@ fn actual_contract_bound_death_clears_buffs_and_cards_through_the_drain() {
             assert!(!managers.buff.has_buff_id(20, buff_id));
         }
         assert!(!managers.buff.has_buff_id(20, 31000151));
-        assert!(!managers.buff.has_buff_id(10, 31000141));
+        assert!(managers.buff.has_buff_id(10, 31000141));
         assert!(managers.buff.has_buff_id(20, 31000142));
 
         let remaining_cards = managers

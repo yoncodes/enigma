@@ -226,3 +226,60 @@ fn round_start_loses_hp_casts_both_ultimates_then_removes_the_lock() {
         ]
     ));
 }
+
+#[test]
+fn round_start_still_casts_owner_ultimate_when_contract_was_cleared() {
+    let mut managers = managers(true);
+    managers
+        .contract
+        .execute(ContractCommand::Clear {
+            owner_uid: -1,
+            bound_uid: 22,
+        })
+        .unwrap();
+    let subscriber = BuffActSubscriber {
+        owner_uid: -1,
+        source_uid: -1,
+        buff_uid: 88,
+        buff_id: 31_000_431,
+        team_type: 1,
+        owner_alive: true,
+        amount: 1,
+        key: SubscriptionKey::new(
+            EventKind::RoundStart,
+            DefinitionKey::new(836, "ContractCastChannel"),
+        ),
+        act_type: "ContractCastChannel".to_owned(),
+        effect_time: 104,
+        effect_condition: 0,
+        args: vec![1, 150, 31_000_151, 31_000_441],
+        raw: "836#1#150#31000151#31000441".to_owned(),
+    };
+
+    let ops = rule_ops(
+        &managers,
+        &SkillEffectCatalog::from_game_db(config::configs::get()),
+        &subscriber,
+        &BattleEvent::RoundStart,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Skill(SkillInvocation {
+                plan: SkillRequest {
+                    source_uid: -1,
+                    skill_id: 31_000_441,
+                },
+                mode: SkillExecutionMode::Active,
+                ..
+            }),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
+                target_uid: -1,
+                selector: BuffRemoveSelector::Uid(88),
+                ..
+            })))
+        ]
+    ));
+}

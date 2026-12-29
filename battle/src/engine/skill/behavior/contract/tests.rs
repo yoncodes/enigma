@@ -181,7 +181,7 @@ fn bound_death_removes_both_configured_buff_groups_then_clears_the_pair() {
     )
     .unwrap();
 
-    assert_eq!(ops.len(), 6);
+    assert_eq!(ops.len(), 5);
     for (op, target_uid, buff_id) in [
         (&ops[0], -1, 11),
         (&ops[1], -1, 12),
@@ -199,14 +199,6 @@ fn bound_death_removes_both_configured_buff_groups_then_clears_the_pair() {
     }
     assert!(matches!(
         ops[4],
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-            target_uid: -1,
-            selector: BuffRemoveSelector::Uid(88),
-            ..
-        })))
-    ));
-    assert!(matches!(
-        ops[5],
         RuleOp::Command(BattleCommand::Contract(ContractCommand::Clear {
             owner_uid: -1,
             bound_uid: 20,
