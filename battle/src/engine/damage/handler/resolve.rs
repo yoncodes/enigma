@@ -328,7 +328,7 @@ fn resolve_row_damage_result(
             numerator: damage.critical.numerator,
             denominator: damage.critical.denominator,
         },
-        base_rate,
+        base_rate: damage.skill_rate.base_rate,
         hurt: HurtInfoData {
             from_uid: source_uid,
             is_crit,
@@ -420,6 +420,13 @@ pub(super) fn direct_damage(
     let formula_rules = formula.rules();
     let source_active_features = buffs.active_features(hp);
     let target_active_features = target_buffs.active_features(hp);
+    let base_rate = base_rate.saturating_add(
+        crate::engine::skill::buff_act::skill_rate_fix::target_rate_bonus(
+            &target_active_features,
+            target.uid,
+            performs_extra_action,
+        ),
+    );
     let source_damage_type = crate::engine::skill::buff_act::emitter_damage_type::resolve(
         source.damage_type,
         source.uid,

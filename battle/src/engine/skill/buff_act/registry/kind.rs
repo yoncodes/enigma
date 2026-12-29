@@ -43,6 +43,7 @@ pub enum BuffActKind {
     AttrByDamageType,
     AttrByLayer,
     AttackSkillRateUp,
+    SkillRateFix,
     UseBigSkillLike3Rank,
     AttrByHeroId,
     AttrByLostHp,
