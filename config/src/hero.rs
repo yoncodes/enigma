@@ -232,7 +232,7 @@ impl GameDB {
         self.character_data.iter().find(|row| {
             row.hero_id == hero_id
                 && row.id == item_id
-                && row.r#type == 2
+                && matches!(row.r#type, 2 | 3)
                 && !row.unlock_rewards.is_empty()
         })
     }

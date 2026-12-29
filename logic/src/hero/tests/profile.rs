@@ -60,6 +60,15 @@ async fn item_unlock_uses_faith_config_and_existing_hero_storage() {
             .await
             .unwrap();
     assert_eq!(unlocked, 1);
+
+    let (_, culture_reward) = manager.unlock_item(&pool, 3003, 6).await.unwrap();
+    assert_eq!(culture_reward, (2, 30));
+    let culture_unlocked: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM hero_item_unlocks WHERE item_id = 6")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(culture_unlocked, 1);
 }
 
 #[tokio::test]
