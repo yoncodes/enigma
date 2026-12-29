@@ -708,11 +708,12 @@ pub async fn on_fight_end_fight(
             if let Some(victory) = tower_victory_settlement {
                 tower_push = Some(victory.push);
                 settlement.rewards.extend(victory.rewards);
+                let has_tower_first_bonus = !victory.first_bonus.is_empty();
                 settlement
                     .end_dungeon
-                    .first_bonus
+                    .normal_bonus
                     .extend(victory.first_bonus);
-                if !settlement.end_dungeon.first_bonus.is_empty() {
+                if has_tower_first_bonus {
                     settlement.end_dungeon.first_pass = Some(true);
                 }
             }
