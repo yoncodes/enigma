@@ -819,3 +819,75 @@ fn each_random_enemy_slot_uses_its_own_seeded_choice_in_order() {
             .is_none()
     );
 }
+
+#[test]
+fn condition_61304_with_behavior_target_999_counts_stacks_per_ally() {
+    crate::test_support::init_config();
+    let ally = |uid, layers: i32| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        current_hp: Some(100),
+        buffs: (layers > 0)
+            .then(|| sonettobuf::BuffInfo {
+                uid: Some(1000 + uid),
+                buff_id: Some(13010014),
+                from_uid: Some(-2),
+                duration: Some(2),
+                layer: Some(layers),
+                ..Default::default()
+            })
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![ally(10, 4), ally(11, 2), ally(12, 0)],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [1303010], []);
+    let invocation: SkillInvocation = SkillRequest {
+        source_uid: -2,
+        skill_id: 1303010,
+    }
+    .into();
+    let ops = emit_all_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &SkillOpTrigger::Event(BattleEvent::Kind(EventKind::RoundEndAfterSettlement)),
+    )
+    .unwrap();
+    let grants = ops
+        .iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::Grant(grant),
+            )) if grant.buff_id == 13030101 => Some((grant.target_uid, grant.occurrences)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(grants, vec![(10, 4), (11, 2)]);
+}

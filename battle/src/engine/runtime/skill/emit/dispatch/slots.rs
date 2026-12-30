@@ -259,6 +259,9 @@ pub(super) fn emit(
             crate::engine::skill::condition::recipient_buff_count::applies(
                 &slot.condition_target,
                 &conditions,
+            ) || crate::engine::skill::condition::recipient_buff_count::applies_to_condition_target(
+                slot.target_from_condition,
+                &conditions,
             );
         let fire_count = if per_target_conditions || repeats_per_behavior_target {
             1

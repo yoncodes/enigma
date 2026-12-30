@@ -219,7 +219,7 @@ condition_definitions! {
     [61102] "PerBuffIdCount" => buff::per_buff_id_count, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [61203] "PerBuffIdCount" => buff::per_buff_id_count, uses_active_skill_targets(predicate(&[EventKind::BuffChanged]));
     [61302] "PerBuffIdCount" => buff::each_buff_id_layer, event_trigger(EventKind::RoundEnd, None);
-    [61304] "PerBuffIdCount" => buff::each_buff_id_layer, event_trigger(EventKind::RoundEndAfterSettlement, None);
+    [61304 as ROUND_END_AFTER_SETTLEMENT_BUFF_ID_COUNT_KEY] "PerBuffIdCount" => buff::each_buff_id_layer, event_trigger(EventKind::RoundEndAfterSettlement, None);
     [667302] "PerBuffLayerByTeamX" => team_buff_layers::parse, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
     [59203] "PerBuffId" => buff::per_buff_entry, predicate(&[EventKind::BuffChanged]);
     [59302] "PerBuffId" => buff::per_buff_id, event_trigger(EventKind::RoundEnd, None);
