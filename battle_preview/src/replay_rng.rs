@@ -27,6 +27,7 @@ mod random_arsenal;
 mod random_buff;
 mod random_dispel;
 mod random_grant_target;
+mod random_position_shift;
 mod refill_conversion;
 mod ritual_echo;
 mod round_end_ultimate;
@@ -182,6 +183,14 @@ pub fn seed_round_determinism(
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
     runtime.seed_clue_positions(clue_positions(round));
     seed_action_determinism(runtime, catalog, round);
+    let position_shifts = random_position_shift::choices(catalog, earlier, round);
+    if !position_shifts.is_empty() {
+        runtime.seed_skill_targets(
+            skill_target_choices(catalog, round)
+                .into_iter()
+                .chain(position_shifts),
+        );
+    }
 }
 
 pub fn seed_action_determinism(
