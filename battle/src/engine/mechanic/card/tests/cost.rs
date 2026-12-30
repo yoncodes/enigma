@@ -17,6 +17,43 @@ fn sovereign_card_waives_ap_by_card_type() {
 }
 
 #[test]
+fn hero_temp_card_consumes_action_point_while_side_special_and_lorenz_waive_it() {
+    let managers = BattleManagers::seeded(&Fight::default());
+    let catalog = crate::engine::skill::effect::catalog::SkillEffectCatalog::default();
+
+    let hero_precast = CardInfo {
+        uid: Some(10),
+        skill_id: Some(31424123),
+        temp_card: Some(true),
+        card_type: Some(sonettobuf::card_info::CardType::None as i32),
+        ..Default::default()
+    };
+    assert!(CardMechanic.uses_action_point(&hero_precast, 10, 31424123, &managers, &catalog));
+
+    let lorenz_card = CardInfo {
+        enchants: vec![sonettobuf::CardEnchant {
+            enchant_id: Some(crate::engine::manager::card::EnchantedType::Lorenz as i32),
+            duration: Some(1),
+            ex_info: Vec::new(),
+        }],
+        ..hero_precast.clone()
+    };
+    assert!(!CardMechanic.uses_action_point(&lorenz_card, 10, 31424123, &managers, &catalog));
+
+    let mut side_special = CardInfo {
+        uid: Some(0),
+        skill_id: Some(900001),
+        temp_card: Some(true),
+        card_type: Some(sonettobuf::card_info::CardType::None as i32),
+        ..Default::default()
+    };
+    assert!(!CardMechanic.uses_action_point(&side_special, 0, 900001, &managers, &catalog));
+
+    side_special.card_type = Some(sonettobuf::card_info::CardType::CardDeckUseActPoint as i32);
+    assert!(CardMechanic.uses_action_point(&side_special, 0, 900001, &managers, &catalog));
+}
+
+#[test]
 fn common_ultimate_uses_base_gauge_before_cost_offset() {
     crate::test_support::init_config();
     for (moxie, ready) in [(4, false), (5, true)] {

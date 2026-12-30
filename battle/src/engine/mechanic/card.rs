@@ -213,6 +213,24 @@ impl RefillLimit {
 }
 
 impl CardMechanic {
+    fn is_free_side_card(
+        &self,
+        managers: &BattleManagers,
+        card: &CardInfo,
+        owner_uid: i64,
+        skill_id: i32,
+    ) -> bool {
+        crate::engine::fight::rules::is_side_uid(owner_uid)
+            && crate::engine::manager::card::UniversalCardSkill::try_from(skill_id).is_err()
+            && !self.is_device_card(managers, card)
+            && !matches!(
+                card.card_type,
+                Some(kind)
+                    if kind == sonettobuf::card_info::CardType::RougeSp as i32
+                        || kind == sonettobuf::card_info::CardType::CardDeckUseActPoint as i32
+            )
+    }
+
     pub(crate) fn uses_action_point(
         &self,
         card: &CardInfo,
@@ -221,8 +239,14 @@ impl CardMechanic {
         managers: &BattleManagers,
         catalog: &crate::engine::skill::effect::catalog::SkillEffectCatalog,
     ) -> bool {
-        (!card.temp_card.unwrap_or_default() || self.is_device_card(managers, card))
-            && crate::engine::manager::card::consumes_action_point(card)
+        if self.is_free_side_card(managers, card, owner_uid, skill_id) {
+            return false;
+        }
+        crate::engine::manager::card::consumes_action_point(card)
+            && !crate::engine::manager::card::deck::has_enchant_type(
+                card,
+                crate::engine::manager::card::EnchantedType::Lorenz,
+            )
             && crate::engine::skill::buff_act::action_point::skill_uses_action_point(
                 &managers.buff.active_features(&managers.hp),
                 owner_uid,

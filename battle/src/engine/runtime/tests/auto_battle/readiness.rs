@@ -132,8 +132,8 @@ fn auto_round_plays_hero_precasts_first_and_leaves_stage_cards_alone() {
         1_000,
         vec![
             hand_card(10, 30230111, false),
-            hand_card(10, 30820111, true),
-            hand_card(10, 30230121, true),
+            free_hand_card(10, 30820111),
+            free_hand_card(10, 30230121),
         ],
     );
 
