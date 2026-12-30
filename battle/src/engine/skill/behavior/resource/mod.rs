@@ -41,38 +41,29 @@ pub(crate) use conduit_power::fixed_conduit_gain;
 
 pub(super) struct Handler;
 
-fn greatest_common_divisor(mut left: i128, mut right: i128) -> i128 {
-    while right != 0 {
-        (left, right) = (right, left % right);
-    }
-    left
-}
-
 fn average_life_values(values: &[(i64, i32, i32)]) -> Option<Vec<(i64, i32)>> {
-    let mut numerator = 0_i128;
-    let mut denominator = 1_i128;
+    if values.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut ratio_sum = 0.0_f64;
     for &(_, current, maximum) in values {
         if current < 0 || maximum <= 0 {
             return None;
         }
-        let maximum = i128::from(maximum);
-        let common = greatest_common_divisor(denominator, maximum);
-        numerator = numerator
-            .checked_mul(maximum / common)?
-            .checked_add(i128::from(current).checked_mul(denominator / common)?)?;
-        denominator = denominator.checked_mul(maximum / common)?;
-        let reduce = greatest_common_divisor(numerator, denominator);
-        numerator /= reduce;
-        denominator /= reduce;
+        ratio_sum += f64::from(current) / f64::from(maximum);
     }
-    let denominator = denominator.checked_mul(values.len() as i128)?;
-    values
-        .iter()
-        .map(|&(uid, _, maximum)| {
-            let value = i128::from(maximum).checked_mul(numerator)? / denominator;
-            Some((uid, value.clamp(0, i128::from(i32::MAX)) as i32))
-        })
-        .collect()
+    let average_ratio = ratio_sum / (values.len() as f64);
+    Some(
+        values
+            .iter()
+            .map(|&(uid, _, maximum)| {
+                let value = (average_ratio * f64::from(maximum))
+                    .floor()
+                    .clamp(0.0, f64::from(i32::MAX)) as i32;
+                (uid, value)
+            })
+            .collect(),
+    )
 }
 
 pub(super) fn supports_recover_power_and_cast_cards(behavior: &ParsedBehavior) -> bool {
