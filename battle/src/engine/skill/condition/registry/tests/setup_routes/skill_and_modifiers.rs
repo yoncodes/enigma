@@ -282,6 +282,15 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
         find_key(18203, "HasBuff").and_then(|definition| definition.attack_modifier_side),
         None
     );
+    let has_buff_203 = find_key(18203, "HasBuff").unwrap();
+    assert_eq!(
+        has_buff_203.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }
+    );
+    assert!(has_buff_203.filters_behavior_targets);
     assert_eq!(
         find_key(19201, "HasBuffId").and_then(|definition| definition.attack_modifier_side),
         None
