@@ -369,11 +369,12 @@ impl CardPacket {
         }
     }
 
-    pub fn universal_card(skill_id: i32) -> ActEffect {
+    pub fn universal_card(skill_id: i32, config_effect: i32) -> ActEffect {
         ActEffect {
             target_id: Some(0),
             effect_type: Some(EffectType::Universalcard as i32),
             effect_num: Some(skill_id),
+            config_effect: Some(config_effect),
             team_type: Some(1),
             ..Default::default()
         }

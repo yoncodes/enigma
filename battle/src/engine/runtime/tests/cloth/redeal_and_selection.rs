@@ -134,6 +134,7 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     };
     assert_eq!(added.effect_type, Some(EffectType::Universalcard as i32));
     assert_eq!(added.effect_num, Some(30_000_001));
+    assert_eq!(added.config_effect, Some(60002));
     let [hand, deck] = snapshot.act_effect.as_slice() else {
         panic!("expected settled hand and deck count");
     };

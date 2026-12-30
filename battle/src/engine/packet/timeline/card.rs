@@ -319,13 +319,19 @@ pub(super) fn project_card(
                 CardPacket::update_data(index, card, team_type),
             ]
         }
-        CardChangeKind::UniversalAdded => changes
-            .after
-            .iter()
-            .skip(changes.before.len())
-            .filter_map(|card| card.skill_id)
-            .map(CardPacket::universal_card)
-            .collect(),
+        CardChangeKind::UniversalAdded => {
+            let config_effect = changes
+                .origin
+                .map(|origin| origin.key.opcode)
+                .unwrap_or_default();
+            changes
+                .after
+                .iter()
+                .skip(changes.before.len())
+                .filter_map(|card| card.skill_id)
+                .map(|skill_id| CardPacket::universal_card(skill_id, config_effect))
+                .collect()
+        }
         CardChangeKind::RedealtKeepRanks => {
             vec![CardPacket::redeal_keep_ranks(
                 changes
