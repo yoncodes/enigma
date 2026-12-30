@@ -562,6 +562,7 @@ condition_definitions! {
     [21204] "HurtMagic" => parse::mental_damage, incoming_attack_modifier(predicate(&[]));
     [21209] "HurtMagic" => parse::received_mental_damage, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [538203] "EntityHurtMagic" => parse::mental_damage, predicate(&[]);
+    [540201] "EntityHurtReal" => parse::reality_damage, predicate(&[]);
     [540203] "EntityHurtReal" => parse::reality_damage, predicate(&[]);
     [58201] "PerExPoint" => resource::per_ex_point, reads_action_start(predicate(&[]));
     [765203] "PerAura" => resource::per_eureka, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));

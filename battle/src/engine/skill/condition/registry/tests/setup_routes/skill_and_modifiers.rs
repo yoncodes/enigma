@@ -144,6 +144,13 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
         ))
     );
     assert_eq!(
+        parse(540201, "EntityHurtReal", &[]),
+        Some(ParsedConditionKind::AttackerDamageType(
+            crate::engine::skill::target::EntityDamageType::Reality,
+        ))
+    );
+    assert!(parse(540201, "EntityHurtReal", &["1".into()]).is_none());
+    assert_eq!(
         parse(540203, "EntityHurtReal", &[]),
         Some(ParsedConditionKind::AttackerDamageType(
             crate::engine::skill::target::EntityDamageType::Reality,
