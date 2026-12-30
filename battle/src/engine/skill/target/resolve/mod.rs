@@ -211,7 +211,6 @@ impl TargetResolver {
         if matches!(
             rule,
             TargetRule::RandomAllyByRng
-                | TargetRule::RandomOtherAllyByRng
                 | TargetRule::SingleOrRandomEnemy
                 | TargetRule::RandomEnemyByRng
                 | TargetRule::RandomEnemy
@@ -224,20 +223,13 @@ impl TargetResolver {
                 TargetRule::BurnPriorityEnemy => {
                     burn_priority::candidates(pool, source_uid, managers)
                 }
-                TargetRule::RandomAllyByRng => pool.field_allies(source_uid),
-                TargetRule::RandomOtherAllyByRng => pool
-                    .field_allies(source_uid)
-                    .into_iter()
-                    .filter(|entity| entity.uid != source_uid)
-                    .collect(),
+                TargetRule::RandomAllyByRng => living_field_allies(pool, source_uid),
                 _ => pool.field_enemies(source_uid),
             };
             let mut targets = targets;
             if matches!(
                 rule,
-                TargetRule::RandomAllyByRng
-                    | TargetRule::RandomOtherAllyByRng
-                    | TargetRule::RandomEnemyByRng
+                TargetRule::RandomAllyByRng | TargetRule::RandomEnemyByRng
             ) {
                 targets.truncate(1);
             }
@@ -308,16 +300,8 @@ impl TargetResolver {
                 .into_iter()
                 .collect(),
             TargetRule::RandomAllyByRng => {
-                random_ally_by_rng(&pool.field_allies(source_uid), determinism)
+                random_ally_by_rng(&living_field_allies(pool, source_uid), determinism)
             }
-            TargetRule::RandomOtherAllyByRng => random_ally_by_rng(
-                &pool
-                    .field_allies(source_uid)
-                    .into_iter()
-                    .filter(|entity| entity.uid != source_uid)
-                    .collect::<Vec<_>>(),
-                determinism,
-            ),
             TargetRule::LowestHpPercentageAlly { include_source } => {
                 let mut allies = pool.field_allies(source_uid);
                 if !include_source
@@ -625,6 +609,13 @@ use pickers::selected_ally_target;
 use pickers::selected_target;
 use pickers::single_and_random_enemy;
 use pickers::uids;
+fn living_field_allies(pool: &TargetPool, source_uid: i64) -> Vec<TargetEntity> {
+    pool.field_allies(source_uid)
+        .into_iter()
+        .filter(|entity| entity.current_hp > 0)
+        .collect()
+}
+
 use pickers::{at_position, living_ally_ordinal};
 use rule::TargetRule;
 pub(crate) use rule::compile_logic_target;

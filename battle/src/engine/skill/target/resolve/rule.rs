@@ -17,7 +17,6 @@ pub(super) enum TargetRule {
     OtherAllies,
     BoundAlly,
     RandomAllyByRng,
-    RandomOtherAllyByRng,
     LowestHpPercentageAlly { include_source: bool },
     HighestAttackAlly,
     LowestExPointAlly,
@@ -64,10 +63,7 @@ pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
 }
 
 pub(crate) fn is_random_ally_by_rng(target_code: i32) -> bool {
-    matches!(
-        target_rule(target_code),
-        Some(TargetRule::RandomAllyByRng | TargetRule::RandomOtherAllyByRng)
-    )
+    matches!(target_rule(target_code), Some(TargetRule::RandomAllyByRng))
 }
 
 pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {
@@ -100,7 +96,6 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::BossAllies
         | TargetRule::OtherAllies
         | TargetRule::RandomAllyByRng
-        | TargetRule::RandomOtherAllyByRng
         | TargetRule::AlliesWithBattleTag
         | TargetRule::AlliesWithMonsterLabel(_)
         | TargetRule::AlliesWithCareer(_)
@@ -156,7 +151,6 @@ pub(crate) fn uses_rng(target_code: i32) -> bool {
             TargetRule::SingleOrRandomEnemy
                 | TargetRule::RandomEnemyByRng
                 | TargetRule::RandomAllyByRng
-                | TargetRule::RandomOtherAllyByRng
                 | TargetRule::RandomEnemy
                 | TargetRule::BurnPriorityEnemy
         )
@@ -212,7 +206,6 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::OtherAllies
         | TargetRule::BoundAlly
         | TargetRule::RandomAllyByRng
-        | TargetRule::RandomOtherAllyByRng
         | TargetRule::LowestHpPercentageAlly { .. }
         | TargetRule::HighestAttackAlly
         | TargetRule::LowestExPointAlly
@@ -288,8 +281,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         102 => TargetRule::OtherAllies,
         309 => TargetRule::BoundAlly,
         310 => TargetRule::AlliesWithBuff,
-        106 => TargetRule::RandomAllyByRng,
-        131 => TargetRule::RandomOtherAllyByRng,
+        106 | 131 => TargetRule::RandomAllyByRng,
         107 => TargetRule::LowestHpPercentageAlly {
             include_source: false,
         },

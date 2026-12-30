@@ -182,7 +182,7 @@ fn adjacent_front_and_behind_targets_keep_their_direction() {
 }
 
 #[test]
-fn target_131_selects_a_random_other_ally() {
+fn target_131_selects_any_living_field_ally_including_living_source() {
     init_config();
     let fight = Fight {
         defender: Some(FightTeam {
@@ -192,8 +192,8 @@ fn target_131_selects_a_random_other_ally() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_skill_target_choices([SkillTargetChoice {
+    let mut other_determinism = RoundDeterminism::default();
+    other_determinism.enqueue_skill_target_choices([SkillTargetChoice {
         skill_id: 1001,
         source_uid: -3,
         target_code: 131,
@@ -202,8 +202,69 @@ fn target_131_selects_a_random_other_ally() {
         crit_targets: Vec::new(),
         additional_crit_targets: Vec::new(),
     }]);
+    assert_eq!(
+        resolve_code(131, -3, &pool, &mut other_determinism),
+        vec![-1]
+    );
 
-    assert_eq!(resolve_code(131, -3, &pool, &mut determinism), vec![-1]);
+    let mut self_determinism = RoundDeterminism::default();
+    self_determinism.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 1001,
+        source_uid: -3,
+        target_code: 131,
+        targets: vec![-3],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }]);
+    assert_eq!(
+        resolve_code(131, -3, &pool, &mut self_determinism),
+        vec![-3]
+    );
+
+    // When source_uid is dead (hp = 0) but retained in the attribution pool via
+    // runtime_view_including (as during EntityDied), target 131 excludes dead source_uid.
+    let mut managers = BattleManagers::seeded(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-3, 1, 100, 100, 0),
+                entity_stats(-1, 3, 100, 100, 0),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let attribution_base = TargetPool::from_fight(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-3, 1, 100, 100, 0),
+                entity_stats(-1, 3, 100, 100, 0),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    managers.hp.lose(-3, 100, 0, None);
+    let dead_source_pool = attribution_base.runtime_view_including(&managers, Some(-3));
+    let mut dead_seed = RoundDeterminism::default();
+    dead_seed.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 1001,
+        source_uid: -3,
+        target_code: 131,
+        targets: vec![-3],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }]);
+    assert_eq!(
+        resolve_code(131, -3, &dead_source_pool, &mut dead_seed),
+        vec![-1]
+    );
+
+    // When all allies are dead, target 131 resolves to empty even with dead source_uid retained.
+    managers.hp.lose(-1, 100, 0, None);
+    let all_dead_pool = attribution_base.runtime_view_including(&managers, Some(-3));
+    assert!(resolve_code(131, -3, &all_dead_pool, &mut RoundDeterminism::default()).is_empty());
 }
 
 #[test]
