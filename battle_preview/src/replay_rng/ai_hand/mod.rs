@@ -23,7 +23,7 @@ pub struct AiHandRoundPlan {
     pub next_play_indices: Vec<Option<usize>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct CardKey {
     uid: i64,
     skill_id: i32,
@@ -2050,6 +2050,22 @@ fn opening_candidates(
 
     // Strategy 1: explicit sandwiches (X, played, X) for observed R1 sre1 merges.
     if !first_round.sre1_merges.is_empty() && !start_need.is_empty() {
+        if first_round.sre1_merges.len() >= 2 {
+            let next_ai_set: HashSet<CardKey> = first_round.next_ai.iter().copied().collect();
+            let mut base = Vec::with_capacity(DEFENDER_HAND_SIZE);
+            let mut rem: std::collections::BTreeMap<CardKey, usize> =
+                start_need.iter().map(|(&k, &v)| (k, v)).collect();
+            build_multi_sandwiches(
+                spec,
+                &first_round.sre1_merges,
+                &next_ai_set,
+                &mut rem,
+                &mut base,
+                &mut out,
+                &mut seen,
+                2_000,
+            );
+        }
         let mut play_cards = Vec::new();
         for (&key, &count) in &start_need {
             for _ in 0..count {
@@ -2103,6 +2119,77 @@ fn opening_candidates(
         MAX_OPENING_ATTEMPTS,
     );
     out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_multi_sandwiches(
+    spec: &WaveSpec,
+    merge_owners: &[i64],
+    next_ai_set: &HashSet<CardKey>,
+    rem: &mut std::collections::BTreeMap<CardKey, usize>,
+    base: &mut Vec<CardKey>,
+    out: &mut Vec<Vec<CardKey>>,
+    seen: &mut HashSet<Vec<CardKey>>,
+    limit: usize,
+) {
+    if out.len() >= limit || base.len() > DEFENDER_HAND_SIZE {
+        return;
+    }
+    let Some((&merge_owner, rest_owners)) = merge_owners.split_first() else {
+        let mut full = base.clone();
+        for (&key, &count) in rem.iter() {
+            for _ in 0..count {
+                if full.last() == Some(&key)
+                    && spec.rank_up.contains_key(&key)
+                    && let Some(&filler) = spec.initial_pool.iter().find(|&&other| other != key)
+                {
+                    full.push(filler);
+                }
+                full.push(key);
+            }
+        }
+        pad_opening(spec, &mut full, out, seen, limit);
+        return;
+    };
+    if base.len() + 3 > DEFENDER_HAND_SIZE {
+        return;
+    }
+    let mut candidates: Vec<CardKey> = spec
+        .initial_pool
+        .iter()
+        .copied()
+        .filter(|mc| mc.uid == merge_owner && spec.rank_up.contains_key(mc))
+        .collect();
+    candidates.sort_by_key(|mc| {
+        let upgraded = spec.rank_up.get(mc).map(|&skill_id| CardKey {
+            uid: mc.uid,
+            skill_id,
+        });
+        usize::from(!upgraded.is_some_and(|card| next_ai_set.contains(&card)))
+    });
+    let rem_keys: Vec<CardKey> = rem.keys().copied().collect();
+    for mc in candidates {
+        if base.last() == Some(&mc) {
+            continue;
+        }
+        for &mid in &rem_keys {
+            if mid == mc || rem.get(&mid).copied().unwrap_or(0) == 0 {
+                continue;
+            }
+            let entry = rem.get_mut(&mid).expect("checked non-zero");
+            *entry -= 1;
+            let saved_len = base.len();
+            base.push(mc);
+            base.push(mid);
+            base.push(mc);
+            build_multi_sandwiches(spec, rest_owners, next_ai_set, rem, base, out, seen, limit);
+            base.truncate(saved_len);
+            *rem.get_mut(&mid).expect("key retained") += 1;
+            if out.len() >= limit {
+                return;
+            }
+        }
+    }
 }
 
 fn pad_opening(

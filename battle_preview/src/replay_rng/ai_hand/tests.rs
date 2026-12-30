@@ -1164,3 +1164,82 @@ fn solves_defender_reserve_entry_deferred_sre1_refill_merges() {
     assert_eq!(plan.rounds.len(), 1);
     assert!(plan.rounds[0].draws.len() >= DEFENDER_HAND_SIZE);
 }
+
+#[test]
+fn solves_two_distinct_sre1_merges_with_multi_sandwich_opening() {
+    let entity = |uid: i64| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        skill_group1: vec![901400211, 901400212],
+        skill_group2: vec![901400221, 901400222],
+        ex_skill: Some(901400231),
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![entity(-2), entity(-3), entity(-4), entity(-5)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![
+            card(-3, 901400221),
+            card(-4, 901400211),
+            card(-5, 901400211),
+            card(-3, 901400211),
+        ],
+        ..Default::default()
+    };
+    let r1 = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 2)]),
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+            bare_step(vec![
+                effect(EffectType::Expointchange, -4, 1),
+                effect(EffectType::Expointchange, -2, 1),
+            ]),
+            bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 57)]),
+        ],
+        ai_use_cards: vec![
+            card(-4, 901400222),
+            card(-2, 901400222),
+            card(-2, 901400211),
+            card(-2, 901400221),
+        ],
+        ex_point_info: vec![
+            FightExPointInfo {
+                uid: Some(-2),
+                current_hp: Some(100),
+                ex_point: Some(1),
+                ..Default::default()
+            },
+            FightExPointInfo {
+                uid: Some(-3),
+                current_hp: Some(100),
+                ex_point: Some(2),
+                ..Default::default()
+            },
+            FightExPointInfo {
+                uid: Some(-4),
+                current_hp: Some(100),
+                ex_point: Some(2),
+                ..Default::default()
+            },
+            FightExPointInfo {
+                uid: Some(-5),
+                current_hp: Some(100),
+                ex_point: Some(1),
+                ..Default::default()
+            },
+        ],
+        is_finish: Some(false),
+        ..Default::default()
+    };
+
+    let plan = solve(&fight, &start, &[r1])
+        .expect("two distinct R1 sre1 merges should be solved via multi-sandwich opening");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(plan.rounds.len(), 1);
+}
