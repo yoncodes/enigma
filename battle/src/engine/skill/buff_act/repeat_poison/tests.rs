@@ -285,3 +285,145 @@ fn repeat_poison_1110_emits_untagged_none_marker_on_grant_and_refresh() {
     assert_eq!(wire.markers(WirePhase::Refresh), &[EffectType::None as i32]);
     assert!(wire.markers(WirePhase::Static).is_empty());
 }
+
+#[test]
+fn repeat_poison_1110_latches_origin_crit_per_merge_group_and_resets_next_round() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 1_000, 1_000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 20_000, 1_000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    // Enable Poison crits via Tuesday's 30980141 (812:PoisonSettleCanCrit).
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 30980141,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let mut grant_enemy = |buff_id, occurrences| {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 10,
+                target_uid: -1,
+                buff_id,
+                amount: None,
+                occurrences,
+                child_uid_reservations: 0,
+            }))
+            .unwrap()
+            .change
+            .added
+            .unwrap()
+            .buff
+            .uid
+            .unwrap()
+    };
+    grant_enemy(31420000, 1);
+    grant_enemy(31420000, 1);
+    let repeat_uid = grant_enemy(31420002, 2);
+
+    let subscribers = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-1]);
+    let carrier = subscribers
+        .iter()
+        .find(|entry| entry.buff_uid == repeat_uid)
+        .expect("Spirit Repellent subscriber");
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hidden_crits(31420000, 10, [true, false, false, false]);
+
+    let ops = buff_act::rule_ops(
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        carrier,
+        Some(&BattleEvent::Kind(EventKind::RoundEnd)),
+    )
+    .unwrap();
+    let RuleOp::RepeatPoison(scheduled) = &ops[0].op else {
+        panic!("expected RuleOp::RepeatPoison");
+    };
+
+    let mut observed = Vec::new();
+    let mut next_step = Some((**scheduled).clone());
+    while let Some(step) = next_step.take() {
+        for op in super::expand_step(&managers, &pool, &catalog, &mut determinism, step) {
+            match op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+                    damage,
+                    merge_group,
+                })) => {
+                    let changes = managers
+                        .hp
+                        .execute_command(HpCommand::MergedDotDamage {
+                            damage: damage.clone(),
+                            merge_group,
+                        })
+                        .unwrap();
+                    observed.push((
+                        changes.hp.unwrap().hurt_merge_flag,
+                        damage.amount,
+                        damage.hurt.is_crit,
+                        damage.hurt.hurt_effect_type,
+                    ));
+                }
+                RuleOp::RepeatPoison(remaining) => next_step = Some(*remaining),
+                other => panic!("unexpected repeat poison op: {other:?}"),
+            }
+        }
+    }
+
+    assert_eq!(observed.len(), 4);
+    assert_eq!(observed[0].0, 1);
+    assert!(observed[0].2);
+    assert_eq!(observed[0].3, EffectType::Origincrit as i32);
+
+    // Tick 2 in merge_group 1 did not crit (non-crit amount preserved) but latches Origincrit.
+    assert_eq!(observed[1].0, 1);
+    assert!(!observed[1].2);
+    assert!(observed[1].1 < observed[0].1);
+    assert_eq!(observed[1].3, EffectType::Origincrit as i32);
+
+    // Round 2 starts merge_group 2 with a reset latch: non-crit ticks stay Origindamage.
+    assert_eq!(observed[2].0, 2);
+    assert!(!observed[2].2);
+    assert_eq!(observed[2].1, observed[1].1);
+    assert_eq!(observed[2].3, EffectType::Origindamage as i32);
+
+    assert_eq!(observed[3].0, 2);
+    assert!(!observed[3].2);
+    assert_eq!(observed[3].1, observed[1].1);
+    assert_eq!(observed[3].3, EffectType::Origindamage as i32);
+}

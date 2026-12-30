@@ -1,3 +1,5 @@
+use sonettobuf::effect_type_enum::EffectType;
+
 use crate::engine::{
     event::kind::EventKind,
     manager::{BattleManagers, hp::HpCommand},
@@ -42,6 +44,7 @@ pub struct RepeatPoisonBatch {
     poisons: Vec<BuffActSubscriber>,
     next_index: usize,
     merge_group: Option<u64>,
+    crit_latched: bool,
 }
 
 pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
@@ -94,6 +97,7 @@ pub(crate) fn expand_step(
                 poisons,
                 next_index: 0,
                 merge_group: None,
+                crit_latched: false,
             }
         }
         RepeatPoisonOp::Next(batch) => batch,
@@ -104,6 +108,7 @@ pub(crate) fn expand_step(
             batch.remaining_rounds -= 1;
             batch.next_index = 0;
             batch.merge_group = None;
+            batch.crit_latched = false;
             continue;
         }
         let poison = &batch.poisons[batch.next_index];
@@ -124,9 +129,15 @@ pub(crate) fn expand_step(
         let merge_group = *batch
             .merge_group
             .get_or_insert_with(crate::engine::manager::hp::next_dot_merge_group);
+        batch.crit_latched |= damage.hurt.is_crit;
         damage.origin = batch.origin;
         damage.hurt.buff_act_id = batch.origin.key.opcode;
         damage.hurt.buff_uid = batch.buff_uid;
+        damage.hurt.hurt_effect_type = if batch.crit_latched {
+            EffectType::Origincrit
+        } else {
+            EffectType::Origindamage
+        } as i32;
         let mut ops = vec![RuleOp::Command(BattleCommand::Hp(
             HpCommand::MergedDotDamage {
                 damage,
