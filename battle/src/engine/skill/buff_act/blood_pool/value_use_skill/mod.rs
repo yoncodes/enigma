@@ -62,6 +62,10 @@ pub fn rule_ops(
     .into();
     invocation.start = if crate::engine::skill::buff_act::raspberry::owns_loss(change.origin) {
         SkillStart::AfterLossBatch
+    } else if crate::engine::skill::buff_act::lost_hp_add_extra_blood_pool_value::owns_loss(
+        change.origin,
+    ) {
+        SkillStart::Banked
     } else {
         SkillStart::AfterCurrentAction
     };

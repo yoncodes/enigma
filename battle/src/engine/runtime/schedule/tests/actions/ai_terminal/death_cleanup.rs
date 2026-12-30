@@ -670,6 +670,156 @@ fn version_seven_round_start_loss_death_cleans_cards_after_settlement_and_before
 }
 
 #[test]
+fn version_seven_round_start_settlement_loss_banks_threshold_cast_for_sync() {
+    init_config();
+    let buff = |uid, buff_id, layer| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        layer,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3120),
+                team_type: Some(1),
+                current_hp: Some(30_000),
+                position: Some(1),
+                attr: Some(HeroAttribute {
+                    hp: Some(30_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    buff(101, 6270501, None),
+                    buff(102, 31200184, None),
+                    buff(103, 31200124, None),
+                    buff(104, 31260121, Some(6)),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(30_000),
+                position: Some(1),
+                attr: Some(HeroAttribute {
+                    hp: Some(30_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let battle_catalog = crate::catalog::BattleCatalog::new(config::configs::get());
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 31200192,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
+            TargetRequest {
+                code: 202,
+                raw: Vec::new(),
+            },
+        )],
+    });
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: vec![CardInfo {
+                    uid: Some(-1),
+                    skill_id: Some(100),
+                    ..Default::default()
+                }],
+            },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(953, "BloodPoolTag"),
+            },
+            crate::engine::mechanic::bloodtithe::rule::key(1),
+            crate::engine::manager::gauge::GaugeOperation::Enable { max: Some(100) },
+        ))
+        .unwrap();
+    assert_eq!(
+        managers.advance_rule_progress(
+            10,
+            102,
+            DefinitionKey::new(1009, "BloodValueUseSkill"),
+            6000,
+            5000
+        ),
+        0
+    );
+    let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+
+    let (round, _, _, _) = run_round_start_after_ai_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &[],
+        0,
+    )
+    .unwrap();
+    let position = |phase| {
+        round
+            .frames
+            .iter()
+            .position(|frame| frame.owner == FrameOwner::RoundPhase(phase))
+            .expect("round phase is present")
+    };
+
+    assert_eq!(managers.hp.current(-1), 0);
+    assert!(position(RoundPhase::RoundStartSettlement) < position(RoundPhase::RoundStartSync));
+    assert!(position(RoundPhase::RoundStartSync) < position(RoundPhase::EntityCardCleanup));
+
+    let sync_frame = &round.frames[position(RoundPhase::RoundStartSync)];
+    assert!(
+        sync_frame.items.iter().any(|item| matches!(
+            item,
+            crate::engine::runtime::record::FrameItem::Child(child)
+                if matches!(child.owner, FrameOwner::BuffAct { buff_id: 31200184, .. })
+        )),
+        "banked 1009 BloodValueUseSkill cast must project directly as BuffAct 31200184 inside RoundStartSync"
+    );
+    let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
+    assert!(!steps.iter().any(|step| skill_contains_effect(
+        step,
+        31200192,
+        sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32,
+        -1,
+    )));
+    assert!(steps.iter().any(|step| contains_effect(
+        step,
+        sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32,
+        -1,
+    )));
+    assert!(!managers.card.has_uncleaned_ai_cards(-1));
+}
+
+#[test]
 fn entity_card_cleanup_emits_composition_ex_point_after_all_removals() {
     init_config();
     let entity = |uid, team_type, hp, skills: Vec<i32>| FightEntityInfo {

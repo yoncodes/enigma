@@ -101,6 +101,7 @@ pub enum SkillStart {
     AfterCurrentAction,
     AfterShellReceipts,
     AfterLossBatch,
+    Banked,
 }
 
 impl SkillStart {

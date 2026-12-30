@@ -88,6 +88,32 @@ fn unrelated_extra_action_bloodtithe_gain_advances_the_threshold_skill() {
 }
 
 #[test]
+fn round_start_settlement_loss_origin_banks_threshold_progress_for_sync() {
+    let mut event = gauge_event(5, 6);
+    let BattleEvent::GaugeChanged(change) = &mut event else {
+        unreachable!();
+    };
+    change.origin = CommandOrigin {
+        domain: RuleDomain::BuffAct,
+        key: DefinitionKey::new(1023, "LostHpAddExtraBloodPoolValue"),
+    };
+
+    let ops = rule_ops(
+        &managers(true),
+        &SkillEffectCatalog::default(),
+        &subscriber(),
+        &event,
+    )
+    .unwrap();
+
+    assert!(matches!(
+        ops.as_slice(),
+        [RuleOp::Command(BattleCommand::ThresholdSkill(command))]
+            if command.invocation.start == SkillStart::Banked
+    ));
+}
+
+#[test]
 fn round_start_setup_emits_zero_delta_threshold_check() {
     let feature = crate::engine::manager::buff::ActiveBuffFeature {
         owner_uid: 20,

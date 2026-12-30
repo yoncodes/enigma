@@ -10,6 +10,7 @@ macro_rules! buff_act_definitions {
             $(, transaction_wire_markers: [$($transaction_wire_marker_events:expr),*])?
             $(, setup: [$($stage:ident($priority:expr)),*])?
             $(, side_subscriber_setup: [$($side_subscriber_stage:ident($side_subscriber_priority:expr)),*])?
+            $(, root_subscriber_setup: [$($root_subscriber_stage:ident($root_subscriber_priority:expr)),*])?
             $(, mechanic_setup: [$($mechanic_stage:ident($mechanic_priority:expr)),*])?
             $(, root_mechanic_setup: [$($root_mechanic_stage:ident($root_mechanic_priority:expr)),*])?
             $(, independent_setup: [$($independent_stage:ident($independent_priority:expr, $setup_order:expr)),*])?
@@ -114,6 +115,12 @@ macro_rules! buff_act_definitions {
                             stage: SetupStage::$side_subscriber_stage,
                             priority: $side_subscriber_priority,
                             scope: SetupFrameScope::SideSubscriberFrame,
+                            order: 0,
+                        },)*)?
+                        $($(SetupFrameRoute {
+                            stage: SetupStage::$root_subscriber_stage,
+                            priority: $root_subscriber_priority,
+                            scope: SetupFrameScope::RootSubscriberFrame,
                             order: 0,
                         },)*)?
                         $($(SetupFrameRoute {

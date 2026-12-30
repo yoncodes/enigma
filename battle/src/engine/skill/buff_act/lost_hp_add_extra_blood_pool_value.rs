@@ -4,10 +4,19 @@ use crate::engine::{
         hp::{HpCommand, HpLoss, HurtDamageFromType, HurtInfoData},
     },
     skill::{
-        rule::output::{BattleCommand, RuleOp},
+        rule::{
+            CommandOrigin, RuleDomain,
+            output::{BattleCommand, RuleOp},
+        },
         subscriber::BuffActSubscriber,
     },
 };
+
+pub(crate) fn owns_loss(origin: CommandOrigin) -> bool {
+    origin.domain == RuleDomain::BuffAct
+        && super::registry::kind(origin.key.opcode, origin.key.type_name)
+            == Some(super::registry::BuffActKind::LostHpAddExtraBloodPoolValue)
+}
 
 pub fn matches(subscriber: &BuffActSubscriber) -> bool {
     super::subscriber_is_kind(

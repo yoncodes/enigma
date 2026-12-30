@@ -990,83 +990,98 @@ fn append_buff_act_setup_stage(
     for (subscriber, ops, definition) in setup_subscribers {
         let ops = ops.ok_or(DrainError::MissingBuffActOp(subscriber.key.opcode))?;
         let feature = subscriber.feature;
-        let buff_act_path = if matches!(
-            definition.setup_frame(stage, priority).0,
-            crate::engine::skill::buff_act::registry::SetupFrameScope::IndependentStep
-        ) {
-            push_root(
-                &mut frames,
-                FrameOwner::SetupBuffAct {
-                    owner_uid: feature.owner_uid,
-                    buff_id: feature.buff_id,
-                    key: subscriber.key,
-                },
-                trigger.clone(),
-            )
-        } else {
-            let side = if pool.source_is_attacker(feature.owner_uid) {
-                SetupSide::Attacker
-            } else {
-                SetupSide::Defender
-            };
-            let side_path = match side_paths.iter().find(|(known, _)| *known == side) {
-                Some((_, path)) => path.clone(),
-                None => {
-                    let path = push_root(&mut frames, FrameOwner::SetupSide(side), trigger.clone());
-                    side_paths.push((side, path.clone()));
-                    path
-                }
-            };
-            match definition.setup_frame(stage, priority).0 {
-                crate::engine::skill::buff_act::registry::SetupFrameScope::RootMechanicFrame => {
-                    push_root(&mut frames, FrameOwner::SetupMechanic, trigger.clone())
-                }
-                crate::engine::skill::buff_act::registry::SetupFrameScope::SideSubscriberFrame => {
-                    push_child(
-                        &mut frames,
-                        &side_path,
-                        FrameOwner::BuffAct {
-                            owner_uid: feature.owner_uid,
-                            source_uid: feature.source_uid,
-                            buff_uid: feature.buff_uid,
-                            buff_id: feature.buff_id,
-                            key: subscriber.key,
-                        },
-                        trigger.clone(),
-                    )
-                }
-                crate::engine::skill::buff_act::registry::SetupFrameScope::MechanicFrame => {
-                    push_child(
-                        &mut frames,
-                        &side_path,
-                        FrameOwner::SetupMechanic,
-                        trigger.clone(),
-                    )
-                }
-                crate::engine::skill::buff_act::registry::SetupFrameScope::SubscriberFrame => {
-                    let owner_path = push_child(
-                        &mut frames,
-                        &side_path,
-                        FrameOwner::SetupEntity {
-                            owner_uid: feature.owner_uid,
-                        },
-                        trigger.clone(),
-                    );
-                    push_child(
-                        &mut frames,
-                        &owner_path,
-                        FrameOwner::BuffAct {
-                            owner_uid: feature.owner_uid,
-                            source_uid: feature.source_uid,
-                            buff_uid: feature.buff_uid,
-                            buff_id: feature.buff_id,
-                            key: subscriber.key,
-                        },
-                        trigger.clone(),
-                    )
-                }
-                crate::engine::skill::buff_act::registry::SetupFrameScope::IndependentStep => {
-                    unreachable!("independent setup routes use a root frame")
+        let buff_act_path = match definition.setup_frame(stage, priority).0 {
+            crate::engine::skill::buff_act::registry::SetupFrameScope::IndependentStep => {
+                push_root(
+                    &mut frames,
+                    FrameOwner::SetupBuffAct {
+                        owner_uid: feature.owner_uid,
+                        buff_id: feature.buff_id,
+                        key: subscriber.key,
+                    },
+                    trigger.clone(),
+                )
+            }
+            crate::engine::skill::buff_act::registry::SetupFrameScope::RootSubscriberFrame => {
+                push_root(
+                    &mut frames,
+                    FrameOwner::BuffAct {
+                        owner_uid: feature.owner_uid,
+                        source_uid: feature.source_uid,
+                        buff_uid: feature.buff_uid,
+                        buff_id: feature.buff_id,
+                        key: subscriber.key,
+                    },
+                    trigger.clone(),
+                )
+            }
+            scope => {
+                let side = if pool.source_is_attacker(feature.owner_uid) {
+                    SetupSide::Attacker
+                } else {
+                    SetupSide::Defender
+                };
+                let side_path = match side_paths.iter().find(|(known, _)| *known == side) {
+                    Some((_, path)) => path.clone(),
+                    None => {
+                        let path =
+                            push_root(&mut frames, FrameOwner::SetupSide(side), trigger.clone());
+                        side_paths.push((side, path.clone()));
+                        path
+                    }
+                };
+                match scope {
+                    crate::engine::skill::buff_act::registry::SetupFrameScope::RootMechanicFrame => {
+                        push_root(&mut frames, FrameOwner::SetupMechanic, trigger.clone())
+                    }
+                    crate::engine::skill::buff_act::registry::SetupFrameScope::SideSubscriberFrame => {
+                        push_child(
+                            &mut frames,
+                            &side_path,
+                            FrameOwner::BuffAct {
+                                owner_uid: feature.owner_uid,
+                                source_uid: feature.source_uid,
+                                buff_uid: feature.buff_uid,
+                                buff_id: feature.buff_id,
+                                key: subscriber.key,
+                            },
+                            trigger.clone(),
+                        )
+                    }
+                    crate::engine::skill::buff_act::registry::SetupFrameScope::MechanicFrame => {
+                        push_child(
+                            &mut frames,
+                            &side_path,
+                            FrameOwner::SetupMechanic,
+                            trigger.clone(),
+                        )
+                    }
+                    crate::engine::skill::buff_act::registry::SetupFrameScope::SubscriberFrame => {
+                        let owner_path = push_child(
+                            &mut frames,
+                            &side_path,
+                            FrameOwner::SetupEntity {
+                                owner_uid: feature.owner_uid,
+                            },
+                            trigger.clone(),
+                        );
+                        push_child(
+                            &mut frames,
+                            &owner_path,
+                            FrameOwner::BuffAct {
+                                owner_uid: feature.owner_uid,
+                                source_uid: feature.source_uid,
+                                buff_uid: feature.buff_uid,
+                                buff_id: feature.buff_id,
+                                key: subscriber.key,
+                            },
+                            trigger.clone(),
+                        )
+                    }
+                    crate::engine::skill::buff_act::registry::SetupFrameScope::IndependentStep
+                    | crate::engine::skill::buff_act::registry::SetupFrameScope::RootSubscriberFrame => {
+                        unreachable!("root setup routes use a root frame")
+                    }
                 }
             }
         };
