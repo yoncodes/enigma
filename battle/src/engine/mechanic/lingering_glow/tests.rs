@@ -544,6 +544,7 @@ fn ready_cast_is_derived_from_the_subscriber_and_current_state() {
         &managers,
         &crate::engine::skill::target::TargetPool::default(),
         &SkillEffectCatalog::default(),
+        &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
         &use_skill,
     )
     .unwrap();
@@ -760,8 +761,14 @@ fn ready_cast_targets_living_enemy_with_highest_configured_buff_layers() {
         args: vec![150_000],
     };
 
-    let cast =
-        ready_cast_rule_ops(&managers, &pool, &SkillEffectCatalog::default(), &use_skill).unwrap();
+    let cast = ready_cast_rule_ops(
+        &managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
+        &use_skill,
+    )
+    .unwrap();
     assert!(matches!(
         cast.outputs.last(),
         Some(RuleOp::Skill(invocation))
@@ -867,8 +874,14 @@ fn ready_cast_prefers_boss_enemy_when_target_buff_stacks_tie() {
     };
 
     let target_for = |managers: &BattleManagers| {
-        let cast = ready_cast_rule_ops(managers, &pool, &SkillEffectCatalog::default(), &use_skill)
-            .unwrap();
+        let cast = ready_cast_rule_ops(
+            managers,
+            &pool,
+            &SkillEffectCatalog::default(),
+            &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
+            &use_skill,
+        )
+        .unwrap();
         match cast.outputs.last() {
             Some(RuleOp::Skill(invocation)) => invocation.target,
             other => panic!("expected skill invocation, got {other:?}"),
@@ -898,9 +911,10 @@ fn ready_cast_prefers_boss_enemy_when_target_buff_stacks_tie() {
 }
 
 #[test]
-fn ready_cast_breaks_non_boss_target_buff_ties_by_lowest_current_hp() {
+fn ready_cast_breaks_non_boss_target_buff_ties_via_round_determinism() {
     use crate::engine::{
         manager::BattleManagers,
+        runtime::determinism::{RoundDeterminism, SkillTargetChoice},
         skill::{
             effect::SkillEffectCatalog, rule::output::RuleOp, subscriber::BuffActSubscriber,
             target::TargetPool,
@@ -997,13 +1011,59 @@ fn ready_cast_breaks_non_boss_target_buff_ties_by_lowest_current_hp() {
     managers.buff.add(&managers.hp, 10, -2, 31340001, 4);
     managers.buff.add(&managers.hp, 10, -4, 31340001, 4);
 
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert_logic_target(111, 202);
+    let seed = 42_u64;
+    let fresh_next = RoundDeterminism::with_seed(seed).lua_random_index(100);
+    for expected in [-4, -2] {
+        let mut determinism = RoundDeterminism::with_seed(seed);
+        determinism.enqueue_skill_target_choices([SkillTargetChoice {
+            skill_id: 111,
+            source_uid: 10,
+            target_code: 202,
+            targets: vec![expected],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]);
+        let cast =
+            ready_cast_rule_ops(&managers, &pool, &catalog, &mut determinism, &use_skill).unwrap();
+        assert!(matches!(
+            cast.outputs.last(),
+            Some(RuleOp::Skill(invocation))
+                if invocation.target == crate::engine::skill::action::SkillTarget::Explicit(expected)
+        ));
+        assert_eq!(determinism.lua_random_index(100), fresh_next);
+    }
+
+    // Unscripted tie falls back to lua_random_index over the tied candidates and advances RNG.
+    let candidates = [-2_i64, -4_i64];
+    let mut reference = RoundDeterminism::with_seed(seed);
+    let expected_unscripted = candidates[reference.lua_random_index(candidates.len()).unwrap()];
+    let mut unscripted = RoundDeterminism::with_seed(seed);
     let cast =
-        ready_cast_rule_ops(&managers, &pool, &SkillEffectCatalog::default(), &use_skill).unwrap();
+        ready_cast_rule_ops(&managers, &pool, &catalog, &mut unscripted, &use_skill).unwrap();
     assert!(matches!(
         cast.outputs.last(),
         Some(RuleOp::Skill(invocation))
-            if invocation.target == crate::engine::skill::action::SkillTarget::Explicit(-4)
+            if invocation.target
+                == crate::engine::skill::action::SkillTarget::Explicit(expected_unscripted)
     ));
+    assert_eq!(
+        unscripted.lua_random_index(100),
+        reference.lua_random_index(100)
+    );
+
+    // Non-tied winner selects deterministically without advancing RNG.
+    managers.buff.add(&managers.hp, 10, -2, 31340001, 1);
+    let mut non_tied = RoundDeterminism::with_seed(seed);
+    let cast = ready_cast_rule_ops(&managers, &pool, &catalog, &mut non_tied, &use_skill).unwrap();
+    assert!(matches!(
+        cast.outputs.last(),
+        Some(RuleOp::Skill(invocation))
+            if invocation.target == crate::engine::skill::action::SkillTarget::Explicit(-2)
+    ));
+    assert_eq!(non_tied.lua_random_index(100), fresh_next);
 }
 
 fn feature(

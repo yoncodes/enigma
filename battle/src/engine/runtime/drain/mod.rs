@@ -623,7 +623,11 @@ fn drain_state_queue(
             RuleOp::HeatScaleUseSkill(mut buff_act) => {
                 buff_act.owner_alive = managers.hp.current(buff_act.owner_uid) > 0;
                 if let Some(cast) = crate::engine::mechanic::lingering_glow::ready_cast_rule_ops(
-                    managers, pool, catalog, &buff_act,
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    &buff_act,
                 ) {
                     let expanded = cast.outputs.into_iter().map(|op| QueuedOp {
                         op,

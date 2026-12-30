@@ -362,10 +362,47 @@ pub fn visible_counter_info(
     heat_scale::use_skill_info(current, features, team)
 }
 
+pub fn has_ready_cast(
+    managers: &crate::engine::manager::BattleManagers,
+    subscriber: &BuffActSubscriber,
+) -> bool {
+    if !subscriber.owner_alive
+        || !buff_act::subscriber_is_kind(
+            subscriber,
+            buff_act::registry::BuffActKind::HeatScaleUseSkill,
+        )
+        || buff_act::command_origin(subscriber).is_none()
+    {
+        return false;
+    }
+    let Some(current_raw) = managers.gauge.accumulated_raw_value(
+        key(subscriber.team_type),
+        subscriber.buff_uid,
+        subscriber.key.definition.opcode,
+    ) else {
+        return false;
+    };
+    ready_cast_selection(
+        &subscriber.raw,
+        managers.emanation.count(
+            subscriber.owner_uid,
+            crate::engine::manager::emanation::EmanationKind::Green,
+        ),
+        current_raw / 1000,
+        |buff_id| {
+            managers
+                .buff
+                .has_buff_id_or_type(subscriber.owner_uid, buff_id)
+        },
+    )
+    .is_some()
+}
+
 pub fn ready_cast_rule_ops(
     managers: &crate::engine::manager::BattleManagers,
     pool: &crate::engine::skill::target::TargetPool,
     catalog: &SkillEffectCatalog,
+    determinism: &mut crate::engine::runtime::determinism::RoundDeterminism,
     subscriber: &BuffActSubscriber,
 ) -> Option<LingeringGlowCast> {
     if !subscriber.owner_alive
@@ -445,25 +482,43 @@ pub fn ready_cast_rule_ops(
     }
     .into();
     if let Some(target_buff_id) = selected.target_buff_id {
-        let mut best_target = None;
-        let mut best_key: Option<(i32, bool, std::cmp::Reverse<i32>)> = None;
+        let mut tied_targets = Vec::new();
+        let mut best_key: Option<(i32, bool)> = None;
         for enemy in pool.field_enemies(subscriber.owner_uid) {
-            let current_hp = managers.hp.current(enemy.uid);
-            if current_hp <= 0 {
+            if managers.hp.current(enemy.uid) <= 0 {
                 continue;
             }
             let layers = managers.buff.id_or_type_layer(enemy.uid, target_buff_id);
-            let key = (
-                layers,
-                pool.is_boss_model(enemy.model_id),
-                std::cmp::Reverse(current_hp),
-            );
-            if best_key.is_none_or(|best| key > best) {
-                best_key = Some(key);
-                best_target = Some(enemy.uid);
+            let key = (layers, pool.is_boss_model(enemy.model_id));
+            match best_key {
+                Some(best) if key < best => {}
+                Some(best) if key == best => tied_targets.push(enemy.uid),
+                _ => {
+                    best_key = Some(key);
+                    tied_targets.clear();
+                    tied_targets.push(enemy.uid);
+                }
             }
         }
-        if let Some(target_uid) = best_target {
+        let target_uid = match tied_targets.as_slice() {
+            [] => None,
+            [only] => Some(*only),
+            candidates => determinism
+                .take_skill_targets(
+                    selected.skill_id,
+                    subscriber.owner_uid,
+                    catalog.logic_target(selected.skill_id),
+                )
+                .and_then(|targets| targets.first().copied())
+                .filter(|uid| candidates.contains(uid))
+                .or_else(|| {
+                    determinism
+                        .lua_random_index(candidates.len())
+                        .map(|index| candidates[index])
+                })
+                .or_else(|| candidates.first().copied()),
+        };
+        if let Some(target_uid) = target_uid {
             invocation.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
         }
     }
