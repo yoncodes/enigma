@@ -471,6 +471,10 @@ impl BattleManagers {
             return;
         }
         changes.damage_immunity = Some(hp::DamageImmunity::RippleBalance);
+        self.record_zero_absorbed_shield(command, changes);
+    }
+
+    fn record_zero_absorbed_shield(&self, command: hp::HpCommand, changes: &mut hp::HpChanges) {
         if changes.shield_absorbed.is_none()
             && matches!(
                 command,
@@ -650,6 +654,11 @@ impl BattleManagers {
                 .unwrap_or_default();
         } else if immune {
             self.apply_ripple_immune_shield(&ripple::Preparation::Immune, command, &mut changes);
+        } else if matches!(
+            command,
+            hp::HpCommand::Damage(damage) if damage.effect_kind == hp::DamageEffectKind::Avoided
+        ) {
+            self.record_zero_absorbed_shield(command, &mut changes);
         }
         if let (Some(shield_break), Some(absorption)) = (plan.shield_break, changes.shield_absorbed)
         {
@@ -814,5 +823,122 @@ impl BattleManagers {
         )
         .map(Some)
         .map_err(|_| hp::HpCommandError::InvalidTeamSharedState)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    use super::*;
+    use crate::engine::{
+        damage::handler::resolve_avoided_attack_command,
+        fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
+        packet::timeline::project,
+        runtime::{
+            change::BattleChange,
+            record::{FrameItem, FrameOwner, SemanticFrame},
+        },
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    fn fight_with_shield(shield_value: i32, shield_buff_uid: Option<i64>) -> Fight {
+        let buffs = shield_buff_uid
+            .map(|uid| {
+                vec![BuffInfo {
+                    uid: Some(uid),
+                    buff_id: Some(303052140),
+                    from_uid: Some(-3),
+                    duration: Some(2),
+                    ..Default::default()
+                }]
+            })
+            .unwrap_or_default();
+        Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    shield_value: Some(shield_value),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn avoided_attack_records_zero_absorbed_shield_carrier_in_v7_hurt_info() {
+        crate::test_support::init_config();
+        let origin = CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(0, "SkillDamage"),
+        };
+
+        let shielded_fight = fight_with_shield(1328, Some(1143));
+        let mut managers = BattleManagers::seeded(&shielded_fight);
+        let changes = managers
+            .execute_hp(resolve_avoided_attack_command(10, -3, origin))
+            .expect("avoided attack on shielded target");
+        assert_eq!(
+            changes.shield_absorbed,
+            Some(hp::ShieldChange {
+                target_uid: -3,
+                buff_uid: 1143,
+                before: 1328,
+                after: 1328,
+                absorbed: 0,
+            })
+        );
+        assert_eq!(managers.hp.shield(-3), 1328);
+
+        let frame = SemanticFrame {
+            owner: FrameOwner::Skill {
+                source_uid: 10,
+                skill_id: 30941121,
+                card_index: 1,
+                target_uid: Some(-3),
+            },
+            trigger: crate::engine::runtime::record::FrameTrigger::Active,
+            items: vec![FrameItem::Change(Box::new(BattleChange::Hp(Box::new(
+                changes,
+            ))))],
+        };
+        let wire = WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            ..WireProfile::default()
+        };
+        let steps = project(&[frame], wire).expect("project v7 miss");
+        let hurt = steps[0].act_effect[0]
+            .hurt_info
+            .as_ref()
+            .expect("miss hurt_info");
+        assert_eq!(
+            hurt.absorb_hurt_param.as_deref(),
+            Some(
+                r#"{"consumeFakeHpBuffMap":"","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":"1143#0"}"#
+            )
+        );
+
+        let unshielded_fight = fight_with_shield(0, None);
+        let mut unshielded = BattleManagers::seeded(&unshielded_fight);
+        let unshielded_changes = unshielded
+            .execute_hp(resolve_avoided_attack_command(10, -3, origin))
+            .expect("avoided attack on unshielded target");
+        assert_eq!(unshielded_changes.shield_absorbed, None);
     }
 }
