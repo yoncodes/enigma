@@ -337,6 +337,25 @@ impl BuffManager {
         )
     }
 
+    pub fn dot_contributions_for_owner(
+        &self,
+        owner_uid: i64,
+        act_id: i32,
+        triggering_buff_uid: i64,
+    ) -> Option<Vec<(i32, i32)>> {
+        self.buffs.iter().find(|active| {
+            active.owner_uid == owner_uid && active.buff.uid == Some(triggering_buff_uid)
+        })?;
+        let state = self.act_states.get(&(triggering_buff_uid, act_id))?;
+        Some(
+            state
+                .contributions
+                .iter()
+                .map(|contribution| (contribution.damage_per_stack, contribution.stacks))
+                .collect(),
+        )
+    }
+
     pub fn dot_stack_damages_for_owner(
         &self,
         owner_uid: i64,

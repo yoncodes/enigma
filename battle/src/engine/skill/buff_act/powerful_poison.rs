@@ -111,20 +111,47 @@ fn settlement_damage_op(
     };
     let origin = buff_act::command_origin(subscriber)?;
     let source_uid = subscriber.source_uid;
-    let base_amount = managers
+    let genesis = genesis_multiplier(
+        managers,
+        source_uid,
+        subscriber.owner_uid,
+        GenesisSource::Periodic,
+    );
+    let base_amount: i32 = managers
         .buff
-        .dot_damage_for_owner(
+        .dot_contributions_for_owner(
             subscriber.owner_uid,
             subscriber.key.definition.opcode,
             subscriber.buff_uid,
         )
+        .map(|contributions| {
+            contributions
+                .into_iter()
+                .map(|(damage_per_stack, stacks)| {
+                    let unit = calculate_genesis(DamageFormulaInput::genesis(
+                        damage_per_stack,
+                        1_000,
+                        genesis,
+                    ))
+                    .amount;
+                    unit.saturating_mul(stacks)
+                })
+                .fold(0_i32, i32::saturating_add)
+        })
         .unwrap_or_else(|| {
             let base = managers.attribute.base(source_uid, AttrId::Attack);
             let rate = 1_000
                 + managers.attribute.get(source_uid, AttrId::Attack)
                 + managers.buff.attribute_delta(source_uid, AttrId::Attack);
             let source_attack = base * rate.max(0) / 1_000;
-            attribute_scaled_damage(source_attack, *base_permille, subscriber.amount.max(1))
+            let damage_per_stack = attribute_scaled_damage(source_attack, *base_permille, 1);
+            let unit = calculate_genesis(DamageFormulaInput::genesis(
+                damage_per_stack,
+                1_000,
+                genesis,
+            ))
+            .amount;
+            unit.saturating_mul(subscriber.amount.max(1))
         });
     if base_amount <= 0 {
         return None;
@@ -142,16 +169,7 @@ fn settlement_damage_op(
     } else {
         1_000
     };
-    let mut formula = DamageFormulaInput::genesis(
-        base_amount,
-        resolve_rate,
-        genesis_multiplier(
-            managers,
-            source_uid,
-            subscriber.owner_uid,
-            GenesisSource::Periodic,
-        ),
-    );
+    let mut formula = DamageFormulaInput::genesis(base_amount, resolve_rate, 1_000);
     formula.poison_multiplier = Some(poison_damage_multiplier(
         managers,
         pool,
@@ -557,5 +575,104 @@ mod tests {
             EffectType::Origindamage as i32
         );
         assert!(crit_dmg.amount > non_crit_dmg.amount);
+    }
+
+    #[test]
+    fn periodic_genesis_bonus_truncates_per_converted_stack_before_stack_sum_and_resolve_rate() {
+        crate::test_support::init_config();
+        let mut fight = test_fight();
+        fight.attacker.as_mut().unwrap().entitys[0]
+            .attr
+            .as_mut()
+            .unwrap()
+            .attack = Some(2_222);
+        let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+        let mut managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight_with_catalog(catalog, &fight);
+        let effect_catalog = SkillEffectCatalog::default();
+
+        // Grant Genesis DMG Up (4120009: 520#100|522#100 -> periodic genesis_multiplier = 1200).
+        // Per-stack base for 31420003 (1105#500#250) is 2222 * 500 / 1000 = 1111.
+        // Per-stack Genesis truncates 1111 * 1200 / 1000 = 1333.2 -> 1333.
+        // Over 5 stacks: 1333 * 5 = 6665 (vs 5555 * 1200 / 1000 = 6666 without per-stack truncation).
+        // At rounds_lasted = 1 (1250 permille): 6665 * 1250 / 1000 = 8331 (vs 8332).
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 4120009,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+        let granted = managers
+            .execute_buff(BuffCommand::GrantConvertedDot {
+                grant: BuffGrant {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(60284, "PoisonConvertToPowerfulPoisonBuff"),
+                    },
+                    source_uid: 10,
+                    target_uid: -5,
+                    buff_id: 31420003,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                },
+                dot_stacks: 5,
+            })
+            .unwrap();
+        let buff_uid = granted.change.added.unwrap().buff.uid.unwrap();
+        assert_eq!(
+            managers
+                .buff
+                .dot_contributions_for_owner(-5, 1105, buff_uid),
+            Some(vec![(1_111, 5)])
+        );
+
+        let subscriber = BuffActSubscriber {
+            buff_id: 31420003,
+            args: vec![500, 250],
+            raw: "1105#500#250".to_owned(),
+            ..powerful_poison_subscriber(buff_uid, true)
+        };
+        let mut determinism = RoundDeterminism::default();
+        let mut paid_assist_grants = Vec::new();
+        let event = BattleEvent::Kind(EventKind::RoundEnd);
+
+        let repeat_before = repeat_damage_op(
+            &managers,
+            &pool,
+            &effect_catalog,
+            &mut determinism,
+            &subscriber,
+        )
+        .unwrap();
+        assert!(matches!(
+            repeat_before,
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 6_665
+        ));
+
+        let ops_r1 = {
+            let mut context = RuntimeContext {
+                managers: &managers,
+                pool: &pool,
+                catalog: &effect_catalog,
+                determinism: &mut determinism,
+                subscriber: &subscriber,
+                event: Some(&event),
+                paid_assist_grants: &mut paid_assist_grants,
+            };
+            rule_ops(&mut context).unwrap()
+        };
+        assert!(matches!(
+            &ops_r1[1],
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) if damage.amount == 8_331
+        ));
     }
 }
