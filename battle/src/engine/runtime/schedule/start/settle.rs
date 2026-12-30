@@ -560,7 +560,18 @@ fn settle_round_start_with_cues(
         );
     }
     let pre_sync_card_cleanup = if policy.track_scheduled_death_card_cleanup {
-        let mut owners = Vec::new();
+        let mut owners = pool
+            .attacker_all
+            .iter()
+            .chain(pool.defender_all.iter())
+            .map(|entity| entity.uid)
+            .filter(|uid| {
+                pre_sync_defeated.contains(uid)
+                    && !managers
+                        .entity
+                        .has_pending_reserve_promotion(*uid, &managers.hp)
+            })
+            .collect::<Vec<_>>();
         for uid in pre_sync_defeated {
             if !owners.contains(&uid)
                 && !managers

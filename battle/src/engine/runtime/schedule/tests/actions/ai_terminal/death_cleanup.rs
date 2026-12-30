@@ -905,3 +905,189 @@ fn entity_card_cleanup_emits_composition_ex_point_after_all_removals() {
     }
     assert_eq!(sequence, vec!["REMOVE@-2", "REMOVE@-3", "EX@-1"]);
 }
+
+#[test]
+fn version_seven_round_start_pre_sync_card_cleanup_uses_roster_order() {
+    init_config();
+    let buff = |uid, buff_id| BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        from_uid: Some(10),
+        ..Default::default()
+    };
+    let defender = |uid, position, current_hp, max_hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(current_hp),
+        position: Some(position),
+        attr: Some(HeroAttribute {
+            hp: Some(max_hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3120),
+                team_type: Some(1),
+                current_hp: Some(30_000),
+                position: Some(1),
+                attr: Some(HeroAttribute {
+                    hp: Some(30_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    buff(101, 6270501),
+                    buff(102, 31200184),
+                    buff(103, 31200124),
+                    buff(104, 31250151),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                defender(-1, 1, 300, 300),
+                defender(-2, 2, 100, 100),
+                defender(-3, 3, 500, 500),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let battle_catalog = crate::catalog::BattleCatalog::new(config::configs::get());
+    let mut catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    // Kill position 3 (-3) then position 1 (-1) so death order is [-3, -1] while roster order is [-1, -3].
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 31200192,
+        slots: vec![
+            SkillEffectSlot::new(
+                ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
+                TargetRequest {
+                    code: 224,
+                    raw: Vec::new(),
+                },
+            ),
+            SkillEffectSlot::new(
+                ParsedBehavior::from_spec(BehaviorSpec::new(60015, "Kill"), Vec::new(), Vec::new()),
+                TargetRequest {
+                    code: 222,
+                    raw: Vec::new(),
+                },
+            ),
+        ],
+    });
+    let mut managers = BattleManagers::seeded_with_catalog(
+        battle_catalog,
+        &fight,
+        crate::engine::fight::versions::FightVersion::V7,
+    )
+    .unwrap();
+    managers
+        .execute_card(CardCommand::SetAiQueue(
+            crate::engine::manager::card::CardSetAiQueue {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestAiQueue"),
+                },
+                cards: vec![
+                    CardInfo {
+                        uid: Some(-1),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-2),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(-3),
+                        skill_id: Some(100),
+                        ..Default::default()
+                    },
+                ],
+            },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(crate::engine::manager::gauge::GaugeCommand::new(
+            CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(953, "BloodPoolTag"),
+            },
+            crate::engine::mechanic::bloodtithe::rule::key(1),
+            crate::engine::manager::gauge::GaugeOperation::Enable { max: Some(100) },
+        ))
+        .unwrap();
+    assert_eq!(
+        managers.advance_rule_progress(
+            10,
+            102,
+            DefinitionKey::new(1009, "BloodValueUseSkill"),
+            6000,
+            5000
+        ),
+        0
+    );
+    let pool = TargetPool::from_fight_with_catalog(battle_catalog, &fight);
+
+    let (round, _, _, _) = run_round_start_after_ai_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        &[],
+        0,
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-1), 0);
+    assert!(managers.hp.current(-2) > 0);
+    assert_eq!(managers.hp.current(-3), 0);
+
+    let steps = crate::engine::packet::timeline::project_test(&round.frames).unwrap();
+    let mut dead_order = Vec::new();
+    fn collect_dead(step: &sonettobuf::FightStep, out: &mut Vec<i64>) {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
+                && let Some(uid) = effect.target_id
+            {
+                out.push(uid);
+            }
+            if let Some(child) = effect.fight_step.as_ref() {
+                collect_dead(child, out);
+            }
+        }
+    }
+    for step in &steps {
+        collect_dead(step, &mut dead_order);
+    }
+    assert_eq!(dead_order, vec![-3, -1]);
+    let cleanup_step = steps
+        .iter()
+        .find(|step| {
+            contains_effect(
+                step,
+                sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32,
+                -1,
+            )
+        })
+        .expect("pre-sync cleanup step is present");
+    let removed_order: Vec<i64> = cleanup_step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .flat_map(|child| child.act_effect.iter())
+        .filter(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32)
+        })
+        .filter_map(|effect| effect.target_id)
+        .collect();
+    assert_eq!(removed_order, vec![-1, -3]);
+}
