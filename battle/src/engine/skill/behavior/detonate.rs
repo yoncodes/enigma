@@ -75,7 +75,10 @@ fn emit_with_catalog(
         let Some(kind) = buff_act::feature_kind(&feature) else {
             continue;
         };
-        if kind == BuffActKind::DeadlyPoison {
+        if matches!(
+            kind,
+            BuffActKind::DeadlyPoison | BuffActKind::PowerfulPoison
+        ) {
             if !consuming_poison {
                 tracing::warn!(
                     skill_id = context.active_skill_id,
@@ -84,7 +87,8 @@ fn emit_with_catalog(
                     ?version,
                     include_poison,
                     consume,
-                    "unsupported Deadly Poison detonation route"
+                    ?kind,
+                    "unsupported Poison-family detonation route"
                 );
                 continue;
             }
@@ -115,6 +119,20 @@ fn emit_with_catalog(
                     };
                     Some(HpCommand::Lose(loss))
                 })
+            }),
+            BuffActKind::PowerfulPoison => buff_act::powerful_poison::scheduled_repeat_damage_op(
+                context.managers,
+                context.pool,
+                catalog,
+                context.determinism,
+                &subscriber,
+                context.active_skill_id,
+            )
+            .and_then(|op| {
+                let RuleOp::Command(BattleCommand::Hp(command)) = op else {
+                    return None;
+                };
+                Some(command)
             }),
             BuffActKind::Poison if consuming_poison => {
                 buff_act::damage_over_time::detonated_damage_rule_op(
@@ -163,7 +181,8 @@ fn emit_with_catalog(
             1
         };
         let Some(command) = command.and_then(|command| {
-            if consuming_poison && matches!(kind, BuffActKind::Poison) {
+            if consuming_poison && matches!(kind, BuffActKind::Poison | BuffActKind::PowerfulPoison)
+            {
                 scaled_detonated_poison(command, origin, rate.saturating_mul(duration))
             } else {
                 scaled(command, origin, rate.saturating_mul(duration))

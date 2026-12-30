@@ -623,3 +623,128 @@ fn detonate2_consuming_poison_scales_duration_after_per_round_genesis() {
         .expect("expected selector-matched detonated poison damage");
     assert_eq!(selector_amount, 544);
 }
+
+#[test]
+fn consuming_detonate2_resolves_and_removes_powerful_poison_scaled_by_duration() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(2_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-10),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(20_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(20_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let granted = managers
+        .execute_buff(BuffCommand::GrantConvertedDot {
+            grant: crate::engine::manager::buff::BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(
+                        60284,
+                        "PoisonConvertToPowerfulPoisonBuff",
+                    ),
+                },
+                source_uid: 10,
+                target_uid: -10,
+                buff_id: 31420003,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+            dot_stacks: 4,
+        })
+        .unwrap();
+    let buff_uid = granted.change.added.unwrap().buff.uid.unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 300901321,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 300901321,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, 1, 1000])
+        },
+    )
+    .unwrap();
+
+    // 31420003 (1105#500#250): 4 stacks * (2000 * 500 / 1000) = 4000 per round * 2 rounds = 8000.
+    let amount =
+        ops.iter()
+            .find_map(|op| match op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+                    damage, ..
+                })) if damage.config_effect == 20009 => Some(damage.amount),
+                _ => None,
+            })
+            .expect("expected merged detonated powerful poison damage");
+    assert_eq!(amount, 8_000);
+    assert!(ops.iter().any(|op| {
+        matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(remove)))
+                if remove.target_uid == -10
+                    && matches!(remove.selector, BuffRemoveSelector::Uid(uid) if uid == buff_uid)
+        )
+    }));
+
+    let non_consuming = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 300901321,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 300901321,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, 0, 1000])
+        },
+    )
+    .unwrap();
+    assert!(non_consuming.is_empty());
+}

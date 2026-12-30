@@ -105,8 +105,11 @@ impl BuffManager {
                         || (include_poison
                             && matches!(
                                 crate::engine::skill::buff_act::feature_kind(feature),
-                                Some(crate::engine::skill::buff_act::registry::BuffActKind::Poison
-                                    | crate::engine::skill::buff_act::registry::BuffActKind::DeadlyPoison)
+                                Some(
+                                    crate::engine::skill::buff_act::registry::BuffActKind::Poison
+                                        | crate::engine::skill::buff_act::registry::BuffActKind::DeadlyPoison
+                                        | crate::engine::skill::buff_act::registry::BuffActKind::PowerfulPoison,
+                                )
                             ))
                 })
             })
