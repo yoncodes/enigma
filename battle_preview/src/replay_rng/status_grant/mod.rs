@@ -37,56 +37,184 @@ fn extract_choices(
     active_carriers: impl Fn(i64) -> Vec<(i64, i32, Vec<i32>)>,
     is_enemy: impl Fn(i64, i64) -> bool,
 ) -> Vec<StatusGrantObservation> {
-    let mut counts = BTreeMap::new();
-    for step in round.fight_step.iter().chain(&round.next_round_begin_step) {
-        count_actions(step, &mut counts);
-    }
     let mut observations = Vec::new();
+    let mut unemitted = BTreeSet::new();
+    let mut ambiguous = BTreeSet::new();
     for step in &round.fight_step {
         collect_step_observations(
             game,
             step,
-            &counts,
             &active_carriers,
             &is_enemy,
             &mut observations,
+            &mut unemitted,
+            &mut ambiguous,
         );
     }
+    observations.retain(|entry| !ambiguous.contains(&(entry.actor, entry.skill)));
     observations
+}
+
+fn has_skill_descendant(step: &FightStep, actor: i64, skill: i32) -> bool {
+    step.act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .any(|child| {
+            (child.act_type == Some(ActType::Skill as i32)
+                && child.from_id == Some(actor)
+                && child.act_id == Some(skill))
+                || has_skill_descendant(child, actor, skill)
+        })
 }
 
 fn collect_step_observations(
     game: &'static config::GameDB,
     step: &FightStep,
-    counts: &BTreeMap<(Option<i64>, Option<i32>), usize>,
     active_carriers: &impl Fn(i64) -> Vec<(i64, i32, Vec<i32>)>,
     is_enemy: &impl Fn(i64, i64) -> bool,
     observations: &mut Vec<StatusGrantObservation>,
+    unemitted: &mut BTreeSet<(i64, i32)>,
+    ambiguous: &mut BTreeSet<(i64, i32)>,
 ) {
-    if step.act_type == Some(ActType::Skill as i32)
-        && counts.get(&(step.from_id, step.act_id)) == Some(&1)
-    {
-        observations.extend(observed_grants(game, step, active_carriers, is_enemy));
-    }
-    for child in step
-        .act_effect
-        .iter()
-        .filter_map(|effect| effect.fight_step.as_ref())
-    {
-        collect_step_observations(game, child, counts, active_carriers, is_enemy, observations);
-    }
-}
+    let Some((actor, skill)) = (step.act_type == Some(ActType::Skill as i32))
+        .then_some(step.from_id.zip(step.act_id))
+        .flatten()
+    else {
+        for child in step
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+        {
+            collect_step_observations(
+                game,
+                child,
+                active_carriers,
+                is_enemy,
+                observations,
+                unemitted,
+                ambiguous,
+            );
+        }
+        return;
+    };
 
-fn count_actions(step: &FightStep, counts: &mut BTreeMap<(Option<i64>, Option<i32>), usize>) {
-    if step.act_type == Some(ActType::Skill as i32) {
-        *counts.entry((step.from_id, step.act_id)).or_insert(0) += 1;
+    let reactions = step
+        .act_effect
+        .iter()
+        .enumerate()
+        .filter_map(|(index, effect)| {
+            let child = effect.fight_step.as_ref()?;
+            if child.act_type != Some(ActType::Effect as i32) || child.to_id != Some(actor) {
+                return None;
+            }
+            let carrier = child.act_id?;
+            let (granted, categories) = status_grant_spec(game, carrier)?;
+            Some((index, child, carrier, granted, categories))
+        })
+        .collect::<Vec<_>>();
+
+    if reactions.len() > 1 {
+        ambiguous.insert((actor, skill));
+        for child in step
+            .act_effect
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+        {
+            collect_step_observations(
+                game,
+                child,
+                active_carriers,
+                is_enemy,
+                observations,
+                unemitted,
+                ambiguous,
+            );
+        }
+        return;
     }
+
+    if let Some((index, reaction, carrier, granted, categories)) = reactions.into_iter().next() {
+        for child in step.act_effect[..index]
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+        {
+            collect_step_observations(
+                game,
+                child,
+                active_carriers,
+                is_enemy,
+                observations,
+                unemitted,
+                ambiguous,
+            );
+        }
+        match observed_reaction_grant(
+            game,
+            &step.act_effect[..index],
+            (actor, skill),
+            (reaction, carrier, granted, &categories),
+            is_enemy,
+        ) {
+            Some(observation) => {
+                if unemitted.contains(&(actor, skill)) {
+                    ambiguous.insert((actor, skill));
+                } else {
+                    observations.push(observation);
+                }
+            }
+            None => {
+                ambiguous.insert((actor, skill));
+            }
+        }
+        for child in step.act_effect[index + 1..]
+            .iter()
+            .filter_map(|effect| effect.fight_step.as_ref())
+        {
+            collect_step_observations(
+                game,
+                child,
+                active_carriers,
+                is_enemy,
+                observations,
+                unemitted,
+                ambiguous,
+            );
+        }
+        return;
+    }
+
     for child in step
         .act_effect
         .iter()
         .filter_map(|effect| effect.fight_step.as_ref())
     {
-        count_actions(child, counts);
+        collect_step_observations(
+            game,
+            child,
+            active_carriers,
+            is_enemy,
+            observations,
+            unemitted,
+            ambiguous,
+        );
+    }
+    if has_skill_descendant(step, actor, skill) {
+        ambiguous.insert((actor, skill));
+    }
+    match observed_zero_hit_grants(game, step, actor, skill, active_carriers, is_enemy) {
+        Some(zero_hits) if zero_hits.is_empty() => {
+            unemitted.insert((actor, skill));
+        }
+        Some(zero_hits) => {
+            if unemitted.contains(&(actor, skill)) {
+                ambiguous.insert((actor, skill));
+            } else {
+                observations.extend(zero_hits);
+            }
+        }
+        None => {
+            ambiguous.insert((actor, skill));
+        }
     }
 }
 
@@ -144,106 +272,74 @@ fn collect_applications(
     Some(())
 }
 
-fn observed_grants(
+fn observed_reaction_grant(
+    game: &'static config::GameDB,
+    preceding_effects: &[ActEffect],
+    (actor, skill): (i64, i32),
+    (reaction, carrier, granted, categories): (&FightStep, i32, i32, &[i32]),
+    is_enemy: &impl Fn(i64, i64) -> bool,
+) -> Option<StatusGrantObservation> {
+    let applier = reaction.from_id?;
+    let mut applications = BTreeMap::new();
+    let mut by_target = BTreeMap::new();
+    let mut dead = BTreeSet::new();
+    collect_applications(
+        game,
+        preceding_effects,
+        actor,
+        categories,
+        is_enemy,
+        &mut applications,
+        &mut by_target,
+        &mut dead,
+    )?;
+    applications.retain(|(uid, _), _| !dead.contains(uid));
+    by_target.retain(|uid, _| !dead.contains(uid));
+    let mut recipients = Vec::new();
+    for effect in &reaction.act_effect {
+        let kind = effect
+            .effect_type
+            .and_then(|value| EffectType::try_from(value).ok())?;
+        match kind {
+            EffectType::Buffadd => {
+                let (Some(buff), Some(uid)) = (effect.buff.as_ref(), effect.target_id) else {
+                    return None;
+                };
+                if buff.buff_id != Some(granted) || buff.from_uid != Some(actor) {
+                    return None;
+                }
+                let remaining = by_target.get_mut(&uid)?;
+                *remaining = remaining.checked_sub(1)?;
+                recipients.push(uid);
+            }
+            EffectType::Poison => (),
+            _ => return None,
+        }
+    }
+    (!recipients.is_empty()).then_some(StatusGrantObservation {
+        actor,
+        skill,
+        applier,
+        carrier,
+        applications,
+        recipients,
+    })
+}
+
+fn observed_zero_hit_grants(
     game: &'static config::GameDB,
     step: &FightStep,
+    actor: i64,
+    skill: i32,
     active_carriers: &impl Fn(i64) -> Vec<(i64, i32, Vec<i32>)>,
     is_enemy: &impl Fn(i64, i64) -> bool,
-) -> Vec<StatusGrantObservation> {
-    let (Some(actor), Some(skill)) = (step.from_id, step.act_id) else {
-        return Vec::new();
-    };
-    if step.act_type != Some(ActType::Skill as i32) {
-        return Vec::new();
-    }
-    let reactions = step
-        .act_effect
-        .iter()
-        .enumerate()
-        .filter_map(|(index, effect)| {
-            let child = effect.fight_step.as_ref()?;
-            if child.act_type != Some(ActType::Effect as i32) || child.to_id != Some(actor) {
-                return None;
-            }
-            let carrier = child.act_id?;
-            let (granted, categories) = status_grant_spec(game, carrier)?;
-            Some((index, child, carrier, granted, categories))
-        })
-        .collect::<Vec<_>>();
-    if reactions.len() > 1 {
-        return Vec::new();
-    }
-    if let Some((index, reaction, carrier, granted, categories)) = reactions.into_iter().next() {
-        let Some(applier) = reaction.from_id else {
-            return Vec::new();
-        };
-        let mut applications = BTreeMap::new();
-        let mut by_target = BTreeMap::new();
-        let mut dead = BTreeSet::new();
-        if collect_applications(
-            game,
-            &step.act_effect[..index],
-            actor,
-            &categories,
-            is_enemy,
-            &mut applications,
-            &mut by_target,
-            &mut dead,
-        )
-        .is_none()
-        {
-            return Vec::new();
-        }
-        applications.retain(|(uid, _), _| !dead.contains(uid));
-        by_target.retain(|uid, _| !dead.contains(uid));
-        let mut recipients = Vec::new();
-        for effect in &reaction.act_effect {
-            let Some(kind) = effect
-                .effect_type
-                .and_then(|value| EffectType::try_from(value).ok())
-            else {
-                return Vec::new();
-            };
-            match kind {
-                EffectType::Buffadd => {
-                    let (Some(buff), Some(uid)) = (effect.buff.as_ref(), effect.target_id) else {
-                        return Vec::new();
-                    };
-                    if buff.buff_id != Some(granted) || buff.from_uid != Some(actor) {
-                        return Vec::new();
-                    }
-                    let Some(remaining) = by_target.get_mut(&uid) else {
-                        return Vec::new();
-                    };
-                    let Some(next) = remaining.checked_sub(1) else {
-                        return Vec::new();
-                    };
-                    *remaining = next;
-                    recipients.push(uid);
-                }
-                EffectType::Poison => (),
-                _ => return Vec::new(),
-            }
-        }
-        return (!recipients.is_empty())
-            .then_some(StatusGrantObservation {
-                actor,
-                skill,
-                applier,
-                carrier,
-                applications,
-                recipients,
-            })
-            .into_iter()
-            .collect();
-    }
-
+) -> Option<Vec<StatusGrantObservation>> {
     let mut observations = Vec::new();
     for (applier, carrier, categories) in active_carriers(actor) {
         let mut applications = BTreeMap::new();
         let mut by_target = BTreeMap::new();
         let mut dead = BTreeSet::new();
-        if collect_applications(
+        collect_applications(
             game,
             &step.act_effect,
             actor,
@@ -252,11 +348,7 @@ fn observed_grants(
             &mut applications,
             &mut by_target,
             &mut dead,
-        )
-        .is_none()
-        {
-            continue;
-        }
+        )?;
         applications.retain(|(uid, _), _| !dead.contains(uid));
         if !applications.is_empty() {
             observations.push(StatusGrantObservation {
@@ -269,7 +361,7 @@ fn observed_grants(
             });
         }
     }
-    observations
+    Some(observations)
 }
 
 #[cfg(test)]
