@@ -56,7 +56,7 @@ fn direct_use_skill_publishes_an_action_but_no_act_does_not() {
         no_act.as_slice(),
         [RuleOp::Skill(invocation)]
             if invocation.mode
-                == crate::engine::skill::action::SkillExecutionMode::Nested
+                == crate::engine::skill::action::SkillExecutionMode::NoAct
     ));
     assert!(matches!(
         no_act2.as_slice(),
@@ -371,6 +371,8 @@ fn direct_use_skill_no_act_uses_its_configured_target() {
         ops.as_slice(),
         [RuleOp::Skill(invocation)]
             if invocation.plan.skill_id == 434725
+                && invocation.mode == crate::engine::skill::action::SkillExecutionMode::NoAct
+                && invocation.extra_skill_kind.is_none()
                 && invocation.target
                     == crate::engine::skill::action::SkillTarget::Explicit(20)
     ));

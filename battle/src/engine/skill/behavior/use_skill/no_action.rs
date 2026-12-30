@@ -1,7 +1,7 @@
 use crate::engine::{
     event::{kind::EventKind, payload::BattleEvent},
     skill::{
-        action::SkillTrigger,
+        action::{SkillExecutionMode, SkillTrigger},
         behavior::classify::BehaviorKind,
         effect::{SkillEffectCatalog, SkillEffectSlot},
     },
@@ -20,7 +20,11 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
-        direct_no_action_skill(context, behavior)
+        let mut ops = direct_no_action_skill(context, behavior)?;
+        if let [RuleOp::Skill(child)] = ops.as_mut_slice() {
+            child.mode = SkillExecutionMode::NoAct;
+        }
+        Some(ops)
     }
 
     fn emit_runtime_ops(

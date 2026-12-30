@@ -46,6 +46,7 @@ pub struct SkillRequest {
 pub enum SkillExecutionMode {
     #[default]
     Nested,
+    NoAct,
     Direct,
     ExtraRound,
     NestedExtra,
@@ -78,6 +79,18 @@ impl SkillExecutionMode {
     pub(crate) fn finishes_selected_conduit_phase(self) -> bool {
         self == Self::Device
     }
+
+    pub(crate) fn publishes_skill_lifecycle(self) -> bool {
+        self != Self::NoAct
+    }
+
+    pub(crate) fn runs_attack_modifier_hooks(self) -> bool {
+        self != Self::NoAct
+    }
+
+    pub(crate) fn runs_inline_in_open_action(self) -> bool {
+        matches!(self, Self::Nested | Self::NoAct)
+    }
 }
 
 pub(crate) fn performs_extra_action(
@@ -89,7 +102,9 @@ pub(crate) fn performs_extra_action(
         || (card_index == 0
             && matches!(
                 mode,
-                SkillExecutionMode::Active | SkillExecutionMode::Synchronization
+                SkillExecutionMode::Active
+                    | SkillExecutionMode::Synchronization
+                    | SkillExecutionMode::NoAct
             ))
 }
 

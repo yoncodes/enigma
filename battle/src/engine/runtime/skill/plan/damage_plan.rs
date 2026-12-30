@@ -207,28 +207,32 @@ pub(in super::super) fn damage_ops(
             },
             determinism,
         );
-        rate::emit_passive_hit_attributes(
-            &mut target_modifiers,
-            source_uid,
-            skill_id,
-            passive_skills,
-            rate::RateRuntime {
-                effects: catalog,
-                managers,
-                pool,
-                context: target_context,
-            },
-            determinism,
-            rate::PassiveHitScope {
-                active_attack_targets: &targets,
-                opening_target_buffs: execution.opening_target_buffs.as_ref(),
-            },
-        );
+        if invocation.mode.runs_attack_modifier_hooks() {
+            rate::emit_passive_hit_attributes(
+                &mut target_modifiers,
+                source_uid,
+                skill_id,
+                passive_skills,
+                rate::RateRuntime {
+                    effects: catalog,
+                    managers,
+                    pool,
+                    context: target_context,
+                },
+                determinism,
+                rate::PassiveHitScope {
+                    active_attack_targets: &targets,
+                    opening_target_buffs: execution.opening_target_buffs.as_ref(),
+                },
+            );
+        }
         // Linked hits are owned by their credited source. Keep the triggering action's shared
         // source lane, but do not leak modifiers that the target applies to that action's actor.
         let linked_modifiers = target_modifiers.clone();
         let mut linked_attack_attributes = linked_modifiers.attack_attributes.clone();
-        let incoming = if index < base_count || index >= base_count + behavior_extra_count {
+        let incoming = if invocation.mode.runs_attack_modifier_hooks()
+            && (index < base_count || index >= base_count + behavior_extra_count)
+        {
             rate::collect_incoming_target_attack_modifiers(
                 source_uid,
                 target_uid,

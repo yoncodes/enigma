@@ -1504,6 +1504,103 @@ fn nested_active_recast_clears_triggered_buff_additions() {
     assert_eq!(passive_steps, 1);
 }
 
+#[test]
+fn no_act_attack_skips_after_damage_and_bullet_hit_passives_but_consumes_attack_charge() {
+    crate::test_support::init_config();
+    let run = |mode: SkillExecutionMode| {
+        let entity = |uid, team| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(team),
+            current_hp: Some(10_000),
+            attr: Some(HeroAttribute {
+                hp: Some(10_000),
+                attack: Some(1_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            battle_id: Some(1),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        passive_skill: vec![7253803],
+                        buffs: vec![
+                            BuffInfo {
+                                uid: Some(901),
+                                buff_id: Some(91130038),
+                                from_uid: Some(10),
+                                count: Some(1),
+                                ..Default::default()
+                            },
+                            BuffInfo {
+                                uid: Some(902),
+                                buff_id: Some(91130039),
+                                from_uid: Some(10),
+                                count: Some(1),
+                                ..Default::default()
+                            },
+                        ],
+                        ..entity(10, 1)
+                    },
+                    entity(11, 1),
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [3180251, 7253803], []);
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    battle_id: 1,
+                    ..Default::default()
+                },
+            ),
+            [],
+            None,
+            SkillInvocation {
+                mode,
+                target: SkillTarget::Explicit(-1),
+                ..SkillRequest {
+                    source_uid: 10,
+                    skill_id: 3180251,
+                }
+                .into()
+            },
+        )
+        .unwrap();
+        let precision_steps: usize = crate::engine::packet::timeline::project_test(&result.frames)
+            .unwrap()
+            .iter()
+            .map(|step| count_steps_by_act_id(step, 7253803))
+            .sum();
+        (
+            precision_steps,
+            managers.buff.buff_id_amount(10, 91130038),
+            managers.buff.buff_id_amount(10, 91130039),
+        )
+    };
+
+    // NoAct skips 7253803 (73208 AfterDamage) and 91130038 (827 Bullet HitPassives),
+    // while still consuming 91130039 (113#...#1 after_damage op).
+    assert_eq!(run(SkillExecutionMode::NoAct), (0, 1, 0));
+    // Active contrasting control fires 7253803 and consumes both 91130038 and 91130039.
+    assert_eq!(run(SkillExecutionMode::Active), (1, 0, 0));
+}
+
 fn count_steps_by_act_id(step: &sonettobuf::FightStep, act_id: i32) -> usize {
     let here = usize::from(step.act_id == Some(act_id));
     let nested: usize = step

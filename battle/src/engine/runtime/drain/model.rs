@@ -394,9 +394,7 @@ fn is_non_enemy_zero_damage_nested_skill(
     catalog: &SkillEffectCatalog,
     pool: &TargetPool,
 ) -> bool {
-    use crate::engine::skill::action::SkillExecutionMode;
-
-    if invocation.mode != SkillExecutionMode::Nested
+    if !invocation.mode.runs_inline_in_open_action()
         || catalog.damage_rate(invocation.plan.skill_id) != 0
         || targets_enemy(logic_target) != Some(false)
     {

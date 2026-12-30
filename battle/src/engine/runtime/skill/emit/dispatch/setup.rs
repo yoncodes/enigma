@@ -121,7 +121,8 @@ pub(super) fn prepare<'a>(
         .unwrap_or_else(|| catalog.extra_kind(invocation.plan.skill_id));
     if matches!(
         invocation.mode,
-        crate::engine::skill::action::SkillExecutionMode::Direct
+        crate::engine::skill::action::SkillExecutionMode::NoAct
+            | crate::engine::skill::action::SkillExecutionMode::Direct
             | crate::engine::skill::action::SkillExecutionMode::ExtraRound
             | crate::engine::skill::action::SkillExecutionMode::Active
             | crate::engine::skill::action::SkillExecutionMode::Synchronization

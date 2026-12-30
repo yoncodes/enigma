@@ -1192,3 +1192,99 @@ fn passive_logic_target_condition_does_not_inherit_active_skill_logic_target() {
     // When the attacked target (-1) itself holds a Shield, +50% DMG Dealt applies.
     assert_eq!(run(&[-1]), vec![(-1, 2_250), (-2, 2_250)]);
 }
+
+#[test]
+fn no_act_extra_attack_applies_extra_bullet_and_skips_passive_attack_modifiers() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                career: Some(3),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![7253803],
+                buffs: vec![BuffInfo {
+                    uid: Some(901),
+                    buff_id: Some(91130038),
+                    from_uid: Some(10),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                career: Some(2),
+                current_hp: Some(10_000),
+                shield_value: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![370003003],
+                buffs: vec![BuffInfo {
+                    uid: Some(902),
+                    buff_id: Some(30470154),
+                    from_uid: Some(-1),
+                    duration: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [3180251, 7253803, 370003003], []);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 3180251,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::NoAct;
+    invocation.target = SkillTarget::Explicit(-1);
+    let mut execution = SkillExecution::new(TargetContext {
+        runtime_target_uid: -1,
+        active_skill_id: 3180251,
+        active_skill_source_uid: 10,
+        active_skill_is_attack: true,
+        ..Default::default()
+    });
+    let damage = plan::damage_ops(
+        &invocation,
+        &managers,
+        &pool,
+        &catalog,
+        3180251,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+    )
+    .unwrap();
+    let hits = damage
+        .damage
+        .into_iter()
+        .filter_map(|command| match command {
+            HpCommand::Damage(hit) => Some((hit.target_uid, hit.amount)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    // Plant (3) vs Star (2) stronger afflatus (1.3x, without 370003003's +40% career bonus),
+    // 200% skill rate, +50% DMG Bonus from 91130038 (740 AttrOnlyCalDamageInExtra) only
+    // (without 7253803's +50% Shield bonus): 1000 * 2.0 * 1.3 * 1.5 = 3900.
+    assert_eq!(hits, vec![(-1, 3_900)]);
+}
