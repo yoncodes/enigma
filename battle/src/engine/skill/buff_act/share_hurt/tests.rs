@@ -717,3 +717,70 @@ fn a_solo_holder_still_consumes_a_stack_without_emitting_shares() {
         vec![EffectType::Buffdel as i32, EffectType::Damage as i32]
     );
 }
+
+#[test]
+fn non_attack_passive_genesis_loss_does_not_split_share_hurt() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut managers = managers(&[13], 2);
+    let passive_loss = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60052, "OriginDamageFromInjuryBankBuff"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 3_629,
+        config_effect: 60052,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 30800161,
+            skill_id: 30800161,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origindamage as i32,
+            display_amount: None,
+        }),
+    };
+
+    let unsplit = managers.execute_hp(HpCommand::Lose(passive_loss)).unwrap();
+    assert!(unsplit.shared_hurt.is_none());
+    assert_eq!(managers.hp.current(10), 10_000 - 3_629);
+    assert_eq!(managers.hp.current(11), 10_000);
+    assert_eq!(managers.hp.current(12), 10_000);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090121), 2);
+
+    let attack_genesis = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60040, "ClearInjuryBankBuffOriginDamage"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 3_000,
+        config_effect: 60040,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 30800131,
+            skill_id: 30800131,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origindamage as i32,
+            display_amount: None,
+        }),
+    };
+
+    let split = managers
+        .execute_hp(HpCommand::Lose(attack_genesis))
+        .unwrap();
+    assert_eq!(shares(&split), vec![(11, 1_000), (12, 1_000)]);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090121), 1);
+}

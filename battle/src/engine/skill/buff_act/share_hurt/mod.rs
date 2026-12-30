@@ -56,7 +56,9 @@ pub fn plan(
     )
 }
 
-// Only skill-effect Genesis losses (e.g., 30015 OriginDamageCanCrit) split; plain HP costs stay whole.
+// Only attack-skill Genesis losses (e.g., 30015 OriginDamageCanCrit,
+// 60040 ClearInjuryBankBuffOriginDamage) split; passive non-attack Genesis losses
+// (e.g., 60052 OriginDamageFromInjuryBankBuff) and plain HP costs stay whole.
 pub fn plan_loss(
     buffs: &BuffManager,
     hp: &HpManager,
@@ -69,6 +71,7 @@ pub fn plan_loss(
         || hurt.damage_from != HurtDamageFromType::SkillEffect
         || (hurt.hurt_effect_type != EffectType::Origindamage as i32
             && hurt.hurt_effect_type != EffectType::Origincrit as i32)
+        || !crate::engine::skill::effect::catalog::configured_is_attack(hurt.skill_id)
     {
         return None;
     }
