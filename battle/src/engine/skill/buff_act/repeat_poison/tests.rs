@@ -361,7 +361,12 @@ fn repeat_poison_1110_latches_origin_crit_per_merge_group_and_resets_next_round(
     let pool = TargetPool::from_fight(&fight);
     let catalog = SkillEffectCatalog::default();
     let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_hidden_crits(31420000, 10, [true, false, false, false]);
+    determinism.enqueue_scheduled_dot_crits([
+        ((31420002, 10, -1), true),
+        ((31420002, 10, -1), false),
+        ((31420002, 10, -1), false),
+        ((31420002, 10, -1), false),
+    ]);
 
     let ops = buff_act::rule_ops(
         &managers,

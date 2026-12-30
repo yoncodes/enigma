@@ -8,6 +8,10 @@ use sonettobuf::{FightRound, FightStep, effect_type_enum::EffectType, fight_step
 
 const DETONATE_2: i32 = 20009;
 const SETTLE_DOT_AND_COST_DOT_DURATION: i32 = 60073;
+const SETTLE_DOT_IMMEDIATE: i32 = 60083;
+const REPEAT_POISON: i32 = 1110;
+const POISON_ACT_ID: i32 = 803;
+const POWERFUL_POISON_ACT_ID: i32 = 1105;
 
 type ScheduledDotCrit = ((i32, i64, i64), bool);
 type SourceTargetKey = (i64, i64);
@@ -98,8 +102,19 @@ fn collect_dot_targets(steps: &[FightStep], out: &mut HashSet<i64>) {
             for effect in &step.act_effect {
                 if matches!(
                     effect.config_effect,
-                    Some(SETTLE_DOT_AND_COST_DOT_DURATION | DETONATE_2)
+                    Some(SETTLE_DOT_AND_COST_DOT_DURATION | SETTLE_DOT_IMMEDIATE | DETONATE_2)
                 ) && let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0)
+                {
+                    out.insert(target_uid);
+                }
+            }
+        } else if step.act_type == Some(ActType::Effect as i32)
+            && step.act_id.is_some_and(|id| id > 0)
+        {
+            for effect in &step.act_effect {
+                if effect.config_effect.unwrap_or_default() == 0
+                    && effect.buff_act_id == Some(REPEAT_POISON)
+                    && let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0)
                 {
                     out.insert(target_uid);
                 }
@@ -126,17 +141,22 @@ fn choices_with_poison_lookup(
         active_poison: &mut HashMap<SourceTargetKey, Vec<(i64, i32)>>,
         permille_of: &impl Fn(i32) -> Option<i32>,
         ticks: &mut Vec<ObservedTick>,
+        periodic_by_target: &mut HashMap<SourceTargetKey, ReferenceAmounts>,
+        periodic_by_source: &mut HashMap<i64, ReferenceAmounts>,
     ) {
         let step_index = *step_counter;
         *step_counter += 1;
         let is_skill = step.act_type == Some(ActType::Skill as i32);
+        let is_effect = step.act_type == Some(ActType::Effect as i32);
         let skill_id = step.act_id.filter(|id| *id > 0);
         let pre_step_poison = (is_skill
             && skill_id.is_some()
-            && step
-                .act_effect
-                .iter()
-                .any(|effect| effect.config_effect == Some(SETTLE_DOT_AND_COST_DOT_DURATION)))
+            && step.act_effect.iter().any(|effect| {
+                matches!(
+                    effect.config_effect,
+                    Some(SETTLE_DOT_AND_COST_DOT_DURATION | SETTLE_DOT_IMMEDIATE)
+                )
+            }))
         .then(|| active_poison.clone());
         let mut latched = HashSet::<(i64, i32)>::new();
         let start_tick = ticks.len();
@@ -179,11 +199,66 @@ fn choices_with_poison_lookup(
                 _ => {}
             }
 
-            if is_skill
-                && let Some(skill_id) = skill_id
-                && let Some(config_effect) = effect
-                    .config_effect
-                    .filter(|&code| matches!(code, SETTLE_DOT_AND_COST_DOT_DURATION | DETONATE_2))
+            if is_effect
+                && effect.config_effect.unwrap_or_default() == 0
+                && matches!(
+                    effect.buff_act_id,
+                    Some(POISON_ACT_ID | POWERFUL_POISON_ACT_ID)
+                )
+                && let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0)
+                && let Some(hurt) = effect.hurt_info.as_ref()
+                && let Some(source_uid) = hurt.from_uid.filter(|uid| *uid != 0)
+            {
+                let damage = hurt.damage.or(effect.effect_num).unwrap_or_default();
+                if damage > 1 {
+                    match effect.effect_type {
+                        Some(value) if value == EffectType::Origindamage as i32 => {
+                            periodic_by_target
+                                .entry((source_uid, target_uid))
+                                .or_default()
+                                .non_crit
+                                .insert(damage);
+                            periodic_by_source
+                                .entry(source_uid)
+                                .or_default()
+                                .non_crit
+                                .insert(damage);
+                        }
+                        Some(value) if value == EffectType::Origincrit as i32 => {
+                            periodic_by_target
+                                .entry((source_uid, target_uid))
+                                .or_default()
+                                .crit
+                                .insert(damage);
+                            periodic_by_source
+                                .entry(source_uid)
+                                .or_default()
+                                .crit
+                                .insert(damage);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+
+            let matched_config = if is_skill {
+                effect.config_effect.filter(|&code| {
+                    matches!(
+                        code,
+                        SETTLE_DOT_AND_COST_DOT_DURATION | SETTLE_DOT_IMMEDIATE | DETONATE_2
+                    )
+                })
+            } else if is_effect
+                && effect.config_effect.unwrap_or_default() == 0
+                && effect.buff_act_id == Some(REPEAT_POISON)
+            {
+                Some(REPEAT_POISON)
+            } else {
+                None
+            };
+
+            if let Some(skill_id) = skill_id
+                && let Some(config_effect) = matched_config
                 && let Some(target_uid) = effect.target_id.filter(|uid| *uid != 0)
                 && let Some(hurt) = effect.hurt_info.as_ref()
                 && let Some(source_uid) = hurt.from_uid.filter(|uid| *uid != 0)
@@ -216,7 +291,15 @@ fn choices_with_poison_lookup(
             }
 
             if let Some(child) = effect.fight_step.as_ref() {
-                visit(child, step_counter, active_poison, permille_of, ticks);
+                visit(
+                    child,
+                    step_counter,
+                    active_poison,
+                    permille_of,
+                    ticks,
+                    periodic_by_target,
+                    periodic_by_source,
+                );
             }
         }
 
@@ -226,7 +309,10 @@ fn choices_with_poison_lookup(
             let mut counts: HashMap<SourceTargetKey, usize> = HashMap::new();
             for tick in &ticks[start_tick..] {
                 if tick.step_index == step_index
-                    && tick.config_effect == SETTLE_DOT_AND_COST_DOT_DURATION
+                    && matches!(
+                        tick.config_effect,
+                        SETTLE_DOT_AND_COST_DOT_DURATION | SETTLE_DOT_IMMEDIATE
+                    )
                 {
                     *counts
                         .entry((tick.source_uid, tick.target_uid))
@@ -243,7 +329,10 @@ fn choices_with_poison_lookup(
                 let mut buff_iter = buffs.iter().map(|(_, permille)| *permille);
                 for tick in &mut ticks[start_tick..] {
                     if tick.step_index == step_index
-                        && tick.config_effect == SETTLE_DOT_AND_COST_DOT_DURATION
+                        && matches!(
+                            tick.config_effect,
+                            SETTLE_DOT_AND_COST_DOT_DURATION | SETTLE_DOT_IMMEDIATE
+                        )
                         && (tick.source_uid, tick.target_uid) == key
                     {
                         tick.permille = buff_iter.next();
@@ -254,6 +343,8 @@ fn choices_with_poison_lookup(
     }
 
     let mut ticks = Vec::new();
+    let mut periodic_by_target = HashMap::new();
+    let mut periodic_by_source = HashMap::new();
     let mut step_counter = 0;
     for step in &round.fight_step {
         visit(
@@ -262,6 +353,8 @@ fn choices_with_poison_lookup(
             &mut active_poison,
             &permille_of,
             &mut ticks,
+            &mut periodic_by_target,
+            &mut periodic_by_source,
         );
     }
 
@@ -292,7 +385,10 @@ fn choices_with_poison_lookup(
     let mut cluster_resolved: Vec<Option<bool>> = vec![None; ticks.len()];
     let mut grouped_indices: HashMap<(usize, i32, i64, i64), Vec<usize>> = HashMap::new();
     for (index, tick) in ticks.iter().enumerate() {
-        if tick.config_effect != SETTLE_DOT_AND_COST_DOT_DURATION {
+        if !matches!(
+            tick.config_effect,
+            SETTLE_DOT_AND_COST_DOT_DURATION | SETTLE_DOT_IMMEDIATE
+        ) {
             continue;
         }
         grouped_indices
@@ -347,6 +443,19 @@ fn choices_with_poison_lookup(
                         .get(&(tick.skill_id, tick.source_uid))
                         .filter(|refs| refs.is_disjoint())
                         .and_then(|refs| refs.resolve(tick.damage))
+                })
+                .or_else(|| {
+                    (tick.config_effect == REPEAT_POISON).then(|| {
+                        periodic_by_target
+                            .get(&(tick.source_uid, tick.target_uid))
+                            .and_then(|refs| refs.resolve(tick.damage))
+                            .or_else(|| {
+                                periodic_by_source
+                                    .get(&tick.source_uid)
+                                    .filter(|refs| refs.is_disjoint())
+                                    .and_then(|refs| refs.resolve(tick.damage))
+                            })
+                    })?
                 })
                 .or(cluster_resolved[index])
         });
@@ -677,6 +786,81 @@ mod tests {
         assert_eq!(
             choices_with_poison_lookup(&round, HashMap::new(), permille),
             vec![((300901321, 10, -5), true)]
+        );
+    }
+
+    #[test]
+    fn resolves_latched_repeat_poison_1110_ticks_using_round_end_803_references() {
+        let poison_803 =
+            |effect_type: EffectType, source_uid: i64, target_uid: i64, damage: i32| FightStep {
+                act_type: Some(ActType::Effect as i32),
+                act_id: Some(31420000),
+                from_id: Some(source_uid),
+                to_id: Some(target_uid),
+                act_effect: vec![ActEffect {
+                    effect_type: Some(effect_type as i32),
+                    target_id: Some(target_uid),
+                    config_effect: Some(0),
+                    buff_act_id: Some(POISON_ACT_ID),
+                    effect_num: Some(damage),
+                    hurt_info: Some(FightHurtInfo {
+                        from_uid: Some(source_uid),
+                        damage: Some(damage),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+        let repeat_1110_tick =
+            |effect_type: EffectType, source_uid: i64, target_uid: i64, flag: i32, damage: i32| {
+                ActEffect {
+                    effect_type: Some(effect_type as i32),
+                    target_id: Some(target_uid),
+                    config_effect: Some(0),
+                    buff_act_id: Some(REPEAT_POISON),
+                    effect_num: Some(damage),
+                    hurt_info: Some(FightHurtInfo {
+                        from_uid: Some(source_uid),
+                        damage: Some(damage),
+                        hurt_merge_flag: Some(flag),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }
+            };
+        let repeat_step = FightStep {
+            act_type: Some(ActType::Effect as i32),
+            act_id: Some(31425002),
+            from_id: Some(10),
+            to_id: Some(-2),
+            act_effect: vec![
+                repeat_1110_tick(EffectType::Origincrit, 10, -2, 1, 2001),
+                repeat_1110_tick(EffectType::Origincrit, 10, -2, 1, 1373),
+                repeat_1110_tick(EffectType::Origincrit, 11, -2, 1, 499),
+                repeat_1110_tick(EffectType::Origincrit, 11, -2, 1, 582),
+            ],
+            ..Default::default()
+        };
+        let round = FightRound {
+            fight_step: vec![
+                poison_803(EffectType::Origindamage, 10, -2, 1373),
+                poison_803(EffectType::Origincrit, 10, -2, 2001),
+                poison_803(EffectType::Origindamage, 11, -2, 499),
+                poison_803(EffectType::Origincrit, 11, -2, 582),
+                repeat_step,
+            ],
+            ..Default::default()
+        };
+
+        assert_eq!(
+            choices_with_poison_lookup(&round, HashMap::new(), |_| None),
+            vec![
+                ((31425002, 10, -2), true),
+                ((31425002, 10, -2), false),
+                ((31425002, 11, -2), false),
+                ((31425002, 11, -2), true),
+            ]
         );
     }
 }

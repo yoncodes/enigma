@@ -136,13 +136,13 @@ fn poison_damage(
     rate: i32,
 ) -> Option<HpDamage> {
     let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage))) =
-        buff_act::damage_over_time::damage_rule_op(
+        buff_act::damage_over_time::scheduled_damage_rule_op(
             context.managers,
             context.pool,
             catalog,
             context.determinism,
             dot,
-            false,
+            context.active_skill_id,
         )?
     else {
         return None;
@@ -158,12 +158,13 @@ fn powerful_poison_damage(
     rate: i32,
 ) -> Option<HpDamage> {
     let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage))) =
-        buff_act::powerful_poison::repeat_damage_op(
+        buff_act::powerful_poison::scheduled_repeat_damage_op(
             context.managers,
             context.pool,
             catalog,
             context.determinism,
             dot,
+            context.active_skill_id,
         )?
     else {
         return None;

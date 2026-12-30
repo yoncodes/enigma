@@ -7,7 +7,7 @@ use crate::engine::{
     skill::{
         buff_act::{
             self, BuffActRuleOp,
-            damage_over_time::damage_rule_op,
+            damage_over_time::scheduled_damage_rule_op,
             registry::{BuffActKind, RuntimeContext},
         },
         effect::SkillEffectCatalog,
@@ -39,6 +39,7 @@ impl RepeatPoisonOp {
 pub struct RepeatPoisonBatch {
     origin: CommandOrigin,
     owner_uid: i64,
+    buff_id: i32,
     buff_uid: i64,
     remaining_rounds: i32,
     poisons: Vec<BuffActSubscriber>,
@@ -92,6 +93,7 @@ pub(crate) fn expand_step(
             RepeatPoisonBatch {
                 origin,
                 owner_uid: subscriber.owner_uid,
+                buff_id: subscriber.buff_id,
                 buff_uid: subscriber.buff_uid,
                 remaining_rounds: subscriber.amount,
                 poisons,
@@ -114,14 +116,24 @@ pub(crate) fn expand_step(
         let poison = &batch.poisons[batch.next_index];
         batch.next_index += 1;
         let op = match buff_act::subscriber_kind(poison) {
-            Some(BuffActKind::PowerfulPoison) => buff_act::powerful_poison::repeat_damage_op(
+            Some(BuffActKind::PowerfulPoison) => {
+                buff_act::powerful_poison::scheduled_repeat_damage_op(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    poison,
+                    batch.buff_id,
+                )
+            }
+            _ => scheduled_damage_rule_op(
                 managers,
                 pool,
                 catalog,
                 determinism,
                 poison,
+                batch.buff_id,
             ),
-            _ => damage_rule_op(managers, pool, catalog, determinism, poison, false),
         };
         let Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage)))) = op else {
             continue;
