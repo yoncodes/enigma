@@ -396,6 +396,46 @@ fn assassinate_is_carried_by_the_damage_change() {
 }
 
 #[test]
+fn powerful_poison_round_end_damage_projects_reserve_id_one() {
+    let make = |buff_act_id: i32| {
+        EffectPacket::hp_with_hurt_info_layout(
+            HpChange {
+                target_uid: -5,
+                before: 10_000,
+                delta: -7_058,
+                after: 2_942,
+                max: 10_000,
+                config_effect: 0,
+                hurt: Some(HurtInfoData {
+                    from_uid: 10,
+                    is_crit: true,
+                    career_restraint: false,
+                    reduce_hp: -7_058,
+                    effect_id: 0,
+                    skill_id: 0,
+                    damage_from: HurtDamageFromType::Buff,
+                    buff_act_id,
+                    buff_uid: 1232,
+                    hurt_effect_type: EffectType::Origincrit as i32,
+                    display_amount: Some(7_058),
+                }),
+                assassinate: false,
+                effect_type: 0,
+                display_amount: Some(7_058),
+                hurt_merge_flag: 0,
+                deadly_poison: None,
+            },
+            FightVersion::V7,
+            AbsorbHurtMapLayout::default(),
+        )
+    };
+
+    assert_eq!(make(1105).reserve_id, Some(1));
+    assert_eq!(make(1110).reserve_id, Some(0));
+    assert_eq!(make(803).reserve_id, Some(0));
+}
+
+#[test]
 fn direct_power_change_uses_delta_without_a_power_snapshot() {
     let effect = EffectPacket::eureka(EurekaApplyResult {
         source_uid: 1,

@@ -92,6 +92,13 @@ impl EffectPacket {
                 settlement.compound_index,
                 settlement.induced.then(|| "1".to_string()),
             ),
+            None if change.hurt.is_some_and(|hurt| {
+                hurt.buff_act_id
+                    == crate::engine::skill::buff_act::registry::POWERFUL_POISON_KEY.opcode
+            }) =>
+            {
+                (1, None)
+            }
             None => (0, None),
         };
 
