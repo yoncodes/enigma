@@ -689,8 +689,8 @@ fn run_ai_played_card_settlement(
         .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
         .map(|owner_uid| (owner_uid, 1))
         .collect::<Vec<_>>();
-    for rewards in composed_owners.chunk_by(|left, right| left.0 == right.0) {
-        let ops = rewards.iter().copied().flat_map(|reward| {
+    if !composed_owners.is_empty() {
+        let ops = composed_owners.into_iter().flat_map(|reward| {
             super::card_rewards::changes(origin, [reward])
                 .into_iter()
                 .map(|change| {

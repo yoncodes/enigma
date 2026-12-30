@@ -1683,3 +1683,111 @@ fn after_ai_round_end_with_ai_refill_emits_reserve_merges_between_sre1_and_clear
     assert!(sre1_idx < merge_idx && merge_idx < clear_idx);
     assert_eq!(steps[merge_idx].act_effect.len(), 2);
 }
+
+#[test]
+fn ai_played_card_settlement_groups_distinct_owner_merge_moxie_in_one_step() {
+    init_config();
+    let defender = |uid: i64| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(2),
+        current_hp: Some(100),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        skill_group1: vec![100, 101],
+        skill_group2: vec![110, 111],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![defender(-2), defender(-3), defender(-4)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let card = |uid: i64, skill_id: i32| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Lifecycle,
+        key: DefinitionKey::new(0, "TestAiSettlement"),
+    };
+    // Sandwiches: (-4, 110), (-3, 100)*, (-4, 110), (-2, 110), (-3, 110)*, (-2, 110)
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin,
+                cards: vec![
+                    card(-4, 110),
+                    card(-3, 100),
+                    card(-4, 110),
+                    card(-2, 110),
+                    card(-3, 110),
+                    card(-2, 110),
+                ],
+            },
+        ))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::RefreshAiQueue(
+            crate::engine::manager::card::CardRefreshAiQueue {
+                origin,
+                cards: vec![card(-3, 100), card(-3, 110)],
+            },
+        ))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::CommitAiQueueSlots(
+            crate::engine::manager::card::CardCommitAiQueueSlots {
+                origin,
+                indices: vec![Some(1), Some(4)],
+            },
+        ))
+        .unwrap();
+    for _ in 0..2 {
+        managers
+            .execute_card(CardCommand::ConsumeAiQueueHead(
+                crate::engine::manager::card::CardConsumeAiQueueHead {
+                    origin,
+                    owner_uid: -3,
+                },
+            ))
+            .unwrap();
+    }
+
+    let mut determinism = RoundDeterminism::default();
+    let result = crate::engine::runtime::schedule::run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        (managers.ex_point.get(-4), managers.ex_point.get(-2)),
+        (1, 1)
+    );
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let merge_steps: Vec<_> = steps
+        .iter()
+        .filter(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+            })
+        })
+        .collect();
+    assert_eq!(merge_steps.len(), 1);
+    let targets: Vec<_> = merge_steps[0]
+        .act_effect
+        .iter()
+        .map(|effect| (effect.target_id, effect.effect_num))
+        .collect();
+    assert_eq!(targets, vec![(Some(-4), Some(1)), (Some(-2), Some(1))]);
+}
