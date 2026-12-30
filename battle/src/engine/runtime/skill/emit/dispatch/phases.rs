@@ -160,10 +160,15 @@ pub(super) fn finish(
             .skills
             .into_iter()
             .any(|subscriber| subscriber.key.phase == Some(SkillPhase::AfterDamage))
-            || subscribers
-                .buff_acts
-                .into_iter()
-                .any(|subscriber| subscriber.key.phase == Some(SkillPhase::AfterDamage));
+            || subscribers.buff_acts.into_iter().any(|subscriber| {
+                subscriber.key.phase == Some(SkillPhase::AfterDamage)
+                    || crate::engine::skill::buff_act::registry::participates_in_skill_phase(
+                        subscriber.key.definition.opcode,
+                        subscriber.act_type.as_str(),
+                        subscriber.effect_time,
+                        SkillPhase::AfterDamage,
+                    )
+            });
     }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::Damage) && has_row_damage {
         let damage = plan::damage_ops(

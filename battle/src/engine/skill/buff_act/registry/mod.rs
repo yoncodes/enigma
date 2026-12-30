@@ -148,6 +148,21 @@ pub fn runtime_phase(
         .flatten()
 }
 
+pub fn participates_in_skill_phase(
+    act_id: i32,
+    act_type: &str,
+    effect_time: i32,
+    phase: crate::engine::skill::action::SkillPhase,
+) -> bool {
+    if runtime_phase(act_id, act_type, effect_time, EventKind::SkillAction) == Some(phase) {
+        return true;
+    }
+    find(act_id, act_type).is_some_and(|definition| {
+        definition.runtime.subscription.event_override == Some(EventKind::SkillAction)
+            && definition.runtime.subscription.phase_override.is_none()
+    })
+}
+
 pub fn subscribes_to_event(
     act_id: i32,
     act_type: &str,
