@@ -247,17 +247,18 @@ pub(super) fn drain_command(
         } => Some((*source_uid, *skill_id, *target_uid)),
         _ => None,
     };
-    let fanout_output_owner = if entry_halo_fanout || current_skill.is_none() {
-        crate::engine::skill::behavior::registry::OutputOwner::Skill
-    } else {
-        crate::engine::skill::behavior::registry::OutputOwner::CausingEvent.resolve(
-            match trigger {
-                SkillOpTrigger::Event(ref event) => Some(event.kind()),
-                _ => None,
-            },
-            false,
-        )
-    };
+    let fanout_output_owner =
+        if entry_halo_fanout || current_skill.is_none() || event_scope != frame_path {
+            crate::engine::skill::behavior::registry::OutputOwner::Skill
+        } else {
+            crate::engine::skill::behavior::registry::OutputOwner::CausingEvent.resolve(
+                match trigger {
+                    SkillOpTrigger::Event(ref event) => Some(event.kind()),
+                    _ => None,
+                },
+                false,
+            )
+        };
     let layer_halo_fanout_output_owner = if !entry_halo_fanout
         && current_skill.is_some()
         && matches!(trigger, SkillOpTrigger::Setup { .. })
