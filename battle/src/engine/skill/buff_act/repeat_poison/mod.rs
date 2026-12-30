@@ -33,6 +33,39 @@ impl RepeatPoisonOp {
             Self::Next(batch) => batch.owner_uid,
         }
     }
+
+    pub(crate) fn unallocated_merge_flags(&self, managers: &BattleManagers) -> i32 {
+        match self {
+            Self::Start(subscriber) => {
+                if round_end_poisons(managers, subscriber.owner_uid).is_empty() {
+                    0
+                } else {
+                    subscriber.amount.max(0)
+                }
+            }
+            Self::Next(batch) => {
+                if batch.poisons.is_empty() {
+                    0
+                } else if batch.merge_group.is_some() {
+                    batch.remaining_rounds.saturating_sub(1).max(0)
+                } else {
+                    batch.remaining_rounds.max(0)
+                }
+            }
+        }
+    }
+}
+
+fn round_end_poisons(managers: &BattleManagers, owner_uid: i64) -> Vec<BuffActSubscriber> {
+    active_buffs_for_owners(managers, EventKind::RoundEnd, &[owner_uid])
+        .into_iter()
+        .filter(|poison| {
+            matches!(
+                buff_act::subscriber_kind(poison),
+                Some(BuffActKind::Poison | BuffActKind::PowerfulPoison)
+            )
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -80,16 +113,7 @@ pub(crate) fn expand_step(
             if subscriber.amount <= 0 {
                 return Vec::new();
             }
-            let poisons =
-                active_buffs_for_owners(managers, EventKind::RoundEnd, &[subscriber.owner_uid])
-                    .into_iter()
-                    .filter(|poison| {
-                        matches!(
-                            buff_act::subscriber_kind(poison),
-                            Some(BuffActKind::Poison | BuffActKind::PowerfulPoison)
-                        )
-                    })
-                    .collect::<Vec<_>>();
+            let poisons = round_end_poisons(managers, subscriber.owner_uid);
             RepeatPoisonBatch {
                 origin,
                 owner_uid: subscriber.owner_uid,

@@ -689,6 +689,12 @@ impl HpManager {
         flag
     }
 
+    pub(crate) fn reserve_hurt_merge_flags(&mut self, count: i32) {
+        if count > 0 {
+            self.next_hurt_merge_flag = self.next_hurt_merge_flag.saturating_add(count);
+        }
+    }
+
     pub(crate) fn is_merged_dot_group_terminated(&self, group: u64, target_uid: i64) -> bool {
         self.terminated_merge_groups.contains(&(group, target_uid))
     }

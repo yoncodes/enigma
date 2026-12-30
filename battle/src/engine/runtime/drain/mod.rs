@@ -593,6 +593,9 @@ fn drain_state_queue(
             }
             RuleOp::RepeatPoison(step) => {
                 if managers.hp.current(step.owner_uid()) <= 0 {
+                    managers
+                        .hp
+                        .reserve_hurt_merge_flags(step.unallocated_merge_flags(managers));
                     continue;
                 }
                 let expanded = crate::engine::skill::buff_act::repeat_poison::expand_step(

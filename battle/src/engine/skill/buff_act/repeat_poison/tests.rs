@@ -565,3 +565,159 @@ fn repeat_poison_1110_breaks_current_pass_on_lethal_save_and_restarts_next_pass(
     assert_ne!(observed[2].1, observed[1].1);
     assert!(!observed[2].2);
 }
+
+#[test]
+fn dead_owner_repeat_poison_reserves_remaining_merge_flags() {
+    use super::{RepeatPoisonBatch, RepeatPoisonOp, round_end_poisons};
+    use crate::engine::fight::versions::FightVersion;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+
+    let entity = |uid, team_type, current_hp, attack, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(current_hp),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        buffs,
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(FightVersion::V7 as i32),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 10_000, 1_000, Vec::new())],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(
+                    -1,
+                    2,
+                    1_000,
+                    500,
+                    vec![
+                        sonettobuf::BuffInfo {
+                            uid: Some(100),
+                            buff_id: Some(31423000),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                        sonettobuf::BuffInfo {
+                            uid: Some(200),
+                            buff_id: Some(31425002),
+                            from_uid: Some(10),
+                            layer: Some(6),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                    ],
+                ),
+                entity(
+                    -2,
+                    2,
+                    10_000,
+                    500,
+                    vec![sonettobuf::BuffInfo {
+                        uid: Some(201),
+                        buff_id: Some(31425002),
+                        from_uid: Some(10),
+                        layer: Some(3),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                ),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let repeat_with_poison = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-1])
+        .into_iter()
+        .find(|sub| sub.buff_uid == 200)
+        .expect("repeat poison on -1");
+    let repeat_without_poison = active_buffs_for_owners(&managers, EventKind::RoundEnd, &[-2])
+        .into_iter()
+        .find(|sub| sub.buff_uid == 201)
+        .expect("repeat poison on -2");
+
+    // Start on dead owner with active poisons reserves all layers (6); without poisons reserves 0.
+    assert_eq!(
+        RepeatPoisonOp::Start(repeat_with_poison.clone()).unallocated_merge_flags(&managers),
+        6
+    );
+    assert_eq!(
+        RepeatPoisonOp::Start(repeat_without_poison).unallocated_merge_flags(&managers),
+        0
+    );
+
+    // Next after pass 1 allocated its merge_group reserves remaining_rounds - 1 (5); before allocation reserves 6.
+    let poisons = round_end_poisons(&managers, -1);
+    let origin = buff_act::command_origin(&repeat_with_poison).unwrap();
+    let active_pass = RepeatPoisonOp::Next(RepeatPoisonBatch {
+        origin,
+        owner_uid: -1,
+        buff_id: repeat_with_poison.buff_id,
+        buff_uid: repeat_with_poison.buff_uid,
+        remaining_rounds: 6,
+        poisons: poisons.clone(),
+        next_index: 1,
+        merge_group: Some(41),
+        crit_latched: false,
+    });
+    assert_eq!(active_pass.unallocated_merge_flags(&managers), 5);
+
+    let unstarted_pass = RepeatPoisonOp::Next(RepeatPoisonBatch {
+        origin,
+        owner_uid: -1,
+        buff_id: repeat_with_poison.buff_id,
+        buff_uid: repeat_with_poison.buff_uid,
+        remaining_rounds: 6,
+        poisons,
+        next_index: 0,
+        merge_group: None,
+        crit_latched: false,
+    });
+    assert_eq!(unstarted_pass.unallocated_merge_flags(&managers), 6);
+
+    // Reserving 5 flags shifts the next allocated merge flag from 1 to 6.
+    managers.hp.reserve_hurt_merge_flags(5);
+    let next_group = crate::engine::manager::hp::next_dot_merge_group();
+    let changes = managers
+        .hp
+        .execute_command(HpCommand::MergedDotDamage {
+            damage: crate::engine::manager::hp::HpDamage {
+                origin,
+                source_uid: 10,
+                target_uid: -2,
+                amount: 100,
+                config_effect: 0,
+                effect_kind: crate::engine::manager::hp::DamageEffectKind::Genesis,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt: crate::engine::manager::hp::HurtInfoData {
+                    from_uid: 10,
+                    is_crit: false,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 0,
+                    damage_from: crate::engine::manager::hp::HurtDamageFromType::Buff,
+                    buff_act_id: 1110,
+                    buff_uid: 201,
+                    hurt_effect_type: EffectType::Origindamage as i32,
+                    display_amount: None,
+                },
+                leech: None,
+            },
+            merge_group: next_group,
+        })
+        .unwrap();
+    assert_eq!(changes.hp.unwrap().hurt_merge_flag, 6);
+}
