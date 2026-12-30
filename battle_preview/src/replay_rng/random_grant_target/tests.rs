@@ -481,6 +481,73 @@ fn self_random_copy_buffs_extracts_target_from_buffupdate_with_original_applier(
 }
 
 #[test]
+fn self_random_copy_buffs_preserves_ordered_multi_cast_targets_and_fails_closed_on_ambiguity() {
+    use sonettobuf::{ActEffect, BuffInfo, FightStep, effect_type_enum::EffectType};
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let copy_step = |target_uid: i64| FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(370001020),
+        from_id: Some(-2),
+        act_effect: vec![ActEffect {
+            effect_type: Some(EffectType::Buffadd as i32),
+            target_id: Some(target_uid),
+            buff: Some(BuffInfo {
+                buff_id: Some(31423000),
+                from_uid: Some(-2),
+                duration: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![copy_step(-2), copy_step(-2), copy_step(-3), copy_step(-3)],
+        ..Default::default()
+    };
+
+    let picked = choices(&catalog, &round);
+    let targets: Vec<_> = picked
+        .iter()
+        .map(|entry| {
+            (
+                entry.skill_id,
+                entry.source_uid,
+                entry.target_code,
+                entry.targets.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        vec![
+            (370001020, -2, 131, vec![-2]),
+            (370001020, -2, 131, vec![-2]),
+            (370001020, -2, 131, vec![-3]),
+            (370001020, -2, 131, vec![-3]),
+        ]
+    );
+
+    // Fail-closed: if any cast for the same CastKey is ambiguous (no target), drop all entries.
+    let ambiguous = FightRound {
+        fight_step: vec![
+            copy_step(-2),
+            FightStep {
+                act_type: Some(ActType::Skill as i32),
+                act_id: Some(370001020),
+                from_id: Some(-2),
+                ..Default::default()
+            },
+            copy_step(-3),
+        ],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &ambiguous).is_empty());
+}
+
+#[test]
 fn move_front_choices_extracts_explicit_target_noop_front_fallback_and_suppresses_duplicates() {
     use sonettobuf::{ActEffect, FightExPointInfo};
 

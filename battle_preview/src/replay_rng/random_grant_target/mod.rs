@@ -15,6 +15,7 @@ type StageCast = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
     let mut choices = collect(catalog, round, grant);
+    choices.extend(collect_ordered(catalog, round, status_copy_grant));
     choices.extend(collect(catalog, round, logic_target_grant));
     choices.extend(move_front_choices(catalog, round));
     choices
@@ -73,6 +74,28 @@ fn collect(
         .collect()
 }
 
+fn collect_ordered(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    select: Grant,
+) -> Vec<SkillTargetChoice> {
+    let mut observations = BTreeMap::<CastKey, Option<Vec<i64>>>::new();
+    for step in &round.fight_step {
+        visit_ordered(catalog, step, select, &mut observations);
+    }
+    observations
+        .into_iter()
+        .filter_map(|((skill_id, source_uid, target_code), targets)| {
+            Some(
+                targets?
+                    .into_iter()
+                    .map(move |target| choice(skill_id, source_uid, target_code, target)),
+            )
+        })
+        .flatten()
+        .collect()
+}
+
 fn choice(skill_id: i32, source_uid: i64, target_code: i32, target: i64) -> SkillTargetChoice {
     SkillTargetChoice {
         skill_id,
@@ -127,6 +150,28 @@ fn visit_stage(
     }
 }
 
+fn visit_ordered(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+    select: Grant,
+    observations: &mut BTreeMap<CastKey, Option<Vec<i64>>>,
+) {
+    if let Some((key, target)) = select(catalog, step) {
+        let entry = observations.entry(key).or_insert_with(|| Some(Vec::new()));
+        match (entry.as_mut(), target) {
+            (Some(targets), Some(target)) => targets.push(target),
+            _ => *entry = None,
+        }
+    }
+    for child in step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+    {
+        visit_ordered(catalog, child, select, observations);
+    }
+}
+
 fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, Option<i64>)> {
     let [slot] = catalog.get(step.act_id?)?.slots.as_slice() else {
         return None;
@@ -137,6 +182,17 @@ fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, Opt
     {
         return Some((key, direct_target(step, source_uid, buff_id)));
     }
+    None
+}
+
+fn status_copy_grant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    let [slot] = catalog.get(step.act_id?)?.slots.as_slice() else {
+        return None;
+    };
+    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
     if is_random_grant_target(slot.target.code)
         && let Some(key) = checked_status_copy(catalog, step, slot, source_uid)
     {
