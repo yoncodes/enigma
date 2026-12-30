@@ -34,6 +34,7 @@ struct RoundTarget {
     played: Vec<CardKey>,
     dead_before_ai: Vec<i64>,
     transformed_before_sre1: Vec<i64>,
+    pre_ai_capped_uids: HashSet<i64>,
     cleanup_merges: Vec<i64>,
     entered_before_pre_ai: Vec<i64>,
     seen_dpc2: bool,
@@ -44,6 +45,7 @@ struct RoundTarget {
     sre1_merges: Vec<i64>,
     dead_after_sre1: Vec<i64>,
     transformed_after_sre1: Vec<i64>,
+    post_ai_capped_uids: HashSet<i64>,
     post_sre_cleanup_merges: Vec<i64>,
     deck_merges: Vec<i64>,
     refill_pool: Vec<CardKey>,
@@ -168,6 +170,28 @@ pub fn solve(
     let mut prev_ai = start_ai;
     let mut active_pool = spec.pool.clone();
     let mut entered_uids = spec.initial_uids.clone();
+    let mut ex_point_max: HashMap<i64, i32> = initial_defenders
+        .iter()
+        .chain(later_defenders.iter())
+        .chain(transformed_defenders.iter())
+        .filter_map(|entity| {
+            let uid = entity.uid?;
+            let max = entity.ex_point_max.filter(|&value| value > 0).unwrap_or(5);
+            Some((uid, max))
+        })
+        .collect();
+    let mut prev_ex_point: HashMap<i64, i32> = initial_defenders
+        .iter()
+        .filter_map(|entity| Some((entity.uid?, entity.ex_point.unwrap_or(0))))
+        .collect();
+    for info in &start_round.ex_point_info {
+        if let Some(uid) = info.uid
+            && spec.all_uids.contains(&uid)
+            && let Some(ex_point) = info.ex_point
+        {
+            prev_ex_point.insert(uid, ex_point);
+        }
+    }
     collect_entered_defender_uids(&start_round.fight_step, &spec.all_uids, &mut entered_uids);
     collect_entered_defender_uids(
         &start_round.next_round_begin_step,
@@ -176,9 +200,21 @@ pub fn solve(
     );
     for round in wave_rounds {
         let obs = observe_round_with_ultimates(&round.fight_step, &spec.all_uids, &spec.ultimates);
+        let pre_ai_losses = pre_ai_ex_point_loss_uids(&round.fight_step, &spec.all_uids);
+        let pre_ai_capped_uids: HashSet<i64> = prev_ex_point
+            .iter()
+            .filter_map(|(&uid, &ex_point)| {
+                let max = ex_point_max.get(&uid).copied().unwrap_or(5);
+                (ex_point >= max && !pre_ai_losses.contains(&uid)).then_some(uid)
+            })
+            .collect();
         let mut round_transforms = Vec::new();
         collect_transformed_defenders(&round.fight_step, &spec.all_uids, &mut round_transforms);
         for entity in round_transforms {
+            if let Some(uid) = entity.uid {
+                let max = entity.ex_point_max.filter(|&value| value > 0).unwrap_or(5);
+                ex_point_max.insert(uid, max);
+            }
             apply_transformed_pool(entity, &spec.model_skills, &mut active_pool);
         }
         collect_entered_defender_uids(&round.fight_step, &spec.all_uids, &mut entered_uids);
@@ -190,6 +226,28 @@ pub fn solve(
                 (entered_uids.contains(&uid) && info.current_hp.unwrap_or(0) > 0).then_some(uid)
             })
             .collect::<HashSet<_>>();
+        for info in &round.ex_point_info {
+            if let Some(uid) = info.uid
+                && spec.all_uids.contains(&uid)
+                && let Some(ex_point) = info.ex_point
+            {
+                prev_ex_point.insert(uid, ex_point);
+            }
+        }
+        let post_sre_ex_changes = post_sre_ex_point_change_uids(&round.fight_step, &spec.all_uids);
+        let post_ai_capped_uids: HashSet<i64> = round
+            .ex_point_info
+            .iter()
+            .filter_map(|info| {
+                let uid = info.uid?;
+                let ex_point = info.ex_point?;
+                let max = ex_point_max.get(&uid).copied().unwrap_or(5);
+                (spec.all_uids.contains(&uid)
+                    && ex_point >= max
+                    && !post_sre_ex_changes.contains(&uid))
+                .then_some(uid)
+            })
+            .collect();
         collect_entered_defender_uids(
             &round.next_round_begin_step,
             &spec.all_uids,
@@ -201,6 +259,7 @@ pub fn solve(
             played: prev_ai,
             dead_before_ai: obs.dead_before_ai,
             transformed_before_sre1: obs.transformed_before_sre1,
+            pre_ai_capped_uids,
             cleanup_merges: obs.cleanup_merges,
             entered_before_pre_ai: obs.entered_before_pre_ai,
             seen_dpc2: obs.seen_dpc2,
@@ -211,6 +270,7 @@ pub fn solve(
             sre1_merges: obs.sre1_merges,
             dead_after_sre1: obs.dead_after_sre1,
             transformed_after_sre1: obs.transformed_after_sre1,
+            post_ai_capped_uids,
             post_sre_cleanup_merges: obs.post_sre_cleanup_merges,
             deck_merges: obs.deck_merges,
             refill_pool: active_pool.clone(),
@@ -553,6 +613,71 @@ fn has_wave_change(steps: &[FightStep]) -> bool {
                     .is_some_and(|nested| has_wave_change(std::slice::from_ref(nested)))
         })
     })
+}
+
+fn pre_ai_ex_point_loss_uids(steps: &[FightStep], def_uids: &HashSet<i64>) -> HashSet<i64> {
+    fn visit(step: &FightStep, def_uids: &HashSet<i64>, out: &mut HashSet<i64>) {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(EffectType::Expointchange as i32)
+                && effect.effect_num.unwrap_or_default() < 0
+                && let Some(uid) = effect.target_id.filter(|uid| def_uids.contains(uid))
+            {
+                out.insert(uid);
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                visit(nested, def_uids, out);
+            }
+        }
+    }
+
+    let mut losses = HashSet::new();
+    for step in steps {
+        if step.from_id.is_some_and(|uid| def_uids.contains(&uid))
+            && step.act_id.unwrap_or_default() > 0
+        {
+            break;
+        }
+        if step.act_effect.iter().any(|effect| {
+            effect.effect_type == Some(EffectType::Smallroundend as i32)
+                && effect.effect_num == Some(1)
+        }) {
+            break;
+        }
+        visit(step, def_uids, &mut losses);
+    }
+    losses
+}
+
+fn post_sre_ex_point_change_uids(steps: &[FightStep], def_uids: &HashSet<i64>) -> HashSet<i64> {
+    fn visit(step: &FightStep, def_uids: &HashSet<i64>, out: &mut HashSet<i64>) {
+        for effect in &step.act_effect {
+            if effect.effect_type == Some(EffectType::Expointchange as i32)
+                && effect.effect_num.unwrap_or_default() != 0
+                && let Some(uid) = effect.target_id.filter(|uid| def_uids.contains(uid))
+            {
+                out.insert(uid);
+            }
+            if let Some(nested) = effect.fight_step.as_ref() {
+                visit(nested, def_uids, out);
+            }
+        }
+    }
+
+    let mut seen_sre1 = false;
+    let mut changed = HashSet::new();
+    for step in steps {
+        if !seen_sre1 {
+            if step.act_effect.iter().any(|effect| {
+                effect.effect_type == Some(EffectType::Smallroundend as i32)
+                    && effect.effect_num == Some(1)
+            }) {
+                seen_sre1 = true;
+            }
+            continue;
+        }
+        visit(step, def_uids, &mut changed);
+    }
+    changed
 }
 
 #[derive(Default)]
@@ -997,6 +1122,10 @@ fn finish_after_pre_ai(
         .filter_map(|(card, pinned)| (!pinned && alive_now.contains(&card.uid)).then_some(card))
         .collect();
     let (mut post_sre, sre_merges) = compose(&after_remove, &spec.rank_up, &alive_now);
+    let sre_merges: Vec<i64> = sre_merges
+        .into_iter()
+        .filter(|uid| !round.post_ai_capped_uids.contains(uid))
+        .collect();
     if sre_merges != round.sre1_merges {
         return None;
     }
@@ -1007,7 +1136,11 @@ fn finish_after_pre_ai(
             post_sre.retain(|card| card.uid != dead_uid);
             let (composed, merges) = compose(&post_sre, &spec.rank_up, &alive_now);
             post_sre = composed;
-            post_sre_merges.extend(merges);
+            post_sre_merges.extend(
+                merges
+                    .into_iter()
+                    .filter(|uid| !round.post_ai_capped_uids.contains(uid)),
+            );
         }
         if post_sre_merges != round.post_sre_cleanup_merges {
             return None;
@@ -1039,6 +1172,10 @@ fn pre_ai_refill_dfs(
         full.extend(reduced_prefix.iter().copied().map(|card| (card, false)));
         full.extend_from_slice(slots);
         let (composed_slots, tail_owners) = compose_tagged(&full, &spec.rank_up, alive_now);
+        let tail_owners: Vec<i64> = tail_owners
+            .into_iter()
+            .filter(|uid| !round.pre_ai_capped_uids.contains(uid))
+            .collect();
         if merge_index + tail_owners.len() != round.pre_ai_refill_merges.len()
             || round.pre_ai_refill_merges[merge_index..] != tail_owners[..]
         {
@@ -1069,9 +1206,18 @@ fn pre_ai_refill_dfs(
                 score -= 5;
             }
         } else if (left_edge == Some(card) || right_edge == Some(card))
-            && spec.rank_up.contains_key(&card)
+            && let Some(&up) = spec.rank_up.get(&card)
         {
-            score += 20;
+            if round.pre_ai_capped_uids.contains(&card.uid)
+                && round.next_ai.contains(&CardKey {
+                    uid: card.uid,
+                    skill_id: up,
+                })
+            {
+                score -= 10;
+            } else {
+                score += 20;
+            }
         }
         if !round.sre1_merges.is_empty() && round.sre1_merges.contains(&card.uid) {
             score -= 4;
@@ -1083,6 +1229,10 @@ fn pre_ai_refill_dfs(
         next_reduced.extend_from_slice(reduced_prefix);
         next_reduced.push(card);
         let (next_reduced, owners) = compose(&next_reduced, &spec.rank_up, alive_now);
+        let owners: Vec<i64> = owners
+            .into_iter()
+            .filter(|uid| !round.pre_ai_capped_uids.contains(uid))
+            .collect();
         let next_merge_index = merge_index + owners.len();
         if next_merge_index > round.pre_ai_refill_merges.len()
             || round.pre_ai_refill_merges[merge_index..next_merge_index] != owners[..]
@@ -1131,7 +1281,11 @@ fn simulate_pre_ai_and_sre1(
         slots.retain(|&(card, pinned)| card.uid != dead_uid || pinned);
         let (next_slots, merges) = compose_tagged(&slots, &spec.rank_up, &alive_now);
         slots = next_slots;
-        cleanup_merges.extend(merges);
+        cleanup_merges.extend(
+            merges
+                .into_iter()
+                .filter(|uid| !round.pre_ai_capped_uids.contains(uid)),
+        );
     }
     if cleanup_merges != round.cleanup_merges {
         return None;
@@ -1476,6 +1630,7 @@ fn find_refill(
         spec,
         &alive_pool,
         want_deck,
+        &round.post_ai_capped_uids,
         &need_counts,
         alive_uids,
         next_round,
@@ -1495,6 +1650,7 @@ fn refill_dfs(
     spec: &WaveSpec,
     alive_pool: &[CardKey],
     want_deck: &[i64],
+    capped_uids: &HashSet<i64>,
     need_counts: &HashMap<CardKey, usize>,
     alive_uids: &HashSet<i64>,
     next_round: Option<&RoundTarget>,
@@ -1512,6 +1668,10 @@ fn refill_dfs(
         full.extend_from_slice(reduced_prefix);
         full.extend_from_slice(hand);
         let (composed, tail_owners) = compose(&full, &spec.rank_up, alive_uids);
+        let tail_owners: Vec<i64> = tail_owners
+            .into_iter()
+            .filter(|uid| !capped_uids.contains(uid))
+            .collect();
         if merge_index + tail_owners.len() == want_deck.len()
             && want_deck[merge_index..] == tail_owners[..]
             && !tried_refills.contains(&composed)
@@ -1546,9 +1706,20 @@ fn refill_dfs(
                 score -= 5;
             }
         } else if (left_edge == Some(card) || right_edge == Some(card))
-            && spec.rank_up.contains_key(&card)
+            && let Some(&up) = spec.rank_up.get(&card)
         {
-            score += 20;
+            let needed_rank_up = CardKey {
+                uid: card.uid,
+                skill_id: up,
+            };
+            if capped_uids.contains(&card.uid)
+                && (need_counts.contains_key(&needed_rank_up)
+                    || next_round.is_some_and(|next| next.next_ai.contains(&needed_rank_up)))
+            {
+                score -= 10;
+            } else {
+                score += 20;
+            }
         }
         if let Some(next) = next_round {
             if !next.cleanup_merges.is_empty() {
@@ -1594,6 +1765,10 @@ fn refill_dfs(
         next_reduced.extend_from_slice(reduced_prefix);
         next_reduced.push(card);
         let (next_reduced, owners) = compose(&next_reduced, &spec.rank_up, alive_uids);
+        let owners: Vec<i64> = owners
+            .into_iter()
+            .filter(|uid| !capped_uids.contains(uid))
+            .collect();
         let next_merge_index = merge_index + owners.len();
         if next_merge_index > want_deck.len()
             || want_deck[merge_index..next_merge_index] != owners[..]
@@ -1605,6 +1780,7 @@ fn refill_dfs(
             spec,
             alive_pool,
             want_deck,
+            capped_uids,
             need_counts,
             alive_uids,
             next_round,
