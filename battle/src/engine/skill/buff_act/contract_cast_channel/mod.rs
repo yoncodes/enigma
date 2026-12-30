@@ -155,6 +155,36 @@ pub fn rule_ops(
     Some(ops)
 }
 
+pub fn scoped_rule_ops(
+    managers: &BattleManagers,
+    catalog: &SkillEffectCatalog,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<super::BuffActRuleOp>> {
+    rule_ops(managers, catalog, subscriber, event).map(|ops| {
+        let last_index = ops.len().saturating_sub(1);
+        ops.into_iter()
+            .enumerate()
+            .map(|(index, op)| {
+                if index == last_index && ops_is_owner_channel_remove(&op, subscriber) {
+                    super::BuffActRuleOp::separate_subscriber_from_owner(op)
+                } else {
+                    super::BuffActRuleOp::subscriber(op)
+                }
+            })
+            .collect()
+    })
+}
+
+fn ops_is_owner_channel_remove(op: &RuleOp, subscriber: &BuffActSubscriber) -> bool {
+    matches!(
+        op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(remove)))
+            if remove.target_uid == subscriber.owner_uid
+                && remove.selector == BuffRemoveSelector::Uid(subscriber.buff_uid)
+    )
+}
+
 fn invocation(owner_uid: i64, skill_id: i32, catalog: &SkillEffectCatalog) -> SkillInvocation {
     let mut invocation: SkillInvocation = SkillRequest {
         source_uid: owner_uid,

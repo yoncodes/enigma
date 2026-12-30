@@ -283,3 +283,48 @@ fn round_start_still_casts_owner_ultimate_when_contract_was_cleared() {
         ]
     ));
 }
+
+#[test]
+fn scoped_rule_ops_isolates_owner_channel_removal_and_registers_after_reaction_duration() {
+    use crate::engine::skill::buff_act::registry::{self, RecurringRoundStart};
+
+    let definition = registry::find(836, "ContractCastChannel").unwrap();
+    assert_eq!(
+        definition.runtime.schedule.round_start.recurring,
+        RecurringRoundStart::AfterReactionDuration
+    );
+
+    let managers = managers(true);
+    let subscriber = BuffActSubscriber {
+        owner_uid: -1,
+        source_uid: -1,
+        buff_uid: 88,
+        buff_id: 31_000_431,
+        team_type: 1,
+        owner_alive: true,
+        amount: 1,
+        key: SubscriptionKey::new(
+            EventKind::RoundStart,
+            DefinitionKey::new(836, "ContractCastChannel"),
+        ),
+        act_type: "ContractCastChannel".to_owned(),
+        effect_time: 104,
+        effect_condition: 0,
+        args: vec![1, 150, 31_000_151, 31_000_441],
+        raw: "836#1#150#31000151#31000441".to_owned(),
+    };
+
+    let scoped = scoped_rule_ops(
+        &managers,
+        &SkillEffectCatalog::from_game_db(config::configs::get()),
+        &subscriber,
+        &BattleEvent::RoundStart,
+    )
+    .unwrap();
+
+    assert_eq!(scoped.len(), 5);
+    for op in &scoped[..4] {
+        assert!(op.group_with_siblings);
+    }
+    assert!(!scoped[4].group_with_siblings);
+}
