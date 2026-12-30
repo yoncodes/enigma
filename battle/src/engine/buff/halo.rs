@@ -1,3 +1,4 @@
+#[cfg(test)]
 use sonettobuf::effect_type_enum::EffectType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +26,7 @@ pub struct HaloCarrier {
     pub career_filter: Option<i32>,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HaloMarker {
     pub effect_type: EffectType,
@@ -86,6 +88,7 @@ pub fn carriers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<Hal
         .collect()
 }
 
+#[cfg(test)]
 pub fn fanout_markers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<HaloMarker> {
     catalog
         .buff_feature_tokens(buff_id)

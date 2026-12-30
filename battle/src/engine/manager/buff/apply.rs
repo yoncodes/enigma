@@ -918,36 +918,22 @@ impl BuffManager {
             active.buff.duration = Some(duration);
         }
         if effective {
-            child.markers = halo::fanout_markers(self.catalog(), spec.route.buff_id)
+            child.markers = spec
+                .definition
+                .fanout_markers(crate::engine::skill::buff_act::wire::WirePhase::Add)
                 .into_iter()
-                .map(|marker| {
+                .map(|effect_type| {
                     BuffMarkerResult::new(
                         spec.route.target_uid,
-                        marker.effect_type as i32,
+                        effect_type,
                         spec.definition.marker_effect_num(
-                            marker.effect_type as i32,
+                            effect_type,
                             child.buff.act_common_params.as_deref(),
                         ),
                         0,
                     )
                 })
                 .collect();
-            child.markers.extend(
-                spec.definition
-                    .fanout_wire_markers(crate::engine::skill::buff_act::wire::WirePhase::Add)
-                    .into_iter()
-                    .map(|effect_type| {
-                        BuffMarkerResult::new(
-                            spec.route.target_uid,
-                            effect_type,
-                            spec.definition.marker_effect_num(
-                                effect_type,
-                                child.buff.act_common_params.as_deref(),
-                            ),
-                            0,
-                        )
-                    }),
-            );
         }
         child.derived_by = Some(spec.rule);
         if child.added_totals.is_some() {
@@ -1003,37 +989,22 @@ impl BuffManager {
         }) {
             copy.fanout_carrier_uid = Some(plan.carrier_buff_uid);
         }
-        let mut markers = halo::fanout_markers(self.catalog(), plan.spec.route.buff_id)
+        let markers = plan
+            .spec
+            .definition
+            .fanout_markers(crate::engine::skill::buff_act::wire::WirePhase::Refresh)
             .into_iter()
-            .map(|marker| {
+            .map(|effect_type| {
                 BuffMarkerResult::new(
                     plan.spec.route.target_uid,
-                    marker.effect_type as i32,
-                    plan.spec.definition.marker_effect_num(
-                        marker.effect_type as i32,
-                        update.after.act_common_params.as_deref(),
-                    ),
+                    effect_type,
+                    plan.spec
+                        .definition
+                        .marker_effect_num(effect_type, update.after.act_common_params.as_deref()),
                     0,
                 )
             })
             .collect::<Vec<_>>();
-        markers.extend(
-            plan.spec
-                .definition
-                .fanout_wire_markers(crate::engine::skill::buff_act::wire::WirePhase::Refresh)
-                .into_iter()
-                .map(|effect_type| {
-                    BuffMarkerResult::new(
-                        plan.spec.route.target_uid,
-                        effect_type,
-                        plan.spec.definition.marker_effect_num(
-                            effect_type,
-                            update.after.act_common_params.as_deref(),
-                        ),
-                        0,
-                    )
-                }),
-        );
         Some(BuffFanoutUpdateResult { update, markers })
     }
 

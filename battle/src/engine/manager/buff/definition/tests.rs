@@ -125,6 +125,36 @@ fn probability_add_buff_emits_untagged_none_marker_only_when_supported_on_grant(
 }
 
 #[test]
+fn halo_fanout_markers_preserve_configured_feature_order() {
+    use crate::engine::skill::buff_act::wire::WirePhase;
+    use sonettobuf::effect_type_enum::EffectType;
+
+    crate::test_support::init_config();
+    let attr = EffectType::Attr as i32;
+    let none = EffectType::None as i32;
+    let slave_halo = EffectType::Slavehalo as i32;
+    let poison_crit = EffectType::Poisonsettlecancrit as i32;
+
+    // 303052010 configures `100#218#250|772#1` (Attr before SlaveHalo).
+    let attr_first = BuffDefinition::get(303052010).unwrap();
+    assert_eq!(
+        attr_first.fanout_markers(WirePhase::Add),
+        [attr, slave_halo]
+    );
+    assert_eq!(
+        attr_first.fanout_markers(WirePhase::Refresh),
+        [attr, slave_halo]
+    );
+
+    // 30980142 configures `772#1|...` (SlaveHalo before other feature markers).
+    let halo_first = BuffDefinition::get(30980142).unwrap();
+    assert_eq!(
+        halo_first.fanout_markers(WirePhase::Add),
+        [slave_halo, none, poison_crit]
+    );
+}
+
+#[test]
 fn reserve_cycle_reports_one_marker_only_when_granted() {
     use crate::engine::skill::buff_act::wire::WirePhase;
     use sonettobuf::effect_type_enum::EffectType;

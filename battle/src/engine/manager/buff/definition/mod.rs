@@ -452,6 +452,31 @@ impl BuffDefinition {
         0
     }
 
+    pub(super) fn fanout_markers(
+        &self,
+        phase: crate::engine::skill::buff_act::wire::WirePhase,
+    ) -> Vec<i32> {
+        use crate::engine::skill::buff_act::registry::BuffActKind;
+        use sonettobuf::effect_type_enum::EffectType;
+
+        let mut markers = Vec::new();
+        for feature in &self.features {
+            match feature.kind {
+                Some(BuffActKind::HaloBase) => markers.push(EffectType::Haloslave as i32),
+                Some(BuffActKind::MasterHalo | BuffActKind::LayerMasterHalo) => {
+                    markers.push(EffectType::Layerslavehalo as i32);
+                }
+                Some(BuffActKind::SlaveHalo) => markers.push(EffectType::Slavehalo as i32),
+                _ if !mutates_max_hp(feature) => {
+                    markers.extend(feature.wire_markers(phase).iter().copied());
+                }
+                _ => {}
+            }
+        }
+        markers
+    }
+
+    #[cfg(test)]
     pub(super) fn fanout_wire_markers(
         &self,
         phase: crate::engine::skill::buff_act::wire::WirePhase,
