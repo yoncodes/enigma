@@ -16,6 +16,7 @@ type StageCast = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
     let mut choices = collect(catalog, round, grant);
     choices.extend(collect_ordered(catalog, round, status_copy_grant));
+    choices.extend(collect_ordered(catalog, round, dead_owner_grant));
     choices.extend(collect(catalog, round, logic_target_grant));
     choices.extend(move_front_choices(catalog, round));
     choices
@@ -199,6 +200,51 @@ fn status_copy_grant(
         return Some((key, copied_buff_target(step, source_uid)));
     }
     None
+}
+
+fn dead_owner_grant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    if step.act_type != Some(ActType::Skill as i32) {
+        return None;
+    }
+    let from_id = step.from_id?;
+    if from_id.abs() != 99_999 {
+        return None;
+    }
+    let source_uid = step.to_id.filter(|uid| *uid != 0 && uid.abs() != 99_999)?;
+    let skill_id = step.act_id?;
+    let slots = &catalog.get(skill_id)?.slots;
+    let mut matched = None;
+    for slot in slots {
+        if !is_random_grant_target(slot.target.code) {
+            continue;
+        }
+        let Some((key, buff_id)) = checked_grant(catalog, step, slot, source_uid) else {
+            continue;
+        };
+        if slots
+            .iter()
+            .filter(|other| grant_id(other) == Some(buff_id))
+            .count()
+            != 1
+        {
+            continue;
+        }
+        if step.act_effect.iter().any(|effect| {
+            effect
+                .buff
+                .as_ref()
+                .is_some_and(|buff| buff.buff_id == Some(buff_id))
+        }) {
+            if matched.is_some() {
+                return None;
+            }
+            matched = Some((key, direct_target(step, source_uid, buff_id)));
+        }
+    }
+    matched
 }
 
 fn logic_target_grant(

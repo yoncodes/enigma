@@ -683,3 +683,106 @@ fn logic_target_random_buff_grant_reads_direct_add_and_same_target_replacement()
     };
     assert_eq!(choice.targets, [-1]);
 }
+
+#[test]
+fn dead_owner_grant_extracts_random_ally_death_marker_and_fails_closed_when_ambiguous() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [7253201], []);
+    let death_marker = |target_uid| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_uid),
+        buff: Some(BuffInfo {
+            buff_id: Some(7253204),
+            from_uid: Some(-2),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-2),
+            act_effect: vec![death_marker(-3)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let picked = choices(&catalog, &round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected one dead-owner random ally grant choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (7253201, -2, 106)
+    );
+    assert_eq!(choice.targets, [-3]);
+
+    // Non-team-sentinel step and ambiguous double-add step both produce no choice.
+    let non_sentinel = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-2),
+            to_id: Some(-2),
+            act_effect: vec![death_marker(-3)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &non_sentinel).is_empty());
+
+    // Team-sentinel to_id (battle-rule step, not dead entity owner) emits nothing here.
+    let team_rule = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-99_999),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Buffadd as i32),
+                target_id: Some(-3),
+                buff: Some(BuffInfo {
+                    buff_id: Some(7253204),
+                    from_uid: Some(-99_999),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &team_rule).is_empty());
+
+    // Dead-owner step without the matching buff add emits nothing.
+    let unobserved = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-2),
+            act_effect: Vec::new(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &unobserved).is_empty());
+
+    let ambiguous = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-2),
+            act_effect: vec![death_marker(-3), death_marker(-4)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &ambiguous).is_empty());
+}
