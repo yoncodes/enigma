@@ -886,6 +886,7 @@ use transaction::attribute_transaction_rule_ops;
 use transaction::changed_features;
 use transaction::ex_point_max_transaction_rule_ops;
 use transaction::power_max_transaction_rule_ops;
+pub(crate) use transaction::precedes_cant_get_exskill_grant_marker;
 use transaction::sp_ex_point_max_transaction_rule_ops;
 pub use transaction::transaction_publication;
 #[cfg(test)]

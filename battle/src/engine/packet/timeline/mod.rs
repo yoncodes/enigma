@@ -401,14 +401,10 @@ fn project_change(
             candidates,
         )],
         BattleChange::Contract(
-            crate::engine::manager::contract::ContractChange::OwnerSelected { owner_uid, .. },
-        ) => vec![EffectPacket::contract_owner(*owner_uid)],
-        BattleChange::Contract(
-            crate::engine::manager::contract::ContractChange::BoundSelected { bound_uid, .. },
-        ) => vec![EffectPacket::contract_bound(*bound_uid)],
-        BattleChange::Contract(crate::engine::manager::contract::ContractChange::Cleared {
-            ..
-        }) => Vec::new(),
+            crate::engine::manager::contract::ContractChange::OwnerSelected { .. }
+            | crate::engine::manager::contract::ContractChange::BoundSelected { .. }
+            | crate::engine::manager::contract::ContractChange::Cleared { .. },
+        ) => Vec::new(),
         BattleChange::FightProgress(change) => {
             EffectPacket::fight_progress_initialized(change.state).to_vec()
         }

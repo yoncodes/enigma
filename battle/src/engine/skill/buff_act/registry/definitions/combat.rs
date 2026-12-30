@@ -68,6 +68,12 @@ buff_act_definitions! {
     (833, "TransferAddExPoint") => TransferAddExPoint, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(833, "TransferAddExPoint"), &[EffectType::Transferaddexpoint as i32]));
+    (839, "ContractBuff") => ContractBuff, effect_time_subscription: false,
+        supports: |args| args.is_empty(), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(839, "ContractBuff"), &[EffectType::Contranct as i32]));
+    (840, "BeContractedBuff") => BeContractedBuff, effect_time_subscription: false,
+        supports: |args| args.is_empty(), state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(840, "BeContractedBuff"), &[EffectType::Becontrancted as i32]));
     (607, "ExPointCardMove") => ExPointCardMove,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(607, "ExPointCardMove"), &[EffectType::Expointcardmove as i32]));
     (603, "ExPointCantAdd") => ExPointCantAdd,

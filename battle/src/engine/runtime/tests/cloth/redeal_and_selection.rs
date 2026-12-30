@@ -680,8 +680,19 @@ fn contract_selection_uses_the_offered_uid_and_fight_const_buff_pair() {
         .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31000191))
         .unwrap();
     assert!(owner_buff < owner && owner < bound_buff && bound_buff < bound);
+    assert_eq!(
+        &kinds[bound_buff + 1..=bound_buff + 6],
+        &[
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+            sonettobuf::effect_type_enum::EffectType::Transferaddexpoint as i32,
+            sonettobuf::effect_type_enum::EffectType::Cantgetexskill as i32,
+            sonettobuf::effect_type_enum::EffectType::Becontrancted as i32,
+            sonettobuf::effect_type_enum::EffectType::Monsterlabelbuff as i32,
+        ],
+        "bound buff 31000191 must emit feature markers in exact configured order 834|834|833|722|840|720"
+    );
     assert_eq!(round.fight_step[0].from_id, Some(-1));
-    assert!(kinds.contains(&(sonettobuf::effect_type_enum::EffectType::Transferaddexpoint as i32)));
     assert_eq!(round.fight_step.len(), 2);
     assert!(round.fight_step[1].act_effect.iter().any(|effect| {
         effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardspush as i32)

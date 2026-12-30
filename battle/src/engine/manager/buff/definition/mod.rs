@@ -300,13 +300,39 @@ impl BuffDefinition {
         }
         self.features
             .iter()
-            .filter(|feature| {
+            .enumerate()
+            .filter(|(index, feature)| {
                 (phase == crate::engine::skill::buff_act::wire::WirePhase::Static
                     || !mutates_max_hp(feature))
-                    && !transaction_owns_marker(feature, transaction_event)
+                    && !self.transaction_owns_feature_marker(*index, feature, transaction_event)
             })
-            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
+            .flat_map(|(_, feature)| feature.wire_markers(phase).iter().copied())
             .collect()
+    }
+
+    pub(super) fn transaction_owns_feature_marker(
+        &self,
+        index: usize,
+        feature: &ResolvedBuffFeature,
+        event: Option<crate::engine::event::kind::EventKind>,
+    ) -> bool {
+        if !transaction_owns_marker(feature, event) {
+            return false;
+        }
+        if event == Some(crate::engine::event::kind::EventKind::BuffAdded)
+            && feature.kind == Some(BuffActKind::CantGetExskill)
+        {
+            return self.features[..index].iter().any(|prior| {
+                prior.arguments_supported
+                    && prior.values.first().copied().is_some_and(|prior_act_id| {
+                        crate::engine::skill::buff_act::precedes_cant_get_exskill_grant_marker(
+                            prior_act_id,
+                            &prior.act_type,
+                        )
+                    })
+            });
+        }
+        true
     }
 
     pub(super) fn command_refresh_wire_markers(
@@ -320,14 +346,15 @@ impl BuffDefinition {
         }
         self.features
             .iter()
-            .filter(|feature| {
+            .enumerate()
+            .filter(|(index, feature)| {
                 !(mutates_max_hp(feature)
                     || self.is_layer_type() && feature.kind == Some(BuffActKind::Dot))
-                    && (!transaction_owns_marker(feature, transaction_event)
+                    && (!self.transaction_owns_feature_marker(*index, feature, transaction_event)
                         || (command_owns_attribute_markers
                             && feature.kind == Some(BuffActKind::Attr)))
             })
-            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
+            .flat_map(|(_, feature)| feature.wire_markers(phase).iter().copied())
             .collect()
     }
 

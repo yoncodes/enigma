@@ -151,24 +151,6 @@ impl EffectPacket {
         }
     }
 
-    pub fn contract_owner(owner_uid: i64) -> ActEffect {
-        ActEffect {
-            target_id: Some(owner_uid),
-            effect_type: Some(EffectType::Contranct as i32),
-            effect_num: Some(0),
-            ..Default::default()
-        }
-    }
-
-    pub fn contract_bound(bound_uid: i64) -> ActEffect {
-        ActEffect {
-            target_id: Some(bound_uid),
-            effect_type: Some(EffectType::Becontrancted as i32),
-            effect_num: Some(0),
-            ..Default::default()
-        }
-    }
-
     pub fn ex_point(change: ExPointApplyResult) -> ActEffect {
         ActEffect {
             target_id: Some(change.target_uid),

@@ -348,4 +348,52 @@ fn ancient_ritual_grant_transactions_emit_ex_point_max_add_before_cant_get_exski
         "expected ExPointMaxAdd before CantGetExskill in BuffAdded transactions, got {:?}",
         ops
     );
+
+    // Contrasting control: 31000191 has no preceding AfterPublish BuffAdded transaction,
+    // so BuffManager::add emits CantGetExskill in feature order and AfterPublish does not duplicate it.
+    let bound_applied = managers
+        .buff
+        .add(&managers.hp, 10, 10, 31000191, 0)
+        .unwrap();
+    let bound_markers = bound_applied
+        .markers
+        .iter()
+        .map(|marker| marker.effect_type)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        bound_markers,
+        vec![
+            EffectType::None as i32,
+            EffectType::None as i32,
+            EffectType::Transferaddexpoint as i32,
+            EffectType::Cantgetexskill as i32,
+            EffectType::Becontrancted as i32,
+            EffectType::Monsterlabelbuff as i32,
+        ]
+    );
+    let bound_event = BattleEvent::BuffAdded(BuffChangeEvent {
+        source_uid: 10,
+        target_uid: 10,
+        buff_uid: bound_applied.buff.uid.unwrap_or_default(),
+        buff_id: 31000191,
+        before_amount: 0,
+        after_amount: 1,
+        added_totals: None,
+        act_id: 0,
+        act_value: 0,
+        replaced_fixed_max_hp: None,
+        replaced_buff_id: None,
+        depleted_by: None,
+        expiry: BuffExpiry::None,
+    });
+    assert!(
+        !transaction_rule_ops(&managers, &bound_event)
+            .iter()
+            .any(|(_, op)| matches!(
+                op,
+                RuleOp::BuffFeatureMarker(BuffMarkerResult { effect_type, .. })
+                    if *effect_type == EffectType::Cantgetexskill as i32
+            )),
+        "31000191 must not double-emit CantGetExskill via AfterPublish transaction"
+    );
 }

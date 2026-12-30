@@ -210,6 +210,8 @@ pub enum BuffActKind {
     Seal,
     Sleep,
     CantGetExskill,
+    ContractBuff,
+    BeContractedBuff,
     HeatScaleAddFix,
     HeatScaleBurnAddFix,
     HeatScaleDecrCounter,
