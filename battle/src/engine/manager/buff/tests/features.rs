@@ -448,3 +448,40 @@ fn feature_liveness_reads_hp_manager() {
     hp.lose(10, 100, 0, None).unwrap();
     assert!(!buffs.active_features(&hp)[0].owner_alive);
 }
+
+#[test]
+fn team_buff_status_type_count_matches_direct_status_id_only() {
+    init_config();
+    let mut manager = BuffManager::default();
+    manager.seed(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-3),
+                team_type: Some(2),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(734601), // type=1 StatsUp, includeTypes=4 ReplaceTimedCopy
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(734603), // type=1 StatsUp, includeTypes=4 ReplaceTimedCopy
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(3),
+                        buff_id: Some(30840112), // type=6 NegStatus, includeTypes=4 ReplaceTimedCopy
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+
+    assert_eq!(manager.team_buff_status_type_count(&[-3], &[2, 4, 6]), 1);
+    assert_eq!(manager.team_buff_status_type_count(&[-3], &[1]), 2);
+}

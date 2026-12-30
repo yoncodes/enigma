@@ -405,9 +405,7 @@ impl BuffManager {
 
     pub fn team_buff_status_type_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
         self.distinct_buff_types(uids, |definition| {
-            status_ids
-                .iter()
-                .any(|status_id| definition.matches_type_category(*status_id))
+            status_ids.contains(&definition.status_id)
         })
     }
 
