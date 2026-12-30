@@ -44,7 +44,6 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             }
             .into(),
             grants_ex_point: true,
-            grant_after_action: false,
             composition_rewards: Vec::new(),
             assist_payment: None,
             prelude: Vec::new(),
@@ -68,7 +67,6 @@ fn full_named_boss_power_authorizes_an_ultimate_without_moxie() {
             }
             .into(),
             grants_ex_point: true,
-            grant_after_action: false,
             composition_rewards: Vec::new(),
             assist_payment: None,
             prelude: Vec::new(),
@@ -127,7 +125,6 @@ fn non_ultimate_composition_and_card_play_moxie_emit_separate_effect_steps() {
             }
             .into(),
             grants_ex_point: true,
-            grant_after_action: false,
             composition_rewards: vec![ExPointChange {
                 origin: CARD_PLAY_ORIGIN,
                 source_uid: 10,

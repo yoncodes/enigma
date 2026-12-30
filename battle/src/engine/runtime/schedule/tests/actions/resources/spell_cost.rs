@@ -91,7 +91,6 @@ fn exempt_spell_keeps_ultimate_classification() {
             ActiveActionRequest {
                 skill,
                 grants_ex_point: false,
-                grant_after_action: false,
                 composition_rewards: Vec::new(),
                 assist_payment: None,
                 prelude: Vec::new(),

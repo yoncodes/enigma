@@ -242,7 +242,6 @@ pub(super) struct QueuedPlayerAction {
     skill: crate::engine::skill::action::SkillInvocation,
     source: PlayerActionSource,
     grants_ex_point: bool,
-    grant_after_action: bool,
     composed_owners: Vec<(i64, i32)>,
     before_rewards: Vec<(i64, i32)>,
     assist_payment: Option<EurekaCommand>,
@@ -252,7 +251,6 @@ pub(super) struct QueuedPlayerAction {
 pub(super) struct ActiveActionRequest {
     pub(super) skill: crate::engine::skill::action::SkillInvocation,
     pub(super) grants_ex_point: bool,
-    pub(super) grant_after_action: bool,
     pub(super) composition_rewards: Vec<ExPointChange>,
     pub(super) assist_payment: Option<EurekaCommand>,
     pub(super) prelude: Vec<RuleOp>,
@@ -269,7 +267,6 @@ pub(super) fn run_active_action(
     let ActiveActionRequest {
         mut skill,
         grants_ex_point,
-        grant_after_action,
         composition_rewards,
         assist_payment,
         prelude,
@@ -416,7 +413,7 @@ pub(super) fn run_active_action(
             )?,
         );
     }
-    if let Some(delta) = resource_delta.filter(|&delta| !grant_after_action && delta > 0) {
+    if let Some(delta) = resource_delta.filter(|&delta| delta > 0) {
         append(
             &mut result,
             drain::run(
@@ -468,28 +465,6 @@ pub(super) fn run_active_action(
         managers.action_order.end_action();
     }
     append(&mut result, round_action?);
-    if let Some(delta) = resource_delta.filter(|_| grant_after_action) {
-        append(
-            &mut result,
-            drain::run(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                [RuleOp::Command(BattleCommand::ExPoint(
-                    ExPointCommand::Change(ExPointChange {
-                        origin: CARD_PLAY_ORIGIN,
-                        source_uid,
-                        target_uid: source_uid,
-                        delta,
-                        config_effect: 0,
-                        effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
-                    }),
-                ))],
-            )?,
-        );
-    }
     append(
         &mut result,
         promotion::run_cycles(managers, pool, catalog, determinism, context)?,

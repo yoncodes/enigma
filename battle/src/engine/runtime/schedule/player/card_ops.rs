@@ -198,7 +198,6 @@ pub(super) fn run_player_card_ops(
                 skill: invocation,
                 source: PlayerActionSource::AssistBoss,
                 grants_ex_point: false,
-                grant_after_action: false,
                 composed_owners: Vec::new(),
                 before_rewards: std::mem::take(&mut pending_rewards),
                 assist_payment,
@@ -321,7 +320,6 @@ pub(super) fn run_player_card_ops(
                 skill: invocation,
                 source: PlayerActionSource::Card,
                 grants_ex_point,
-                grant_after_action: played.card.temp_card.unwrap_or_default(),
                 composed_owners: Vec::new(),
                 before_rewards: Vec::new(),
                 assist_payment: None,
@@ -450,7 +448,6 @@ pub(super) fn run_player_card_ops(
             skill: action,
             source: PlayerActionSource::Queued,
             grants_ex_point: false,
-            grant_after_action: false,
             composed_owners: Vec::new(),
             before_rewards: Vec::new(),
             assist_payment: None,
@@ -550,7 +547,6 @@ pub(super) fn run_player_card_ops(
             mut skill,
             source,
             grants_ex_point,
-            grant_after_action,
             composed_owners,
             before_rewards,
             assist_payment,
@@ -654,9 +650,8 @@ pub(super) fn run_player_card_ops(
                 )?,
             );
             let mut rewards = Vec::new();
-            if !grant_after_action
-                && let Some(delta) =
-                    card_play_resource_delta(managers, source_uid, grants_ex_point, is_ultimate)
+            if let Some(delta) =
+                card_play_resource_delta(managers, source_uid, grants_ex_point, is_ultimate)
             {
                 rewards.push((source_uid, delta));
             }
@@ -721,7 +716,6 @@ pub(super) fn run_player_card_ops(
                 ActiveActionRequest {
                     skill,
                     grants_ex_point,
-                    grant_after_action,
                     composition_rewards,
                     assist_payment,
                     prelude,

@@ -797,7 +797,6 @@ fn run_ai_actions_for_round_body(
             ActiveActionRequest {
                 skill: invocation,
                 grants_ex_point: true,
-                grant_after_action: false,
                 composition_rewards: Vec::new(),
                 assist_payment: None,
                 prelude: Vec::new(),
