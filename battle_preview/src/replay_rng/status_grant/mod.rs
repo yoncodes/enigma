@@ -42,14 +42,39 @@ fn extract_choices(
         count_actions(step, &mut counts);
     }
     let mut observations = Vec::new();
-    for step in round
-        .fight_step
-        .iter()
-        .filter(|step| counts.get(&(step.from_id, step.act_id)) == Some(&1))
-    {
-        observations.extend(observed_grants(game, step, &active_carriers, &is_enemy));
+    for step in &round.fight_step {
+        collect_step_observations(
+            game,
+            step,
+            &counts,
+            &active_carriers,
+            &is_enemy,
+            &mut observations,
+        );
     }
     observations
+}
+
+fn collect_step_observations(
+    game: &'static config::GameDB,
+    step: &FightStep,
+    counts: &BTreeMap<(Option<i64>, Option<i32>), usize>,
+    active_carriers: &impl Fn(i64) -> Vec<(i64, i32, Vec<i32>)>,
+    is_enemy: &impl Fn(i64, i64) -> bool,
+    observations: &mut Vec<StatusGrantObservation>,
+) {
+    if step.act_type == Some(ActType::Skill as i32)
+        && counts.get(&(step.from_id, step.act_id)) == Some(&1)
+    {
+        observations.extend(observed_grants(game, step, active_carriers, is_enemy));
+    }
+    for child in step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+    {
+        collect_step_observations(game, child, counts, active_carriers, is_enemy, observations);
+    }
 }
 
 fn count_actions(step: &FightStep, counts: &mut BTreeMap<(Option<i64>, Option<i32>), usize>) {

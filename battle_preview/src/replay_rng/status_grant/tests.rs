@@ -143,3 +143,92 @@ fn counts_nested_effect_applications_and_records_zero_hit_rolls() {
     );
     assert!(grants[1].recipients.is_empty());
 }
+
+#[test]
+fn extracts_nested_follow_up_skill_status_grants_independently() {
+    crate::init_test_config();
+    let game = config::configs::get();
+    let buff_add = |from_uid, target_uid, buff_id| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_uid),
+        buff: Some(BuffInfo {
+            buff_id: Some(buff_id),
+            from_uid: Some(from_uid),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let follow_up_reaction = FightStep {
+        act_type: Some(ActType::Effect as i32),
+        from_id: Some(11),
+        to_id: Some(10),
+        act_id: Some(30980142),
+        act_effect: vec![buff_add(10, -2, 30980145), buff_add(10, -1, 30980145)],
+        ..Default::default()
+    };
+    let follow_up_skill = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(10),
+        act_id: Some(31425141),
+        act_effect: vec![
+            buff_add(10, -1, 31423000),
+            buff_add(10, -2, 31423000),
+            ActEffect {
+                fight_step: Some(follow_up_reaction),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let passive_trigger = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(10),
+        act_id: Some(31425151),
+        act_effect: vec![ActEffect {
+            fight_step: Some(follow_up_skill),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_reaction = FightStep {
+        act_type: Some(ActType::Effect as i32),
+        from_id: Some(11),
+        to_id: Some(10),
+        act_id: Some(30980142),
+        act_effect: vec![buff_add(10, -1, 30980145)],
+        ..Default::default()
+    };
+    let parent_skill = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        from_id: Some(10),
+        act_id: Some(31423112),
+        act_effect: vec![
+            buff_add(10, -1, 31423000),
+            ActEffect {
+                fight_step: Some(passive_trigger),
+                ..Default::default()
+            },
+            ActEffect {
+                fight_step: Some(parent_reaction),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![parent_skill],
+        ..Default::default()
+    };
+
+    let grants = extract_choices(game, &round, no_carriers, opposing_sign);
+    assert_eq!(grants.len(), 2);
+    assert_eq!(grants[0].skill, 31423112);
+    assert_eq!(grants[0].applications, BTreeMap::from([((-1, 6), 1)]));
+    assert_eq!(grants[0].recipients, [-1]);
+    assert_eq!(grants[1].skill, 31425141);
+    assert_eq!(
+        grants[1].applications,
+        BTreeMap::from([((-2, 6), 1), ((-1, 6), 1)])
+    );
+    assert_eq!(grants[1].recipients, [-2, -1]);
+}
