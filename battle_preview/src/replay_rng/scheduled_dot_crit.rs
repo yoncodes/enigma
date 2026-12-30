@@ -11,7 +11,7 @@ const SETTLE_DOT_AND_COST_DOT_DURATION: i32 = 60073;
 const SETTLE_DOT_IMMEDIATE: i32 = 60083;
 const REPEAT_POISON: i32 = 1110;
 const POISON_ACT_ID: i32 = 803;
-const POWERFUL_POISON_ACT_ID: i32 = 1105;
+pub(super) const POWERFUL_POISON_ACT_ID: i32 = 1105;
 
 type ScheduledDotCrit = ((i32, i64, i64), bool);
 type SourceTargetKey = (i64, i64);

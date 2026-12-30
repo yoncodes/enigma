@@ -170,6 +170,29 @@ fn observed_crits_extract_periodic_poison_and_skill_step_deadly_poison_rolls() {
                 ],
                 ..Default::default()
             },
+            // Round-end Effect-step 1105 (PowerfulPoison) belongs to hidden_crits like 803.
+            FightStep {
+                act_type: Some(ActType::Effect as i32),
+                act_id: Some(31425003),
+                from_id: Some(12),
+                act_effect: vec![
+                    ActEffect {
+                        effect_type: Some(EffectType::Origincrit as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(0),
+                        buff_act_id: Some(1105),
+                        ..Default::default()
+                    },
+                    ActEffect {
+                        effect_type: Some(EffectType::Origindamage as i32),
+                        target_id: Some(-2),
+                        config_effect: Some(0),
+                        buff_act_id: Some(1105),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
             // Round-end Effect-step 844 belongs to periodic_origin_crit, not hidden_crits.
             FightStep {
                 act_type: Some(ActType::Effect as i32),
@@ -197,6 +220,8 @@ fn observed_crits_extract_periodic_poison_and_skill_step_deadly_poison_rolls() {
             ((844, 10), false),
             ((30980111, 11), true),
             ((30980111, 11), false),
+            ((31425003, 12), true),
+            ((31425003, 12), false),
         ]
     );
     assert!(additional.is_empty());

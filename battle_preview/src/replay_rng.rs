@@ -779,7 +779,13 @@ fn crit_choices(
                                                             as i32,
                                                     )
                                                     && config_effect == 0
-                                                    && effect.buff_act_id == Some(poison_act_id))
+                                                    && matches!(
+                                                        effect.buff_act_id,
+                                                        Some(act_id)
+                                                            if act_id == poison_act_id
+                                                                || act_id
+                                                                    == scheduled_dot_crit::POWERFUL_POISON_ACT_ID
+                                                    ))
                                         },
                                     )
                                 });
