@@ -361,6 +361,18 @@ fn configured_skill_without_a_target_override_emits_once_per_slot() {
         find(&behavior).unwrap().target_emission_mode,
         TargetEmissionMode::Once
     );
+    assert_eq!(
+        find(&behavior)
+            .unwrap()
+            .reaction_target(DefinitionKey::new(10, "BuffIdAdd")),
+        Some(crate::engine::skill::condition::registry::ReactionFrameTarget::Owner)
+    );
+    assert_eq!(
+        find(&behavior)
+            .unwrap()
+            .reaction_target(DefinitionKey::new(19210, "HasBuffId")),
+        None
+    );
 }
 
 #[test]

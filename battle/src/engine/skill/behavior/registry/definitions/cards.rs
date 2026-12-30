@@ -42,7 +42,7 @@ behavior_definitions! {
     [60053] "DirectUseSkill2" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkill2, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_direct_use_skill_two;
     [60014] "DirectUseSkillPrev" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkillPrev, Immediate, destination, arguments::none;
     [50039] "DirectUseSkillCard" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkillCard, Immediate, plain, crate::engine::skill::behavior::use_skill::supports_direct_skill_card;
-    [50012] "DirectUseSkillNoAct" => crate::engine::skill::behavior::use_skill::no_action::Handler, DirectUseSkillNoAct, Immediate, once_destination, crate::engine::skill::behavior::use_skill::supports_direct_no_action_skill;
+    [50012] "DirectUseSkillNoAct" => crate::engine::skill::behavior::use_skill::no_action::Handler, DirectUseSkillNoAct, Immediate, once_destination, @route(ConditionRouteOverride::OwnerFrame(DefinitionKey::new(10, "BuffIdAdd"))), crate::engine::skill::behavior::use_skill::supports_direct_no_action_skill;
     [50038] "DirectUseSkillNoAct2" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkillNoAct2, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_nested_skill;
     [60223] "DirectUseSkillNotExtra" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkillNotExtra, Immediate, parent_destination, @flags[AfterHitCast], crate::engine::skill::behavior::use_skill::supports_not_extra_skill;
     [60225] "RandomUseSkill" => crate::engine::skill::behavior::use_skill::Handler, RandomUseSkill, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_random_skill;
