@@ -106,7 +106,7 @@ pub(super) fn run_action_queue_committed_with_extra_round(
     let commit = BattleEvent::ActionQueueCommitted {
         team,
         emitter_uid,
-        cards,
+        cards: cards.clone(),
         action_count,
     };
     append(
@@ -125,6 +125,14 @@ pub(super) fn run_action_queue_committed_with_extra_round(
         append(
             &mut result,
             drain::run(managers, pool, catalog, determinism, context, preparation)?,
+        );
+    }
+    let inspiration =
+        impromptu::collect_inspiration_on_commit_rule_ops(managers, team, emitter_uid, &cards);
+    if !inspiration.is_empty() {
+        append(
+            &mut result,
+            drain::run_command_group(managers, pool, catalog, determinism, context, inspiration)?,
         );
     }
     append(

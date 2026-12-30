@@ -86,11 +86,9 @@ buff_act_definitions! {
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(873, "ShellLock"), &[EffectType::None as i32]));
     (875, "EmitterTag") => EmitterTag,
-        events: [EventKind::ActionQueueCommitted],
         transactions: [EventKind::EurekaChanged],
         setup: [BattleStart(0)], independent_setup: [BattleStart(0, 0)],
         frame: CausingFrame,
-        scoped_runtime: |context| buff_act::emitter_tag::rule_ops(context.managers, context.subscriber, context.event?),
         transaction: buff_act::emitter_tag::transaction_rule_ops,
         setup_handler: |context| buff_act::emitter_tag::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: |_| true, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(875, "EmitterTag"), &[EffectType::Emittertag as i32]));

@@ -232,10 +232,7 @@ fn registry_requires_exact_id_and_type() {
         RuntimeFrameScope::IndependentEvent
     );
     let emitter = find(875, "EmitterTag").unwrap();
-    assert_eq!(
-        emitter.runtime.subscription.events,
-        &[EventKind::ActionQueueCommitted]
-    );
+    assert!(emitter.runtime.subscription.events.is_empty());
     assert_eq!(
         emitter.runtime.frame.frame_scope,
         RuntimeFrameScope::CausingFrame

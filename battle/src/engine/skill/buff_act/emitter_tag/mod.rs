@@ -3,9 +3,8 @@ use crate::engine::{
     manager::{BattleManagers, buff::ActiveBuffFeature},
     mechanic::impromptu,
     skill::{
-        buff_act::{BuffActRuleOp, registry::BuffActKind},
+        buff_act::registry::BuffActKind,
         rule::{SetupStage, output::RuleOp},
-        subscriber::BuffActSubscriber,
     },
 };
 
@@ -29,33 +28,6 @@ pub fn setup_rule_ops(
     .into_iter()
     .find(|enable| enable.team == feature.team_type)?;
     Some(vec![enable.emitter, enable.team_energy, enable.inspiration])
-}
-
-pub fn rule_ops(
-    managers: &BattleManagers,
-    subscriber: &BuffActSubscriber,
-    event: &BattleEvent,
-) -> Option<Vec<BuffActRuleOp>> {
-    if !super::subscriber_is_kind(subscriber, BuffActKind::EmitterTag)
-        || !super::is_primary_team_subscriber(managers, subscriber, BuffActKind::EmitterTag)
-    {
-        return Some(Vec::new());
-    }
-    let ops = match event {
-        BattleEvent::ActionQueueCommitted {
-            team,
-            emitter_uid,
-            cards,
-            ..
-        } if *team == subscriber.team_type => {
-            impromptu::collect_inspiration_on_commit_rule_ops(managers, *team, *emitter_uid, cards)
-                .into_iter()
-                .map(BuffActRuleOp::separate_independent_command)
-                .collect()
-        }
-        _ => Vec::new(),
-    };
-    Some(ops)
 }
 
 pub fn transaction_rule_ops(

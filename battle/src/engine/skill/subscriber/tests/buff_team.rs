@@ -116,10 +116,7 @@ fn exact_team_tags_compile_runtime_and_setup_subscriptions() {
 
     assert_eq!(for_active_buffs(&managers, EventKind::HpLost).len(), 1);
     assert_eq!(for_active_buffs(&managers, EventKind::BuffAdded).len(), 1);
-    assert_eq!(
-        for_active_buffs(&managers, EventKind::ActionQueueCommitted).len(),
-        1
-    );
+    assert!(for_active_buffs(&managers, EventKind::ActionQueueCommitted).is_empty());
     let battle_start = buff_acts_for_setup_stage(&managers, SetupStage::BattleStart, 0);
     assert_eq!(battle_start.len(), 3);
     assert!(
