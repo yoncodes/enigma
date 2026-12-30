@@ -262,6 +262,118 @@ fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_appli
 }
 
 #[test]
+fn self_random_copy_buffs_preserves_duration_on_timed_independent_stacks_buffupdate() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(370001020),
+            from_id: Some(-2),
+            act_effect: vec![
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(31425002),
+                        duration: Some(1),
+                        from_uid: Some(262204118),
+                        layer: Some(4),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(31425002),
+                        duration: Some(2),
+                        from_uid: Some(262204118),
+                        layer: Some(8),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = copy_choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs choice, got {seeded:?}");
+    };
+    assert_eq!(choice.source_uid, -2);
+    assert_eq!(choice.target_uid, -3);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 31425002,
+            duration: Some(2),
+        }]
+    );
+
+    // Negative control: non-TimedIndependentStacks Buffupdate drops positive duration,
+    // and zero duration on TimedIndependentStacks normalizes to None.
+    let controls = FightRound {
+        fight_step: vec![
+            FightStep {
+                act_id: Some(370001020),
+                from_id: Some(-2),
+                act_effect: vec![ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(30030210),
+                        duration: Some(3),
+                        from_uid: Some(262204118),
+                        layer: Some(4),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            FightStep {
+                act_id: Some(370001020),
+                from_id: Some(-2),
+                act_effect: vec![ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(31425002),
+                        duration: Some(0),
+                        from_uid: Some(262204118),
+                        layer: Some(4),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let control_choices = copy_choices(&catalog, &controls);
+    assert_eq!(control_choices.len(), 2);
+    assert_eq!(
+        control_choices[0].buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 30030210,
+            duration: None,
+        }]
+    );
+    assert_eq!(
+        control_choices[1].buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 31425002,
+            duration: None,
+        }]
+    );
+}
+
+#[test]
 fn self_random_copy_buffs_normalizes_zero_duration_buffadd_to_none() {
     crate::init_test_config();
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);

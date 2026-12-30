@@ -53,10 +53,11 @@ pub(super) fn copy_choices(
                     };
                     let choice = CopiedBuffChoice {
                         buff_id,
-                        duration: is_add
-                            .then_some(buff.duration)
-                            .flatten()
-                            .filter(|duration| *duration > 0),
+                        duration: (is_add
+                            || (is_update && preserves_copied_duration_on_update(buff_id)))
+                        .then_some(buff.duration)
+                        .flatten()
+                        .filter(|duration| *duration > 0),
                     };
                     if let Some((_, buffs)) = copied.iter_mut().find(|(uid, _)| *uid == target_uid)
                     {
@@ -91,6 +92,35 @@ pub(super) fn copy_choices(
         visit(catalog, step, &mut choices);
     }
     choices
+}
+
+fn preserves_copied_duration_on_update(buff_id: i32) -> bool {
+    let game = config::configs::get();
+    let Some(buff) = game.skill_buff.get(buff_id) else {
+        return false;
+    };
+    let effective_type_id = if buff.type_id != 0 {
+        buff.type_id
+    } else {
+        buff.id
+    };
+    let Some(buff_type) = game.skill_bufftype.get(effective_type_id) else {
+        return false;
+    };
+    buff_type
+        .include_types
+        .split(['|', ',', ';', ' '])
+        .filter_map(|entry| {
+            let entry = entry.trim();
+            (!entry.is_empty()).then_some(entry)
+        })
+        .any(|entry| {
+            entry
+                .split('#')
+                .next()
+                .and_then(|code| code.trim().parse::<i32>().ok())
+                == Some(15)
+        })
 }
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<RandomBuffChoice> {
