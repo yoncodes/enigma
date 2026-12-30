@@ -489,6 +489,26 @@ fn moxie_reduction_resistance_choices(
     choices
 }
 
+fn consume_buff_use_skill_random_target_code(
+    catalog: &SkillEffectCatalog,
+    skill_id: i32,
+) -> Option<i32> {
+    use battle::tooling::scan::{
+        behavior::classify::BehaviorKind, is_random_ally_by_rng, is_random_enemy_by_rng,
+    };
+
+    let mut target_codes = catalog.get(skill_id)?.slots.iter().filter_map(|slot| {
+        (slot.behavior.spec.kind == BehaviorKind::ConsumeBuffUseSkill2
+            && (is_random_enemy_by_rng(slot.target.code)
+                || is_random_ally_by_rng(slot.target.code)))
+        .then_some(slot.target.code)
+    });
+    let target_code = target_codes.next()?;
+    target_codes
+        .all(|candidate| candidate == target_code)
+        .then_some(target_code)
+}
+
 fn skill_target_choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
@@ -569,8 +589,9 @@ fn skill_target_choices(
                 else {
                     continue;
                 };
-                let Some(target_code) =
-                    catalog.direct_skill_target_code_for_child(skill_id, child_skill_id)
+                let Some(target_code) = catalog
+                    .direct_skill_target_code_for_child(skill_id, child_skill_id)
+                    .or_else(|| consume_buff_use_skill_random_target_code(catalog, skill_id))
                 else {
                     continue;
                 };

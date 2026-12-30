@@ -454,3 +454,41 @@ fn opening_determinism_seeds_opening_round_crit_outcomes() {
     assert!(determinism.roll_hidden_crit(123100161, -1, -2, 0));
     assert!(!determinism.roll_hidden_crit(123100161, -1, -3, 1000));
 }
+
+#[test]
+fn consume_buff_use_skill2_extracts_random_child_target_choice() {
+    crate::init_test_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [303052018, 303052015], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(303052018),
+            from_id: Some(7084072),
+            act_effect: vec![sonettobuf::ActEffect {
+                fight_step: Some(FightStep {
+                    act_id: Some(303052015),
+                    from_id: Some(7084072),
+                    to_id: Some(-5),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let targets = skill_target_choices(&catalog, &round);
+    assert_eq!(
+        targets,
+        vec![SkillTargetChoice {
+            skill_id: 303052018,
+            source_uid: 7084072,
+            target_code: 206,
+            targets: vec![-5],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]
+    );
+}
