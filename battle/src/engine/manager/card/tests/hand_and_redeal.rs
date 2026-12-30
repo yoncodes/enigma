@@ -427,3 +427,27 @@ fn is_redealable_excludes_precast_and_energy_cards() {
     let redealable: Vec<_> = manager.redealable_cards().cloned().collect();
     assert_eq!(redealable, vec![normal]);
 }
+
+#[test]
+fn begin_post_action_refill_refreshes_before_cards2_after_enchant_expiry() {
+    let enchanted = CardInfo {
+        enchants: vec![sonettobuf::CardEnchant {
+            enchant_id: Some(10011),
+            duration: Some(1),
+            ex_info: Vec::new(),
+        }],
+        ..card(10, 31424121)
+    };
+    let mut manager = CardManager::new(vec![enchanted]);
+    manager.complete_action_phase(&[]);
+    // Player-turn-end enchant expiry clears 10011 before DEALCARD2 starts post-action refill.
+    manager.hand_mut()[0].enchants.clear();
+    manager.begin_post_action_refill();
+
+    let (before_cards2, refilled) = manager
+        .post_action_refill()
+        .expect("post-action refill started");
+    assert!(refilled.is_empty());
+    assert_eq!(before_cards2.len(), 1);
+    assert!(before_cards2[0].enchants.is_empty());
+}
