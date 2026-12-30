@@ -542,7 +542,8 @@ pub(super) fn drain_skill(
         summons_combatants |= summon_entry::spawns_combatant(&op);
         match op {
             RuleOp::Skill(mut child) => {
-                let after_current_action = child.start.waits_for_current_action();
+                let after_current_action = child.start.waits_for_current_action()
+                    || consequence == ConsequencePolicy::AfterHitCast;
                 let mut child_execution =
                     SkillExecution::with_payment(context, child.action_payment.take());
                 if !after_current_action {

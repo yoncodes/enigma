@@ -409,6 +409,10 @@ fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
                 60010,
                 crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCastCleanup
             ),
+            (
+                60223,
+                crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast
+            ),
         ]
     );
 }

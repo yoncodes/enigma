@@ -87,6 +87,10 @@ fn direct_use_skill_not_extra_keeps_the_nested_cast_out_of_extra_reactions() {
     let definition = crate::engine::skill::behavior::registry::find(&behavior).unwrap();
     assert!(definition.destination);
     assert_eq!(definition.output_owner, OutputOwner::Parent);
+    assert_eq!(
+        definition.after_hit_consequence,
+        Some(crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast)
+    );
     assert!(crate::engine::skill::behavior::is_supported(
         &ParsedBehavior::new(60223, "DirectUseSkillNotExtra", vec![30841512, 0])
     ));

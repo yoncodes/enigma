@@ -282,6 +282,100 @@ fn direct_action_cast_completes_before_its_parent_without_a_terminal_outcome() {
 }
 
 #[test]
+fn after_attack_direct_use_skill_not_extra_waits_for_parent_ally_action() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        battle_id: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1_000, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 10_000, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(60223, "DirectUseSkillNotExtra", vec![200, 0]),
+        TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        },
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 402,
+        type_name: "None".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(402, "None", &[])
+            .expect("registered condition"),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    slot.condition_target = TargetRequest {
+        code: 103,
+        raw: Vec::new(),
+    };
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![slot],
+    });
+    catalog.insert_logic_target(100, 201);
+    catalog.insert_damage_rate(100, 1_000);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 200,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(200, 202);
+    catalog.insert_damage_rate(200, 1_000);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let events = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap()
+    .events
+    .into_iter()
+    .filter_map(|event| match event {
+        BattleEvent::AllyAction(action) => Some(action.skill_id),
+        _ => None,
+    })
+    .collect::<Vec<_>>();
+
+    assert_eq!(events, vec![100, 200]);
+}
+
+#[test]
 fn self_destructing_attack_finishes_its_damage_phase() {
     crate::test_support::init_config();
     let entity = |uid, hp, attack| FightEntityInfo {
