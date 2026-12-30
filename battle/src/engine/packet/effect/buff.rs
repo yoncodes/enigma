@@ -229,6 +229,7 @@ impl EffectPacket {
                         refreshed.target_uid,
                         wire.effect_type,
                         wire.effect_num,
+                        wire.config_effect,
                         refreshed.after.clone(),
                         wire.reserve_str.clone(),
                     )
@@ -430,6 +431,7 @@ impl EffectPacket {
         target_uid: i64,
         effect_type: i32,
         effect_num: i32,
+        config_effect: i32,
         buff: BuffInfo,
         reserve_str: Option<String>,
     ) -> ActEffect {
@@ -438,7 +440,7 @@ impl EffectPacket {
             effect_type: Some(effect_type),
 
             effect_num: Some(effect_num),
-            config_effect: Some(0),
+            config_effect: Some(config_effect),
             buff_act_id: Some(0),
             reserve_id: Some(0),
             team_type: Some(0),

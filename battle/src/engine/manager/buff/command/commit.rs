@@ -313,6 +313,34 @@ impl BuffManager {
                 },
             )
             .with_state_snapshot_wire(catalog),
+            BuffPlanAction::SetStateSnapshotWithConfigEffect {
+                plan,
+                config_effect,
+            } => BuffChanges::new(
+                catalog,
+                origin,
+                BuffReplaceResult {
+                    removed: Vec::new(),
+                    added: None,
+                    refreshed: plan
+                        .exists
+                        .then(|| {
+                            self.set_state(
+                                plan.target_uid,
+                                plan.buff_uid,
+                                plan.ex_info,
+                                plan.params,
+                                plan.act_info,
+                            )
+                        })
+                        .flatten()
+                        .into_iter()
+                        .collect(),
+                    rejected: None,
+                    fanout: Vec::new(),
+                },
+            )
+            .with_attributed_state_snapshot_wire(catalog, config_effect),
             BuffPlanAction::AccumulateActValue(update) => {
                 self.accumulate_act_value(update.buff_uid, update.act_id, update.delta);
                 BuffChanges::new(catalog, origin, BuffReplaceResult::default())

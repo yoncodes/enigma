@@ -641,23 +641,40 @@ fn clear_injury_bank_origin_damage_60040_applies_direct_genesis_modifiers() {
         match expected {
             Some(expected_amount) => {
                 let [
-                    RuleOp::Command(BattleCommand::Buff(BuffCommand::SetStateSnapshot(clear))),
+                    RuleOp::Command(BattleCommand::Buff(
+                        BuffCommand::SetStateSnapshotWithConfigEffect {
+                            update: clear,
+                            config_effect,
+                        },
+                    )),
                     RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
                 ] = ops.as_slice()
                 else {
-                    panic!("expected SetStateSnapshot + HpCommand::Lose, got {ops:?}");
+                    panic!(
+                        "expected SetStateSnapshotWithConfigEffect + HpCommand::Lose, got {ops:?}"
+                    );
                 };
                 assert_eq!(clear.params.as_deref(), Some("770#0#3489"));
+                assert_eq!(*config_effect, 60040);
                 assert_eq!(loss.config_effect, 60040);
                 assert_eq!(loss.amount, expected_amount);
             }
             None => {
-                let [RuleOp::Command(BattleCommand::Buff(BuffCommand::SetStateSnapshot(clear)))] =
-                    ops.as_slice()
+                let [
+                    RuleOp::Command(BattleCommand::Buff(
+                        BuffCommand::SetStateSnapshotWithConfigEffect {
+                            update: clear,
+                            config_effect,
+                        },
+                    )),
+                ] = ops.as_slice()
                 else {
-                    panic!("expected SetStateSnapshot only for permille=0, got {ops:?}");
+                    panic!(
+                        "expected SetStateSnapshotWithConfigEffect only for permille=0, got {ops:?}"
+                    );
                 };
                 assert_eq!(clear.params.as_deref(), Some("770#0#3489"));
+                assert_eq!(*config_effect, 60040);
             }
         }
     }

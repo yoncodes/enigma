@@ -18,6 +18,7 @@ fn grant_plan(plan: &BuffPlan) -> &GrantPlan {
         | BuffPlanAction::SetState(_)
         | BuffPlanAction::SetInternalState(_)
         | BuffPlanAction::SetStateSnapshot(_)
+        | BuffPlanAction::SetStateSnapshotWithConfigEffect { .. }
         | BuffPlanAction::AccumulateActValue(_)
         | BuffPlanAction::AccumulateCappedActState(_)
         | BuffPlanAction::ChangeDuration(_)

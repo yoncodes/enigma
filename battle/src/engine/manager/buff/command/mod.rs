@@ -528,6 +528,10 @@ pub enum BuffCommand {
     SetState(BuffSetState),
     SetInternalState(BuffSetState),
     SetStateSnapshot(BuffSetState),
+    SetStateSnapshotWithConfigEffect {
+        update: BuffSetState,
+        config_effect: i32,
+    },
     BankExPointOverflow(BuffBankExPointOverflow),
     AccumulateActValue(BuffAccumulateActValue),
     AccumulateCappedActState(BuffAccumulateCappedActState),
@@ -882,6 +886,10 @@ enum BuffPlanAction {
     SetState(SetStatePlan),
     SetInternalState(SetStatePlan),
     SetStateSnapshot(SetStatePlan),
+    SetStateSnapshotWithConfigEffect {
+        plan: SetStatePlan,
+        config_effect: i32,
+    },
     AccumulateActValue(BuffAccumulateActValue),
     AccumulateCappedActState(AccumulateCappedActStatePlan),
     ChangeDuration(Vec<DurationChangePlan>),

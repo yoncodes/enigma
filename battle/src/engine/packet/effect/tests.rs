@@ -825,3 +825,113 @@ fn channel_buff_grants_emit_add_none_marker_after_buff_add() {
         assert_eq!(effects[1].config_effect, Some(0));
     }
 }
+
+#[test]
+fn buff_snapshot_marker_projects_explicit_config_effect_only_when_attributed() {
+    use crate::engine::{
+        manager::{
+            BattleManagers,
+            buff::{BuffCommand, BuffSetState},
+        },
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30800141),
+                        from_uid: Some(10),
+                        act_common_params: Some("770#1000#3489".to_owned()),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(21),
+                        buff_id: Some(31100551),
+                        from_uid: Some(10),
+                        act_common_params: Some("897#1".to_owned()),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+
+    let behavior_cleared = managers
+        .execute_buff(BuffCommand::SetStateSnapshotWithConfigEffect {
+            update: BuffSetState {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(60040, "ClearInjuryBankBuffOriginDamage"),
+                },
+                target_uid: 10,
+                buff_uid: 20,
+                ex_info: None,
+                params: Some("770#0#3489".to_owned()),
+                act_info: None,
+            },
+            config_effect: 60040,
+        })
+        .unwrap();
+    let behavior_effects = EffectPacket::recorded_buff_changes(&behavior_cleared);
+    assert_eq!(behavior_effects.len(), 1);
+    assert_eq!(
+        behavior_effects[0].effect_type,
+        Some(EffectType::Storageinjury as i32)
+    );
+    assert_eq!(behavior_effects[0].config_effect, Some(60040));
+
+    let unattributed_behavior = managers
+        .execute_buff(BuffCommand::SetStateSnapshot(BuffSetState {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60154, "AddRedOrBlueCount"),
+            },
+            target_uid: 10,
+            buff_uid: 21,
+            ex_info: None,
+            params: Some("897#1#2".to_owned()),
+            act_info: None,
+        }))
+        .unwrap();
+    let unattributed_effects = EffectPacket::recorded_buff_changes(&unattributed_behavior);
+    assert_eq!(unattributed_effects.len(), 1);
+    assert_eq!(
+        unattributed_effects[0].effect_type,
+        Some(EffectType::Redorbluecountchange as i32)
+    );
+    assert_eq!(unattributed_effects[0].config_effect, Some(0));
+
+    let buff_act_updated = managers
+        .execute_buff(BuffCommand::SetStateSnapshot(BuffSetState {
+            origin: CommandOrigin {
+                domain: RuleDomain::BuffAct,
+                key: DefinitionKey::new(770, "InjuryBank"),
+            },
+            target_uid: 10,
+            buff_uid: 20,
+            ex_info: None,
+            params: Some("770#500#3489".to_owned()),
+            act_info: None,
+        }))
+        .unwrap();
+    let buff_act_effects = EffectPacket::recorded_buff_changes(&buff_act_updated);
+    assert_eq!(buff_act_effects.len(), 1);
+    assert_eq!(
+        buff_act_effects[0].effect_type,
+        Some(EffectType::Storageinjury as i32)
+    );
+    assert_eq!(buff_act_effects[0].config_effect, Some(0));
+}

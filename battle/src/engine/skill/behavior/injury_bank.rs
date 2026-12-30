@@ -83,14 +83,17 @@ impl BehaviorHandler for Handler {
                 let mut ops = Vec::with_capacity(2);
                 if *clear != 0 {
                     ops.push(RuleOp::Command(BattleCommand::Buff(
-                        BuffCommand::SetStateSnapshot(BuffSetState {
-                            ex_info: None,
-                            origin,
-                            target_uid: context.source_uid,
-                            buff_uid: feature.buff_uid,
-                            params: Some(format!("{}#0#{}", feature.act_id()?, state.cap)),
-                            act_info: None,
-                        }),
+                        BuffCommand::SetStateSnapshotWithConfigEffect {
+                            update: BuffSetState {
+                                ex_info: None,
+                                origin,
+                                target_uid: context.source_uid,
+                                buff_uid: feature.buff_uid,
+                                params: Some(format!("{}#0#{}", feature.act_id()?, state.cap)),
+                                act_info: None,
+                            },
+                            config_effect: behavior.config_effect,
+                        },
                     )));
                 }
                 let base_amount = (i64::from(state.current) * i64::from(*permille) / 1000)

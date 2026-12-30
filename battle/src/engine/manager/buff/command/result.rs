@@ -82,6 +82,7 @@ pub struct BuffStateSnapshotWire {
     pub refresh_index: usize,
     pub effect_type: i32,
     pub effect_num: i32,
+    pub config_effect: i32,
     pub reserve_str: Option<String>,
 }
 
@@ -357,9 +358,14 @@ impl BuffChanges {
         self.wire_visible
     }
 
-    pub(super) fn with_state_snapshot_wire(
+    pub(super) fn with_state_snapshot_wire(self, catalog: crate::catalog::BattleCatalog) -> Self {
+        self.with_attributed_state_snapshot_wire(catalog, 0)
+    }
+
+    pub(super) fn with_attributed_state_snapshot_wire(
         mut self,
         catalog: crate::catalog::BattleCatalog,
+        config_effect: i32,
     ) -> Self {
         let origin = self.origin;
         self.state_snapshot_wire = self
@@ -394,6 +400,7 @@ impl BuffChanges {
                                 refresh.before.act_common_params.as_deref(),
                                 refresh.after.act_common_params.as_deref(),
                             ),
+                            config_effect,
                             reserve_str,
                         })
                 })

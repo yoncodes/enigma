@@ -551,6 +551,16 @@ impl BuffManager {
                 update.origin,
                 BuffPlanAction::SetStateSnapshot(self.plan_set_state(update)?),
             ),
+            BuffCommand::SetStateSnapshotWithConfigEffect {
+                update,
+                config_effect,
+            } => (
+                update.origin,
+                BuffPlanAction::SetStateSnapshotWithConfigEffect {
+                    plan: self.plan_set_state(update)?,
+                    config_effect,
+                },
+            ),
             BuffCommand::BankExPointOverflow(update) => (
                 update.origin,
                 BuffPlanAction::SetStateSnapshot(self.plan_ex_point_overflow(update)?),
