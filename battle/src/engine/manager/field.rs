@@ -204,6 +204,9 @@ impl FieldManager {
         attr_id: AttrId,
         pool: &TargetPool,
     ) -> i32 {
+        if pool.is_assist_boss(uid) {
+            return 0;
+        }
         let Some(entity_team) = pool.team_type(uid) else {
             return 0;
         };

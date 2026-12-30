@@ -336,6 +336,9 @@ pub fn active_self_skills(
     managers: &BattleManagers,
     pool: &TargetPool,
 ) -> Vec<i32> {
+    if pool.is_assist_boss(source_uid) {
+        return Vec::new();
+    }
     pool.team_type(source_uid)
         .and_then(|team| managers.field.get(team))
         .and_then(|field| managers.catalog().magic_circle(field.definition.field_id))

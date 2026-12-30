@@ -176,3 +176,50 @@ fn active_field_attributes_are_read_from_the_authoritative_team_state() {
         0
     );
 }
+
+#[test]
+fn field_attribute_delta_excludes_assist_boss() {
+    crate::test_support::init_config();
+    let pool = TargetPool::from_fight(&sonettobuf::Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(sonettobuf::FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let mut manager = FieldManager::default();
+    manager
+        .execute_command(FieldCommand {
+            origin: ORIGIN,
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 100031,
+                    duration: -1,
+                },
+                create_uid: 10,
+                initial_level: 0,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    assert_eq!(
+        manager.attribute_delta(catalog, 10, AttrId::DmgBonus, &pool),
+        200
+    );
+    assert_eq!(
+        manager.attribute_delta(catalog, -2, AttrId::DmgBonus, &pool),
+        0
+    );
+}

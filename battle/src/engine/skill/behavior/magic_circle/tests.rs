@@ -752,3 +752,53 @@ fn power_maintained_array_consumes_eureka_updates_expires_and_replaces() {
     assert_eq!(managers.eureka.get(10, 1).current, 1);
     assert!(managers.field.get(1).is_none());
 }
+
+#[test]
+fn active_self_skills_excludes_assist_boss() {
+    use crate::engine::skill::rule::{CommandOrigin, RuleDomain};
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3084),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: ADD_MAGIC_CIRCLE_KEY,
+            },
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 100031,
+                    duration: -1,
+                },
+                create_uid: 10,
+                initial_level: 0,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    assert_eq!(active_self_skills(10, &managers, &pool), vec![30841611]);
+    assert!(active_self_skills(-2, &managers, &pool).is_empty());
+}
