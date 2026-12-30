@@ -106,7 +106,12 @@ pub(crate) fn expand_step(
     };
 
     while batch.remaining_rounds > 0 {
-        if batch.next_index >= batch.poisons.len() {
+        let pass_terminated = batch.merge_group.is_some_and(|group| {
+            managers
+                .hp
+                .is_merged_dot_group_terminated(group, batch.owner_uid)
+        });
+        if batch.next_index >= batch.poisons.len() || pass_terminated {
             batch.remaining_rounds -= 1;
             batch.next_index = 0;
             batch.merge_group = None;

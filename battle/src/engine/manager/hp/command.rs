@@ -85,7 +85,12 @@ impl HpManager {
                             | HpCommand::Damage(_)
                                 if value.hurt.damage_from == HurtDamageFromType::Buff
                     );
-                if !skip_dead_buff_dot {
+                let skip_terminated_merge_group = matches!(
+                    command,
+                    HpCommand::MergedDotDamage { merge_group, .. }
+                        if self.is_merged_dot_group_terminated(merge_group, target_uid)
+                );
+                if !skip_dead_buff_dot && !skip_terminated_merge_group {
                     let hurt_merge_flag = match command {
                         HpCommand::MergedDotDamage { merge_group, .. } => {
                             self.hurt_merge_flag_for_group(merge_group)
@@ -265,6 +270,10 @@ impl HpManager {
                     },
                     revision: self.revisions.get(&target_uid).copied().unwrap_or_default(),
                 });
+                if let HpCommand::MergedDotDamage { merge_group, .. } = command {
+                    self.terminated_merge_groups
+                        .insert((merge_group, target_uid));
+                }
             }
         } else if before == 0
             && after > 0

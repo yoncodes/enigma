@@ -151,6 +151,28 @@ impl BattleManagers {
         shared_values: &mut HashMap<i64, i32>,
         share_spent: &mut HashMap<i64, i32>,
     ) -> Result<HpPlan, hp::HpCommandError> {
+        if let hp::HpCommand::MergedDotDamage {
+            damage,
+            merge_group,
+        } = command
+            && hp.is_merged_dot_group_terminated(merge_group, damage.target_uid)
+        {
+            hp.validate_command(command)?;
+            return Ok(HpPlan {
+                command,
+                fake_hp: None,
+                team_shared: None,
+                team_shared_buff: None,
+                shield_break: None,
+                share: None,
+                leech: None,
+                foundation_counter: None,
+                ripple: ripple::Preparation::Unchanged,
+                hp_loss_state: Vec::new(),
+                injury_bank: Vec::new(),
+                shield_counter_credits: Vec::new(),
+            });
+        }
         let mut command =
             crate::engine::skill::buff_act::fixed_hurt::resolve_command(&self.buff, hp, command);
         let ripple = ripple::prepare(
@@ -584,32 +606,45 @@ impl BattleManagers {
                 damage_from: share.damage_from,
             })
         });
-        let toughness = match plan.command {
-            hp::HpCommand::Damage(damage)
-            | hp::HpCommand::MergedDotDamage { damage, .. }
-            | hp::HpCommand::SettleAccumulatedDamage(damage)
-            | hp::HpCommand::PreCappedMultiHitDamage(damage)
-                if matches!(
-                    damage.effect_kind,
-                    hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
-                ) && matches!(
-                    damage.hurt.damage_from,
-                    hp::HurtDamageFromType::Skill
-                        | hp::HurtDamageFromType::Additional
-                        | hp::HurtDamageFromType::SkillEffect
-                ) =>
-            {
-                self.toughness.reduce_with_limit(
-                    damage.target_uid,
-                    damage.amount,
-                    damage.hurt.career_restraint || self.conduit.is_running(damage.source_uid),
-                    crate::engine::skill::buff_act::toughness::limits_point_loss(
-                        &self.buff,
+        let skip_terminated_merged_dot = matches!(
+            plan.command,
+            hp::HpCommand::MergedDotDamage {
+                damage,
+                merge_group,
+            } if self
+                .hp
+                .is_merged_dot_group_terminated(merge_group, damage.target_uid)
+        );
+        let toughness = if skip_terminated_merged_dot {
+            None
+        } else {
+            match plan.command {
+                hp::HpCommand::Damage(damage)
+                | hp::HpCommand::MergedDotDamage { damage, .. }
+                | hp::HpCommand::SettleAccumulatedDamage(damage)
+                | hp::HpCommand::PreCappedMultiHitDamage(damage)
+                    if matches!(
+                        damage.effect_kind,
+                        hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
+                    ) && matches!(
+                        damage.hurt.damage_from,
+                        hp::HurtDamageFromType::Skill
+                            | hp::HurtDamageFromType::Additional
+                            | hp::HurtDamageFromType::SkillEffect
+                    ) =>
+                {
+                    self.toughness.reduce_with_limit(
                         damage.target_uid,
-                    ),
-                )
+                        damage.amount,
+                        damage.hurt.career_restraint || self.conduit.is_running(damage.source_uid),
+                        crate::engine::skill::buff_act::toughness::limits_point_loss(
+                            &self.buff,
+                            damage.target_uid,
+                        ),
+                    )
+                }
+                _ => None,
             }
-            _ => None,
         };
         if let Some(crossing) = toughness
             && crossing.point_delta > 0

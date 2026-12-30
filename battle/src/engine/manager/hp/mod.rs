@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -668,6 +668,7 @@ pub struct HpManager {
     total_healing_done: HashMap<i64, i64>,
     next_hurt_merge_flag: i32,
     hurt_merge_groups: HashMap<u64, i32>,
+    terminated_merge_groups: HashSet<(u64, i64)>,
     round_deaths: Vec<i64>,
     previous_round_deaths: Vec<i64>,
     order: Vec<i64>,
@@ -682,6 +683,10 @@ impl HpManager {
         let flag = self.next_hurt_merge_flag;
         self.hurt_merge_groups.insert(group, flag);
         flag
+    }
+
+    pub(crate) fn is_merged_dot_group_terminated(&self, group: u64, target_uid: i64) -> bool {
+        self.terminated_merge_groups.contains(&(group, target_uid))
     }
 }
 
