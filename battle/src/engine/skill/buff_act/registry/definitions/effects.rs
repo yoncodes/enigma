@@ -179,7 +179,7 @@ buff_act_definitions! {
     (706, "PassiveSkillInvalid") => PassiveSkillInvalid, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, blocks_passive_rules: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
-        runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        runtime: |context| buff_act::petrified::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(402, "Petrified"), &[EffectType::Pertrified as i32]));
     (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,
