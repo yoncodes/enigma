@@ -748,3 +748,101 @@ fn consuming_detonate2_resolves_and_removes_powerful_poison_scaled_by_duration()
     .unwrap();
     assert!(non_consuming.is_empty());
 }
+
+#[test]
+fn detonate2_scales_advanced_cure_by_layer_and_duration() {
+    crate::test_support::init_config();
+    let emit = |layer: i32, duration: i32, consume: i32| {
+        let fight = Fight {
+            version: Some(FightVersion::V7.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30_091_111),
+                        from_uid: Some(10),
+                        layer: Some(layer),
+                        duration: Some(duration),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = Default::default();
+        let mut target = TargetContext::default();
+        Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 300_901_311,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &ParsedBehavior::from_spec(
+                BehaviorSpec::new(20009, "Detonate2"),
+                vec![5003, 30_091_111, 1, consume, 1000],
+                vec![
+                    "5003,30091111".into(),
+                    "1".into(),
+                    consume.to_string(),
+                    "1000".into(),
+                ],
+            ),
+        )
+        .unwrap()
+    };
+
+    // 30091111 (849#2#102#500#400): 50% of 1000 ATK = 500 per layer per round.
+    let single_round = emit(2, 1, 1);
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal_single))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(_))),
+    ] = single_round.as_slice()
+    else {
+        panic!("expected AdvancedCure heal and removal");
+    };
+    assert_eq!(
+        (heal_single.amount, heal_single.config_effect),
+        (1_000, 20009)
+    );
+
+    let multi_round = emit(2, 3, 1);
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal_multi))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(_))),
+    ] = multi_round.as_slice()
+    else {
+        panic!("expected AdvancedCure heal and removal");
+    };
+    assert_eq!(
+        (heal_multi.amount, heal_multi.config_effect),
+        (3_000, 20009)
+    );
+
+    let non_consuming = emit(2, 3, 0);
+    let [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal_once)))] = non_consuming.as_slice()
+    else {
+        panic!("expected single-round AdvancedCure heal without removal");
+    };
+    assert_eq!((heal_once.amount, heal_once.config_effect), (1_000, 20009));
+}

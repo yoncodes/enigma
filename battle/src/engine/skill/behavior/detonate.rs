@@ -180,12 +180,18 @@ fn emit_with_catalog(
         } else {
             1
         };
+        let layers = if kind == BuffActKind::AdvancedCure {
+            subscriber.amount.max(1)
+        } else {
+            1
+        };
+        let total_rate = rate.saturating_mul(duration).saturating_mul(layers);
         let Some(command) = command.and_then(|command| {
             if consuming_poison && matches!(kind, BuffActKind::Poison | BuffActKind::PowerfulPoison)
             {
-                scaled_detonated_poison(command, origin, rate.saturating_mul(duration))
+                scaled_detonated_poison(command, origin, total_rate)
             } else {
-                scaled(command, origin, rate.saturating_mul(duration))
+                scaled(command, origin, total_rate)
             }
         }) else {
             continue;
