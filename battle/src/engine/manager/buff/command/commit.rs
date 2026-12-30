@@ -26,9 +26,39 @@ impl BuffManager {
                 let refresh = plan.layer_refresh.is_some();
                 let replaced_uids = plan.replacement_uids.clone();
                 let snapshot_markers = plan.snapshot_markers;
+                let discarded_act_info_markers = (plan.action == GrantAction::DiscardWeaker)
+                    .then(|| {
+                        let buff_uid = plan.uid?.uid;
+                        let target_uid = if plan.snapshot_markers {
+                            0
+                        } else {
+                            plan.route.target_uid
+                        };
+                        Some(
+                            plan.initial_act_info_markers
+                                .clone()?
+                                .into_iter()
+                                .filter_map(move |info| {
+                                    Some(BuffActInfoMarkerResult {
+                                        target_uid,
+                                        buff_uid,
+                                        act_id: info.act_id?,
+                                        params: info.param,
+                                        str_param: info.str_param,
+                                        team_type: 0,
+                                    })
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .flatten()
+                    .unwrap_or_default();
                 let change = self.commit_grant_plan(hp, *plan);
                 let mut changes = BuffChanges::new(catalog, origin, change)
                     .with_refresh_initial_state_markers(markers);
+                for marker in discarded_act_info_markers {
+                    changes = changes.with_act_info_marker(marker);
+                }
                 changes.replaced_uids = replaced_uids;
                 changes.leading_pre_markers = snapshot_markers
                     && changes

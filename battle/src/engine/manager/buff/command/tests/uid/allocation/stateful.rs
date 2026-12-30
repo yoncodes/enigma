@@ -161,6 +161,110 @@ fn timed_child_renewal_expires_the_old_instance_before_the_stateful_grant() {
 }
 
 #[test]
+fn weaker_heat_scale_child_grant_is_discarded_with_act_info_marker_and_uid() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(1313),
+                    buff_id: Some(400702),
+                    from_uid: Some(10),
+                    duration: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    let changes = manager
+        .execute(
+            &HpManager::default(),
+            BuffCommand::GrantChild(BuffGrantChild {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1053, "AttrByHeatScale"),
+                },
+                source_uid: 0,
+                target_uid: 10,
+                buff_id: 31340007,
+                amount: Some(0),
+                params: None,
+                act_info: Some(vec![BuffActInfo {
+                    act_id: Some(1053),
+                    param: vec![3],
+                    str_param: Some(String::new()),
+                }]),
+            }),
+        )
+        .unwrap();
+
+    assert!(changes.change.added.is_none());
+    assert!(changes.change.removed.is_empty());
+    assert!(manager.has_buff_id(10, 400702));
+    assert!(!manager.has_buff_id(10, 31340007));
+    assert_eq!(changes.act_info_markers.len(), 1);
+    assert_eq!(changes.act_info_markers[0].target_uid, 10);
+    assert_eq!(changes.act_info_markers[0].buff_uid, 1315);
+    assert_eq!(changes.act_info_markers[0].act_id, 1053);
+    assert_eq!(changes.act_info_markers[0].params, vec![3]);
+    assert_eq!(
+        manager
+            .add(&HpManager::default(), 10, 10, 101, 0)
+            .unwrap()
+            .buff
+            .uid,
+        Some(1317)
+    );
+}
+
+#[test]
+fn stronger_resident_heat_scale_buff_retains_against_weaker_static_grant() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(1200),
+                    buff_id: Some(31340007),
+                    from_uid: Some(0),
+                    duration: Some(1),
+                    act_info: vec![BuffActInfo {
+                        act_id: Some(1053),
+                        param: vec![250],
+                        str_param: Some(String::new()),
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    let result = manager.add_replacing_excluded(&HpManager::default(), 10, 10, 400702, 0);
+
+    assert!(result.added.is_none());
+    assert!(result.removed.is_empty());
+    assert!(manager.has_buff_id(10, 31340007));
+    assert!(!manager.has_buff_id(10, 400702));
+}
+
+#[test]
 fn repeated_grant_is_planned_by_the_manager() {
     crate::test_support::init_config();
     let fight = Fight {

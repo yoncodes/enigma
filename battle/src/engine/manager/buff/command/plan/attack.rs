@@ -252,6 +252,20 @@ impl BuffManager {
                     plan.initial_params = grant.params;
                 }
                 if let Some(act_info) = grant.act_info {
+                    if !renew
+                        && plan.action == GrantAction::Add
+                        && let Ok(policy) =
+                            BuffPolicy::configured(self.catalog().game_data(), plan.route.buff_id)
+                        && super::super::super::family_priority::retains_stronger_for_act_info(
+                            self,
+                            plan.route,
+                            &plan.definition,
+                            &policy,
+                            &act_info,
+                        )
+                    {
+                        plan.action = GrantAction::DiscardWeaker;
+                    }
                     plan.initial_act_info_markers = Some(act_info.clone());
                     plan.initial_act_info = Some(act_info);
                 }
