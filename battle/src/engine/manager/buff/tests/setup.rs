@@ -239,6 +239,54 @@ fn active_buff_features_can_link_passive_skill_effects() {
 }
 
 #[test]
+fn passive_skill_links_follow_java_long_hashmap_buff_uid_bucket_order() {
+    init_config();
+    let skills_for = |halo_uid, bullet_uid, fresh_blood_uid| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(31260201),
+                            uid: Some(halo_uid),
+                            from_uid: Some(20),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31260151),
+                            uid: Some(bullet_uid),
+                            from_uid: Some(20),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(308801211),
+                            uid: Some(fresh_blood_uid),
+                            from_uid: Some(30),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut manager = BuffManager::default();
+        manager.seed(&fight);
+        manager
+            .passive_skill_links_for(10)
+            .into_iter()
+            .map(|link| link.skill_id)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(skills_for(1023, 1075, 1096), vec![308802011, 31260181]);
+    assert_eq!(skills_for(1029, 1083, 1099), vec![31260181, 308802011]);
+}
+
+#[test]
 fn halo_passive_links_belong_to_the_buff_holder() {
     init_config();
     let fight = Fight {

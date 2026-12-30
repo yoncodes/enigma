@@ -241,15 +241,19 @@ pub(super) fn passive_skill_links(
     features: &[ResolvedBuffFeature],
     amount: i32,
 ) -> Vec<BuffPassiveSkillLink> {
+    passive_skill_links_excluding(game, owner_uid, features, amount, &[])
+}
+
+pub(super) fn passive_skill_links_excluding(
+    game: Option<&config::GameDB>,
+    owner_uid: i64,
+    features: &[ResolvedBuffFeature],
+    amount: i32,
+    owned_buff_ids: &[i32],
+) -> Vec<BuffPassiveSkillLink> {
+    let mut visited = owned_buff_ids.to_vec();
     let mut output = Vec::new();
-    collect_passive_skill_links(
-        game,
-        owner_uid,
-        features,
-        amount,
-        &mut Vec::new(),
-        &mut output,
-    );
+    collect_passive_skill_links(game, owner_uid, features, amount, &mut visited, &mut output);
     output
 }
 

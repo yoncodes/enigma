@@ -49,7 +49,10 @@ pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
 pub use feature::BuffPassiveSkillLink;
 pub use feature::{ActiveBuffFeature, BuffHpMaxAddRate, BuffPowerMaxAdd};
-use feature::{active_feature, hp_max_add_rate, passive_skill_links, power_max_add};
+use feature::{
+    active_feature, hp_max_add_rate, passive_skill_links, passive_skill_links_excluding,
+    power_max_add,
+};
 pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type, rouge2_mode};
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,

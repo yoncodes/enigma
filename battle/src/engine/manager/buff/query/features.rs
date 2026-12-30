@@ -149,11 +149,36 @@ impl BuffManager {
     }
 
     pub fn passive_skill_links_for(&self, uid: i64) -> Vec<BuffPassiveSkillLink> {
-        self.buffs
+        let owned_buff_ids = self
+            .buffs
             .iter()
             .filter(|active| active.owner_uid == uid)
-            .flat_map(|active| self.passive_skill_links_for_buff(active))
-            .collect()
+            .filter_map(|active| active.buff.buff_id)
+            .collect::<Vec<_>>();
+        let mut by_buff = self
+            .buffs
+            .iter()
+            .filter(|active| active.owner_uid == uid)
+            .filter_map(|active| {
+                let amount = count_or_layer_from(&active.buff, active.definition.as_ref());
+                let links = active
+                    .definition
+                    .as_ref()
+                    .map(|definition| {
+                        passive_skill_links_excluding(
+                            Some(self.catalog().game_data()),
+                            active.owner_uid,
+                            definition.features(),
+                            amount,
+                            &owned_buff_ids,
+                        )
+                    })
+                    .unwrap_or_default();
+                (!links.is_empty()).then_some((active.buff.uid.unwrap_or_default(), links))
+            })
+            .collect::<Vec<_>>();
+        order_by_java_long_hash_bucket(&mut by_buff);
+        by_buff.into_iter().flat_map(|(_, links)| links).collect()
     }
 
     pub fn passive_skill_links(&self) -> Vec<BuffPassiveSkillLink> {
@@ -178,4 +203,19 @@ impl BuffManager {
             })
             .unwrap_or_default()
     }
+}
+
+fn order_by_java_long_hash_bucket<T>(entries: &mut [(i64, T)]) {
+    if entries.len() < 2 {
+        return;
+    }
+    let mut bucket_count = 16usize;
+    while entries.len() > bucket_count * 3 / 4 {
+        bucket_count *= 2;
+    }
+    entries.sort_by_key(|(uid, _)| {
+        let bits = *uid as u64;
+        let hash = (bits ^ (bits >> 32)) as u32;
+        ((hash ^ (hash >> 16)) as usize) & (bucket_count - 1)
+    });
 }
