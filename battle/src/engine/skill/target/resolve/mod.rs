@@ -375,6 +375,14 @@ impl TargetResolver {
                 .map(|entity| entity.uid)
                 .collect(),
             TargetRule::AttackTargets | TargetRule::Runtime => runtime_target(context),
+            TargetRule::SelectedTarget
+                if !context.active_skill_is_attack
+                    && managers.is_some_and(|managers| {
+                        managers.catalog().skill_target_limit(skill_id) == 2
+                    }) =>
+            {
+                selected_ally_target(pool, source_uid, context)
+            }
             TargetRule::SelectedTarget => selected_target(pool, source_uid, context),
             TargetRule::SynchronizationTarget => runtime_target(context),
             TargetRule::SingleOrRandomEnemy => {
@@ -613,6 +621,7 @@ use pickers::random_enemy;
 use pickers::random_enemy_by_rng;
 use pickers::runtime_target;
 use pickers::secondary_targets;
+use pickers::selected_ally_target;
 use pickers::selected_target;
 use pickers::single_and_random_enemy;
 use pickers::uids;

@@ -1067,3 +1067,83 @@ fn single_and_random_enemy_wraps_around_when_targeting_last_enemy() {
         vec![-10]
     );
 }
+
+#[test]
+fn selected_ally_target_falls_back_to_first_living_field_ally_when_unselected() {
+    init_config();
+    let unit = |uid, team_type, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                unit(10, 1, 1),
+                unit(11, 1, 2),
+                unit(12, 1, 3),
+                unit(13, 1, 4),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-10, 2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let request = TargetRequest {
+        code: 1,
+        raw: Vec::new(),
+    };
+    let mut determinism = RoundDeterminism::default();
+
+    // Vila's Wordless Song (30870122) has targetLimit=2 and logicTarget=1.
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &request,
+            30870122,
+            13,
+            &pool,
+            &mut determinism,
+            Some(&managers),
+            TargetContext::default(),
+        ),
+        vec![10]
+    );
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &request,
+            30870122,
+            13,
+            &pool,
+            &mut determinism,
+            Some(&managers),
+            TargetContext {
+                runtime_target_uid: 12,
+                ..Default::default()
+            },
+        ),
+        vec![12]
+    );
+    // An invalid/non-ally target falls back to the first living field ally.
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &request,
+            30870122,
+            13,
+            &pool,
+            &mut determinism,
+            Some(&managers),
+            TargetContext {
+                runtime_target_uid: -10,
+                ..Default::default()
+            },
+        ),
+        vec![10]
+    );
+}

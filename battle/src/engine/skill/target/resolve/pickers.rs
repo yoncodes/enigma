@@ -87,6 +87,25 @@ pub(super) fn selected_target(
         .unwrap_or_default()
 }
 
+pub(super) fn selected_ally_target(
+    pool: &TargetPool,
+    source_uid: i64,
+    context: TargetContext,
+) -> Vec<i64> {
+    let selected = runtime_target(context);
+    let allies = pool.field_allies(source_uid);
+    if selected
+        .first()
+        .is_some_and(|selected_uid| allies.iter().any(|ally| ally.uid == *selected_uid))
+    {
+        return selected;
+    }
+    allies
+        .first()
+        .map(|entity| vec![entity.uid])
+        .unwrap_or_default()
+}
+
 pub(super) fn uids(entities: &[TargetEntity]) -> Vec<i64> {
     entities.iter().map(|entity| entity.uid).collect()
 }
