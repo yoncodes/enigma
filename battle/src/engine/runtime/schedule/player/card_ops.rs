@@ -708,23 +708,8 @@ pub(super) fn run_player_card_ops(
             );
             continue;
         }
-        let (own_rewards, other_rewards): (Vec<_>, Vec<_>) = composed_owners
-            .into_iter()
-            .partition(|(owner_uid, _)| *owner_uid == source_uid);
-        append(
-            &mut result,
-            run_card_composition_rewards(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                CARD_PLAY_ORIGIN,
-                other_rewards,
-            )?,
-        );
         let composition_rewards =
-            super::super::card_rewards::changes(CARD_PLAY_ORIGIN, own_rewards);
+            super::super::card_rewards::changes(CARD_PLAY_ORIGIN, composed_owners);
         append(
             &mut result,
             run_active_action(

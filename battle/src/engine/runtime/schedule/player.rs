@@ -380,9 +380,9 @@ pub(super) fn run_active_action(
     } else {
         ultimate_cost.max(0)
     };
-    let (composition_delta, payment) = if ultimate_moxie > 0 {
+    let (pre_composition, payment) = if ultimate_moxie > 0 {
         (
-            0,
+            Vec::new(),
             Some(crate::engine::skill::action::ActionPayment::ExPoint {
                 cost: ExPointCommand::Spend(ExPointChange {
                     origin: CARD_PLAY_ORIGIN,
@@ -397,20 +397,26 @@ pub(super) fn run_active_action(
         )
     } else {
         (
-            composition_rewards
-                .into_iter()
-                .map(|change| change.delta)
-                .fold(0, i32::saturating_add),
+            composition_rewards,
             assist_payment.map(crate::engine::skill::action::ActionPayment::AssistPower),
         )
     };
-    for delta in [
-        (composition_delta > 0).then_some(composition_delta),
-        resource_delta.filter(|&delta| !grant_after_action && delta > 0),
-    ]
-    .into_iter()
-    .flatten()
-    {
+    for change in pre_composition {
+        append(
+            &mut result,
+            drain::run_command_group(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [RuleOp::Command(BattleCommand::ExPoint(
+                    ExPointCommand::Change(change),
+                ))],
+            )?,
+        );
+    }
+    if let Some(delta) = resource_delta.filter(|&delta| !grant_after_action && delta > 0) {
         append(
             &mut result,
             drain::run(
