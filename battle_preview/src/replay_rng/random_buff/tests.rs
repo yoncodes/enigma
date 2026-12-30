@@ -301,3 +301,143 @@ fn self_random_copy_buffs_normalizes_zero_duration_buffadd_to_none() {
         }]
     );
 }
+
+#[test]
+fn add_buff_ran_id_extracts_buffupdate_and_buffreplace_choices() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30390156], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(30390156),
+            from_id: Some(20),
+            act_effect: vec![
+                // Target -2: Rigidity (4081) upgraded into Petrify (4021) via BuffReplace.
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4081),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4021),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                // Target -3: Burn (4150001) stacked via repeated Buffupdate keeping original from_uid=10.
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        layer: Some(2),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        layer: Some(7),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(&catalog, &round);
+    assert_eq!(
+        seeded
+            .iter()
+            .map(|choice| (
+                choice.source_uid,
+                choice.target_uid,
+                choice.buff_ids.clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(20, -2, vec![4081]), (20, -3, vec![4150001])]
+    );
+
+    // Same-buff ReplaceExisting (BUFFDEL X + BUFFADD X) and in-pool displacement
+    // (BUFFDEL A + BUFFADD B where both A and B are in the pool) must not duplicate or count A.
+    let replace_round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(30390156),
+            from_id: Some(20),
+            act_effect: vec![
+                // Target -2: same-buff refresh 300704 -> 300704
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(300704),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(300704),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                // Target -3: in-pool displacement 4081 -> 300704 (both in pool 30403)
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4081),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(300704),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let replace_seeded = choices(&catalog, &replace_round);
+    assert_eq!(
+        replace_seeded
+            .iter()
+            .map(|choice| (
+                choice.source_uid,
+                choice.target_uid,
+                choice.buff_ids.clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(20, -2, vec![300704]), (20, -3, vec![300704])]
+    );
+}

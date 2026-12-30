@@ -104,23 +104,62 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                 .iter()
                 .all(|slot| behavior::registry::find(&slot.behavior).is_some())
         {
-            let mut grants = Vec::<(i64, Vec<i32>)>::new();
-            for record in &step.act_effect {
-                if record.effect_type != Some(EffectType::Buffadd as i32) {
+            let mut grants = Vec::<(i64, Vec<(i32, Option<i32>)>)>::new();
+            let mut record_grant = |target_uid: i64,
+                                    buff_id: i32,
+                                    replaced_by: Option<i32>,
+                                    dedup: bool| {
+                if let Some((_, entries)) = grants.iter_mut().find(|(uid, _)| *uid == target_uid) {
+                    if !dedup || !entries.iter().any(|(id, _)| *id == buff_id) {
+                        entries.push((buff_id, replaced_by));
+                    }
+                } else {
+                    grants.push((target_uid, vec![(buff_id, replaced_by)]));
+                }
+            };
+            for (index, record) in step.act_effect.iter().enumerate() {
+                let is_add = record.effect_type == Some(EffectType::Buffadd as i32);
+                let is_update = record.effect_type == Some(EffectType::Buffupdate as i32);
+                let is_del = record.effect_type == Some(EffectType::Buffdel as i32);
+                if (!is_add && !is_update && !is_del)
+                    || record.buff_act_id.unwrap_or_default() != 0
+                    || record.config_effect.unwrap_or_default() != 0
+                {
                     continue;
                 }
                 let Some((target_uid, buff)) = record.target_id.zip(record.buff.as_ref()) else {
                     continue;
                 };
-                let Some(buff_id) = buff.buff_id.filter(|_| buff.from_uid == Some(source_uid))
-                else {
+                if is_add && buff.from_uid != Some(source_uid) {
+                    continue;
+                }
+                let Some(buff_id) = buff.buff_id else {
                     continue;
                 };
-                if let Some((_, ids)) = grants.iter_mut().find(|(uid, _)| *uid == target_uid) {
-                    ids.push(buff_id);
-                } else {
-                    grants.push((target_uid, vec![buff_id]));
+                if is_del {
+                    // A BuffReplace upgrade (e.g. 4081 Rigidity -> 4021 Petrify) emits BUFFDEL
+                    // of the drawn pool buff immediately followed by BUFFADD of a distinct
+                    // non-pool replacement buff on the same target.
+                    let replacement_id = step.act_effect.get(index + 1).and_then(|next| {
+                        (next.effect_type == Some(EffectType::Buffadd as i32)
+                            && next.target_id == Some(target_uid)
+                            && next.buff_act_id.unwrap_or_default() == 0
+                            && next.config_effect.unwrap_or_default() == 0)
+                            .then(|| {
+                                next.buff
+                                    .as_ref()
+                                    .filter(|added| added.from_uid == Some(source_uid))
+                                    .and_then(|added| added.buff_id)
+                            })
+                            .flatten()
+                            .filter(|&added_id| added_id != buff_id)
+                    });
+                    if let Some(added_id) = replacement_id {
+                        record_grant(target_uid, buff_id, Some(added_id), true);
+                    }
+                    continue;
                 }
+                record_grant(target_uid, buff_id, None, is_update);
             }
             for (target_uid, ids) in grants {
                 let mut candidates = effect.slots.iter().filter_map(|slot| {
@@ -135,7 +174,12 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     let selected = ids
                         .iter()
                         .copied()
-                        .filter(|id| pool.contains(id))
+                        .filter_map(|(id, replaced_by)| {
+                            (pool.contains(&id)
+                                && replaced_by
+                                    .is_none_or(|replacement| !pool.contains(&replacement)))
+                            .then_some(id)
+                        })
                         .collect::<Vec<_>>();
                     let competing_draws = effect
                         .slots
@@ -219,7 +263,12 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<R
                     let selected = ids
                         .iter()
                         .copied()
-                        .filter(|id| pool.contains(id))
+                        .filter_map(|(id, replaced_by)| {
+                            (pool.contains(&id)
+                                && replaced_by
+                                    .is_none_or(|replacement| !pool.contains(&replacement)))
+                            .then_some(id)
+                        })
                         .collect::<Vec<_>>();
                     if selected.is_empty() {
                         continue;
