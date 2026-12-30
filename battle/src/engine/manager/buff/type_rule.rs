@@ -1,4 +1,4 @@
-use super::BuffDefinition;
+use super::{BuffDefinition, feature::ResolvedBuffFeature};
 use crate::engine::skill::buff_act::registry::BuffActKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,12 +80,17 @@ pub(super) fn single_grant_rule(definition: &BuffDefinition) -> Option<SingleGra
 
     (rule(definition.effective_type_id()) == Some(BuffTypeRule::SeparateAttributeGrants)
         && !features.is_empty()
-        && features.iter().all(|feature| {
-            feature.kind == Some(BuffActKind::Attr)
-                && feature.effect_time == 0
-                && feature.arguments_supported
-        }))
+        && features.iter().all(is_separate_attribute_feature))
     .then_some(SingleGrantRule::Attribute)
+}
+
+fn is_separate_attribute_feature(feature: &ResolvedBuffFeature) -> bool {
+    feature.arguments_supported
+        && match feature.kind {
+            Some(BuffActKind::Attr) => feature.effect_time == 0,
+            Some(BuffActKind::CareerRatioFix) => true,
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -185,5 +190,46 @@ mod tests {
             );
         }
         assert!(!refuses(523005101, 2001));
+    }
+
+    #[test]
+    fn career_ratio_fix_type_1000_buffs_grant_separate_copies() {
+        crate::test_support::init_config();
+        for buff_id in [12720000, 23300005] {
+            let definition = BuffDefinition::get(buff_id).expect("buff definition");
+            assert_eq!(
+                single_grant_rule(&definition),
+                Some(SingleGrantRule::Attribute),
+                "expected SeparateAttributeGrants for buff {buff_id}"
+            );
+        }
+
+        let mut manager = super::super::BuffManager::default();
+        let hp = crate::engine::manager::hp::HpManager::default();
+        let grant = || {
+            super::super::BuffCommand::Grant(super::super::BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: -2,
+                target_uid: -2,
+                buff_id: 12720000,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            })
+        };
+        let first = manager.execute(&hp, grant()).expect("first 12720000 grant");
+        let second = manager
+            .execute(&hp, grant())
+            .expect("second 12720000 grant");
+        assert!(first.change.added.is_some());
+        assert!(second.change.added.is_some());
+        assert!(
+            second.change.removed.is_empty(),
+            "re-granting 12720000 must keep the existing copy without BUFFDEL"
+        );
+        assert_eq!(manager.active_for(-2).count(), 2);
     }
 }
