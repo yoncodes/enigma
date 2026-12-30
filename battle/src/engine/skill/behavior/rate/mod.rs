@@ -101,12 +101,7 @@ impl BehaviorHandler for Handler {
             }
             if *focus_rate != 0
                 && crystal_count > 0
-                && let Some(target_uid) = first_enemy_with_highest_buff_amount(
-                    context.pool,
-                    context.managers,
-                    context.source_uid,
-                    *buff_id,
-                )
+                && let Some(target_uid) = crystal_focus_target(&context, *buff_id)
             {
                 context.modifiers.rates.push(SkillRateModifier::new(
                     target_uid,
@@ -599,35 +594,32 @@ fn attr_fix(
     }
 }
 
-fn first_enemy_with_highest_buff_amount(
-    pool: &TargetPool,
-    managers: &BattleManagers,
-    source_uid: i64,
-    buff_id: i32,
-) -> Option<i64> {
-    pool.field_enemies(source_uid)
-        .into_iter()
-        .filter_map(|enemy| {
-            let current_hp = managers.hp.current(enemy.uid);
-            (current_hp > 0).then(|| {
-                (
-                    enemy.uid,
-                    (
-                        managers.buff.buff_id_amount(enemy.uid, buff_id),
-                        pool.is_boss_model(enemy.model_id),
-                        std::cmp::Reverse(current_hp),
-                    ),
-                )
-            })
-        })
-        .reduce(|best, candidate| {
-            if candidate.1 > best.1 {
-                candidate
-            } else {
-                best
+fn crystal_focus_target(context: &BehaviorOpContext<'_>, buff_id: i32) -> Option<i64> {
+    let mut tied_targets = Vec::new();
+    let mut best_key: Option<(i32, bool)> = None;
+    for enemy in context.pool.field_enemies(context.source_uid) {
+        if context.managers.hp.current(enemy.uid) <= 0 {
+            continue;
+        }
+        let key = (
+            context.managers.buff.buff_id_amount(enemy.uid, buff_id),
+            context.pool.is_boss_model(enemy.model_id),
+        );
+        match best_key {
+            Some(best) if key < best => {}
+            Some(best) if key == best => tied_targets.push(enemy.uid),
+            _ => {
+                best_key = Some(key);
+                tied_targets.clear();
+                tied_targets.push(enemy.uid);
             }
-        })
-        .map(|(uid, _)| uid)
+        }
+    }
+    if tied_targets.contains(&context.target.runtime_target_uid) {
+        Some(context.target.runtime_target_uid)
+    } else {
+        tied_targets.first().copied()
+    }
 }
 
 pub(super) fn supports_attr_fix(behavior: &ParsedBehavior) -> bool {
