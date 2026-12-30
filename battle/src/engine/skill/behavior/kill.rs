@@ -1,5 +1,5 @@
 use crate::engine::{
-    manager::hp::{HpCommand, HpKill, HpLoss, HpManager, HurtDamageFromType, HurtInfoData},
+    manager::hp::{HpCommand, HpKill, HpLoss, HurtDamageFromType, HurtInfoData},
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::ParsedBehavior,
@@ -8,29 +8,6 @@ use crate::engine::{
     },
 };
 use sonettobuf::effect_type_enum::EffectType;
-
-pub fn rule_op(
-    source_uid: i64,
-    target_uid: i64,
-    behavior: &ParsedBehavior,
-    hp: &HpManager,
-) -> Option<RuleOp> {
-    if behavior.spec.kind != BehaviorKind::Kill {
-        return None;
-    }
-    let amount = hp.current(target_uid);
-    if amount <= 0 {
-        return None;
-    }
-    Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Kill(
-        HpKill {
-            origin: super::command_origin(behavior)?,
-            source_uid,
-            target_uid,
-            config_effect: behavior.spec.key.opcode,
-        },
-    ))))
-}
 
 pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
     behavior.args.is_empty()
@@ -108,13 +85,31 @@ impl BehaviorHandler for Handler {
         if context.managers.hp.current(context.target_uid) <= 0 {
             return Some(Vec::new());
         }
-        rule_op(
-            context.source_uid,
-            context.target_uid,
-            behavior,
-            &context.managers.hp,
-        )
-        .map(|op| vec![op])
+        if behavior.spec.kind != BehaviorKind::Kill {
+            return None;
+        }
+        let kill = HpKill {
+            origin: super::command_origin(behavior)?,
+            source_uid: context.source_uid,
+            target_uid: context.target_uid,
+            config_effect: behavior.spec.key.opcode,
+        };
+        let hurt = HurtInfoData {
+            from_uid: context.source_uid,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: context.active_skill_id,
+            skill_id: context.active_skill_id,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Kill as i32,
+            display_amount: None,
+        };
+        Some(vec![RuleOp::Command(BattleCommand::Hp(
+            HpCommand::AttributedKill { kill, hurt },
+        ))])
     }
 }
 

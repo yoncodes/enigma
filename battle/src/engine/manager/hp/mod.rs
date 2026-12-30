@@ -319,6 +319,10 @@ pub enum HpCommand {
     OriginDamage(HpLoss),
     PayCost(HpLoss),
     Kill(HpKill),
+    AttributedKill {
+        kill: HpKill,
+        hurt: HurtInfoData,
+    },
     Heal(HpHeal),
     SetCurrent(CurrentHpSet),
     GrantShield(ShieldGrant),

@@ -169,6 +169,10 @@ impl HpManager {
                 changes.hp = self.lose(target_uid, before, value.config_effect, None);
                 changes.kill = Some(value.config_effect);
             }
+            HpCommand::AttributedKill { kill, hurt } => {
+                changes.hp = self.lose(target_uid, before, kill.config_effect, Some(hurt));
+                changes.kill = Some(kill.config_effect);
+            }
             HpCommand::Heal(value) => {
                 changes.hp = self.heal(target_uid, value.amount, value.config_effect);
                 if let Some(change) = &mut changes.hp {
@@ -336,7 +340,7 @@ impl HpManager {
                 value.target_uid,
                 value.amount > 0,
             ),
-            HpCommand::Kill(value) => (
+            HpCommand::Kill(value) | HpCommand::AttributedKill { kill: value, .. } => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,

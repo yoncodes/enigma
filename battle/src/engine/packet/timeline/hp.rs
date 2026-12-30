@@ -42,6 +42,24 @@ pub(super) fn project_hp(
     wire: WireProfile,
 ) -> Vec<ActEffect> {
     if let Some(config_effect) = changes.kill {
+        if wire.version == FightVersion::V7
+            && let Some(hp) = changes.hp
+            && hp.hurt.is_some()
+        {
+            let hp = apply_hp_wire_layout(hp, writes_reduce_hp);
+            let mut effect = EffectPacket::hp_with_hurt_info_and_toughness_layout(
+                hp,
+                changes.toughness,
+                wire.version,
+                wire.absorb,
+            );
+            if wire.schema.includes_immunity_from_type()
+                && let Some(hurt) = &mut effect.hurt_info
+            {
+                hurt.immunity_from_type = Some(ImmunityFromType::None as i32);
+            }
+            return vec![effect];
+        }
         return vec![EffectPacket::kill(changes.target_uid, config_effect)];
     }
     let mut effects = Vec::new();

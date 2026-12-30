@@ -21,17 +21,41 @@ fn kill_emits_a_semantic_kill_command() {
         ..Default::default()
     };
     let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
     let behavior = ParsedBehavior::new(60015, "Kill", Vec::new());
 
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 1,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
     assert!(matches!(
-        rule_op(10, -1, &behavior, &managers.hp),
-        Some(RuleOp::Command(BattleCommand::Hp(HpCommand::Kill(
-            HpKill {
-                source_uid: 10,
-                target_uid: -1,
+        ops.as_slice(),
+        [RuleOp::Command(BattleCommand::Hp(
+            HpCommand::AttributedKill {
+                kill: HpKill {
+                    source_uid: 10,
+                    target_uid: -1,
+                    ..
+                },
                 ..
             }
-        ))))
+        ))]
     ));
 }
 
@@ -264,4 +288,107 @@ fn lethal_hp_loss_keeps_hurt_attribution_and_bypasses_shield() {
     assert_eq!(projected_hurt.effect_id, Some(530_000_157));
     assert_eq!(projected_hurt.skill_id, Some(530_000_157));
     assert_eq!(effects[1].effect_type, Some(EffectType::Dead as i32));
+}
+
+#[test]
+fn kill_60015_emits_attributed_kill_and_projects_v7_hurt_info_while_keeping_v6_wire() {
+    use crate::engine::fight::versions::{AbsorbHurtMapLayout, FightWireSchema, WireProfile};
+    use sonettobuf::fight_hurt_info::{DamageFromType, ImmunityFromType};
+
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-5),
+                current_hp: Some(104_379),
+                shield_value: Some(500),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let behavior = ParsedBehavior::new(60015, "Kill", Vec::new());
+
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: -3,
+            source_team: 2,
+            target_uid: -5,
+            active_skill_id: 7_253_203,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Hp(command))] = ops.as_slice() else {
+        panic!("60015 Kill must emit one HP command");
+    };
+    assert!(matches!(command, HpCommand::AttributedKill { .. }));
+
+    let changes = managers.hp.execute_command(*command).unwrap();
+    assert_eq!(changes.kill, Some(60015));
+    assert!(changes.death.is_some());
+    assert_eq!(managers.hp.current(-5), 0);
+    assert_eq!(managers.hp.shield(-5), 500);
+
+    let frame = crate::engine::runtime::record::SemanticFrame {
+        owner: crate::engine::runtime::record::FrameOwner::Skill {
+            source_uid: -3,
+            skill_id: 7_253_203,
+            card_index: 0,
+            target_uid: Some(-3),
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![crate::engine::runtime::record::FrameItem::Change(Box::new(
+            crate::engine::runtime::change::BattleChange::Hp(Box::new(changes)),
+        ))],
+    };
+
+    let v7_steps = crate::engine::packet::timeline::project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: FightWireSchema::V3_9,
+        },
+    )
+    .unwrap();
+    let v7_effects = &v7_steps[0].act_effect;
+    assert_eq!(v7_effects.len(), 1);
+    assert_eq!(v7_effects[0].effect_type, Some(EffectType::Kill as i32));
+    assert_eq!(v7_effects[0].effect_num, Some(104_379));
+    assert_eq!(v7_effects[0].config_effect, Some(60015));
+    let hurt = v7_effects[0].hurt_info.as_ref().expect("V7 Kill hurtInfo");
+    assert_eq!(hurt.from_uid, Some(-3));
+    assert_eq!(hurt.damage, Some(104_379));
+    assert_eq!(hurt.reduce_hp, Some(-104_379));
+    assert_eq!(hurt.config_effect, Some(60015));
+    assert_eq!(hurt.effect_id, Some(7_253_203));
+    assert_eq!(hurt.skill_id, Some(7_253_203));
+    assert_eq!(
+        hurt.damage_from_type,
+        Some(DamageFromType::SkillEffect as i32)
+    );
+    assert_eq!(hurt.hurt_effect, Some(EffectType::Kill as i32));
+    assert_eq!(hurt.immunity_from_type, Some(ImmunityFromType::None as i32));
+
+    let v6_steps =
+        crate::engine::packet::timeline::project_wire_fixture(&[frame], FightVersion::V6).unwrap();
+    let v6_effects = &v6_steps[0].act_effect;
+    assert_eq!(v6_effects.len(), 1);
+    assert_eq!(v6_effects[0].effect_type, Some(EffectType::Kill as i32));
+    assert_eq!(v6_effects[0].effect_num, Some(0));
+    assert_eq!(v6_effects[0].config_effect, Some(60015));
+    assert!(v6_effects[0].hurt_info.is_none());
 }
