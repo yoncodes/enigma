@@ -58,10 +58,26 @@ pub(crate) fn grant_params(
     source_uid: i64,
     buffs: &BuffManager,
 ) -> Option<String> {
-    let (_, value) = evaluated_attribute_delta(args, source_uid, buffs)?;
-    let sign = if value < 0 { "-" } else { "" };
-    let abs = value.unsigned_abs();
-    Some(format!("{act_id}#{sign}{}.{}", abs / 10, abs % 10))
+    if !supports(args) {
+        return None;
+    }
+    let [tracked_buff_id, _, _, per_layer, max_layers] = args else {
+        return None;
+    };
+    let layers = buffs
+        .buff_id_or_type_amount(source_uid, *tracked_buff_id)
+        .max(0);
+    let capped = if *max_layers > 0 {
+        layers.min(*max_layers)
+    } else {
+        layers
+    };
+    let percent = (f64::from(*per_layer) / 10.0) * f64::from(capped);
+    if percent.fract() == 0.0 {
+        Some(format!("{act_id}#{percent:.1}"))
+    } else {
+        Some(format!("{act_id}#{percent}"))
+    }
 }
 
 pub fn attribute_delta(feature: &ActiveBuffFeature, attr_id: AttrId, buffs: &BuffManager) -> i32 {

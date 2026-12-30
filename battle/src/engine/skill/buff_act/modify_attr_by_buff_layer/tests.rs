@@ -159,6 +159,63 @@ fn supports_negative_per_layer_and_uncapped_max_layers() {
         attribute_delta(&active, AttrId::MentalDef, &managers.buff),
         -240
     );
+
+    // 14 layers * -16 permille = -224 -> -224.0 * 0.1 = -22.400000000000002 in IEEE-754 f64.
+    managers.buff.update(-1, 40, Some(14), None, None).unwrap();
+    let fourteen = managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: -1,
+                target_uid: -1,
+                buff_id: 304131314,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let buff = fourteen.change.added.unwrap().buff;
+    assert_eq!(
+        buff.act_common_params.as_deref(),
+        Some("790#-22.400000000000002")
+    );
+
+    // 21 layers * 24 permille = (24.0 / 10.0) * 21.0 = 50.4 (exact, unlike 504.0 * 0.1).
+    let moldir_fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(31210125),
+                    from_uid: Some(10),
+                    layer: Some(21),
+                    duration: Some(3),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let moldir_managers = BattleManagers::seeded(&moldir_fight);
+    assert_eq!(
+        grant_params(790, &[31210125, 1, 222, 24, 50], 10, &moldir_managers.buff).as_deref(),
+        Some("790#50.4")
+    );
 }
 
 #[test]
