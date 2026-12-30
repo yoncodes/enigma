@@ -785,3 +785,131 @@ fn invalidated_blocked_card_is_reported_and_grants_no_cloth_power() {
     // Executed card 2 grants +4; invalidated Sleep-blocked card 1 grants 0.
     assert_eq!(managers.player.power(), 24);
 }
+
+#[test]
+fn canceled_play_adjacent_composition_grants_no_cloth_power() {
+    crate::test_support::init_config();
+    let run = |defender_hp: i32| {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                cloth_id: Some(1),
+                power: Some(20),
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(10),
+                        model_id: Some(3003),
+                        team_type: Some(1),
+                        position: Some(1),
+                        current_hp: Some(1000),
+                        attr: Some(sonettobuf::HeroAttribute {
+                            hp: Some(1000),
+                            attack: Some(5000),
+                            ..Default::default()
+                        }),
+                        skill_group1: vec![30030111, 30030112, 30030113],
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(11),
+                        model_id: Some(3009),
+                        team_type: Some(1),
+                        position: Some(2),
+                        current_hp: Some(1000),
+                        skill_group1: vec![300901211, 300901221, 300901231],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(1001),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(defender_hp),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(defender_hp),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .execute_card(crate::engine::manager::card::CardCommand::Setup(
+                crate::engine::manager::card::CardSetup {
+                    hand: vec![
+                        CardInfo {
+                            uid: Some(10),
+                            skill_id: Some(30030111),
+                            ..Default::default()
+                        },
+                        CardInfo {
+                            uid: Some(11),
+                            skill_id: Some(300901211),
+                            ..Default::default()
+                        },
+                        CardInfo {
+                            uid: Some(10),
+                            skill_id: Some(30030111),
+                            ..Default::default()
+                        },
+                        CardInfo {
+                            uid: Some(11),
+                            skill_id: Some(300901211),
+                            ..Default::default()
+                        },
+                    ],
+                    draw_pile: Vec::new(),
+                    deck_num: 0,
+                },
+            ))
+            .unwrap();
+        let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30030111], []);
+        let mut determinism = RoundDeterminism::default();
+        let phase = schedule::run_player_phase(
+            &fight,
+            crate::engine::runtime::drain::BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut determinism,
+                crate::engine::skill::target::TargetContext::default(),
+            ),
+            [
+                crate::engine::round::command::RoundCommand::PlayCard {
+                    card_index: 0,
+                    target_uid: Some(-1),
+                    chosen_skill_id: None,
+                    recorded_skill: None,
+                },
+                // Removing index 1 merges the two flanking 300901211 cards.
+                crate::engine::round::command::RoundCommand::PlayCard {
+                    card_index: 1,
+                    target_uid: Some(-1),
+                    chosen_skill_id: None,
+                    recorded_skill: None,
+                },
+            ],
+            &[],
+            1,
+            crate::engine::manager::emitter::UID,
+        )
+        .unwrap();
+
+        managers.player.set_power(20);
+        round::apply_cloth_power(&mut managers, &phase.drain, &phase.canceled_plays);
+        (phase.canceled_plays, managers.player.power())
+    };
+
+    // Control: both plays execute (+4 + +4) and play 2's adjacent composition grants +2.
+    assert_eq!(run(100_000), (Vec::new(), 30));
+    // Battle ends on play 1 (+4): canceled play 2 and its adjacent composition grant 0.
+    assert_eq!(run(1), (vec![2], 24));
+}

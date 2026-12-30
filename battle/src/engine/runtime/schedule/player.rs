@@ -243,6 +243,7 @@ pub(super) struct QueuedPlayerAction {
     source: PlayerActionSource,
     grants_ex_point: bool,
     composed_owners: Vec<(i64, i32)>,
+    composed_outcomes: Vec<RuleOutcome>,
     before_rewards: Vec<(i64, i32)>,
     assist_payment: Option<EurekaCommand>,
     prelude: Vec<RuleOp>,
