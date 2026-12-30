@@ -222,12 +222,20 @@ impl BattleManagers {
             }
             _ => None,
         };
+        let share_merge_group = match command {
+            hp::HpCommand::MergedDotDamage { merge_group, .. }
+            | hp::HpCommand::MergedDotLoss { merge_group, .. } => Some(merge_group),
+            _ => None,
+        };
         let share = if let Some(split) = split {
             *share_spent.entry(split.buff_uid).or_default() += 1;
             let shares = split
                 .shares
                 .into_iter()
-                .map(hp::HpCommand::Lose)
+                .map(|loss| match share_merge_group {
+                    Some(merge_group) => hp::HpCommand::MergedDotLoss { loss, merge_group },
+                    None => hp::HpCommand::Lose(loss),
+                })
                 .collect::<Vec<_>>();
             for share in &shares {
                 hp.validate_command(*share)?;

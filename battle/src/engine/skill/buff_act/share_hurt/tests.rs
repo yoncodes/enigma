@@ -784,3 +784,30 @@ fn non_attack_passive_genesis_loss_does_not_split_share_hurt() {
     assert_eq!(shares(&split), vec![(11, 1_000), (12, 1_000)]);
     assert_eq!(managers.buff.buff_id_amount(10, 31090121), 1);
 }
+
+#[test]
+fn merged_dot_shares_preserve_hurt_merge_flag() {
+    let mut managers = managers(&[], 2);
+    let mut dot = hit(10, HurtDamageFromType::SkillEffect);
+    dot.config_effect = 60083;
+    dot.hurt.skill_id = 31420123;
+    dot.hurt.effect_id = 31420123;
+    dot.hurt.hurt_effect_type = sonettobuf::effect_type_enum::EffectType::Origindamage as i32;
+    let merge_group = crate::engine::manager::hp::next_dot_merge_group();
+
+    let changes = managers
+        .execute_hp(HpCommand::MergedDotDamage {
+            damage: dot,
+            merge_group,
+        })
+        .unwrap();
+
+    let holder_flag = changes.hp.unwrap().hurt_merge_flag;
+    assert_ne!(holder_flag, 0);
+    let shared = changes.shared_hurt.as_ref().unwrap();
+    assert_eq!(shared.shares.len(), 3);
+    for share in &shared.shares {
+        let share_hp = share.hp.unwrap();
+        assert_eq!(share_hp.hurt_merge_flag, holder_flag);
+    }
+}
