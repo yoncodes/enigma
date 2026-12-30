@@ -83,12 +83,10 @@ fn buff_layers_enchant_owned_basic_cards_before_allied_cards() {
     assert!(matches!(
         ops.as_slice(),
         [
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(consume))),
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove))),
             RuleOp::Command(BattleCommand::Card(CardCommand::EnchantHand(enchant)))
-        ] if consume.target_uid == 10
-            && consume.selector == BuffSelector::ExactId(31420001)
-            && consume.amount == 2
-            && consume.depleted == DepletedBuff::Remove
+        ] if remove.target_uid == 10
+            && remove.selector == BuffRemoveSelector::ExactId(31420001)
             && enchant.indices == [2, 1]
             && enchant.enchant == EnchantedType::Ramona
             && enchant.duration == 1
@@ -99,7 +97,10 @@ fn buff_layers_enchant_owned_basic_cards_before_allied_cards() {
     for op in ops {
         match op {
             RuleOp::Command(BattleCommand::Buff(command)) => {
-                managers.execute_buff(command).unwrap();
+                let outcome = managers.execute_buff(command).unwrap();
+                assert_eq!(outcome.change.removed.len(), 1);
+                assert_eq!(outcome.change.removed[0].buff.layer, Some(2));
+                assert_eq!(outcome.change.removed[0].config_effect, 0);
             }
             RuleOp::Command(BattleCommand::Card(command)) => {
                 managers.card.execute_command(command).unwrap();
