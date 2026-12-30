@@ -138,7 +138,7 @@ fn emit_with_catalog(
                 catalog,
                 context.determinism,
                 &subscriber,
-                consume,
+                false,
             )
             .and_then(|op| {
                 let RuleOp::Command(BattleCommand::Hp(command)) = op else {
@@ -151,7 +151,7 @@ fn emit_with_catalog(
         if !consumed.contains(&buff_uid) {
             consumed.push(buff_uid);
         }
-        let duration = if consume && !matches!(kind, BuffActKind::Poison) {
+        let duration = if consume {
             context
                 .managers
                 .buff

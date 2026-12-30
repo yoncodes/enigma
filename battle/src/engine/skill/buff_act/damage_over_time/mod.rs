@@ -259,7 +259,7 @@ pub(crate) fn detonated_damage_rule_op(
     if !subscriber.owner_alive || !matches!(kind, DamageOverTimeKind::Poison) {
         return None;
     }
-    let amount = managers.buff.dot_remaining_damage_for_owner(
+    let amount = managers.buff.dot_damage_for_owner(
         subscriber.owner_uid,
         subscriber.key.definition.opcode,
         subscriber.buff_uid,
