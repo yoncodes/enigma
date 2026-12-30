@@ -32,6 +32,14 @@ pub(crate) struct DealLimit {
 }
 
 impl DealLimit {
+    pub(crate) fn round_start_hand_size(&self) -> usize {
+        if self.borrowed.is_empty() {
+            self.hand_size
+        } else {
+            self.hand_size.saturating_sub(self.skill_slots)
+        }
+    }
+
     pub(crate) fn dealt_skill_slots(&self, counted_hand: usize, ordinary_retained: usize) -> usize {
         let ordinary_hand = self
             .hand_size
@@ -46,6 +54,10 @@ impl DealLimit {
 pub(crate) struct BorrowedRefill(Vec<CardInstanceId>);
 
 impl BorrowedRefill {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(crate) fn after_deal(
         managers: &BattleManagers,
         pool: &TargetPool,

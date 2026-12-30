@@ -76,7 +76,7 @@ pub(crate) fn deal_round_start(
         catalog,
         determinism,
         context,
-        limit.hand_size,
+        limit.round_start_hand_size(),
         1,
     )?;
     let dealt_slots = if let Some(ordinary) = ordinary {

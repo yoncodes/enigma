@@ -394,9 +394,9 @@ fn draw_allowance_survives_defeat_between_refills() {
         domain: RuleDomain::Behavior,
         key: DefinitionKey::new(40007, "AddActAndCardLimit"),
     };
-    for (front, remaining) in [
-        ([card(11, 100), card(11, 101), card(11, 102)], 7),
-        ([card(10, 100), card(11, 101), card(10, 100)], 9),
+    for (front, remaining, expected_hand, expected_bonus) in [
+        ([card(11, 100), card(11, 101), card(11, 102)], 7, 7, 1),
+        ([card(10, 100), card(11, 101), card(10, 100)], 9, 8, 2),
     ] {
         let mut managers = BattleManagers::seeded(&fight);
         managers
@@ -446,7 +446,9 @@ fn draw_allowance_survives_defeat_between_refills() {
         assert_eq!(managers.card.hand().len(), remaining);
         let mut limit = limit.round_start(&fight, &managers).after_expiry(&[]);
         assert_eq!(limit.hand_size, 8);
+        assert_eq!(limit.round_start_hand_size(), 8);
         limit.borrowed = borrowed;
+        assert_eq!(limit.round_start_hand_size(), 6);
         let started =
             settle_round_start(&mut managers, &pool, &catalog, &mut rng, context, &[]).unwrap();
         deal_round_start(
@@ -459,9 +461,109 @@ fn draw_allowance_survives_defeat_between_refills() {
             limit,
         )
         .unwrap();
-        assert_eq!(managers.card.hand().len(), 8);
-        assert_eq!(managers.card.dealt_hand_limit_bonus(), 2);
+        assert_eq!(managers.card.hand().len(), expected_hand);
+        assert_eq!(managers.card.dealt_hand_limit_bonus(), expected_bonus);
     }
+}
+
+#[test]
+fn round_start_merge_after_borrowed_deal_does_not_redraw_bonus_slot() {
+    use crate::engine::{
+        manager::card::CardHandLimitChange,
+        runtime::schedule::start::{deal_round_start, settle_round_start},
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: (10..14)
+                .map(|uid| FightEntityInfo {
+                    uid: Some(uid),
+                    team_type: Some(1),
+                    position: Some((uid - 9) as i32),
+                    current_hp: Some(100),
+                    skill_group1: if uid == 10 {
+                        vec![100, 109]
+                    } else {
+                        Vec::new()
+                    },
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(40007, "AddActAndCardLimit"),
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: (101..109).map(|id| card(10, id)).collect(),
+            draw_pile: vec![card(10, 100), card(10, 100), card(10, 110)],
+            deck_num: 3,
+        }))
+        .unwrap();
+    let slots = RefillSlots::capture(&managers, &pool);
+    managers
+        .execute_card(CardCommand::ChangeHandLimit(CardHandLimitChange {
+            origin,
+            target_uid: 10,
+            delta: 2,
+            resulting_limit: 10,
+        }))
+        .unwrap();
+    let limit = CardMechanic.refill_limit(8, &managers, &pool);
+    let plan = slots.plan(&fight, &managers, &pool, &limit);
+    let catalog = SkillEffectCatalog::default();
+    let mut rng = RoundDeterminism::default();
+    let context = TargetContext::default();
+    // Simulate DEALCARD2 filling to 10 (two borrowed slots) followed by a RoundStart merge to 9.
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: (101..109)
+                .map(|id| card(10, id))
+                .chain([card(10, 100), card(10, 100)])
+                .collect(),
+            draw_pile: vec![card(10, 110)],
+            deck_num: 1,
+        }))
+        .unwrap();
+    let borrowed = plan.borrowed_after_deal(&managers, &pool);
+    managers
+        .execute_card(CardCommand::ComposeAdjacent { origin })
+        .unwrap();
+    assert_eq!(managers.card.hand().len(), 9);
+
+    let mut round_start_limit = limit.round_start(&fight, &managers).after_expiry(&[]);
+    round_start_limit.borrowed = borrowed;
+    assert_eq!(round_start_limit.hand_size, 10);
+    assert_eq!(round_start_limit.round_start_hand_size(), 8);
+    let started =
+        settle_round_start(&mut managers, &pool, &catalog, &mut rng, context, &[]).unwrap();
+    let (_, _, _, dealt) = deal_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut rng,
+        context,
+        started,
+        round_start_limit,
+    )
+    .unwrap();
+    assert!(dealt.is_empty());
+    assert_eq!(managers.card.hand().len(), 9);
+    assert_eq!(managers.card.deck_num(), 1);
+    assert_eq!(managers.card.dealt_hand_limit_bonus(), 1);
 }
 
 #[test]
