@@ -322,6 +322,38 @@ impl BattleRuntime {
             &pool,
         );
         let ended_during_attacker_actions = battle_ended(&self.fight, &pool, &self.managers);
+        let mut defender_reserve_entered_before_ai = false;
+        let record_defender_reserve_entry =
+            |entered: &mut bool,
+             drain: &crate::engine::runtime::drain::DrainResult,
+             entity: &crate::engine::manager::entity::EntityManager| {
+                if !*entered {
+                    *entered = drain.events.iter().any(|event| {
+                        matches!(
+                            event,
+                            crate::engine::event::payload::BattleEvent::EntityEntered {
+                                target_uid,
+                                entry: crate::engine::event::payload::EntityEntry::Reserve,
+                            } if entity.team_type(*target_uid)
+                                == Some(Side::Defender.team_type())
+                        )
+                    });
+                }
+            };
+        for drain in [
+            &player,
+            &conduit,
+            &impromptu,
+            &extra_round_skill,
+            &action_phase_end,
+            &card_energy_clear,
+        ] {
+            record_defender_reserve_entry(
+                &mut defender_reserve_entered_before_ai,
+                drain,
+                &self.managers.entity,
+            );
+        }
         ai_turn.observe(&player);
         let mut fight_steps = project_result(player, wire)?;
         ai_turn.observe(&conduit);
@@ -350,6 +382,11 @@ impl BattleRuntime {
             )
         }
         .map_err(|error| format!("{error:?}"))?;
+        record_defender_reserve_entry(
+            &mut defender_reserve_entered_before_ai,
+            &attacker_settlement,
+            &self.managers.entity,
+        );
         ai_turn.observe(&attacker_settlement);
         fight_steps.extend(project_result(attacker_settlement, wire)?);
         let expiration = schedule::run_temporary_card_expiration(
@@ -360,6 +397,11 @@ impl BattleRuntime {
             context,
         )
         .map_err(|error| format!("{error:?}"))?;
+        record_defender_reserve_entry(
+            &mut defender_reserve_entered_before_ai,
+            &expiration,
+            &self.managers.entity,
+        );
         ai_turn.observe(&expiration);
         fight_steps.extend(project_result(expiration, wire)?);
         let ended_after_attacker_settlement = battle_ended(&self.fight, &pool, &self.managers);
@@ -390,6 +432,11 @@ impl BattleRuntime {
                 context,
             )
             .map_err(|error| format!("{error:?}"))?;
+            record_defender_reserve_entry(
+                &mut defender_reserve_entered_before_ai,
+                &refill_settlement,
+                &self.managers.entity,
+            );
             ai_turn.observe(&refill_settlement);
             fight_steps.extend(project_result(refill_settlement, wire)?);
         }
@@ -441,6 +488,11 @@ impl BattleRuntime {
                 )
             }
             .map_err(|error| format!("{error:?}"))?;
+            record_defender_reserve_entry(
+                &mut defender_reserve_entered_before_ai,
+                &promotion,
+                &self.managers.entity,
+            );
             ai_turn.observe(&promotion);
             fight_steps.extend(project_result(promotion, wire)?);
         }
@@ -470,6 +522,11 @@ impl BattleRuntime {
                 defeated_owners,
             )
             .map_err(|error| format!("{error:?}"))?;
+            record_defender_reserve_entry(
+                &mut defender_reserve_entered_before_ai,
+                &card_cleanup,
+                &self.managers.entity,
+            );
             ai_turn.observe(&card_cleanup);
             fight_steps.extend(project_result(card_cleanup, wire)?);
         }
@@ -516,6 +573,11 @@ impl BattleRuntime {
                 settlement_context,
             )
             .map_err(|error| format!("{error:?}"))?;
+            record_defender_reserve_entry(
+                &mut defender_reserve_entered_before_ai,
+                &after_deal,
+                &self.managers.entity,
+            );
             ai_turn.observe(&after_deal);
             fight_steps.extend(project_result(after_deal, wire)?);
         }
@@ -541,6 +603,11 @@ impl BattleRuntime {
                 Some(Side::Defender.team_type()),
             )
             .map_err(|error| format!("{error:?}"))?;
+            record_defender_reserve_entry(
+                &mut defender_reserve_entered_before_ai,
+                &before_ai,
+                &self.managers.entity,
+            );
             ai_turn.observe(&before_ai);
             fight_steps.extend(project_result(before_ai, wire)?);
             if !wave_defeated_after_attacker_settlement {
@@ -552,19 +619,26 @@ impl BattleRuntime {
                     defender_context,
                 ))
                 .map_err(|error| format!("{error:?}"))?;
+                record_defender_reserve_entry(
+                    &mut defender_reserve_entered_before_ai,
+                    &entered,
+                    &self.managers.entity,
+                );
                 ai_turn.observe(&entered);
                 fight_steps.extend(project_result(entered, wire)?);
-                let pre_ai_refill = schedule::run_ai_hand_refill(
-                    &self.fight,
-                    &mut self.managers,
-                    &pool,
-                    catalog,
-                    &mut self.determinism,
-                    defender_context,
-                )
-                .map_err(|error| format!("{error:?}"))?;
-                ai_turn.observe(&pre_ai_refill);
-                fight_steps.extend(project_result(pre_ai_refill, wire)?);
+                if !defender_reserve_entered_before_ai {
+                    let pre_ai_refill = schedule::run_ai_hand_refill(
+                        &self.fight,
+                        &mut self.managers,
+                        &pool,
+                        catalog,
+                        &mut self.determinism,
+                        defender_context,
+                    )
+                    .map_err(|error| format!("{error:?}"))?;
+                    ai_turn.observe(&pre_ai_refill);
+                    fight_steps.extend(project_result(pre_ai_refill, wire)?);
+                }
             }
             if let Some(choices) = ai_turn.into_choices() {
                 let ai = schedule::run_ai_actions_for_round(
@@ -588,13 +662,24 @@ impl BattleRuntime {
                 defender_start_round: defender_context.defender_start_round,
                 ..settlement_context
             };
-            let after_ai_round_end = schedule::run_after_ai_round_end(
-                &mut self.managers,
-                &pool,
-                catalog,
-                &mut self.determinism,
-                defender_settlement_context,
-            )
+            let after_ai_round_end = if defender_reserve_entered_before_ai {
+                schedule::run_after_ai_round_end_with_ai_refill(
+                    &self.fight,
+                    &mut self.managers,
+                    &pool,
+                    catalog,
+                    &mut self.determinism,
+                    defender_settlement_context,
+                )
+            } else {
+                schedule::run_after_ai_round_end(
+                    &mut self.managers,
+                    &pool,
+                    catalog,
+                    &mut self.determinism,
+                    defender_settlement_context,
+                )
+            }
             .map_err(|error| format!("{error:?}"))?;
             fight_steps.extend(project_result(after_ai_round_end, wire)?);
             if !battle_ended(&self.fight, &pool, &self.managers) {

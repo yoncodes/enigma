@@ -394,6 +394,40 @@ pub fn run_after_ai_round_end(
     Ok(result)
 }
 
+pub fn run_after_ai_round_end_with_ai_refill(
+    fight: &sonettobuf::Fight,
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    let (mut result, settled_buffs) =
+        run_defender_settlement(managers, pool, catalog, determinism, context)?;
+    let living_defenders = pool
+        .runtime_view(managers)
+        .defender_main
+        .iter()
+        .filter(|entity| managers.hp.current(entity.uid) > 0)
+        .count();
+    managers
+        .card
+        .record_small_round_end_defender_count(living_defenders);
+    append(
+        &mut result,
+        run_round_end_transition_with_ai_refill(
+            fight,
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            settled_buffs,
+        )?,
+    );
+    Ok(result)
+}
+
 pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleManagers) -> Vec<i64> {
     let mut main = pool
         .defender_main
@@ -504,6 +538,71 @@ fn run_round_end_transition(
         &mut result,
         run_ai_played_card_settlement(managers, pool, catalog, determinism, context)?,
     );
+    append(
+        &mut result,
+        run_round_end_transition_tail(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            settled_buffs,
+        )?,
+    );
+    Ok(result)
+}
+
+fn run_round_end_transition_with_ai_refill(
+    fight: &sonettobuf::Fight,
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    settled_buffs: Vec<crate::engine::event::payload::BuffChangeEvent>,
+) -> Result<DrainResult, DrainError> {
+    let mut result = DrainResult::default();
+    push_cue(&mut result.frames, RoundCue::SmallRoundEnd { team_type: 1 });
+    append(
+        &mut result,
+        run_ai_played_card_settlement(managers, pool, catalog, determinism, context)?,
+    );
+    if managers.terminal_outcome().is_none() {
+        append(
+            &mut result,
+            super::refill::run_ai_hand_refill(
+                fight,
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+            )?,
+        );
+    }
+    append(
+        &mut result,
+        run_round_end_transition_tail(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            settled_buffs,
+        )?,
+    );
+    Ok(result)
+}
+
+fn run_round_end_transition_tail(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    settled_buffs: Vec<crate::engine::event::payload::BuffChangeEvent>,
+) -> Result<DrainResult, DrainError> {
+    let mut result = DrainResult::default();
     append(
         &mut result,
         run_remove_unready_ultimates(managers, pool, catalog, determinism, context)?,

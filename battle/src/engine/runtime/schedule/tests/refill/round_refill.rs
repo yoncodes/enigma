@@ -1567,3 +1567,119 @@ fn chained_refill_composition_emits_one_compose_cue_and_grants_moxie_per_merge()
         .count();
     assert_eq!(compose_count, 1);
 }
+
+#[test]
+fn after_ai_round_end_with_ai_refill_emits_reserve_merges_between_sre1_and_clear() {
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(0),
+                    ex_point: Some(0),
+                    skill_group1: vec![100, 101],
+                    skill_group2: vec![110, 111],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-5),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(100),
+                    ex_point: Some(0),
+                    ex_point_max: Some(5),
+                    skill_group1: vec![500, 501],
+                    skill_group2: vec![510, 511],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        ..Default::default()
+    };
+    managers
+        .execute_card(CardCommand::DealAiHand(
+            crate::engine::manager::card::CardDealAiHand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Lifecycle,
+                    key: DefinitionKey::new(0, "TestAiDeal"),
+                },
+                cards: vec![card(-2, 100)],
+            },
+        ))
+        .unwrap();
+    managers
+        .execute_card(CardCommand::SetAiQueue(CardSetAiQueue {
+            origin: CommandOrigin {
+                domain: RuleDomain::Lifecycle,
+                key: DefinitionKey::new(0, "TestAiQueue"),
+            },
+            cards: vec![card(-2, 100)],
+        }))
+        .unwrap();
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_ai_card_draws([
+        card(-5, 500),
+        card(-5, 500),
+        card(-5, 510),
+        card(-5, 500),
+        card(-5, 500),
+        card(-5, 510),
+        card(-5, 500),
+        card(-5, 510),
+    ]);
+
+    let result = run_after_ai_round_end_with_ai_refill(
+        &fight,
+        &mut managers,
+        &pool,
+        &SkillEffectCatalog::default(),
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+
+    assert_eq!(managers.ex_point.get(-5), 2);
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let sre1_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Smallroundend as i32)
+                    && effect.effect_num == Some(1)
+            })
+        })
+        .expect("SMALLROUNDEND(1) step");
+    let merge_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                    && effect.target_id == Some(-5)
+            })
+        })
+        .expect("deferred reserve refill EXPOINTCHANGE step");
+    let clear_idx = steps
+        .iter()
+        .position(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect.effect_type
+                    == Some(sonettobuf::effect_type_enum::EffectType::Clearuniversalcard as i32)
+            })
+        })
+        .expect("CLEARUNIVERSALCARD step");
+    assert!(sre1_idx < merge_idx && merge_idx < clear_idx);
+    assert_eq!(steps[merge_idx].act_effect.len(), 2);
+}

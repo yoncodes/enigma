@@ -1058,3 +1058,109 @@ fn max_moxie_silent_pre_ai_merge_still_solves_rank_two_card() {
     assert_eq!(plan.rounds.len(), 1);
     assert!(!plan.rounds[0].draws.is_empty());
 }
+
+#[test]
+fn solves_defender_reserve_entry_deferred_sre1_refill_merges() {
+    let reserve_4 = FightEntityInfo {
+        uid: Some(-4),
+        team_type: Some(2),
+        current_hp: Some(100),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        skill_group1: vec![400, 401],
+        skill_group2: vec![410, 411],
+        ..Default::default()
+    };
+    let reserve_5 = FightEntityInfo {
+        uid: Some(-5),
+        team_type: Some(2),
+        current_hp: Some(100),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        skill_group1: vec![500, 501],
+        skill_group2: vec![510, 511],
+        ..Default::default()
+    };
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    skill_group1: vec![100, 101],
+                    skill_group2: vec![110, 111],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    skill_group1: vec![200, 201],
+                    skill_group2: vec![210, 211],
+                    ..Default::default()
+                },
+            ],
+            sub_entitys: vec![reserve_4.clone(), reserve_5.clone()],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let start = FightRound {
+        ai_use_cards: vec![card(-2, 200), card(-2, 210)],
+        ..Default::default()
+    };
+    let dpc2 = ActEffect {
+        effect_type: Some(EffectType::Devicepowerclear as i32),
+        target_id: Some(0),
+        team_type: Some(2),
+        ..Default::default()
+    };
+    let change_hero = |target_id, entity| ActEffect {
+        effect_type: Some(EffectType::Changehero as i32),
+        target_id: Some(target_id),
+        entity: Some(entity),
+        ..Default::default()
+    };
+    let r1 = FightRound {
+        fight_step: vec![
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 2)]),
+            bare_step(vec![effect(EffectType::Removeentitycards, -1, 0)]),
+            bare_step(vec![effect(EffectType::Removeentitycards, -2, 0)]),
+            bare_step(vec![change_hero(-1, reserve_4), change_hero(-2, reserve_5)]),
+            bare_step(vec![dpc2]),
+            bare_step(vec![effect(EffectType::Cardinvalid, 0, 1)]),
+            bare_step(vec![effect(EffectType::Cardinvalid, 0, 2)]),
+            bare_step(vec![effect(EffectType::Smallroundend, 0, 1)]),
+            bare_step(vec![
+                effect(EffectType::Expointchange, -5, 1),
+                effect(EffectType::Expointchange, -5, 1),
+            ]),
+            bare_step(vec![effect(EffectType::Clearuniversalcard, 0, 0)]),
+            bare_step(vec![effect(EffectType::Carddecknum, 0, 60)]),
+        ],
+        ai_use_cards: vec![card(-5, 511), card(-5, 511)],
+        ex_point_info: vec![
+            FightExPointInfo {
+                uid: Some(-4),
+                current_hp: Some(100),
+                ex_point: Some(0),
+                ..Default::default()
+            },
+            FightExPointInfo {
+                uid: Some(-5),
+                current_hp: Some(100),
+                ex_point: Some(2),
+                ..Default::default()
+            },
+        ],
+        is_finish: Some(false),
+        ..Default::default()
+    };
+
+    let plan = solve(&fight, &start, &[r1])
+        .expect("CHANGEHERO reserve entry should solve deferred post-SMALLROUNDEND(1) merges");
+    assert_eq!(plan.opening_hand.len(), DEFENDER_HAND_SIZE);
+    assert_eq!(plan.rounds.len(), 1);
+    assert!(plan.rounds[0].draws.len() >= DEFENDER_HAND_SIZE);
+}
