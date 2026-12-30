@@ -13,6 +13,7 @@ const MECHANIC_TUTORIAL_EPISODE_TYPE: i32 = 37;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MagicCircleDefinition {
     pub duration: i32,
+    pub power_maintenance: Option<(i32, i32)>,
     pub allied_attributes: Vec<(i32, i32)>,
     pub enemy_attributes: Vec<(i32, i32)>,
     pub allied_buffs: Vec<i32>,

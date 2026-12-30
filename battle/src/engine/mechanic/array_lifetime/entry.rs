@@ -24,7 +24,7 @@ pub(crate) fn grants(managers: &BattleManagers, target_uid: i64) -> Vec<BuffComm
     let Some(field) = managers.field.states().find(|field| {
         field.team != team
             && !managers.field.is_replacing(field.team)
-            && super::is_timed(*field, catalog)
+            && super::is_managed(*field, catalog)
     }) else {
         return Vec::new();
     };

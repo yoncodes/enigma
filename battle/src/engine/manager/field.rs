@@ -54,6 +54,7 @@ pub enum FieldOperation {
     ChangeDuration {
         delta: i32,
     },
+    Maintain,
     ResolveLevel {
         thresholds: Vec<FieldThreshold>,
     },
@@ -78,6 +79,7 @@ pub enum FieldChangeKind {
     Deployed,
     Progress,
     Duration,
+    Maintained,
     Level,
     Removed,
     Replacing,
@@ -98,26 +100,30 @@ pub struct FieldChange {
 
 impl FieldChange {
     pub fn events(self) -> Vec<BattleEvent> {
-        (self.before != self.after || self.kind == FieldChangeKind::Replacing)
-            .then_some(BattleEvent::FieldChanged(
-                crate::engine::event::payload::FieldChangeEvent {
-                    origin: self.origin,
-                    team: self.team,
-                    kind: self.kind,
-                    field_id: self
-                        .after
-                        .or(self.before)
-                        .map(|state| state.definition.field_id)
-                        .unwrap_or_default(),
-                    before_level: self.before.map(|state| state.level).unwrap_or_default(),
-                    after_level: self.after.map(|state| state.level).unwrap_or_default(),
-                    before_progress: self.before.map(|state| state.progress).unwrap_or_default(),
-                    after_progress: self.after.map(|state| state.progress).unwrap_or_default(),
-                    overflow: self.overflow,
-                },
+        (self.before != self.after
+            || matches!(
+                self.kind,
+                FieldChangeKind::Replacing | FieldChangeKind::Maintained
             ))
-            .into_iter()
-            .collect()
+        .then_some(BattleEvent::FieldChanged(
+            crate::engine::event::payload::FieldChangeEvent {
+                origin: self.origin,
+                team: self.team,
+                kind: self.kind,
+                field_id: self
+                    .after
+                    .or(self.before)
+                    .map(|state| state.definition.field_id)
+                    .unwrap_or_default(),
+                before_level: self.before.map(|state| state.level).unwrap_or_default(),
+                after_level: self.after.map(|state| state.level).unwrap_or_default(),
+                before_progress: self.before.map(|state| state.progress).unwrap_or_default(),
+                after_progress: self.after.map(|state| state.progress).unwrap_or_default(),
+                overflow: self.overflow,
+            },
+        ))
+        .into_iter()
+        .collect()
     }
 }
 
@@ -341,6 +347,15 @@ impl FieldManager {
                 state.definition.duration = state.definition.duration.saturating_add(delta).max(0);
                 (FieldChangeKind::Duration, delta, 0)
             }
+            FieldOperation::Maintain => {
+                if self.is_replacing(command.team) {
+                    return Err(FieldCommandError::InvalidCommand);
+                }
+                if !self.states.contains_key(&command.team) {
+                    return Err(FieldCommandError::MissingField(command.team));
+                }
+                (FieldChangeKind::Maintained, -1, 0)
+            }
             FieldOperation::ResolveLevel { mut thresholds } => {
                 if thresholds.is_empty() {
                     return Err(FieldCommandError::InvalidCommand);
@@ -405,6 +420,7 @@ impl FieldManager {
                         .map(|state| state.definition.duration)
                         .unwrap_or_default()
             }
+            FieldChangeKind::Maintained => requested_delta,
             FieldChangeKind::Deployed
             | FieldChangeKind::Level
             | FieldChangeKind::Removed

@@ -542,13 +542,18 @@ fn project_change(
             CardPacket::card_deck_num(snapshot.deck_num, snapshot.team_type),
         ],
         BattleChange::PlayerActionQueue(queue) => vec![CardPacket::use_cards(&queue.actions)],
-        BattleChange::Field(change) if change.before == change.after => Vec::new(),
+        BattleChange::Field(change)
+            if change.before == change.after && change.kind != FieldChangeKind::Maintained =>
+        {
+            Vec::new()
+        }
         BattleChange::Field(change)
             if matches!(
                 change.kind,
                 FieldChangeKind::Deployed
                     | FieldChangeKind::Progress
                     | FieldChangeKind::Duration
+                    | FieldChangeKind::Maintained
                     | FieldChangeKind::Level
                     | FieldChangeKind::Removed
                     | FieldChangeKind::Replaced
@@ -570,7 +575,9 @@ fn project_change(
                     match kind {
                         FieldChangeKind::Deployed => EffectPacket::magic_circle_add(&applied),
                         FieldChangeKind::Level => EffectPacket::magic_circle_upgrade(&applied),
-                        FieldChangeKind::Progress | FieldChangeKind::Duration => {
+                        FieldChangeKind::Progress
+                        | FieldChangeKind::Duration
+                        | FieldChangeKind::Maintained => {
                             EffectPacket::magic_circle_update(&applied)
                         }
                         FieldChangeKind::Removed
@@ -579,7 +586,10 @@ fn project_change(
                     }
                 }
             };
-            if change.kind == FieldChangeKind::Duration {
+            if matches!(
+                change.kind,
+                FieldChangeKind::Duration | FieldChangeKind::Maintained
+            ) {
                 effect.reserve_str = Some(change.applied_delta.to_string());
             }
             vec![effect]

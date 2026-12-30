@@ -201,6 +201,7 @@ fn normalizes_magic_circle_attributes_and_thresholds() {
         catalog.magic_circle(30001),
         Some(MagicCircleDefinition {
             duration: 3,
+            power_maintenance: None,
             allied_attributes: vec![(205, 150)],
             enemy_attributes: Vec::new(),
             allied_buffs: Vec::new(),
@@ -211,6 +212,14 @@ fn normalizes_magic_circle_attributes_and_thresholds() {
             end_skills: Vec::new(),
         })
     );
+    assert_eq!(
+        catalog
+            .magic_circle(100031)
+            .and_then(|circle| circle.power_maintenance),
+        Some((1, 2))
+    );
+    assert!(super::super::load::parse_magic_circle_power_maintenance("bad").is_err());
+    assert!(super::super::load::parse_magic_circle_power_maintenance("1#0").is_err());
     assert_eq!(
         catalog.magic_circle_thresholds(),
         vec![
