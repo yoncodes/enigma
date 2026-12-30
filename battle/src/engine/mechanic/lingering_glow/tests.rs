@@ -186,6 +186,77 @@ fn round_start_bonus_snapshots_remaining_pool_then_depletes_half() {
 }
 
 #[test]
+fn round_decay_truncates_depleted_raw_for_odd_raw_value() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(31340003),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = buff_act::feature_command_origin(
+        &managers
+            .buff
+            .active_features(&managers.hp)
+            .into_iter()
+            .find(|feature| buff_act::is_kind(feature, BuffActKind::HeatScaleTag))
+            .unwrap(),
+    )
+    .unwrap();
+    managers
+        .execute_gauge(GaugeCommand::new(
+            origin,
+            key(1),
+            GaugeOperation::Enable { max: Some(750) },
+        ))
+        .unwrap();
+    managers
+        .execute_gauge(
+            GaugeCommand::new(origin, key(1), GaugeOperation::ChangeValue { delta: 55 })
+                .with_raw_delta(55_815),
+        )
+        .unwrap();
+
+    let ops = round_start_attribute_rule_ops_for_team(
+        &managers,
+        crate::engine::skill::effect::catalog::global(),
+        1,
+    );
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantChild(
+                BuffGrantChild { act_info: Some(info), .. }
+            ))),
+            RuleOp::Command(BattleCommand::Gauge(GaugeCommand {
+                operation: GaugeOperation::ChangeValue { delta: -28 },
+                raw_delta: Some(-27_907),
+                ..
+            })),
+        ] if info[0].param == [27]
+    ));
+    for op in ops {
+        if let RuleOp::Command(BattleCommand::Gauge(command)) = op {
+            managers.execute_gauge(command).unwrap();
+        }
+    }
+    assert_eq!(managers.gauge.get(key(1)).unwrap().current, 27);
+    assert_eq!(managers.gauge.raw_value(key(1)), Some(27_908));
+}
+
+#[test]
 fn round_start_bonus_grants_zero_snapshot_without_depleting_empty_pool() {
     crate::test_support::init_config();
     let fight = Fight {

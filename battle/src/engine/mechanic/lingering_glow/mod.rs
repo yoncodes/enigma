@@ -171,8 +171,14 @@ fn attribute_snapshot_rule_ops_for_team(
         return Vec::new();
     }
     let buff_origin = attribute_buff.origin;
-    let remaining = state.current / 2;
-    let depleted = state.current - remaining;
+    let raw_current = managers
+        .gauge
+        .raw_value(gauge_key)
+        .unwrap_or_else(|| state.current.saturating_mul(1000));
+    let depleted_raw = raw_current / 2;
+    let remaining_raw = raw_current - depleted_raw;
+    let remaining = remaining_raw / 1000;
+    let depleted = state.current.saturating_sub(remaining);
     let team_uids = managers.buff.alive_team_uids(team, &managers.hp);
     let renew_team_snapshot = rule == AttributeSnapshotRule::RenewTeam;
     let targets = team_uids
@@ -207,11 +213,6 @@ fn attribute_snapshot_rule_ops_for_team(
             },
         ))
     }));
-    let raw_current = managers
-        .gauge
-        .raw_value(gauge_key)
-        .unwrap_or_else(|| state.current.saturating_mul(1000));
-    let depleted_raw = raw_current - raw_current / 2;
     if depleted > 0 {
         outputs.push(RuleOp::Command(BattleCommand::Gauge(
             GaugeCommand::new(
