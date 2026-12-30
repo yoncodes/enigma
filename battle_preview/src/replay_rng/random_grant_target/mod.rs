@@ -15,6 +15,7 @@ type StageCast = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
     let mut choices = collect(catalog, round, grant);
+    choices.extend(collect(catalog, round, logic_target_grant));
     choices.extend(move_front_choices(catalog, round));
     choices
 }
@@ -142,6 +143,76 @@ fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, Opt
         return Some((key, copied_buff_target(step, source_uid)));
     }
     None
+}
+
+fn logic_target_grant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    if step.act_type != Some(ActType::Skill as i32) {
+        return None;
+    }
+    let skill_id = step.act_id?;
+    let [slot] = catalog.get(skill_id)?.slots.as_slice() else {
+        return None;
+    };
+    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
+    let logic_target = catalog.logic_target(skill_id);
+    if slot.target.code != 0 || !is_random_grant_target(logic_target) {
+        return None;
+    }
+    let buff_id = grant_id(slot)?;
+    if !(slot
+        .compiled_route
+        .as_ref()
+        .is_ok_and(|route| route.branches.len() == 1)
+        && !slot.target_from_condition
+        && slot.condition_target.code != logic_target
+        && catalog.issues(skill_id).is_empty()
+        && !catalog.is_attack(skill_id)
+        && catalog.damage_rate(skill_id) == 0
+        && slot.target.raw.is_empty())
+    {
+        return None;
+    }
+    Some((
+        (skill_id, source_uid, logic_target),
+        logic_grant_target(step, source_uid, buff_id),
+    ))
+}
+
+fn logic_grant_target(step: &FightStep, source_uid: i64, buff_id: i32) -> Option<i64> {
+    let mut target = None;
+    for effect in &step.act_effect {
+        let Ok(kind) = effect
+            .effect_type
+            .ok_or(())
+            .and_then(|value| EffectType::try_from(value).map_err(|_| ()))
+        else {
+            continue;
+        };
+        if !matches!(kind, EffectType::Buffadd | EffectType::Buffupdate)
+            || effect.buff.as_ref()?.buff_id != Some(buff_id)
+        {
+            continue;
+        }
+        if effect.buff_act_id.unwrap_or_default() != 0
+            || effect.config_effect.unwrap_or_default() != 0
+            || (kind == EffectType::Buffadd
+                && effect.buff.as_ref()?.from_uid.unwrap_or_default() != source_uid)
+        {
+            return None;
+        }
+        let target_uid = effect.target_id.filter(|uid| *uid != 0)?;
+        if let Some(existing) = target {
+            if existing != target_uid {
+                return None;
+            }
+        } else {
+            target = Some(target_uid);
+        }
+    }
+    target
 }
 
 fn is_setup_stage_slot(slot: &SkillEffectSlot, stage: SetupStage) -> bool {

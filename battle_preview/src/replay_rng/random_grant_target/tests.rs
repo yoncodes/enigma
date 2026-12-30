@@ -557,3 +557,62 @@ fn move_front_choices_extracts_explicit_target_noop_front_fallback_and_suppresse
     };
     assert!(choices(&catalog, &duplicate_round).is_empty());
 }
+
+#[test]
+fn logic_target_random_buff_grant_reads_direct_add_and_same_target_replacement() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30840171], []);
+    let buff_effect = |kind, target_uid| ActEffect {
+        effect_type: Some(kind as i32),
+        target_id: Some(target_uid),
+        buff: Some(BuffInfo {
+            buff_id: Some(30840112),
+            from_uid: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let initial_round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(30840171),
+            from_id: Some(10),
+            to_id: Some(-2),
+            act_effect: vec![buff_effect(EffectType::Buffadd, -1)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let initial = choices(&catalog, &initial_round);
+    let [choice] = initial.as_slice() else {
+        panic!("expected one logicTarget grant choice, got {initial:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (30840171, 10, 206)
+    );
+    assert_eq!(choice.targets, [-1]);
+
+    let refresh_round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(30840171),
+            from_id: Some(10),
+            to_id: Some(-2),
+            act_effect: vec![
+                buff_effect(EffectType::Buffdel, -1),
+                buff_effect(EffectType::Buffadd, -1),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let refresh = choices(&catalog, &refresh_round);
+    let [choice] = refresh.as_slice() else {
+        panic!("expected one refreshed logicTarget grant choice, got {refresh:?}");
+    };
+    assert_eq!(choice.targets, [-1]);
+}

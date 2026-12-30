@@ -70,9 +70,12 @@ fn observed_choice(
         };
         (matches!(
             route.driver,
-            Some(ConditionDriver::Setup(setup)) if setup.stage == SetupStage::EnterFight
-        ) && definition.kind == BehaviorKind::DirectUseSkill
-            && behavior::is_slot_supported(slot)
+            Some(ConditionDriver::Setup(setup))
+                if matches!(setup.stage, SetupStage::EnterFight | SetupStage::RoundStartLate)
+        ) && matches!(
+            definition.kind,
+            BehaviorKind::DirectUseSkill | BehaviorKind::DirectUseSkillNoAct
+        ) && behavior::is_slot_supported(slot)
             && is_random_enemy_by_rng(slot.target.code)
             && slot.target.raw.is_empty()
             && slot.condition_target.code != slot.target.code
