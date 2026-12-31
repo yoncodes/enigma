@@ -176,7 +176,9 @@ impl BehaviorHandler for Handler {
             BehaviorKind::AddTargetBuffByPoison => {
                 add_target_buff_by_poison_ops(&context, behavior)
             }
-            BehaviorKind::AddBuffRanId | BehaviorKind::AddBuffRanTypeId => {
+            BehaviorKind::AddBuffRanId
+            | BehaviorKind::AddBuffRanTypeId
+            | BehaviorKind::AddBuffRanTypeGroup => {
                 random_pool_grant_commands(&mut context, behavior)
             }
             BehaviorKind::AddBuffByHeroId => hero_grant_command(&context, behavior)

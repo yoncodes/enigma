@@ -83,6 +83,7 @@ pub enum BuffActKind {
     SkillNoUseActPoint,
     BanLostLife,
     Bullet,
+    DamageExtraWithSkill,
     LockBulletCountDecr,
     Burn,
     BurnRealHurtFix,

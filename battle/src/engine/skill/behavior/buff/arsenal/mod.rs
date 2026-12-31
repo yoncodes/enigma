@@ -21,6 +21,15 @@ pub(super) struct Bullet {
     type_id: i32,
 }
 
+pub(super) fn is_bullet(catalog: BattleCatalog, id: i32) -> bool {
+    catalog.buff_features(id).iter().any(|feature| {
+        feature
+            .values
+            .first()
+            .is_some_and(|act| registry::kind(*act, &feature.act_type) == Some(BuffActKind::Bullet))
+    })
+}
+
 pub(super) fn select(
     catalog: BattleCatalog,
     entries: &[PoolEntry],
@@ -30,11 +39,7 @@ pub(super) fn select(
     }
     let mut bullets = Vec::with_capacity(entries.len());
     for &entry in entries {
-        if !catalog.buff_features(entry.id).iter().any(|feature| {
-            feature.values.first().is_some_and(|act| {
-                registry::kind(*act, &feature.act_type) == Some(BuffActKind::Bullet)
-            })
-        }) {
+        if !is_bullet(catalog, entry.id) {
             return Ok(None);
         }
         bullets.push(Bullet {
