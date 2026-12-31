@@ -74,6 +74,9 @@ buff_act_definitions! {
     (840, "BeContractedBuff") => BeContractedBuff, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(840, "BeContractedBuff"), &[EffectType::Becontrancted as i32]));
+    (842, "Charm") => Charm, effect_time_subscription: false,
+        supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(842, "Charm"), &[EffectType::Charm as i32]));
     (607, "ExPointCardMove") => ExPointCardMove,
         effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(607, "ExPointCardMove"), &[EffectType::Expointcardmove as i32]));
     (603, "ExPointCantAdd") => ExPointCantAdd,

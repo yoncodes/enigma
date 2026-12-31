@@ -298,6 +298,64 @@ fn incapacitating_control_buffs_block_card_actions() {
 }
 
 #[test]
+fn charm_disables_the_holder_including_rituals_and_special_cards() {
+    use crate::engine::manager::buff::{BuffCommand, BuffRemove, BuffRemoveSelector};
+
+    init_config();
+    let catalog = crate::engine::skill::effect::catalog::global();
+    for buff_id in [31000121, 31000122, 22300211, 22300212] {
+        let mut managers = control_holder(buff_id);
+        let skills = [30990111, 30990121, 30990131, 30990151];
+        for skill in skills {
+            assert!(
+                card_skill_is_blocked(&managers, catalog, 10, skill),
+                "charm {buff_id} skill {skill}"
+            );
+            assert!(!card_skill_is_blocked(&managers, catalog, 11, skill));
+        }
+        managers
+            .execute_buff(BuffCommand::Remove(BuffRemove {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: crate::engine::skill::behavior::registry::FORCE_DISPEL_KEY,
+                },
+                target_uid: 10,
+                selector: BuffRemoveSelector::ExactId(buff_id),
+            }))
+            .unwrap();
+        for skill in skills {
+            assert!(!card_skill_is_blocked(&managers, catalog, 10, skill));
+        }
+    }
+}
+
+fn control_holder(buff_id: i32) -> BattleManagers {
+    let unit = |uid, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(1),
+        position: Some(position),
+        current_hp: Some(1000),
+        ..Default::default()
+    };
+    let mut holder = unit(10, 1);
+    holder.buffs.push(BuffInfo {
+        uid: Some(101),
+        from_uid: Some(11),
+        buff_id: Some(buff_id),
+        duration: Some(1),
+        layer: Some(1),
+        ..Default::default()
+    });
+    BattleManagers::seeded(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![holder, unit(11, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
+#[test]
 fn channeling_blocks_regular_and_ultimate_card_actions() {
     init_config();
     let fight = Fight {
