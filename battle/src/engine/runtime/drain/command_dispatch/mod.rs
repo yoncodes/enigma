@@ -839,7 +839,6 @@ pub(super) fn drain_command(
             trigger: &trigger,
             frame_path: &frame_path,
             event_scope: &event_scope,
-            current_skill,
             subscriber: subscriber.as_ref(),
         },
         death::Pending {
