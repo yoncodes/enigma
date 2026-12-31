@@ -399,3 +399,145 @@ fn version_seven_unifies_stage_104_buff_acts_into_round_start_sync() {
     ));
     assert!(threshold_root < post_sync_root);
 }
+
+#[test]
+fn stage_103_expiry_reactions_settle_per_owner_before_next_owner_ticks() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![30870301],
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(100),
+                            buff_id: Some(30870331),
+                            from_uid: Some(10),
+                            duration: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(101),
+                            buff_id: Some(30870321),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(102),
+                            buff_id: Some(30870303),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    position: Some(2),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(200),
+                            buff_id: Some(30870321),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(201),
+                            buff_id: Some(30870303),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+
+    let started = settle_round_start(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        &[],
+    )
+    .unwrap();
+
+    let steps = crate::engine::packet::timeline::project_test(&started.steps.frames).unwrap();
+    let settlement_step = steps
+        .iter()
+        .find(|step| {
+            step.act_effect.iter().any(|effect| {
+                effect
+                    .buff
+                    .as_ref()
+                    .is_some_and(|buff| buff.buff_id == Some(30870331))
+            })
+        })
+        .expect("RoundStartSettlement step");
+    let sequence = settlement_step
+        .act_effect
+        .iter()
+        .filter_map(|effect| {
+            if effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32)
+            {
+                let buff_id = effect.buff.as_ref().and_then(|buff| buff.buff_id)?;
+                Some(("del", effect.target_id?, buff_id))
+            } else if effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Buffupdate as i32)
+            {
+                let buff_id = effect.buff.as_ref().and_then(|buff| buff.buff_id)?;
+                Some(("update", effect.target_id?, buff_id))
+            } else if let Some(child) = effect.fight_step.as_ref() {
+                Some(("skill", child.from_id?, child.act_id?))
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        sequence,
+        vec![
+            ("del", 10, 30870331),
+            ("update", 10, 30870321),
+            ("skill", 10, 30870301),
+            ("update", 20, 30870321),
+        ]
+    );
+}
