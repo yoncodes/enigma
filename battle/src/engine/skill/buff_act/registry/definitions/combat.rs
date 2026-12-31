@@ -344,7 +344,7 @@ buff_act_definitions! {
         state_consumer: true, effect_route: (0, 0),
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(767, "AttrFixFromInjuryBank"), &[EffectType::None as i32]));
     (768, "InjuryLogback") => InjuryLogback, events: [EventKind::HpLost],
-        runtime: |context| buff_act::injury_bank::logback_rule_ops(context.managers, context.subscriber, context.event?),
+        scoped_runtime: |context| buff_act::injury_bank::logback_rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| matches!(args, [settle_permille] if *settle_permille > 0), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(768, "InjuryLogback"), &[EffectType::Injurylogback as i32]));
     (769, "AbsorbHurt") => AbsorbHurt, effect_time_subscription: false, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(769, "AbsorbHurt"), &[EffectType::Absorbhurt as i32]));

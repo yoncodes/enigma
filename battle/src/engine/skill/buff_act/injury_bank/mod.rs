@@ -96,7 +96,7 @@ pub fn logback_rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
-) -> Option<Vec<RuleOp>> {
+) -> Option<Vec<BuffActRuleOp>> {
     if !buff_act::subscriber_is_kind(subscriber, BuffActKind::InjuryLogback) {
         return None;
     }
@@ -117,15 +117,17 @@ pub fn logback_rule_ops(
             && *amount > 0
             && *buff_uid != Some(subscriber.buff_uid) =>
         {
-            Some(vec![RuleOp::Command(BattleCommand::Buff(
-                BuffCommand::AccumulateActValue(BuffAccumulateActValue {
-                    origin,
-                    target_uid: subscriber.owner_uid,
-                    buff_uid: subscriber.buff_uid,
-                    act_id: subscriber.key.definition.opcode,
-                    delta: *amount,
-                }),
-            ))])
+            Some(vec![BuffActRuleOp::subscriber_from_applier(
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::AccumulateActValue(
+                    BuffAccumulateActValue {
+                        origin,
+                        target_uid: subscriber.owner_uid,
+                        buff_uid: subscriber.buff_uid,
+                        act_id: subscriber.key.definition.opcode,
+                        delta: *amount,
+                    },
+                ))),
+            )])
         }
         BattleEvent::BuffsSettled(_)
         | BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundEndFinalSettlement) => {
@@ -135,8 +137,8 @@ pub fn logback_rule_ops(
             let amount = scale_permille(recorded, *settle_permille);
             let mut ops = Vec::with_capacity(2);
             if amount > 0 {
-                ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                    HpLoss {
+                ops.push(BuffActRuleOp::subscriber_from_applier(RuleOp::Command(
+                    BattleCommand::Hp(HpCommand::Lose(HpLoss {
                         origin,
                         source_uid: subscriber.source_uid,
                         target_uid: subscriber.owner_uid,
@@ -156,16 +158,18 @@ pub fn logback_rule_ops(
                                 as i32,
                             display_amount: None,
                         }),
-                    },
-                ))));
+                    })),
+                )));
             }
-            ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
-                BuffRemove {
-                    origin,
-                    target_uid: subscriber.owner_uid,
-                    selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
-                },
-            ))));
+            ops.push(BuffActRuleOp::separate_subscriber_from_applier(
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(
+                    BuffRemove {
+                        origin,
+                        target_uid: subscriber.owner_uid,
+                        selector: BuffRemoveSelector::Uid(subscriber.buff_uid),
+                    },
+                ))),
+            ));
             Some(ops)
         }
         _ => Some(Vec::new()),

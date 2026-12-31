@@ -581,7 +581,8 @@ fn injury_logback_settles_on_buffs_settled_and_declares_add_marker() {
     )
     .unwrap();
     assert_eq!(record_ops.len(), 1);
-    let RuleOp::Command(BattleCommand::Buff(cmd)) = record_ops.into_iter().next().unwrap() else {
+    let RuleOp::Command(BattleCommand::Buff(cmd)) = record_ops.into_iter().next().unwrap().op
+    else {
         panic!("expected AccumulateActValue buff command");
     };
     managers.execute_buff(cmd).unwrap();
@@ -593,14 +594,16 @@ fn injury_logback_settles_on_buffs_settled_and_declares_add_marker() {
     )
     .unwrap();
     assert_eq!(settle_ops.len(), 2);
+    assert!(settle_ops[0].group_with_siblings);
     assert!(matches!(
-        &settle_ops[0],
+        &settle_ops[0].op,
         RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss)))
             if loss.target_uid == -1 && loss.amount == 3_000
     ));
+    assert!(!settle_ops[1].group_with_siblings);
     assert!(matches!(
-        &settle_ops[1],
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(remove)))
+        &settle_ops[1].op,
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove)))
             if remove.target_uid == -1 && remove.selector == BuffRemoveSelector::Uid(buff_uid)
     ));
 }
