@@ -1,5 +1,7 @@
 use super::*;
 
+mod music;
+
 #[test]
 fn owns_hand_draw_and_card_mutations() {
     let mut deck =

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use sonettobuf::{CardEnchant, CardInfo, card_info::CardType};
+use sonettobuf::{CardEnchant, CardInfo, Rouge2FightMusicNote, card_info::CardType};
 
 use super::{EnchantedType, permissions, precast_card, temp_card};
 
@@ -364,14 +364,8 @@ impl CardDeck {
         let right = right.clone();
 
         let left = &mut self.hand[index];
+        merge_card_state(catalog, left, &right)?;
         left.skill_id = Some(next_skill_id);
-        left.temp_card = Some(false);
-        left.energy = Some(
-            left.energy
-                .unwrap_or_default()
-                .saturating_add(right.energy.unwrap_or_default()),
-        );
-        merge_enchants(catalog, &mut left.enchants, &right.enchants);
         self.remove_card(index + 1);
         Some(owner_uid)
     }
@@ -587,7 +581,7 @@ impl CardDeck {
         &mut self,
         universal_index: usize,
         target_index: usize,
-        result: CardInfo,
+        mut result: CardInfo,
     ) -> Option<CardInfo> {
         if universal_index == target_index
             || universal_index >= self.hand.len()
@@ -597,6 +591,7 @@ impl CardDeck {
         {
             return None;
         }
+        merge_card_state(self.catalog(), &mut result, &self.hand[universal_index])?;
         let result_index = if universal_index < target_index {
             target_index - 1
         } else {
@@ -728,6 +723,39 @@ pub(crate) fn has_enchant_type(card: &CardInfo, enchanted_type: EnchantedType) -
     card.enchants
         .iter()
         .any(|enchant| enchant.enchant_id == Some(enchanted_type.id()))
+}
+
+/// FightCardDataHelper.combineCard retains the non-universal card in either order.
+fn merge_card_state(
+    catalog: Option<crate::catalog::BattleCatalog>,
+    kept: &mut CardInfo,
+    consumed: &CardInfo,
+) -> Option<()> {
+    if kept.music_note.is_some() || consumed.music_note.is_some() {
+        // FightEnum.Rouge2MusicTypeCombineDict: none, yellow, green, blue.
+        const COLORS: [[i32; 4]; 4] = [[0, 1, 2, 3], [1, 1, 3, 2], [2, 3, 2, 1], [3, 2, 1, 3]];
+        let left = kept.music_note.unwrap_or_default();
+        let right = consumed.music_note.unwrap_or_default();
+        let color = *COLORS
+            .get(left.r#type.unwrap_or_default() as usize)?
+            .get(right.r#type.unwrap_or_default() as usize)?;
+        let blue = left
+            .blue_value
+            .unwrap_or_default()
+            .checked_add(right.blue_value.unwrap_or_default())?;
+        kept.music_note = Some(Rouge2FightMusicNote {
+            r#type: Some(color),
+            blue_value: Some(blue),
+        });
+    }
+    kept.temp_card = Some(false);
+    kept.energy = Some(
+        kept.energy
+            .unwrap_or_default()
+            .saturating_add(consumed.energy.unwrap_or_default()),
+    );
+    merge_enchants(catalog, &mut kept.enchants, &consumed.enchants);
+    Some(())
 }
 
 fn merge_enchants(
