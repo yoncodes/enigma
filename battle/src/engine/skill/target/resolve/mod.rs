@@ -350,7 +350,7 @@ impl TargetResolver {
                 battle_tag::allies(pool, source_uid, tag, managers)
             }),
             TargetRule::AlliesWithMonsterLabel(label) => {
-                entities_with_monster_label(pool.allies(source_uid), label)
+                entities_with_monster_label(&pool.field_allies(source_uid), label)
             }
             TargetRule::AlliesWithCareer(career) => pool
                 .allies(source_uid)
