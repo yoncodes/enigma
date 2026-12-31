@@ -7,6 +7,7 @@ mod defeating_hit;
 mod design_revision;
 mod field_selected_casts;
 mod free_ultimate;
+mod glow_progress;
 mod hit_and_followups;
 mod marked_ally;
 mod nested_casts;

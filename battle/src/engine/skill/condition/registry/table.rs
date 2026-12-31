@@ -295,6 +295,7 @@ condition_definitions! {
     [724304] "OverFlowPower" => resource::power_overflow, event_trigger(EventKind::RoundEndAfterSettlement, None);
     [725304] "ComsumePower" => resource::power_consumed, event_trigger(EventKind::RoundEndAfterSettlement, None);
     [713203] "AssistBossLostPowerDifference" => resource::assist_boss_lost_power_difference, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
+    [726208] "BloodPoolValue" => resource::blood_pool_value, requires_behaviors(strict_arguments(qualifies_drivers(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)), &[DefinitionKey::new(501208, "UseHurtSkill")])), &[DefinitionKey::new(60107, "ProgressChange")]);
     [726203] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [726103] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::RoundEnd, None);
     [726210] "BloodPoolValue" => resource::blood_pool_value, qualifies_drivers(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)), &[DefinitionKey::new(25210, "UseExSkill")]);
