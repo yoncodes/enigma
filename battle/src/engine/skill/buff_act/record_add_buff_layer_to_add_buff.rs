@@ -80,28 +80,31 @@ pub fn scoped_rule_ops(
             if recorded < *threshold {
                 return Some(Vec::new());
             }
-            Some(vec![
-                BuffActRuleOp::subscriber(RuleOp::Command(BattleCommand::Buff(
-                    BuffCommand::AccumulateActValue(BuffAccumulateActValue {
-                        origin,
-                        target_uid: subscriber.owner_uid,
-                        buff_uid: subscriber.buff_uid,
-                        act_id,
-                        delta: -*threshold,
-                    }),
-                ))),
-                BuffActRuleOp::subscriber(RuleOp::Command(BattleCommand::Buff(
-                    BuffCommand::Grant(BuffGrant {
-                        origin,
-                        source_uid: subscriber.owner_uid,
-                        target_uid: subscriber.owner_uid,
-                        buff_id: *granted_buff_id,
-                        amount: None,
-                        occurrences: 1,
-                        child_uid_reservations: 0,
-                    }),
-                ))),
-            ])
+            let groups = recorded / *threshold;
+            let spend = BuffCommand::AccumulateActValue(BuffAccumulateActValue {
+                origin,
+                target_uid: subscriber.owner_uid,
+                buff_uid: subscriber.buff_uid,
+                act_id,
+                delta: -(groups * threshold),
+            });
+            let grant = BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: subscriber.owner_uid,
+                target_uid: subscriber.owner_uid,
+                buff_id: *granted_buff_id,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            });
+            // Settle every complete group now. Each grant follows the reward's own stacking rules.
+            let mut ops = vec![BuffActRuleOp::subscriber(RuleOp::Command(
+                BattleCommand::Buff(spend),
+            ))];
+            ops.extend((0..groups).map(|_| {
+                BuffActRuleOp::subscriber(RuleOp::Command(BattleCommand::Buff(grant.clone())))
+            }));
+            Some(ops)
         }
         _ => Some(Vec::new()),
     }

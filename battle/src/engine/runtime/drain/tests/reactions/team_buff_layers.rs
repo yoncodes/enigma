@@ -337,3 +337,90 @@ fn team_buff_layers_settlement_precedes_buff_event_observers() {
         vec![PASSIVE, OBSERVER, OBSERVER]
     );
 }
+
+#[test]
+fn marcus_settles_all_complete_groups_of_experience_and_keeps_the_remainder() {
+    use crate::engine::event::kind::EventKind;
+    const EXPERIENCE: i32 = 30650201;
+    const EXTRA_ACTION: i32 = 30650205;
+    let db = crate::test_support::game_data();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3065),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1000),
+                buffs: vec![BuffInfo {
+                    uid: Some(100),
+                    from_uid: Some(10),
+                    buff_id: Some(30650203),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(db, &fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    let gain = RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+        origin,
+        source_uid: 10,
+        target_uid: 10,
+        buff_id: EXPERIENCE,
+        amount: Some(1),
+        occurrences: 1,
+        child_uid_reservations: 0,
+    })));
+    for total in [7, 8, 9, 16, 17] {
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut rng = RoundDeterminism::with_seed(421);
+        let context = TargetContext {
+            current_round: 2,
+            ..Default::default()
+        };
+        // Spending the held layers does not spend the passive's recorded progress.
+        let mut gains = vec![gain.clone(); 7];
+        gains.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
+            BuffRemove {
+                origin,
+                target_uid: 10,
+                selector: BuffRemoveSelector::ExactId(EXPERIENCE),
+            },
+        ))));
+        gains.extend(vec![gain.clone(); total - 7]);
+        run(&mut managers, &pool, &catalog, &mut rng, context, gains).unwrap();
+        assert_eq!(managers.buff.act_value(100, 10009), total as i32);
+        assert!(!managers.buff.has_buff_id(10, EXTRA_ACTION));
+        for repeat in [false, true] {
+            let result = run_group_event(
+                BattleAccess::new(&mut managers, &pool, &catalog, &mut rng, context),
+                BattleEvent::Kind(EventKind::RoundEndAfterSettlement),
+                ReactionLane::BuffActs,
+                Some(&[10]),
+            )
+            .unwrap();
+            let granted = result.events.iter().any(|event| {
+                matches!(event,
+                    BattleEvent::BuffAdded(change) | BattleEvent::BuffChanged(change)
+                        if change.buff_id == EXTRA_ACTION && change.target_uid == 10
+                )
+            });
+            assert_eq!(granted, !repeat && total >= 8);
+            assert_eq!(
+                managers.buff.act_value(100, 10009),
+                (total % 8) as i32,
+                "total {total}, repeat {repeat}"
+            );
+            crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        }
+    }
+}
