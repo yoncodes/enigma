@@ -997,3 +997,137 @@ fn v7_stage_307_entity_buff_expiry_runs_before_final_settlement_skills_in_same_f
         "370002030 must grant +7 power (id=4) for the enemy that took no action"
     );
 }
+
+#[test]
+fn v7_defender_final_settlement_buff_act_runs_after_side_expiry_before_defender_expiry() {
+    use sonettobuf::HeroAttribute;
+
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(200),
+                        buff_id: Some(31420009),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(201),
+                        buff_id: Some(109320112),
+                        duration: Some(1),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .buff
+        .execute(
+            &managers.hp,
+            crate::engine::manager::buff::BuffCommand::Grant(
+                crate::engine::manager::buff::BuffGrant {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(1, "AddBuff"),
+                    },
+                    source_uid: -1,
+                    target_uid: crate::engine::fight::rules::ATTACKER_SIDE_UID,
+                    buff_id: 109320002,
+                    amount: None,
+                    occurrences: 1,
+                    child_uid_reservations: 0,
+                },
+            ),
+        )
+        .unwrap();
+    let settled = vec![crate::engine::event::payload::BuffChangeEvent {
+        source_uid: 10,
+        target_uid: -1,
+        buff_uid: 199,
+        buff_id: 31420003,
+        before_amount: 1,
+        after_amount: 0,
+        added_totals: None,
+        act_id: 1105,
+        act_value: 2,
+        replaced_fixed_max_hp: None,
+        replaced_buff_id: None,
+        depleted_by: None,
+        expiry: crate::engine::event::payload::BuffExpiry::Duration(303),
+    }];
+
+    let result = run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        settled,
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    assert_eq!(
+        steps.len(),
+        2,
+        "expected side expiry step then defender step: {steps:?}"
+    );
+    assert_eq!(
+        steps[0].act_effect[0]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(109320002)
+    );
+    assert_eq!(
+        steps[1].act_effect[0]
+            .fight_step
+            .as_ref()
+            .and_then(|step| step.act_id),
+        Some(31420009),
+        "defender 31420009 (1108) must fire first in RoundEndAfterFinalSettlement"
+    );
+    assert_eq!(
+        steps[1].act_effect[1]
+            .buff
+            .as_ref()
+            .and_then(|buff| buff.buff_id),
+        Some(109320112),
+        "defender 109320112 BUFFDEL must follow 31420009 in RoundEndAfterFinalSettlement"
+    );
+}
