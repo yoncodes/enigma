@@ -491,6 +491,28 @@ impl BehaviorHandler for Handler {
                     },
                 ])
             }
+            BehaviorKind::ReboundBefore => {
+                let Some(BattleEvent::SkillAction(action)) = context.event else {
+                    return Some(Vec::new());
+                };
+                let owner = context.source_uid;
+                if !action.is_attack
+                    || action.ignore_riposte
+                    || !action.target_uids.contains(&owner)
+                    || context.pool.team_type(owner) == context.pool.team_type(action.source_uid)
+                    || context.managers.hp.current(owner) <= 0
+                    || context.managers.hp.current(action.source_uid) <= 0
+                    || context.managers.buff.blocks_card(owner, 0, false)
+                    || skill_kind_from_is_extra(action.extra_skill_kind)
+                        == Some(ExtraSkillKind::Riposte)
+                {
+                    return Some(Vec::new());
+                }
+                let mut cast =
+                    direct::invocation(&context, None, behavior.arg(0)?, action.source_uid);
+                cast.extra_skill_kind = Some(ExtraSkillKind::Riposte);
+                Some(vec![RuleOp::Skill(cast)])
+            }
             BehaviorKind::DirectUseSkill => Some(vec![direct::cast(
                 &context,
                 None,
@@ -749,6 +771,7 @@ fn references(behavior: &ParsedBehavior) -> RuleReferences {
         }
         BehaviorKind::DirectUseSkill
         | BehaviorKind::DirectUseSkill2
+        | BehaviorKind::ReboundBefore
         | BehaviorKind::DirectUseSkillCard
         | BehaviorKind::DirectUseSkillNoAct
         | BehaviorKind::DirectUseSkillNoAct2

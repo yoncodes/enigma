@@ -151,6 +151,15 @@ fn random_pool(
     let count_from_pool = count.min(entries.len());
     let pool = match super::registry::find(behavior)?.kind {
         BehaviorKind::AddBuffRanId if count <= entries.len() => RandomPool::Ordinary(entries),
+        // Single-charge ammunition is drawn without replacement within each draw.
+        BehaviorKind::AddBuffRanTypeGroup
+            if count <= entries.len()
+                && entries.iter().all(|entry| {
+                    entry.stacks == 1 && super::arsenal::is_bullet(catalog, entry.id)
+                }) =>
+        {
+            RandomPool::Ordinary(entries)
+        }
         BehaviorKind::AddBuffRanTypeId => match super::arsenal::select(catalog, &entries).ok()? {
             Some(bullets) => RandomPool::Arsenal(bullets),
             None => RandomPool::Ordinary(entries),
@@ -179,7 +188,7 @@ pub(super) fn random_pool_grant_commands(
                 .managers
                 .buff
                 .has_buff_id(context.target_uid, entry.id),
-            BehaviorKind::AddBuffRanTypeId => true,
+            BehaviorKind::AddBuffRanTypeId | BehaviorKind::AddBuffRanTypeGroup => true,
             _ => false,
         })
         .collect::<Vec<_>>();

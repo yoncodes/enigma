@@ -35,6 +35,7 @@ behavior_definitions! {
     [60311] "ConsumeBuffUseSkill3" => crate::engine::skill::behavior::use_skill::Handler, ConsumeBuffUseSkill3, Immediate, once_destination, crate::engine::skill::behavior::use_skill::supports_consume_buff_use_skill3;
     [100007] "EzioReuse" => crate::engine::skill::behavior::use_skill::Handler, ConsumeTargetBuffUseSkill, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_consume_target_buff_use_skill;
     [50018] "RemoveBuffUseSkill" => crate::engine::skill::behavior::use_skill::Handler, RemoveBuffUseSkill, AfterDamage, destination, crate::engine::skill::behavior::use_skill::supports_remove_buff_use_skill;
+    [60087] "ReboundBefore" => crate::engine::skill::behavior::use_skill::Handler, ReboundBefore, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_direct_skill_card;
     [50008] "DirectUseSkill" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkill, Immediate, destination, @route(ConditionRouteOverride::OwnerFrame(DefinitionKey::new(19307, "HasBuffId"))), @flags[AfterHitCast], arguments::at_least_one;
     [60156] "DirectUseSkillByBuff" => crate::engine::skill::behavior::use_skill::direct_by_buff::Handler, DirectUseSkillByBuff, AfterDamage, destination, crate::engine::skill::behavior::use_skill::direct_by_buff::supports;
     [60053] "DirectUseSkill2" => crate::engine::skill::behavior::use_skill::Handler, DirectUseSkill2, Immediate, destination, crate::engine::skill::behavior::use_skill::supports_direct_use_skill_two;

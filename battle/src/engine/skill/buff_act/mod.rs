@@ -79,6 +79,7 @@ pub mod crystal_add_buff;
 pub mod cure;
 pub mod cure_up_by_lost_hp;
 pub(crate) mod cycle_to_sub;
+pub(crate) mod damage_extra_with_skill;
 pub mod damage_not_more_than;
 pub mod damage_over_time;
 pub mod deadly_poison;

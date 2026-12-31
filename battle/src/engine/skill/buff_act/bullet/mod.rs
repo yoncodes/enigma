@@ -122,6 +122,10 @@ pub(crate) fn counted_attack_charge_settlements(
                 ) || managers.buff.buff_has_act(
                     action.source_uid,
                     buff_uid,
+                    BuffActKind::DamageExtraWithSkill,
+                ) || managers.buff.buff_has_act(
+                    action.source_uid,
+                    buff_uid,
                     BuffActKind::AttrOnlyCalDamageInExtra,
                 ))
             {

@@ -485,4 +485,8 @@ buff_act_definitions! {
         timing: AfterHitSkills,
         scoped_runtime: buff_act::bullet::reaction,
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(827, "Bullet"), &[EffectType::None as i32]));
+    (828, "DamageExtraWithSkill") => DamageExtraWithSkill,
+        event: EventKind::SkillCast, phase: HitPassives, source: Owner,
+        runtime: buff_act::damage_extra_with_skill::after_damage,
+        supports: buff_act::damage_extra_with_skill::supports;
 }

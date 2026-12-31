@@ -28,6 +28,7 @@ behavior_definitions! {
     [20017] "AddBuffRound2" => crate::engine::skill::behavior::buff::status_duration::Handler, AddBuffRound2, AfterDamage, aggregated_destination;
     [20021] "AddBuffRanId" => crate::engine::skill::behavior::buff::Handler, AddBuffRanId, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_random_pool;
     [20022] "AddBuffRanTypeId" => crate::engine::skill::behavior::buff::Handler, AddBuffRanTypeId, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_random_pool;
+    [20023] "AddBuffRanTypeGroup" => crate::engine::skill::behavior::buff::Handler, AddBuffRanTypeGroup, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_random_pool;
     [100006] "AddBuffByHeroId" => crate::engine::skill::behavior::buff::Handler, AddBuffByHeroId, AfterDamage, destination, crate::engine::skill::behavior::buff::supports_add_buff_by_hero_id;
     [60028] "ConsumePowerSkillRateUp" => crate::engine::skill::behavior::power_skill_rate::Handler, ConsumePowerSkillRateUp, Immediate, destination, crate::engine::skill::behavior::power_skill_rate::supports;
     [60029] "RemoveBuffToAddBuff" => crate::engine::skill::behavior::buff::Handler, RemoveBuffToAddBuff, AfterDamage, destination, arguments::exactly_two;

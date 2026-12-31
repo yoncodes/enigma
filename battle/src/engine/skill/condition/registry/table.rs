@@ -400,6 +400,9 @@ condition_definitions! {
     [46304 as NO_ACTION_ROUND_KEY] "NoActRound" => trigger::parse_no_action_round, event_trigger(EventKind::RoundEndAfterSettlement, None);
     [54304] "ZeroHurt" => hp::zero_hurt, event_trigger(EventKind::RoundEndAfterSettlement, None);
     [661307] "NoActionUnit" => no_action_unit::parse, reaction_targets_owner(event_trigger(EventKind::RoundEndFinalSettlement, None));
+    [221901] "BeAttacked" => trigger::parse_ally_attacked, attack_only(attack_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate))));
+    [191901] "HasBuffId" => buff::buff_present, strict_arguments(predicate(&[]));
+    [771901] "HasBuffGroup" => buff::buff_group, strict_arguments(predicate(&[]));
     [22202, 22204] "BeAttacked" => trigger::parse_target_attacked, after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
     [22211] "BeAttacked" => trigger::parse_target_attacked, released_target_hit(event_trigger(EventKind::TargetAttacked, None));
     [22209] "BeAttacked" => trigger::parse_target_attacked, battle_rule_after_shared_hit(event_trigger(EventKind::TargetAttacked, None));
