@@ -316,6 +316,7 @@ pub struct SkillInvocation {
     pub card_enchants: Vec<i32>,
     pub recorded_skill: Option<SkillRequest>,
     pub(crate) round_cap: Option<BuffActRoundCap>,
+    pub(crate) target_hp_below_permille: Option<TargetHpBelowPermille>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -365,6 +366,12 @@ pub(crate) struct BuffActRoundCap {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TargetHpBelowPermille {
+    pub target_uid: i64,
+    pub hp_permille: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RuleProgressRefund {
     pub owner_uid: i64,
     pub instance_uid: i64,
@@ -406,6 +413,7 @@ impl From<SkillRequest> for SkillInvocation {
             card_enchants: Vec::new(),
             recorded_skill: None,
             round_cap: None,
+            target_hp_below_permille: None,
         }
     }
 }

@@ -53,10 +53,19 @@ impl HitTargetReactions {
         prepend_ops(&mut self.hp_thresholds, ops);
     }
 
-    fn drain_in_order(mut self, target_order: &[i64]) -> Vec<QueuedOp> {
-        if self.attacked_skills.is_empty() || self.hp_thresholds.is_empty() {
-            self.attacked_skills.extend(self.hp_thresholds);
+    fn drain_in_order(mut self, target_order: &[i64], roster_order: &[i64]) -> Vec<QueuedOp> {
+        if self.hp_thresholds.is_empty() {
             return self.attacked_skills;
+        }
+        if self.attacked_skills.is_empty() {
+            let mut drained = Vec::with_capacity(self.hp_thresholds.len());
+            for &uid in roster_order {
+                drained.extend(self.hp_thresholds.extract_if(.., |op| {
+                    op.subscriber.as_ref().map(|sub| sub.owner_uid) == Some(uid)
+                }));
+            }
+            drained.extend(self.hp_thresholds);
+            return drained;
         }
         let mut owners = Vec::new();
         for uid in target_order.iter().copied().chain(
@@ -266,10 +275,11 @@ impl DrainState {
         &mut self,
         action_path: Option<&FramePath>,
         target_order: &[i64],
+        roster_order: &[i64],
     ) -> Vec<QueuedOp> {
         action_path
             .and_then(|path| self.hit_target_reactions_by_owner.remove(path))
-            .map(|reactions| reactions.drain_in_order(target_order))
+            .map(|reactions| reactions.drain_in_order(target_order, roster_order))
             .unwrap_or_default()
     }
 

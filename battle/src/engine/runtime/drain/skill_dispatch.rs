@@ -198,6 +198,13 @@ pub(super) fn drain_skill(
     if reaction_already_fired(state, &invocation) {
         return Ok(());
     }
+    if let Some(guard) = invocation.target_hp_below_permille.take() {
+        let current = i64::from(managers.hp.current(guard.target_uid));
+        let max = i64::from(managers.hp.max(guard.target_uid));
+        if current <= 0 || current * 1000 >= max * i64::from(guard.hp_permille) {
+            return Ok(());
+        }
+    }
     if let Some(cap) = invocation.round_cap.take() {
         if !managers.can_fire_buff_act(cap.owner_uid, cap.buff_uid, cap.key, cap.limit) {
             return Ok(());

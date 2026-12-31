@@ -105,6 +105,13 @@ fn casts(ops: &[RuleOp]) -> Option<(i64, i32, i64)> {
         .round_cap
         .expect("the cast carries Vila's round cap");
     assert_eq!((cap.owner_uid, cap.buff_uid, cap.limit), (VILA, 0, 2));
+    assert_eq!(
+        invocation.target_hp_below_permille,
+        Some(TargetHpBelowPermille {
+            target_uid: target,
+            hp_permille: 700,
+        })
+    );
     Some((invocation.plan.source_uid, invocation.plan.skill_id, target))
 }
 
