@@ -453,6 +453,7 @@ condition_definitions! {
     [737212] "IsEffectEntity" => target_identity::active_skill_source, reaction_targets_causing_frame(predicate(&[EventKind::AllyAction]));
     [502212 as ACTIVE_ALLY_USE_SKILL_KEY] "ActiveUseSkill" => active_skill::active_ally_use, reaction_targets_causing_frame(ally_action_buff_grant(event_trigger(EventKind::AllyAction, None)));
     [502213] "ActiveUseSkill" => active_skill::active_source_use, filters_behavior_targets(reaction_targets_event_source(latest_holder_grant(after_skill(opposing_team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))))));
+    [620210] "CurrSkillLevel" => active_skill::rank, requires_behaviors(actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))), &[ADD_BUFF_KEY]);
     [620212] "CurrSkillLevel" => active_skill::judged_rank, event_trigger(EventKind::AllyAction, None);
     [502201] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [502203 as IMMEDIATE_ACTIVE_USE_KEY] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
