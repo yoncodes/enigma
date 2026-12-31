@@ -567,3 +567,45 @@ fn target_130_excludes_special_and_reserve_allies() {
         vec![10, 11, 12, -6]
     );
 }
+
+#[test]
+fn configured_target_picks_injured_supporter_from_the_actual_group() {
+    use crate::engine::fight::{
+        defender::Defender,
+        rules::{ATTACKER_SIDE_UID, DEFENDER_SIDE_UID},
+    };
+    init_config();
+    let battle = 8024201;
+    let setup = Defender::get(battle, 0).unwrap();
+    let fight = Fight {
+        battle_id: Some(battle),
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            sp_entitys: setup.attacker_sp_entitys,
+            ..Default::default()
+        }),
+        defender: Some(setup.team),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+
+    let target = fight.attacker.as_ref().unwrap().sp_entitys[0].uid.unwrap();
+    assert_eq!(
+        resolve_code(
+            1046,
+            DEFENDER_SIDE_UID,
+            &pool,
+            &mut RoundDeterminism::with_seed(421)
+        ),
+        [target]
+    );
+    assert!(
+        resolve_code(
+            1046,
+            ATTACKER_SIDE_UID,
+            &pool,
+            &mut RoundDeterminism::with_seed(421)
+        )
+        .is_empty()
+    );
+}
