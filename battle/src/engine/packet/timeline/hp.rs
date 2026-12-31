@@ -132,7 +132,9 @@ pub(super) fn project_hp(
     };
     if let Some(mut effect) = hp_effect {
         if wire.schema.includes_buff_act_heal_id()
-            && changes.hp.is_some_and(|hp| hp.hurt.is_none())
+            && changes
+                .hp
+                .is_some_and(|hp| hp.hurt.is_none() && hp.config_effect == 0)
             && changes.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
         {
             effect.buff_act_id = Some(changes.origin.key.opcode);

@@ -873,3 +873,79 @@ fn detonate2_scales_advanced_cure_by_layer_and_duration() {
         )
     );
 }
+
+#[test]
+fn detonate2_scales_advanced_cure_before_heal_modifier_truncation() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    attack: Some(1_001),
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(90),
+                    buff_id: Some(30_091_111),
+                    from_uid: Some(10),
+                    duration: Some(2),
+                    layer: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = Default::default();
+    let mut target = TargetContext::default();
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 300_901_321,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &ParsedBehavior::from_spec(
+            BehaviorSpec::new(20009, "Detonate2"),
+            vec![5003, 30_091_111, 1, 1, 1000],
+            vec![
+                "5003,30091111".into(),
+                "1".into(),
+                "1".into(),
+                "1000".into(),
+            ],
+        ),
+    )
+    .expect("Detonate2 AdvancedCure scales before truncation");
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(_))),
+    ] = ops.as_slice()
+    else {
+        panic!("expected AdvancedCure heal and removal");
+    };
+    // 1_001 * 500 * (2 * 2 * 1000) / 1_000_000 = 2_002 (not (1_001 * 500 / 1000) * 4 = 2_000).
+    assert_eq!(heal.amount, 2_002);
+    assert_eq!(heal.config_effect, 20009);
+    assert_eq!(
+        heal.origin.domain,
+        crate::engine::skill::rule::RuleDomain::BuffAct
+    );
+}

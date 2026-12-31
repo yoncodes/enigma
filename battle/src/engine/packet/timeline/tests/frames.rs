@@ -889,6 +889,85 @@ fn buff_act_heal_projects_buff_act_id_only_on_v4_0_wire_schema() {
 }
 
 #[test]
+fn detonated_buff_act_heal_with_config_effect_projects_zero_buff_act_id_on_v4_0_wire_schema() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(20),
+                team_type: Some(1),
+                current_hp: Some(50),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let direct_heal = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Heal(
+            crate::engine::manager::hp::HpHeal {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(849, "AdvancedCure"),
+                },
+                source_uid: 10,
+                target_uid: 20,
+                amount: 10,
+                config_effect: 0,
+                kind: crate::engine::manager::hp::HpHealKind::Normal,
+            },
+        ))
+        .unwrap();
+    let detonated_heal = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Heal(
+            crate::engine::manager::hp::HpHeal {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(849, "AdvancedCure"),
+                },
+                source_uid: 10,
+                target_uid: 20,
+                amount: 20,
+                config_effect: 20009,
+                kind: crate::engine::manager::hp::HpHealKind::Normal,
+            },
+        ))
+        .unwrap();
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(20),
+            skill_id: 300_901_321,
+            card_index: 0,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Hp(Box::new(direct_heal)))),
+            FrameItem::Change(Box::new(BattleChange::Hp(Box::new(detonated_heal)))),
+        ],
+    };
+
+    let v4_0 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V4_0,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(v4_0[0].act_effect[0].config_effect, Some(0));
+    assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(849));
+    assert_eq!(v4_0[0].act_effect[1].config_effect, Some(20009));
+    assert_eq!(v4_0[0].act_effect[1].buff_act_id, Some(0));
+}
+
+#[test]
 fn buff_act_damage_hit_leech_projects_zero_buff_act_id_on_v4_0_wire_schema() {
     crate::test_support::init_config();
     let fight = Fight {

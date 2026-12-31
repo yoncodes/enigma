@@ -103,6 +103,26 @@ fn emit_with_catalog(
         else {
             continue;
         };
+        if !consumed.contains(&buff_uid) {
+            consumed.push(buff_uid);
+        }
+        let duration = if consume {
+            context
+                .managers
+                .buff
+                .snapshot(context.target_uid, buff_uid)
+                .and_then(|buff| buff.duration)
+                .unwrap_or(1)
+                .max(1)
+        } else {
+            1
+        };
+        let layers = if kind == BuffActKind::AdvancedCure {
+            subscriber.amount.max(1)
+        } else {
+            1
+        };
+        let total_rate = rate.saturating_mul(duration).saturating_mul(layers);
         let command = match kind {
             BuffActKind::DeadlyPoison => buff_act::deadly_poison::scheduled_settlement(
                 context.managers,
@@ -164,30 +184,18 @@ fn emit_with_catalog(
                 };
                 Some(command)
             }),
-            _ => buff_act::cure::heal_command(context.managers, &subscriber, origin.key.opcode),
+            _ => buff_act::cure::heal_command_scaled(
+                context.managers,
+                &subscriber,
+                origin.key.opcode,
+                total_rate,
+            ),
         };
-        if !consumed.contains(&buff_uid) {
-            consumed.push(buff_uid);
-        }
-        let duration = if consume {
-            context
-                .managers
-                .buff
-                .snapshot(context.target_uid, buff_uid)
-                .and_then(|buff| buff.duration)
-                .unwrap_or(1)
-                .max(1)
-        } else {
-            1
-        };
-        let layers = if kind == BuffActKind::AdvancedCure {
-            subscriber.amount.max(1)
-        } else {
-            1
-        };
-        let total_rate = rate.saturating_mul(duration).saturating_mul(layers);
         let Some(command) = command.and_then(|command| {
-            if consuming_poison && matches!(kind, BuffActKind::Poison | BuffActKind::PowerfulPoison)
+            if matches!(kind, BuffActKind::Cure | BuffActKind::AdvancedCure) {
+                Some(command)
+            } else if consuming_poison
+                && matches!(kind, BuffActKind::Poison | BuffActKind::PowerfulPoison)
             {
                 scaled_detonated_poison(command, origin, total_rate)
             } else {
@@ -282,11 +290,6 @@ fn scaled(
     rate: i32,
 ) -> Option<HpCommand> {
     match command {
-        HpCommand::Heal(mut heal) => {
-            heal.amount = heal.amount.saturating_mul(rate) / 1000;
-            heal.config_effect = origin.key.opcode;
-            (heal.amount > 0).then_some(HpCommand::Heal(heal))
-        }
         HpCommand::Damage(mut damage) => {
             damage.amount = damage.amount.saturating_mul(rate) / 1000;
             damage.config_effect = origin.key.opcode;
