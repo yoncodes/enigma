@@ -114,10 +114,15 @@ fn ezio_synchronization_cycle_marks_only_its_initial_add() {
 }
 
 #[test]
-fn unregistered_recorded_buff_layer_counter_has_no_wire_marker() {
+fn recorded_buff_layer_counter_has_none_add_wire_marker() {
     crate::test_support::init_config();
 
-    assert!(add_markers(30650203).is_empty());
+    assert_eq!(
+        add_markers(30650203),
+        vec![BuffMarker {
+            effect_type: EffectType::None as i32,
+        }]
+    );
     assert!(static_markers(30650203).is_empty());
     assert!(refresh_markers(30650203).is_empty());
 }
@@ -357,9 +362,14 @@ fn impromptu_round_buffs_emit_their_configured_markers() {
             vec![BuffMarker {
                 effect_type: EffectType::Emitternumchange as i32,
             }],
-            vec![BuffMarker {
-                effect_type: EffectType::None as i32,
-            }],
+            vec![
+                BuffMarker {
+                    effect_type: EffectType::None as i32,
+                },
+                BuffMarker {
+                    effect_type: EffectType::Emittermaintarget as i32,
+                },
+            ],
             vec![BuffMarker {
                 effect_type: EffectType::Buffreplace as i32,
             }],

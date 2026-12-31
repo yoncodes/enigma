@@ -242,13 +242,13 @@ fn raspberry_capacity_at_cap_projects_sync_without_an_hp_change() {
 }
 
 #[test]
-fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
+fn raspberry_capacity_applied_omits_current_hp_change_on_drain_and_emits_on_gain() {
     use crate::engine::skill::buff_act::raspberry::{
         CapacityCommand, CapacityResult, execute_capacity,
     };
 
     crate::test_support::init_config();
-    let run_case = |current_hp: i32| {
+    let run_case = |current_hp: i32, current: i32, delta: i32| {
         let fight = Fight {
             attacker: Some(FightTeam {
                 entitys: vec![FightEntityInfo {
@@ -284,9 +284,9 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
                 target_uid: 11,
                 buff_uid: 77,
                 buff_act_id: 1042,
-                current: 0,
+                current,
                 cap: 2_502,
-                delta: -1_000,
+                delta,
             },
         )
         .unwrap();
@@ -296,9 +296,9 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
         .unwrap()
     };
 
-    let unchanged = run_case(16_209);
+    let unchanged_drain = run_case(16_209, 0, -1_000);
     assert_eq!(
-        unchanged
+        unchanged_drain
             .iter()
             .map(|effect| effect.effect_type.unwrap())
             .collect::<Vec<_>>(),
@@ -308,9 +308,21 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
         ]
     );
 
-    let clamped = run_case(17_000);
+    let clamped_drain = run_case(17_000, 0, -1_000);
     assert_eq!(
-        clamped
+        clamped_drain
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+
+    let positive_gain = run_case(16_209, 2_000, 1_000);
+    assert_eq!(
+        positive_gain
             .iter()
             .map(|effect| effect.effect_type.unwrap())
             .collect::<Vec<_>>(),
@@ -320,7 +332,75 @@ fn raspberry_capacity_applied_omits_current_hp_change_only_when_unchanged() {
             EffectType::Maxhpchange as i32,
         ]
     );
-    assert_eq!(clamped[0].effect_num, Some(16_455));
+    assert_eq!(positive_gain[0].effect_num, Some(17_209));
+}
+
+#[test]
+fn raspberry_feast_grant_projects_add_state_update_and_capacity_hp_order() {
+    use crate::engine::skill::buff_act::raspberry::{FeastGrantCommand, execute_feast_grant};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(8_717),
+                attr: Some(HeroAttribute {
+                    hp: Some(33_289),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let changes = execute_feast_grant(
+        &mut managers,
+        FeastGrantCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60233, "RaspberryBigSkill"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 31250121,
+            act_id: 1041,
+            capacity_act_id: 1042,
+            bonus: 1_501,
+        },
+    )
+    .unwrap();
+    let buff_uid = changes.buff_uid.expect("expected Shadow Feast buff uid");
+
+    let effects =
+        project_change_for_test(&BattleChange::RaspberryFeastGrant(Box::new(changes))).unwrap();
+
+    assert_eq!(
+        effects
+            .iter()
+            .map(|effect| effect.effect_type.unwrap())
+            .collect::<Vec<_>>(),
+        vec![
+            EffectType::Buffadd as i32,
+            EffectType::None as i32,
+            EffectType::Buffactinfoupdate as i32,
+            EffectType::Currenthpchange as i32,
+            EffectType::Maxhpchange as i32,
+        ]
+    );
+    assert!(effects[0].buff.as_ref().unwrap().act_info.is_empty());
+    assert_eq!(effects[2].reserve_id, Some(buff_uid));
+    assert_eq!(
+        effects[2].buff_act_info.as_ref().unwrap().act_id,
+        Some(1041)
+    );
+    assert_eq!(effects[2].buff_act_info.as_ref().unwrap().param, [1_501]);
+    assert_eq!(effects[3].effect_num, Some(10_218));
+    assert_eq!(effects[4].effect_num, Some(34_790));
+    assert_eq!(effects[4].buff_act_id, Some(1042));
 }
 
 #[test]
@@ -406,6 +486,106 @@ fn timed_stack_trim_stays_before_the_new_stack() {
     assert_eq!(effects[0].buff.as_ref().unwrap().layer, Some(14));
     assert_eq!(effects[1].effect_type, Some(EffectType::Buffadd as i32));
     assert_eq!(effects[1].buff.as_ref().unwrap().layer, Some(2));
+}
+
+#[test]
+fn timed_stack_trim_interleaves_updates_and_removals_in_java_hashmap_bucket_order() {
+    crate::test_support::init_config();
+    // Case 1: update uid 1465 (bucket 9) precedes removed uid 1261 (bucket 13), post-trim 1735 last.
+    // Case 2: removed uid 1264 (bucket 0) precedes update uid 1468 (bucket 12), post-trim 1738 last.
+    for (del_uid, upd_uid, merge_uid, expected) in [
+        (
+            1261_i64,
+            1465_i64,
+            1735_i64,
+            vec![
+                (EffectType::Buffupdate as i32, 1465),
+                (EffectType::Buffdel as i32, 1261),
+                (EffectType::Buffupdate as i32, 1735),
+            ],
+        ),
+        (
+            1264_i64,
+            1468_i64,
+            1738_i64,
+            vec![
+                (EffectType::Buffdel as i32, 1264),
+                (EffectType::Buffupdate as i32, 1468),
+                (EffectType::Buffupdate as i32, 1738),
+            ],
+        ),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    buffs: vec![
+                        sonettobuf::BuffInfo {
+                            uid: Some(del_uid),
+                            buff_id: Some(31460002),
+                            from_uid: Some(10),
+                            duration: Some(1),
+                            layer: Some(1),
+                            r#type: Some(1),
+                            ..Default::default()
+                        },
+                        sonettobuf::BuffInfo {
+                            uid: Some(upd_uid),
+                            buff_id: Some(31460002),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            layer: Some(3),
+                            r#type: Some(1),
+                            ..Default::default()
+                        },
+                        sonettobuf::BuffInfo {
+                            uid: Some(merge_uid),
+                            buff_id: Some(31460002),
+                            from_uid: Some(10),
+                            duration: Some(3),
+                            layer: Some(1),
+                            r#type: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut managers = BattleManagers::seeded(&fight);
+        let changes = managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31460002,
+                amount: Some(2),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+
+        let observed = EffectPacket::recorded_buff_changes(&changes)
+            .into_iter()
+            .filter_map(|effect| {
+                let kind = effect.effect_type?;
+                if kind == EffectType::Buffdel as i32 || kind == EffectType::Buffupdate as i32 {
+                    Some((kind, effect.buff.as_ref()?.uid?))
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(observed, expected);
+    }
 }
 
 #[test]
@@ -534,6 +714,35 @@ fn lifecycle_mechanic_projects_as_nested_fake_timeline() {
     assert_eq!(
         nested.act_effect[0].effect_type,
         Some(EffectType::Toughnessreset as i32)
+    );
+    assert_eq!(nested.act_effect[0].reserve_str, None);
+
+    let reset_with_after = SemanticFrame {
+        owner: FrameOwner::LifecycleMechanic,
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::ToughnessReset(
+            crate::engine::manager::toughness::ToughnessReset {
+                target_uid: -2,
+                before: None,
+                after: Some(crate::engine::manager::toughness::ToughnessState {
+                    value: 1125,
+                    point: 6,
+                    segment_value: 1125,
+                    max_point: 6,
+                    team_type: 2,
+                    broken: false,
+                }),
+            },
+        )))],
+    };
+    let steps = project_test(&[reset_with_after]).unwrap();
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(EffectType::Toughnessreset as i32)
+    );
+    assert_eq!(
+        steps[0].act_effect[0].reserve_str.as_deref(),
+        Some("6,1125|6,1125|0")
     );
 }
 
@@ -677,6 +886,186 @@ fn buff_act_heal_projects_buff_act_id_only_on_v4_0_wire_schema() {
 
     assert_eq!(v3_9[0].act_effect[0].buff_act_id, Some(0));
     assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(1155));
+}
+
+#[test]
+fn detonated_buff_act_heal_with_config_effect_projects_zero_buff_act_id_on_v4_0_wire_schema() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(20),
+                team_type: Some(1),
+                current_hp: Some(50),
+                attr: Some(HeroAttribute {
+                    hp: Some(100),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let direct_heal = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Heal(
+            crate::engine::manager::hp::HpHeal {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(849, "AdvancedCure"),
+                },
+                source_uid: 10,
+                target_uid: 20,
+                amount: 10,
+                config_effect: 0,
+                kind: crate::engine::manager::hp::HpHealKind::Normal,
+            },
+        ))
+        .unwrap();
+    let detonated_heal = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Heal(
+            crate::engine::manager::hp::HpHeal {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(849, "AdvancedCure"),
+                },
+                source_uid: 10,
+                target_uid: 20,
+                amount: 20,
+                config_effect: 20009,
+                kind: crate::engine::manager::hp::HpHealKind::Normal,
+            },
+        ))
+        .unwrap();
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(20),
+            skill_id: 300_901_321,
+            card_index: 0,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![
+            FrameItem::Change(Box::new(BattleChange::Hp(Box::new(direct_heal)))),
+            FrameItem::Change(Box::new(BattleChange::Hp(Box::new(detonated_heal)))),
+        ],
+    };
+
+    let v4_0 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V4_0,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(v4_0[0].act_effect[0].config_effect, Some(0));
+    assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(849));
+    assert_eq!(v4_0[0].act_effect[1].config_effect, Some(20009));
+    assert_eq!(v4_0[0].act_effect[1].buff_act_id, Some(0));
+}
+
+#[test]
+fn buff_act_damage_hit_leech_projects_zero_buff_act_id_on_v4_0_wire_schema() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(5_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let damage = managers
+        .execute_hp(crate::engine::manager::hp::HpCommand::Damage(
+            crate::engine::manager::hp::HpDamage {
+                origin: CommandOrigin {
+                    domain: RuleDomain::BuffAct,
+                    key: DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"),
+                },
+                source_uid: 10,
+                target_uid: -1,
+                amount: 1_000,
+                config_effect: -1,
+                effect_kind: crate::engine::manager::hp::DamageEffectKind::Critical,
+                typed_attack: None,
+                assassinate: false,
+                ignore_riposte: false,
+                hurt: crate::engine::manager::hp::HurtInfoData {
+                    from_uid: 10,
+                    is_crit: true,
+                    career_restraint: false,
+                    reduce_hp: 0,
+                    effect_id: 0,
+                    skill_id: 0,
+                    damage_from: crate::engine::manager::hp::HurtDamageFromType::Additional,
+                    buff_act_id: 0,
+                    buff_uid: 0,
+                    hurt_effect_type: EffectType::Additionaldamagecrit as i32,
+                    display_amount: None,
+                },
+                leech: Some(crate::engine::manager::hp::HpLeech {
+                    rate: 2_000,
+                    efficacy: 1_000,
+                    hit_amount: 1_000,
+                }),
+            },
+        ))
+        .unwrap();
+    let leech = *damage.leech.expect("hit leech committed");
+    let frame = SemanticFrame {
+        owner: FrameOwner::Skill {
+            source_uid: 10,
+            target_uid: Some(-1),
+            skill_id: 31200114,
+            card_index: 0,
+        },
+        trigger: crate::engine::runtime::record::FrameTrigger::Active,
+        items: vec![FrameItem::Change(Box::new(BattleChange::Hp(Box::new(
+            leech,
+        ))))],
+    };
+
+    let v4_0 = project(
+        std::slice::from_ref(&frame),
+        WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            schema: crate::engine::fight::versions::FightWireSchema::V4_0,
+        },
+    )
+    .unwrap();
+
+    assert_eq!(
+        v4_0[0].act_effect[0].effect_type,
+        Some(EffectType::Bloodlust as i32)
+    );
+    assert_eq!(v4_0[0].act_effect[0].buff_act_id, Some(0));
 }
 
 #[test]

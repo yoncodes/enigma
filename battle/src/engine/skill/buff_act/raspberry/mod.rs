@@ -8,8 +8,8 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{
-            ActiveBuffFeature, BuffChanges, BuffCommand, BuffCommandError, BuffGrantChild,
-            BuffManager, BuffSetState,
+            ActiveBuffFeature, BuffChanges, BuffCommand, BuffCommandError, BuffGrant, BuffManager,
+            BuffSetState,
         },
         ex_point::{ExPointChange, ExPointCommand},
         hp::{
@@ -334,6 +334,29 @@ pub enum CapacityResult {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FeastGrantCommand {
+    pub origin: CommandOrigin,
+    pub source_uid: i64,
+    pub target_uid: i64,
+    pub buff_id: i32,
+    pub act_id: i32,
+    pub capacity_act_id: i32,
+    pub bonus: i32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeastGrantChanges {
+    pub target_uid: i64,
+    pub buff_uid: Option<i64>,
+    pub act_id: i32,
+    pub capacity_act_id: i32,
+    pub bonus: i32,
+    pub grant: BuffChanges,
+    pub state_update: Option<BuffChanges>,
+    pub hp: Option<HpChanges>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CapacityError {
     InvalidCommand,
     Buff(BuffCommandError),
@@ -586,6 +609,7 @@ pub fn big_skill_rule_ops(
         return Some(Vec::new());
     };
 
+    let mut capacity_act_id = 0;
     let mut transferred = 0_i64;
     let mut ops = managers
         .buff
@@ -593,7 +617,13 @@ pub fn big_skill_rule_ops(
         .into_iter()
         .filter_map(|feature| {
             let act = RaspberryBuffAct::from_feature(&feature)?;
-            if act.team_type != team || act.owner_uid == target_uid {
+            if act.team_type != team {
+                return None;
+            }
+            if capacity_act_id == 0 || act.owner_uid == target_uid {
+                capacity_act_id = act.act_id;
+            }
+            if act.owner_uid == target_uid {
                 return None;
             }
             let buff = managers.buff.snapshot(act.owner_uid, act.buff_uid)?;
@@ -623,32 +653,84 @@ pub fn big_skill_rule_ops(
         .saturating_div(1000)
         .clamp(0, i64::from(i32::MAX)) as i32;
 
-    ops.push(RuleOp::Command(BattleCommand::Buff(
-        BuffCommand::GrantStateful(BuffGrantChild {
+    ops.push(RuleOp::Command(BattleCommand::RaspberryFeastGrant(
+        FeastGrantCommand {
             origin,
             source_uid,
             target_uid,
             buff_id,
-            amount: None,
+            act_id,
+            capacity_act_id,
+            bonus,
+        },
+    )));
+    Some(ops)
+}
+
+pub(crate) fn execute_feast_grant(
+    managers: &mut BattleManagers,
+    command: FeastGrantCommand,
+) -> Result<FeastGrantChanges, CapacityError> {
+    if command.source_uid == 0 || command.target_uid == 0 || command.buff_id <= 0 {
+        return Err(CapacityError::InvalidCommand);
+    }
+    let grant = managers.execute_buff(BuffCommand::Grant(BuffGrant {
+        origin: command.origin,
+        source_uid: command.source_uid,
+        target_uid: command.target_uid,
+        buff_id: command.buff_id,
+        amount: None,
+        occurrences: 1,
+        child_uid_reservations: 0,
+    }))?;
+    let buff_uid = grant
+        .change
+        .added
+        .as_ref()
+        .and_then(|added| added.buff.uid)
+        .or_else(|| {
+            grant
+                .change
+                .refreshed
+                .first()
+                .and_then(|updated| updated.after.uid)
+        });
+    let state_update = if let Some(buff_uid) = buff_uid {
+        Some(managers.execute_buff(BuffCommand::SetState(BuffSetState {
+            ex_info: None,
+            origin: command.origin,
+            target_uid: command.target_uid,
+            buff_uid,
             params: None,
             act_info: Some(vec![BuffActInfo {
-                act_id: Some(act_id),
-                param: vec![bonus],
+                act_id: Some(command.act_id),
+                param: vec![command.bonus],
                 str_param: Some(String::new()),
             }]),
-        }),
-    )));
-    if bonus > 0 {
-        ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::AdjustMax(
-            MaxHpAdjust {
-                origin,
-                source_uid,
-                target_uid,
-                delta: bonus,
-            },
-        ))));
-    }
-    Some(ops)
+        }))?)
+    } else {
+        None
+    };
+    let hp = if buff_uid.is_some() && command.bonus > 0 {
+        Some(managers.execute_hp(HpCommand::AdjustMax(MaxHpAdjust {
+            origin: command.origin,
+            source_uid: command.source_uid,
+            target_uid: command.target_uid,
+            delta: command.bonus,
+        }))?)
+    } else {
+        None
+    };
+    Ok(FeastGrantChanges {
+        target_uid: command.target_uid,
+        buff_uid,
+        act_id: command.act_id,
+        capacity_act_id: command.capacity_act_id,
+        bonus: command.bonus,
+        grant,
+        state_update,
+        hp,
+    })
 }
 
 fn big_skill_act_id(catalog: BattleCatalog, buff_id: i32) -> Option<i32> {

@@ -527,6 +527,10 @@ pub async fn clear_red_dot_infos(
     ctx: &mut ConnectionContext,
     define_id: i32,
 ) -> Result<(), AppError> {
+    if let Ok(player) = ctx.player() {
+        database::db::game::red_dots::clear_red_dots_by_define(ctx.state.db, player.id, define_id)
+            .await?;
+    }
     send_red_dot_groups(
         ctx,
         vec![RedDotGroup {
@@ -542,6 +546,18 @@ pub async fn clear_red_dots(
     ctx: &mut ConnectionContext,
     define_ids: impl IntoIterator<Item = i32>,
 ) -> Result<(), AppError> {
+    let define_ids: Vec<i32> = define_ids.into_iter().collect();
+    if let Ok(player) = ctx.player() {
+        let player_id = player.id;
+        for &define_id in &define_ids {
+            database::db::game::red_dots::clear_red_dots_by_define(
+                ctx.state.db,
+                player_id,
+                define_id,
+            )
+            .await?;
+        }
+    }
     send_red_dot_groups(
         ctx,
         define_ids

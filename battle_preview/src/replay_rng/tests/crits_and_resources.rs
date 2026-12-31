@@ -170,6 +170,29 @@ fn observed_crits_extract_periodic_poison_and_skill_step_deadly_poison_rolls() {
                 ],
                 ..Default::default()
             },
+            // Round-end Effect-step 1105 (PowerfulPoison) belongs to hidden_crits like 803.
+            FightStep {
+                act_type: Some(ActType::Effect as i32),
+                act_id: Some(31425003),
+                from_id: Some(12),
+                act_effect: vec![
+                    ActEffect {
+                        effect_type: Some(EffectType::Origincrit as i32),
+                        target_id: Some(-1),
+                        config_effect: Some(0),
+                        buff_act_id: Some(1105),
+                        ..Default::default()
+                    },
+                    ActEffect {
+                        effect_type: Some(EffectType::Origindamage as i32),
+                        target_id: Some(-2),
+                        config_effect: Some(0),
+                        buff_act_id: Some(1105),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
             // Round-end Effect-step 844 belongs to periodic_origin_crit, not hidden_crits.
             FightStep {
                 act_type: Some(ActType::Effect as i32),
@@ -197,6 +220,8 @@ fn observed_crits_extract_periodic_poison_and_skill_step_deadly_poison_rolls() {
             ((844, 10), false),
             ((30980111, 11), true),
             ((30980111, 11), false),
+            ((31425003, 12), true),
+            ((31425003, 12), false),
         ]
     );
     assert!(additional.is_empty());
@@ -453,4 +478,42 @@ fn opening_determinism_seeds_opening_round_crit_outcomes() {
     let mut determinism = opening_determinism(config::configs::get(), &fight, &round).unwrap();
     assert!(determinism.roll_hidden_crit(123100161, -1, -2, 0));
     assert!(!determinism.roll_hidden_crit(123100161, -1, -3, 1000));
+}
+
+#[test]
+fn consume_buff_use_skill2_extracts_random_child_target_choice() {
+    crate::init_test_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [303052018, 303052015], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(303052018),
+            from_id: Some(7084072),
+            act_effect: vec![sonettobuf::ActEffect {
+                fight_step: Some(FightStep {
+                    act_id: Some(303052015),
+                    from_id: Some(7084072),
+                    to_id: Some(-5),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let targets = skill_target_choices(&catalog, &round);
+    assert_eq!(
+        targets,
+        vec![SkillTargetChoice {
+            skill_id: 303052018,
+            source_uid: 7084072,
+            target_code: 206,
+            targets: vec![-5],
+            additional_targets: Vec::new(),
+            crit_targets: Vec::new(),
+            additional_crit_targets: Vec::new(),
+        }]
+    );
 }

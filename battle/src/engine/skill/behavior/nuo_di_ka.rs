@@ -207,9 +207,15 @@ fn emit_ops(
             behavior.config_effect,
             0,
         )?;
-        let HpCommand::Damage(command) = command else {
+        let HpCommand::Damage(mut command) = command else {
             return None;
         };
+        if let Some(cap) = context
+            .managers
+            .damage_cap(&context.managers.hp, target_uid)
+        {
+            command.amount = command.amount.min(cap);
+        }
         Some(command)
     };
     let mut hits = Vec::with_capacity(points as usize + enemies.len());
@@ -301,7 +307,10 @@ fn emit_ops(
     }
     if !totals.is_empty() {
         ops.push(RuleOp::Command(BattleCommand::HpBatch(
-            totals.into_iter().map(HpCommand::Damage).collect(),
+            totals
+                .into_iter()
+                .map(HpCommand::PreCappedMultiHitDamage)
+                .collect(),
         )));
     }
     let base_heal = context

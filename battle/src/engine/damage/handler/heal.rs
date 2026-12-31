@@ -134,11 +134,10 @@ pub(crate) fn modified(
     if healing_done <= 0 || healing_taken <= 0 || cure_up <= 0 {
         return 0;
     }
-    scale_permille(
-        scale_permille(scale_permille(base, healing_done), healing_taken),
-        cure_up,
-    )
-    .max(1)
+    let healing = ((i128::from(base) * i128::from(healing_done) * i128::from(healing_taken))
+        / 1_000_000)
+        .clamp(0, i128::from(i32::MAX)) as i32;
+    scale_permille(healing, cure_up).max(1)
 }
 
 pub(crate) fn modified_fraction(

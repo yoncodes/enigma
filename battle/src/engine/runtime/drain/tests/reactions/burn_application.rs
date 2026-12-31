@@ -453,3 +453,95 @@ fn burn_returns_cap_fresh_adds_while_keeping_refresh_layers() {
     assert_eq!(managers.buff.max_id_or_type_layer(-1, BURN), 30);
     assert_eq!(managers.buff.max_id_or_type_layer(-2, BURN), 30);
 }
+
+#[test]
+fn burn_returns_count_preignition_burn_inflicted_on_skill_effect_started() {
+    crate::test_support::init_config();
+    const BURN: i32 = 4150001;
+    const PREIGNITION: i32 = 4150002;
+    const HARDNESS_TESTING: i32 = 30941111;
+    const BODILY_FURNACE: i32 = 30941141;
+
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![BODILY_FURNACE],
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(PREIGNITION),
+                    from_uid: Some(11),
+                    count: Some(1),
+                    layer: Some(6),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(21),
+                    buff_id: Some(BURN),
+                    from_uid: Some(11),
+                    count: Some(1),
+                    layer: Some(30),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [HARDNESS_TESTING, BODILY_FURNACE],
+        [BURN, PREIGNITION],
+    );
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: HARDNESS_TESTING,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .expect("drains attack with preignition and burn return");
+
+    let attempts = result
+        .outcomes
+        .iter()
+        .filter(|outcome| {
+            matches!(outcome, RuleOutcome::Buff(changes) if changes.origin.key.opcode == 60059)
+        })
+        .count();
+    assert_eq!(attempts, 12);
+    assert_eq!(managers.buff.max_id_or_type_layer(10, BURN), 12);
+}

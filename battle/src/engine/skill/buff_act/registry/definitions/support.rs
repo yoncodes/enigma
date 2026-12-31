@@ -46,6 +46,8 @@ buff_act_definitions! {
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(811, "Dream"), &[]));
     (1075, "CardLimitAdd") => CardLimitAdd, effect_time_subscription: false,
         supports: |args| matches!(args, [delta] if *delta != 0), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1075, "CardLimitAdd"), &[EffectType::None as i32]));
+    (1089, "ReDealCardExclude") => ReDealCardExclude, effect_time_subscription: false,
+        supports: <[i32]>::is_empty, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1089, "ReDealCardExclude"), &[EffectType::None as i32]));
     (1076, "PerElectricAddBuff") => PerElectricAddBuff, effect_time_subscription: false,
         events: [EventKind::FieldTransferred], frame: CausingFrame,
         runtime: |context| buff_act::per_electric_add_buff::rule_ops(context.managers, context.subscriber, context.event?),
@@ -106,7 +108,22 @@ buff_act_definitions! {
         effect_time_subscription: false,
         supports: buff_act::emitter_damage_type::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1092, "EmitterChangeDmgType"), &[EffectType::None as i32]));
-    (1114, "HeatScaleBurnAddFix") => HeatScaleBurnAddFix;
+    (1106, "AddTempEnchantCard") => AddTempEnchantCard,
+        scoped_runtime: |context| buff_act::add_temp_enchant_card::rule_ops(context.pool, context.subscriber, context.event?),
+        supports: buff_act::add_temp_enchant_card::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1106, "AddTempEnchantCard"), &[EffectType::None as i32]));
+    (1107, "EnemyExitNumAddBuff") => EnemyExitNumAddBuff,
+        opening_round_start: OpeningRoundStart::LaterRoundsOnly,
+        recurring_round_start: RecurringRoundStart::OutsideRoundStartFrame,
+        runtime: |context| buff_act::enemy_exit_num_add_buff::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        supports: buff_act::enemy_exit_num_add_buff::supports,
+        references: buff_act::enemy_exit_num_add_buff::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1107, "EnemyExitNumAddBuff"), &[EffectType::None as i32]));
+    (1114, "HeatScaleBurnAddFix") => HeatScaleBurnAddFix,
+        effect_time_subscription: false,
+        supports: |args| matches!(args, [value] if *value != 0),
+        state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1114, "HeatScaleBurnAddFix"), &[EffectType::None as i32]));
     (1125, "TeamShareShield") => TeamShareShield, effect_time_subscription: false,
         supports: buff_act::team_share_shield::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1125, "TeamShareShield"), &[]));
     (1126, "TeamImmunityTimes") => TeamImmunityTimes,
@@ -189,4 +206,10 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true,
         // Unproven split with 1138; see the note above.
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1140, "SkillNoUseActPoint"), &[EffectType::None as i32]));
+    (10009, "RecordAddBuffLayerToAddBuff") => RecordAddBuffLayerToAddBuff,
+        events: [EventKind::BuffAdded, EventKind::BuffChanged, EventKind::RoundEndAfterSettlement],
+        scoped_runtime: |context| buff_act::record_add_buff_layer_to_add_buff::scoped_rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::record_add_buff_layer_to_add_buff::supports,
+        references: buff_act::record_add_buff_layer_to_add_buff::references,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10009, "RecordAddBuffLayerToAddBuff"), &[EffectType::None as i32]));
 }

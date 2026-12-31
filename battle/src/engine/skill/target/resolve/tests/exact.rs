@@ -292,6 +292,17 @@ fn unselected_active_attack_draws_a_random_enemy_while_explicit_selection_stays_
     };
 
     assert_eq!(action(&mut recorded(), unselected), vec![-3]);
+    let mut expanded_capture = RoundDeterminism::default();
+    expanded_capture.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 370001002,
+        source_uid: 10,
+        target_code: 1,
+        targets: vec![-2, -3],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }]);
+    assert_eq!(action(&mut expanded_capture, unselected), vec![-2]);
     let mut unrecorded = RoundDeterminism::default();
     let mut expected_rng = RoundDeterminism::default();
     let expected_target = resolve_code(206, 10, &pool, &mut expected_rng);
@@ -418,6 +429,61 @@ fn lowest_ally_codes_differ_on_caster_eligibility_in_v7() {
                 [expected]
             );
         }
+    }
+}
+
+#[test]
+fn highest_attack_ally_code_108_excludes_caster_in_v7() {
+    init_config();
+    for (version, expected) in [(6, 10), (7, 11)] {
+        let fight = Fight {
+            version: Some(version),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(10),
+                        position: Some(1),
+                        current_hp: Some(100),
+                        attr: Some(HeroAttribute {
+                            hp: Some(100),
+                            attack: Some(2_187),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(11),
+                        position: Some(2),
+                        current_hp: Some(100),
+                        attr: Some(HeroAttribute {
+                            hp: Some(100),
+                            attack: Some(1_640),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        assert_eq!(
+            TargetResolver::resolve(
+                &TargetRequest {
+                    code: 108,
+                    raw: Vec::new()
+                },
+                7253701,
+                10,
+                &pool,
+                &mut RoundDeterminism::default(),
+                Some(&managers),
+                TargetContext::default(),
+            ),
+            [expected]
+        );
     }
 }
 
@@ -999,5 +1065,85 @@ fn single_and_random_enemy_wraps_around_when_targeting_last_enemy() {
             },
         ),
         vec![-10]
+    );
+}
+
+#[test]
+fn selected_ally_target_falls_back_to_first_living_field_ally_when_unselected() {
+    init_config();
+    let unit = |uid, team_type, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                unit(10, 1, 1),
+                unit(11, 1, 2),
+                unit(12, 1, 3),
+                unit(13, 1, 4),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-10, 2, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let managers = BattleManagers::seeded(&fight);
+    let request = TargetRequest {
+        code: 1,
+        raw: Vec::new(),
+    };
+    let mut determinism = RoundDeterminism::default();
+
+    // Vila's Wordless Song (30870122) has targetLimit=2 and logicTarget=1.
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &request,
+            30870122,
+            13,
+            &pool,
+            &mut determinism,
+            Some(&managers),
+            TargetContext::default(),
+        ),
+        vec![10]
+    );
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &request,
+            30870122,
+            13,
+            &pool,
+            &mut determinism,
+            Some(&managers),
+            TargetContext {
+                runtime_target_uid: 12,
+                ..Default::default()
+            },
+        ),
+        vec![12]
+    );
+    // An invalid/non-ally target falls back to the first living field ally.
+    assert_eq!(
+        TargetResolver::resolve_action_targets(
+            &request,
+            30870122,
+            13,
+            &pool,
+            &mut determinism,
+            Some(&managers),
+            TargetContext {
+                runtime_target_uid: -10,
+                ..Default::default()
+            },
+        ),
+        vec![10]
     );
 }

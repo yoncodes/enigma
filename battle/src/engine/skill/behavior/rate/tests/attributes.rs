@@ -1249,3 +1249,156 @@ fn active_target_attack_attributes_collect_source_opening_inherited_target_slots
     );
     assert!(passive_mods.attack_attributes.is_empty());
 }
+
+#[test]
+fn condition_77201_applies_changeling_damage_bonus_against_poisoned_target() {
+    crate::test_support::init_config();
+    let catalog =
+        SkillEffectCatalog::from_roots(crate::test_support::game_data(), [30560141, 30560161], []);
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3056),
+                passive_skill: vec![30560141],
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(30560101),
+                        duration: Some(2),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let runtime_for = |target_uid: i64| RateRuntime {
+        effects: &catalog,
+        managers: &managers,
+        pool: &pool,
+        context: TargetContext {
+            hit_source_uid: 10,
+            hit_target_uid: target_uid,
+            runtime_target_uid: target_uid,
+            active_skill_is_attack: true,
+            ..Default::default()
+        },
+    };
+
+    let mut poisoned = SkillModifiers::default();
+    emit_passive_attack_attributes(
+        &mut poisoned,
+        10,
+        30560161,
+        &[30560141],
+        runtime_for(-1),
+        &mut RoundDeterminism::default(),
+    );
+    assert_eq!(poisoned.attack_attributes, vec![(AttrId::DmgBonus, 200)]);
+
+    let mut clean = SkillModifiers::default();
+    emit_passive_attack_attributes(
+        &mut clean,
+        10,
+        30560161,
+        &[30560141],
+        runtime_for(-2),
+        &mut RoundDeterminism::default(),
+    );
+    assert!(clean.attack_attributes.is_empty());
+}
+
+#[test]
+fn in_magic_circle_id_542201_applies_attr_fix_only_when_matching_array_is_active() {
+    crate::test_support::init_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30841511], []);
+    assert!(catalog.issues(30841511).is_empty());
+
+    let fight_with_circle = |circle_id: Option<i32>| Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        magic_circle: circle_id.map(|id| sonettobuf::MagicCircleInfo {
+            magic_circle_id: Some(id),
+            round: Some(2),
+            create_uid: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let eval = |circle_id: Option<i32>| {
+        let fight = fight_with_circle(circle_id);
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        active_modifiers(
+            10,
+            30841511,
+            -1,
+            RateRuntime {
+                effects: &catalog,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_id: 30841511,
+                    active_skill_source_uid: 10,
+                    active_skill_is_attack: true,
+                    hit_source_uid: 10,
+                    hit_target_uid: -1,
+                    runtime_target_uid: -1,
+                    magic_circle_id: circle_id.unwrap_or_default(),
+                    ..Default::default()
+                },
+            },
+            &RoundDeterminism::default(),
+        )
+        .attack_attributes
+    };
+
+    assert!(eval(None).is_empty());
+    assert_eq!(
+        eval(Some(100021)),
+        vec![(AttrId::CriticalRate, 200), (AttrId::CriticalDmg, 200)]
+    );
+    assert_eq!(
+        eval(Some(100031)),
+        vec![(AttrId::CriticalRate, 400), (AttrId::CriticalDmg, 400)]
+    );
+}

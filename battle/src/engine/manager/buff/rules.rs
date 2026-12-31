@@ -50,6 +50,7 @@ impl UidAllocationPolicy {
 pub enum DuplicateGrant {
     MergeExisting,
     ReplaceExisting,
+    ReplaceIfLongerDuration,
     KeepExisting,
     AddSeparateCopy,
 }
@@ -175,8 +176,9 @@ impl BuffPolicy {
         } else {
             ExistingBuffMatch::SameId
         };
-        let on_duplicate = if keep_existing_type_family
-            || keep_existing_timed_channel
+        let on_duplicate = if keep_existing_type_family {
+            DuplicateGrant::ReplaceIfLongerDuration
+        } else if keep_existing_timed_channel
             || keep_existing_timed_hidden_marker
             || keep_existing_timed_hidden_counter
         {

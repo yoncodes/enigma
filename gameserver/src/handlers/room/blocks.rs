@@ -15,9 +15,17 @@ pub async fn on_hide_block_package_reddot(
 ) -> Result<(), AppError> {
     let rooms = ctx.player()?.room;
     let msg = HideBlockPackageReddotRequest::decode(&req.data[..])?;
+    let package_id = msg.id.ok_or(AppError::InvalidRequest)?;
     let reply = rooms
-        .hide_block_package_reddot(ctx.state.db, msg.id.ok_or(AppError::InvalidRequest)?)
+        .hide_block_package_reddot(ctx.state.db, package_id)
         .await?;
+    push::send_red_dot_push(
+        ctx,
+        crate::types::red_dot_id::RedDotId::RoomBlockPackage.id(),
+        vec![package_id],
+        false,
+    )
+    .await?;
     ctx.send_reply(CmdId::HideBlockPackageReddotCmd, reply, 0, req.up_tag)
         .await
 }
@@ -28,9 +36,17 @@ pub async fn on_hide_building_reddot(
 ) -> Result<(), AppError> {
     let rooms = ctx.player()?.room;
     let msg = HideBuildingReddotRequset::decode(&req.data[..])?;
+    let building_id = msg.id.ok_or(AppError::InvalidRequest)?;
     let reply = rooms
-        .hide_building_reddot(ctx.state.db, msg.id.ok_or(AppError::InvalidRequest)?)
+        .hide_building_reddot(ctx.state.db, building_id)
         .await?;
+    push::send_red_dot_push(
+        ctx,
+        crate::types::red_dot_id::RedDotId::RoomBuildingPlace.id(),
+        vec![building_id],
+        false,
+    )
+    .await?;
     ctx.send_reply(CmdId::HideBuildingReddotRequsetCmd, reply, 0, req.up_tag)
         .await
 }

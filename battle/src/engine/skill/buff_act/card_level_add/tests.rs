@@ -101,7 +101,12 @@ fn setup_managers(hand: Vec<CardInfo>) -> (Fight, BattleManagers) {
     (fight, managers)
 }
 
-fn commands(ops: Vec<RuleOp>) -> Vec<(usize, i32)> {
+fn commands(mut ops: Vec<RuleOp>) -> Vec<(usize, i32)> {
+    assert!(
+        matches!(ops.pop(), Some(RuleOp::ActionHandSettlement { .. })),
+        "non-empty CardLevelAdd ops must end with ActionHandSettlement"
+    );
+    assert_eq!(ops.len() % 2, 0);
     ops.chunks_exact(2)
         .map(|pair| {
             let RuleOp::BuffFeatureMarker(_) = pair[0] else {
@@ -221,7 +226,7 @@ fn mode_nine_upgrades_all_eligible_cards_and_zero_candidates_are_a_noop() {
         &event,
     ))
     .unwrap();
-    assert_eq!(ops.len(), 4);
+    assert_eq!(ops.len(), 5);
     let selected = commands(ops)
         .into_iter()
         .map(|(hand_index, _)| hand_index)
@@ -253,5 +258,58 @@ fn mode_nine_upgrades_all_eligible_cards_and_zero_candidates_are_a_noop() {
             &event,
         )),
         Some(Vec::new())
+    );
+}
+
+#[test]
+fn mode_one_settles_adjacent_hand_composition_and_moxie() {
+    let (fight, mut managers) =
+        setup_managers(vec![card(10, 30650212, false), card(10, 30650211, false)]);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    let subscriber = subscriber(10, 30870331, 1);
+    let event = BattleEvent::RoundStart;
+    let mut determinism = RoundDeterminism::default();
+    determinism.enqueue_hand_rank_choices([HandRankChoice {
+        opcode: 701,
+        owner_uid: 10,
+        hand_index: 1,
+    }]);
+    let ops = rule_ops(&mut context(
+        &managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        &subscriber,
+        &event,
+    ))
+    .unwrap();
+    let drain = crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        crate::engine::skill::target::TargetContext::default(),
+        ops,
+    )
+    .unwrap();
+
+    assert_eq!(managers.card.hand().len(), 1);
+    assert_eq!(managers.card.hand()[0].skill_id, Some(30650213));
+    assert_eq!(managers.ex_point.get(10), 1);
+    let steps = crate::engine::packet::timeline::project_test(&drain.frames).unwrap();
+    let effects: Vec<_> = steps
+        .iter()
+        .flat_map(|step| &step.act_effect)
+        .filter_map(|effect| effect.effect_type)
+        .collect();
+    assert_eq!(
+        effects,
+        vec![
+            EffectType::Cardleveladd as i32,
+            EffectType::Cardlevelchange as i32,
+            EffectType::Expointchange as i32,
+            EffectType::Cardscompose as i32,
+        ]
     );
 }

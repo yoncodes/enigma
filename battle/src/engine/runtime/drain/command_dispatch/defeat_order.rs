@@ -11,7 +11,11 @@ use crate::engine::{
 pub(super) fn is_direct_attack_batch(op: &RuleOp) -> bool {
     matches!(op, RuleOp::Command(BattleCommand::HpBatch(commands))
     if commands.len() > 1 && commands.iter().all(|command| {
-        matches!(command, HpCommand::Damage(hit) if hit.hurt.damage_from == HurtDamageFromType::Skill)
+        matches!(
+            command,
+            HpCommand::Damage(hit) | HpCommand::PreCappedMultiHitDamage(hit)
+                if hit.hurt.damage_from == HurtDamageFromType::Skill
+        )
     }))
 }
 

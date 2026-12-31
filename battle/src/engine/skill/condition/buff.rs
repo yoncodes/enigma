@@ -138,6 +138,22 @@ pub fn buff_group(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditio
     Some(ParsedConditionKind::BuffGroup(parse_buff_ids(raw_args)?))
 }
 
+pub fn buff_group_count_at_least(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [group_id, threshold] = raw_args else {
+        return None;
+    };
+    let group_id = group_id.parse().ok()?;
+    let threshold = threshold.parse().ok()?;
+    (group_id > 0 && threshold > 0).then_some(ParsedConditionKind::BuffGroupCountAtLeast {
+        group_id,
+        threshold,
+    })
+}
+
 pub fn per_buff_group_count(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     let [group_id] = raw_args else {
         return None;
@@ -153,6 +169,12 @@ pub fn per_bullet(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditio
     let divisor = divisor.parse().ok()?;
     let max_count = max_count.parse().ok()?;
     (divisor > 0 && max_count > 0).then_some(ParsedConditionKind::PerBullet { divisor, max_count })
+}
+
+pub fn per_ally_bullet(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    let [scope, divisor, max_count] = parse_fixed(raw_args)?;
+    (scope == 0 && divisor > 0 && max_count > 0)
+        .then_some(ParsedConditionKind::PerAllyBullet { divisor, max_count })
 }
 
 pub fn no_buff_group(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
@@ -430,6 +452,21 @@ pub fn positive_buff_type_at_least(
     })
 }
 
+pub fn positive_buff_type_compare_at_least(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [type_id, compare_op, threshold] = parse_fixed(raw_args)?;
+    (type_id > 0 && compare_op == 1 && threshold > 0).then_some(
+        ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![type_id],
+            compare: ConditionCompare::GreaterThanOrEqual,
+            threshold,
+        },
+    )
+}
+
 pub fn buff_type_equal(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     let [type_id, threshold] = parse_fixed(raw_args)?;
     (type_id > 0 && threshold > 0).then_some(ParsedConditionKind::BuffTypeCount {
@@ -526,6 +563,52 @@ pub fn buff_status_at_most(_: i32, _: &str, raw_args: &[String]) -> Option<Parse
         status_ids: parse_buff_ids(raw_args.get(1..2)?)?,
         compare: ConditionCompare::LessThanOrEqual,
         threshold: raw_args.first()?.parse().ok()?,
+    })
+}
+
+pub fn visible_buff_status_types_at_least(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_threshold, raw_status_ids] = raw_args else {
+        return None;
+    };
+    let threshold = raw_threshold.parse().ok()?;
+    let status_ids = parse_buff_ids(std::slice::from_ref(raw_status_ids))?;
+    (threshold > 0
+        && !status_ids.is_empty()
+        && status_ids.iter().all(|status_id| {
+            crate::engine::manager::buff::BuffStatus::from_id(*status_id)
+                != crate::engine::manager::buff::BuffStatus::Unknown
+        }))
+    .then_some(ParsedConditionKind::VisibleBuffStatusTypeCount {
+        status_ids,
+        compare: ConditionCompare::GreaterThanOrEqual,
+        threshold,
+    })
+}
+
+pub fn positive_visible_stacked_status_types_at_least(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    let [raw_threshold, raw_status_ids] = raw_args else {
+        return None;
+    };
+    let threshold = raw_threshold.parse().ok()?;
+    let status_ids = parse_buff_ids(std::slice::from_ref(raw_status_ids))?;
+    (threshold > 0
+        && !status_ids.is_empty()
+        && status_ids.iter().all(|status_id| {
+            crate::engine::manager::buff::BuffStatus::from_id(*status_id)
+                != crate::engine::manager::buff::BuffStatus::Unknown
+        }))
+    .then_some(ParsedConditionKind::VisibleStackedStatusTypeCount {
+        status_ids,
+        compare: ConditionCompare::GreaterThanOrEqual,
+        threshold,
     })
 }
 

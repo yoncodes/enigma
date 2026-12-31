@@ -1,4 +1,4 @@
-use super::{BuffDefinition, BuffStatus};
+use super::BuffDefinition;
 
 pub(super) fn uses_configured_uid(
     shared_uid_lane: bool,
@@ -6,8 +6,5 @@ pub(super) fn uses_configured_uid(
     target_uid: i64,
     definition: &BuffDefinition,
 ) -> bool {
-    shared_uid_lane
-        && source_uid == target_uid
-        && definition.status == BuffStatus::Special
-        && definition.is_layer_type()
+    shared_uid_lane && source_uid == target_uid && definition.uses_stack_layer()
 }

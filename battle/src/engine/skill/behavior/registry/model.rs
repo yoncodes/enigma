@@ -94,7 +94,7 @@ pub enum ConditionRouteOverride {
         passive_triggers: &'static [ConditionTrigger],
     },
     OwnerFrame(DefinitionKey),
-    CausingFrame(DefinitionKey),
+    CausingFrame(&'static [DefinitionKey]),
     SubscriberFrame {
         key: DefinitionKey,
         target: crate::engine::skill::condition::registry::ReactionFrameTarget,
@@ -204,7 +204,7 @@ impl BehaviorDefinition {
         use crate::engine::skill::condition::registry::ReactionFrameScope;
 
         match self.condition_route_override {
-            Some(ConditionRouteOverride::CausingFrame(key)) if key == condition => {
+            Some(ConditionRouteOverride::CausingFrame(keys)) if keys.contains(&condition) => {
                 Some(ReactionFrameScope::Causing)
             }
             Some(ConditionRouteOverride::SubscriberFrame { key, .. }) if key == condition => {

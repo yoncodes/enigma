@@ -29,7 +29,7 @@ fn subscriber() -> BuffActSubscriber {
     }
 }
 
-fn hit(skill_id: i32) -> BattleEvent {
+fn hit(skill_id: i32, typed_attack: Option<DamageKind>) -> BattleEvent {
     BattleEvent::Hit(HitEvent {
         origin: CommandOrigin {
             domain: RuleDomain::BuffAct,
@@ -44,9 +44,10 @@ fn hit(skill_id: i32) -> BattleEvent {
         is_crit: false,
         career_restraint: false,
         damage_from: HurtDamageFromType::Skill,
-        typed_attack: None,
+        typed_attack,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -55,20 +56,25 @@ fn hit(skill_id: i32) -> BattleEvent {
 
 #[test]
 fn only_reality_damage_removes_petrification() {
-    let mut catalog = SkillEffectCatalog::default();
-    catalog.insert_effect_tag(1, SkillEffectTag::RealityDamage as i32);
-    catalog.insert_effect_tag(2, SkillEffectTag::MentalDamage as i32);
-
     let managers = BattleManagers::default();
     assert!(
-        rule_ops(&managers, &catalog, &subscriber(), &hit(2))
+        rule_ops(&managers, &subscriber(), &hit(2, Some(DamageKind::Mental)))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        rule_ops(&managers, &subscriber(), &hit(3, None))
             .unwrap()
             .is_empty()
     );
     assert!(matches!(
-        rule_ops(&managers, &catalog, &subscriber(), &hit(1))
-            .unwrap()
-            .as_slice(),
+        rule_ops(
+            &managers,
+            &subscriber(),
+            &hit(30090114, Some(DamageKind::Reality))
+        )
+        .unwrap()
+        .as_slice(),
         [RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(
             BuffRemove {
                 target_uid: 10,
@@ -84,8 +90,6 @@ fn retention_belongs_to_the_reality_attack_source() {
     use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
 
     crate::test_support::init_config();
-    let mut catalog = SkillEffectCatalog::default();
-    catalog.insert_effect_tag(1, SkillEffectTag::RealityDamage as i32);
 
     for (holder, keeps_petrify) in [(20, true), (10, false), (40, false)] {
         let actor = |uid| FightEntityInfo {
@@ -115,7 +119,8 @@ fn retention_belongs_to_the_reality_attack_source() {
             ..Default::default()
         };
         let managers = BattleManagers::seeded(&fight);
-        let result = rule_ops(&managers, &catalog, &subscriber(), &hit(1)).unwrap();
+        let result =
+            rule_ops(&managers, &subscriber(), &hit(1, Some(DamageKind::Reality))).unwrap();
         assert_eq!(result.is_empty(), keeps_petrify, "carrier holder {holder}");
     }
 }

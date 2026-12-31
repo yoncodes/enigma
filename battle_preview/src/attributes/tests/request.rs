@@ -289,6 +289,40 @@ fn activity_request_metadata_unwraps_the_dungeon_request() {
 }
 
 #[test]
+fn tower_request_metadata_unwraps_the_dungeon_request_and_assist() {
+    let directory = test_directory("tower-request");
+    fs::write(
+        directory.join("StartTowerBattleRequest.json"),
+        serde_json::to_vec(&serde_json::json!({
+            "startDungeonRequest": {
+                "isBalance": false,
+                "fightGroup": {
+                    "equips": [{ "heroUid": "262204118", "equipUid": ["492269235"] }],
+                    "assistUserId": "400580186",
+                    "assistHeroUid": "262204118"
+                }
+            },
+            "type": 1,
+            "layerId": 36
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let metadata = battle_request_metadata(&directory.join("StartTowerBattleReply.json")).unwrap();
+
+    assert!(!metadata.is_balance);
+    assert_eq!(
+        metadata.selected_equips,
+        HashMap::from([(262204118, 492269235)])
+    );
+    let assist = metadata.selected_assist.expect("selected assist");
+    assert_eq!(assist.hero_uid, 262204118);
+    assert_eq!(assist.user_id, 400580186);
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn malformed_activity_request_wrapper_fails_loudly() {
     for (label, request) in [
         ("missing", serde_json::json!({ "activityId": 1 })),

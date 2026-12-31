@@ -15,6 +15,7 @@ fn moves_cards_before_playing() {
             card_index: 1,
             history_index: 0,
             hand_index: Some(0),
+            play_hand_position: Some((0, 3)),
             hand_anchor: expected_anchor,
             skill_id: 200,
             judged_rank: None,

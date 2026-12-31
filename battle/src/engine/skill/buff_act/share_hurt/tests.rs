@@ -717,3 +717,97 @@ fn a_solo_holder_still_consumes_a_stack_without_emitting_shares() {
         vec![EffectType::Buffdel as i32, EffectType::Damage as i32]
     );
 }
+
+#[test]
+fn non_attack_passive_genesis_loss_does_not_split_share_hurt() {
+    use sonettobuf::effect_type_enum::EffectType;
+
+    let mut managers = managers(&[13], 2);
+    let passive_loss = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60052, "OriginDamageFromInjuryBankBuff"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 3_629,
+        config_effect: 60052,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 30800161,
+            skill_id: 30800161,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origindamage as i32,
+            display_amount: None,
+        }),
+    };
+
+    let unsplit = managers.execute_hp(HpCommand::Lose(passive_loss)).unwrap();
+    assert!(unsplit.shared_hurt.is_none());
+    assert_eq!(managers.hp.current(10), 10_000 - 3_629);
+    assert_eq!(managers.hp.current(11), 10_000);
+    assert_eq!(managers.hp.current(12), 10_000);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090121), 2);
+
+    let attack_genesis = HpLoss {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(60040, "ClearInjuryBankBuffOriginDamage"),
+        },
+        source_uid: -1,
+        target_uid: 10,
+        amount: 3_000,
+        config_effect: 60040,
+        hurt: Some(HurtInfoData {
+            from_uid: -1,
+            is_crit: false,
+            career_restraint: false,
+            reduce_hp: 0,
+            effect_id: 30800131,
+            skill_id: 30800131,
+            damage_from: HurtDamageFromType::SkillEffect,
+            buff_act_id: 0,
+            buff_uid: 0,
+            hurt_effect_type: EffectType::Origindamage as i32,
+            display_amount: None,
+        }),
+    };
+
+    let split = managers
+        .execute_hp(HpCommand::Lose(attack_genesis))
+        .unwrap();
+    assert_eq!(shares(&split), vec![(11, 1_000), (12, 1_000)]);
+    assert_eq!(managers.buff.buff_id_amount(10, 31090121), 1);
+}
+
+#[test]
+fn merged_dot_shares_preserve_hurt_merge_flag() {
+    let mut managers = managers(&[], 2);
+    let mut dot = hit(10, HurtDamageFromType::SkillEffect);
+    dot.config_effect = 60083;
+    dot.hurt.skill_id = 31420123;
+    dot.hurt.effect_id = 31420123;
+    dot.hurt.hurt_effect_type = sonettobuf::effect_type_enum::EffectType::Origindamage as i32;
+    let merge_group = crate::engine::manager::hp::next_dot_merge_group();
+
+    let changes = managers
+        .execute_hp(HpCommand::MergedDotDamage {
+            damage: dot,
+            merge_group,
+        })
+        .unwrap();
+
+    let holder_flag = changes.hp.unwrap().hurt_merge_flag;
+    assert_ne!(holder_flag, 0);
+    let shared = changes.shared_hurt.as_ref().unwrap();
+    assert_eq!(shared.shares.len(), 3);
+    for share in &shared.shares {
+        let share_hp = share.hp.unwrap();
+        assert_eq!(share_hp.hurt_merge_flag, holder_flag);
+    }
+}

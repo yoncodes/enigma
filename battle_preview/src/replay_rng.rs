@@ -27,6 +27,7 @@ mod random_arsenal;
 mod random_buff;
 mod random_dispel;
 mod random_grant_target;
+mod random_position_shift;
 mod refill_conversion;
 mod ritual_echo;
 mod round_end_ultimate;
@@ -54,7 +55,12 @@ pub fn opening_determinism(
             .chain(random_arsenal::choices(&catalog, round))
             .chain(random_dispel::choices(game_data, &catalog, round)),
     );
+    determinism.replace_random_buff_copies(random_buff::copy_choices(&catalog, round));
     determinism.enqueue_hand_enchants(opening_enchant::choices(&catalog, round));
+    determinism.enqueue_hand_card_choices(opening_enchant::remove_buff_to_enchant_choices(
+        &catalog,
+        &round.fight_step,
+    ));
     let limit_fight = opening_buffs::before_deal(fight, round);
     if battle::tooling::replay::uses_current_round_setup(fight.version) {
         determinism.replace_condition_outcomes(conduit_ex_point_rolls::opening_outcomes(
@@ -177,6 +183,14 @@ pub fn seed_round_determinism(
     runtime.seed_card_energy_allocations(card_energy_allocations(round));
     runtime.seed_clue_positions(clue_positions(round));
     seed_action_determinism(runtime, catalog, round);
+    let position_shifts = random_position_shift::choices(catalog, earlier, round);
+    if !position_shifts.is_empty() {
+        runtime.seed_skill_targets(
+            skill_target_choices(catalog, round)
+                .into_iter()
+                .chain(position_shifts),
+        );
+    }
 }
 
 pub fn seed_action_determinism(
@@ -196,10 +210,19 @@ pub fn seed_action_determinism(
                 round,
             )),
     );
+    runtime.seed_random_buff_copies(random_buff::copy_choices(catalog, round));
     runtime.seed_hand_rank_choices(
         card_level_add_choices(round)
             .into_iter()
             .chain(round_card_level_choices(catalog, round)),
+    );
+    runtime.seed_hand_card_choices(
+        opening_enchant::remove_buff_to_enchant_choices(catalog, &round.fight_step)
+            .into_iter()
+            .chain(opening_enchant::remove_buff_to_enchant_choices(
+                catalog,
+                &round.next_round_begin_step,
+            )),
     );
     runtime.seed_paid_card_ranks(power_card_rank::choices(
         catalog,
@@ -475,6 +498,26 @@ fn moxie_reduction_resistance_choices(
     choices
 }
 
+fn consume_buff_use_skill_random_target_code(
+    catalog: &SkillEffectCatalog,
+    skill_id: i32,
+) -> Option<i32> {
+    use battle::tooling::scan::{
+        behavior::classify::BehaviorKind, is_random_ally_by_rng, is_random_enemy_by_rng,
+    };
+
+    let mut target_codes = catalog.get(skill_id)?.slots.iter().filter_map(|slot| {
+        (slot.behavior.spec.kind == BehaviorKind::ConsumeBuffUseSkill2
+            && (is_random_enemy_by_rng(slot.target.code)
+                || is_random_ally_by_rng(slot.target.code)))
+        .then_some(slot.target.code)
+    });
+    let target_code = target_codes.next()?;
+    target_codes
+        .all(|candidate| candidate == target_code)
+        .then_some(target_code)
+}
+
 fn skill_target_choices(
     catalog: &SkillEffectCatalog,
     round: &FightRound,
@@ -555,8 +598,9 @@ fn skill_target_choices(
                 else {
                     continue;
                 };
-                let Some(target_code) =
-                    catalog.direct_skill_target_code_for_child(skill_id, child_skill_id)
+                let Some(target_code) = catalog
+                    .direct_skill_target_code_for_child(skill_id, child_skill_id)
+                    .or_else(|| consume_buff_use_skill_random_target_code(catalog, skill_id))
                 else {
                     continue;
                 };
@@ -735,7 +779,13 @@ fn crit_choices(
                                                             as i32,
                                                     )
                                                     && config_effect == 0
-                                                    && effect.buff_act_id == Some(poison_act_id))
+                                                    && matches!(
+                                                        effect.buff_act_id,
+                                                        Some(act_id)
+                                                            if act_id == poison_act_id
+                                                                || act_id
+                                                                    == scheduled_dot_crit::POWERFUL_POISON_ACT_ID
+                                                    ))
                                         },
                                     )
                                 });

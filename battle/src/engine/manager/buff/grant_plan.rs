@@ -191,14 +191,14 @@ impl BuffManager {
                 continue;
             };
             for &target_uid in target_uids {
-                let Some(target_team) = self
+                let Some(target) = self
                     .entities
                     .iter()
                     .find(|entity| entity.uid == target_uid && entity.active)
-                    .map(|entity| entity.team_type)
                 else {
                     continue;
                 };
+                let target_team = target.team_type;
                 let in_scope = match carrier.scope {
                     HaloScope::AlliedTeam => target_team == emitter_team,
                     HaloScope::OtherAllies => {
@@ -207,6 +207,9 @@ impl BuffManager {
                     HaloScope::OpposingTeam => target_team != emitter_team,
                 };
                 if !in_scope
+                    || carrier
+                        .career_filter
+                        .is_some_and(|career| target.career != career)
                     || hp.current(target_uid) <= 0
                     || self.has_fanout_buff(target_uid, fanout_buff_id, emitter_uid)
                 {
@@ -407,6 +410,22 @@ impl BuffManager {
         if has_matching && policy.on_duplicate == DuplicateGrant::KeepExisting {
             return GrantAction::KeepExisting;
         }
+        if has_matching && policy.on_duplicate == DuplicateGrant::ReplaceIfLongerDuration {
+            let incoming_duration = definition.duration;
+            let has_at_least_as_long = self.buffs.iter().any(|active| {
+                if !policy.matches(active, route) {
+                    return false;
+                }
+                let existing_duration = active.buff.duration.unwrap_or_default();
+                existing_duration <= 0
+                    || (incoming_duration > 0 && existing_duration >= incoming_duration)
+            });
+            return if has_at_least_as_long {
+                GrantAction::DiscardWeaker
+            } else {
+                GrantAction::ReplaceExisting
+            };
+        }
         if policy.storage == BuffStorage::Counted && repeat > 0 && has_matching {
             return GrantAction::RefreshCount;
         }
@@ -581,6 +600,11 @@ impl BuffManager {
                     HaloScope::AlliedTeam | HaloScope::OtherAllies => entity.team_type == team_type,
                     HaloScope::OpposingTeam => entity.team_type != team_type,
                 })
+                .filter(|entity| {
+                    carrier
+                        .career_filter
+                        .is_none_or(|career| entity.career == career)
+                })
                 .filter(|entity| carrier.kind == HaloKind::Base || hp.current(entity.uid) > 0)
                 .filter(|entity| include_owner || entity.uid != emitter_uid)
             {
@@ -658,6 +682,11 @@ impl BuffManager {
                 .filter(|entity| match carrier.scope {
                     HaloScope::AlliedTeam | HaloScope::OtherAllies => entity.team_type == team_type,
                     HaloScope::OpposingTeam => entity.team_type != team_type,
+                })
+                .filter(|entity| {
+                    carrier
+                        .career_filter
+                        .is_none_or(|career| entity.career == career)
                 })
                 .filter(|entity| entity.uid != emitter_uid)
             {

@@ -213,6 +213,7 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -261,12 +262,12 @@ fn advanced_cure_uses_source_attack_and_advances_only_its_buff_when_hit_at_low_h
     let mut inactive = subscriber.clone();
     inactive.owner_uid = 10;
     inactive.buff_uid = 31;
-    let BattleEvent::Hit(hit) = event else {
+    let BattleEvent::Hit(ref hit) = event else {
         unreachable!()
     };
     let inactive_event = BattleEvent::Hit(HitEvent {
         target_uid: 10,
-        ..hit
+        ..hit.clone()
     });
     assert!(matches!(
         advanced(&managers, &inactive, &inactive_event),

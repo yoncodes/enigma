@@ -9,8 +9,8 @@ use common::time::ServerTime;
 use logic::task::TaskEvent;
 use prost::Message;
 use sonettobuf::{
-    Act236UpdateInfoPush, BuyGoodsRequest, CmdId, GetStoreInfosRequest, NewOrderRequest,
-    ReadStoreNewReply, ReadStoreNewRequest, RedDotGroup, RedDotInfo,
+    Act212BonusPush, Act236UpdateInfoPush, BuyGoodsRequest, CmdId, GetStoreInfosRequest,
+    NewOrderRequest, ReadStoreNewReply, ReadStoreNewRequest, RedDotGroup, RedDotInfo,
 };
 
 pub async fn on_get_store_infos(
@@ -130,6 +130,15 @@ pub(crate) async fn on_new_order_at(
         Some(MaterialGetApproach::Charge),
     )
     .await?;
+    if let Some(act212_info) = result.act212 {
+        ctx.notify(
+            CmdId::Act212BonusPushCmd,
+            Act212BonusPush {
+                act212_info: Some(act212_info),
+            },
+        )
+        .await?;
+    }
     if let Some(update) = result.act236 {
         ctx.notify(
             CmdId::Act236UpdateInfoPushCmd,

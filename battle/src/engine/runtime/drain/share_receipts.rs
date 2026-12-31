@@ -26,6 +26,13 @@ impl ShareReceipts {
         }
     }
 
+    fn action_receipts(&self) -> Vec<ShareRecipient> {
+        self.0
+            .iter()
+            .map(|(&uid, &action_count)| ShareRecipient { uid, action_count })
+            .collect()
+    }
+
     pub(super) fn bind(&self, events: &mut [BattleEvent]) {
         for event in events {
             match event {
@@ -39,16 +46,13 @@ impl ShareReceipts {
                             recipient.action_count = *count;
                         }
                     }
-                    *action_receipts = self
-                        .0
-                        .iter()
-                        .map(|(&uid, &action_count)| ShareRecipient { uid, action_count })
-                        .collect();
+                    *action_receipts = self.action_receipts();
                 }
                 BattleEvent::Hit(hit) => {
                     if let Some(count) = self.0.get(&hit.target_uid) {
                         hit.received_share_count = *count;
                     }
+                    hit.action_receipts = self.action_receipts();
                 }
                 _ => {}
             }

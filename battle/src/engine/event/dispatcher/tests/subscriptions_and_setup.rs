@@ -86,6 +86,85 @@ fn team_skill_observer_sees_allied_nested_actions() {
 }
 
 #[test]
+fn opposing_target_observer_matches_targeted_non_attack_debuff_from_opposing_team() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(11, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2), entity(-2, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let subscriber = SkillSubscriber {
+        owner_uid: -1,
+        skill_id: 72540408,
+        slot_index: Some(0),
+        key: crate::engine::event::subscription::SubscriptionKey::at_phase(
+            EventKind::SkillAction,
+            DefinitionKey::new(85209, "PerBuffTypeCountGroupByTypeId"),
+            Some(crate::engine::skill::action::SkillPhase::HitPassives),
+        ),
+    };
+    let debuff_action =
+        |source_uid, targets: Vec<i64>| crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: Default::default(),
+            source_uid,
+            card_index: 1,
+            skill_id: 30980121,
+            target_uid: targets[0],
+            target_uids: targets,
+            attacked_target_uids: Vec::new(),
+            phase: crate::engine::skill::action::SkillPhase::HitPassives,
+            skill_slot: 2,
+            is_attack: false,
+            rank: 1,
+            skill_type: 1,
+            effect_tag: 3,
+            assassinate: false,
+            ignore_riposte: false,
+            damage_amount: 0,
+            kill_count: 0,
+            crit_count: 0,
+            guard_break_count: 0,
+            additional_moxie: 0,
+            extra_skill_kind: 0,
+            mode: Default::default(),
+            teammate_injury_count: 0,
+            teammate_injury_count_not_reset: 0,
+            team_injury_count_round: 0,
+            card_enchants: Vec::new(),
+            buff_additions: Default::default(),
+        };
+
+    assert!(skill_subscriber_observes_action(
+        &pool,
+        &subscriber,
+        &debuff_action(11, vec![-2, -1])
+    ));
+    assert!(!skill_subscriber_observes_action(
+        &pool,
+        &subscriber,
+        &debuff_action(11, vec![-2])
+    ));
+    assert!(!skill_subscriber_observes_action(
+        &pool,
+        &subscriber,
+        &debuff_action(-2, vec![-1])
+    ));
+}
+
+#[test]
 fn team_actor_buff_act_observes_an_allied_skill_action() {
     crate::test_support::init_config();
     let fight = Fight {
@@ -458,6 +537,7 @@ fn committed_hit_discovers_target_attacked_skill_and_be_attacked_buff_act() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -688,4 +768,64 @@ fn condition_19004_observes_only_direct_buff_additions_and_non_layer_increases()
         .expect("halo fanout BuffAdded event");
     assert!(matches_19004(&managers, carrier_added));
     assert!(!matches_19004(&managers, fanout_added));
+}
+
+#[test]
+fn entity_transformed_orders_entry_passives_by_setup_stage() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                // Intentionally reverse setup-stage order:
+                // 119401150 (55, EnterBattleStatic), 119401151 (5, EnterFight), 70018 (5021, BattleStart).
+                passive_skill: vec![119401150, 119401151, 70018],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let event = BattleEvent::EntityTransformed {
+        target_uid: -2,
+        entry: crate::engine::event::payload::TransformEntry::Sibling,
+    };
+
+    let dispatched = dispatch_event(
+        &TargetPool::from_fight(&fight),
+        &managers,
+        &catalog,
+        &mut crate::engine::runtime::determinism::RoundDeterminism::default(),
+        &event,
+    )
+    .unwrap();
+
+    let skill_ids: Vec<i32> = dispatched
+        .skills
+        .iter()
+        .map(|(subscriber, _)| subscriber.skill_id)
+        .collect();
+    assert_eq!(skill_ids, vec![70018, 119401151, 119401150]);
 }

@@ -32,6 +32,14 @@ pub(crate) struct DealLimit {
 }
 
 impl DealLimit {
+    pub(crate) fn round_start_hand_size(&self) -> usize {
+        if self.borrowed.is_empty() {
+            self.hand_size
+        } else {
+            self.hand_size.saturating_sub(self.skill_slots)
+        }
+    }
+
     pub(crate) fn dealt_skill_slots(&self, counted_hand: usize, ordinary_retained: usize) -> usize {
         let ordinary_hand = self
             .hand_size
@@ -46,6 +54,10 @@ impl DealLimit {
 pub(crate) struct BorrowedRefill(Vec<CardInstanceId>);
 
 impl BorrowedRefill {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub(crate) fn after_deal(
         managers: &BattleManagers,
         pool: &TargetPool,
@@ -191,7 +203,7 @@ impl RefillLimit {
         }
         let active = managers.entity.alive_combatants(1, &managers.hp).len();
         match active {
-            2 if !managers.entity.has_reserve_roster(1) => {
+            1 | 2 if !managers.entity.has_reserve_roster(1) => {
                 self.base.min(hand_size_from_count(active, version))
             }
             3 if !managers.entity.team_has_pending_promotion(1, &managers.hp) => active * 2,
@@ -201,6 +213,24 @@ impl RefillLimit {
 }
 
 impl CardMechanic {
+    fn is_free_side_card(
+        &self,
+        managers: &BattleManagers,
+        card: &CardInfo,
+        owner_uid: i64,
+        skill_id: i32,
+    ) -> bool {
+        crate::engine::fight::rules::is_side_uid(owner_uid)
+            && crate::engine::manager::card::UniversalCardSkill::try_from(skill_id).is_err()
+            && !self.is_device_card(managers, card)
+            && !matches!(
+                card.card_type,
+                Some(kind)
+                    if kind == sonettobuf::card_info::CardType::RougeSp as i32
+                        || kind == sonettobuf::card_info::CardType::CardDeckUseActPoint as i32
+            )
+    }
+
     pub(crate) fn uses_action_point(
         &self,
         card: &CardInfo,
@@ -209,8 +239,14 @@ impl CardMechanic {
         managers: &BattleManagers,
         catalog: &crate::engine::skill::effect::catalog::SkillEffectCatalog,
     ) -> bool {
-        (!card.temp_card.unwrap_or_default() || self.is_device_card(managers, card))
-            && crate::engine::manager::card::consumes_action_point(card)
+        if self.is_free_side_card(managers, card, owner_uid, skill_id) {
+            return false;
+        }
+        crate::engine::manager::card::consumes_action_point(card)
+            && !crate::engine::manager::card::deck::has_enchant_type(
+                card,
+                crate::engine::manager::card::EnchantedType::Lorenz,
+            )
             && crate::engine::skill::buff_act::action_point::skill_uses_action_point(
                 &managers.buff.active_features(&managers.hp),
                 owner_uid,
@@ -307,16 +343,45 @@ impl CardMechanic {
             ))
     }
 
+    pub(crate) fn redeal_candidates(&self, managers: &BattleManagers) -> Vec<CardInfo> {
+        let pool = managers.card.redeal_pool();
+        let filtered = pool
+            .iter()
+            .filter(|card| {
+                !card.uid.is_some_and(|uid| {
+                    managers
+                        .buff
+                        .has_buff_act_kind(uid, BuffActKind::ReDealCardExclude)
+                })
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if filtered.is_empty() { pool } else { filtered }
+    }
+
     pub(crate) fn redeal_basics(
         &self,
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> Vec<CardInfo> {
         let current_pool = pool.runtime_view(managers);
-        let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(
-            &current_pool.attacker_main,
-        );
-        if basics.len() == current_pool.attacker_main.len().saturating_mul(2) {
+        let eligible = current_pool
+            .attacker_main
+            .iter()
+            .filter(|entity| {
+                !managers
+                    .buff
+                    .has_buff_act_kind(entity.uid, BuffActKind::ReDealCardExclude)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let source = if eligible.is_empty() {
+            &current_pool.attacker_main
+        } else {
+            &eligible
+        };
+        let basics = crate::engine::manager::card::pool::target_basic_candidate_pool(source);
+        if basics.len() == source.len().saturating_mul(2) {
             basics
         } else {
             Vec::new()

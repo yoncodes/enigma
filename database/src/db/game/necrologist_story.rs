@@ -35,6 +35,20 @@ pub(crate) async fn finished_plots(
     .collect())
 }
 
+pub(crate) async fn story_info(
+    conn: &mut SqliteConnection,
+    user_id: i64,
+    story_id: i32,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT info FROM user_necrologist_stories WHERE user_id = ? AND story_id = ?",
+    )
+    .bind(user_id)
+    .bind(story_id)
+    .fetch_optional(conn)
+    .await
+}
+
 pub async fn get_stories(
     pool: &SqlitePool,
     user_id: i64,

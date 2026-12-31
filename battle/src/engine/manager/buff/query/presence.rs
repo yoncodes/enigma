@@ -138,7 +138,7 @@ impl BuffManager {
         })
     }
 
-    pub(crate) fn is_own_permanent_shield(
+    pub(crate) fn is_own_authored_shield(
         &self,
         target_uid: i64,
         source_uid: i64,
@@ -153,7 +153,6 @@ impl BuffManager {
                 && active.buff.buff_id == Some(buff_id)
                 && active.definition.as_ref().is_some_and(|definition| {
                     definition.status == BuffStatus::Shield
-                        && definition.duration == 0
                         && definition.uses_shared_type_family()
                         && definition
                             .features()
@@ -406,9 +405,7 @@ impl BuffManager {
 
     pub fn team_buff_status_type_count(&self, uids: &[i64], status_ids: &[i32]) -> i32 {
         self.distinct_buff_types(uids, |definition| {
-            status_ids
-                .iter()
-                .any(|status_id| definition.matches_type_category(*status_id))
+            status_ids.contains(&definition.status_id)
         })
     }
 

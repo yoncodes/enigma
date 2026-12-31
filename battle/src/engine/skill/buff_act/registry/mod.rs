@@ -33,7 +33,9 @@ use feature::{BuffActParseError, parse_integer_projection};
 
 #[cfg(test)]
 pub(crate) use definitions::PERIODIC_CURE_KEY;
-pub(crate) use definitions::{ATTR_BY_LOST_HP_KEY, DEADLY_POISON_KEY, POISON_KEY};
+pub(crate) use definitions::{
+    ATTR_BY_LOST_HP_KEY, DEADLY_POISON_KEY, POISON_KEY, POWERFUL_POISON_KEY,
+};
 
 pub fn definitions() -> impl Iterator<Item = &'static BuffActDefinition> {
     definitions::DEFINITIONS.iter()
@@ -144,6 +146,21 @@ pub fn runtime_phase(
     (event == EventKind::SkillAction)
         .then(|| super::effect_time::find(effect_time)?.duration_phase)
         .flatten()
+}
+
+pub fn participates_in_skill_phase(
+    act_id: i32,
+    act_type: &str,
+    effect_time: i32,
+    phase: crate::engine::skill::action::SkillPhase,
+) -> bool {
+    if runtime_phase(act_id, act_type, effect_time, EventKind::SkillAction) == Some(phase) {
+        return true;
+    }
+    find(act_id, act_type).is_some_and(|definition| {
+        definition.runtime.subscription.event_override == Some(EventKind::SkillAction)
+            && definition.runtime.subscription.phase_override.is_none()
+    })
 }
 
 pub fn subscribes_to_event(

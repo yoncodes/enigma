@@ -44,6 +44,24 @@ impl ActivityManager {
         Ok(())
     }
 
+    pub async fn sync_act245_login_tickets(
+        &self,
+        db: &SqlitePool,
+        now_ms: i64,
+    ) -> Result<Vec<reward::AppliedRewards>, AppError> {
+        let Ok(schedule_time) = u64::try_from(now_ms) else {
+            return Ok(Vec::new());
+        };
+        let activity_ids = active_act245_activity_ids_at(schedule_time);
+        act245::sync_login_tickets(
+            db,
+            self.player_id,
+            &activity_ids,
+            common::time::ServerTime::server_day(now_ms),
+        )
+        .await
+    }
+
     pub async fn get101_infos(
         &mut self,
         db: &SqlitePool,

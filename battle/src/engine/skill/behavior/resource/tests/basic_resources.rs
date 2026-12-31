@@ -135,6 +135,10 @@ fn synchronization_kill_grant_is_owned_by_the_lethal_action() {
         Some(ReactionFrameScope::Causing)
     );
     assert_eq!(
+        synchronization.reaction_scope(DefinitionKey::new(301, "None")),
+        Some(ReactionFrameScope::Causing)
+    );
+    assert_eq!(
         synchronization.reaction_scope(DefinitionKey::new(100, "None")),
         None
     );

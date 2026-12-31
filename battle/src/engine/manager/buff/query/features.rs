@@ -105,8 +105,11 @@ impl BuffManager {
                         || (include_poison
                             && matches!(
                                 crate::engine::skill::buff_act::feature_kind(feature),
-                                Some(crate::engine::skill::buff_act::registry::BuffActKind::Poison
-                                    | crate::engine::skill::buff_act::registry::BuffActKind::DeadlyPoison)
+                                Some(
+                                    crate::engine::skill::buff_act::registry::BuffActKind::Poison
+                                        | crate::engine::skill::buff_act::registry::BuffActKind::DeadlyPoison
+                                        | crate::engine::skill::buff_act::registry::BuffActKind::PowerfulPoison,
+                                )
                             ))
                 })
             })
@@ -123,6 +126,52 @@ impl BuffManager {
         let game = catalog.game_data();
         let definition = BuffDefinition::configured(game, buff_id);
         configured_features(Some(game), buff_id, definition.as_ref())
+    }
+
+    pub(crate) fn after_publish_cant_get_exskill_features(
+        &self,
+        change: &crate::engine::event::payload::BuffChangeEvent,
+    ) -> Vec<ActiveBuffFeature> {
+        use crate::engine::{event::kind::EventKind, skill::buff_act::registry::BuffActKind};
+
+        let Some(catalog) = self
+            .try_catalog()
+            .or_else(crate::catalog::BattleCatalog::try_global)
+        else {
+            return Vec::new();
+        };
+        let Some(definition) = BuffDefinition::configured(catalog.game_data(), change.buff_id)
+        else {
+            return Vec::new();
+        };
+        definition
+            .features()
+            .iter()
+            .enumerate()
+            .filter(|(index, feature)| {
+                feature.arguments_supported
+                    && feature.kind == Some(BuffActKind::CantGetExskill)
+                    && definition.transaction_owns_feature_marker(
+                        *index,
+                        feature,
+                        Some(EventKind::BuffAdded),
+                    )
+            })
+            .map(|(_, feature)| ActiveBuffFeature {
+                owner_uid: change.target_uid,
+                source_uid: change.source_uid,
+                buff_uid: change.buff_uid,
+                buff_id: change.buff_id,
+                amount: change.after_amount,
+                team_type: 0,
+                owner_alive: true,
+                act_type: feature.act_type.clone(),
+                effect_time: feature.effect_time,
+                effect_condition: feature.effect_condition,
+                values: feature.values.clone(),
+                raw: feature.raw.clone(),
+            })
+            .collect()
     }
 
     pub(crate) fn each_change_attr_sources(&self) -> Vec<(i64, i32, i64, i64)> {
@@ -149,11 +198,36 @@ impl BuffManager {
     }
 
     pub fn passive_skill_links_for(&self, uid: i64) -> Vec<BuffPassiveSkillLink> {
-        self.buffs
+        let owned_buff_ids = self
+            .buffs
             .iter()
             .filter(|active| active.owner_uid == uid)
-            .flat_map(|active| self.passive_skill_links_for_buff(active))
-            .collect()
+            .filter_map(|active| active.buff.buff_id)
+            .collect::<Vec<_>>();
+        let mut by_buff = self
+            .buffs
+            .iter()
+            .filter(|active| active.owner_uid == uid)
+            .filter_map(|active| {
+                let amount = count_or_layer_from(&active.buff, active.definition.as_ref());
+                let links = active
+                    .definition
+                    .as_ref()
+                    .map(|definition| {
+                        passive_skill_links_excluding(
+                            Some(self.catalog().game_data()),
+                            active.owner_uid,
+                            definition.features(),
+                            amount,
+                            &owned_buff_ids,
+                        )
+                    })
+                    .unwrap_or_default();
+                (!links.is_empty()).then_some((active.buff.uid.unwrap_or_default(), links))
+            })
+            .collect::<Vec<_>>();
+        order_by_java_long_hash_bucket(&mut by_buff);
+        by_buff.into_iter().flat_map(|(_, links)| links).collect()
     }
 
     pub fn passive_skill_links(&self) -> Vec<BuffPassiveSkillLink> {
@@ -178,4 +252,19 @@ impl BuffManager {
             })
             .unwrap_or_default()
     }
+}
+
+fn order_by_java_long_hash_bucket<T>(entries: &mut [(i64, T)]) {
+    if entries.len() < 2 {
+        return;
+    }
+    let mut bucket_count = 16usize;
+    while entries.len() > bucket_count * 3 / 4 {
+        bucket_count *= 2;
+    }
+    entries.sort_by_key(|(uid, _)| {
+        let bits = *uid as u64;
+        let hash = (bits ^ (bits >> 32)) as u32;
+        ((hash ^ (hash >> 16)) as usize) & (bucket_count - 1)
+    });
 }

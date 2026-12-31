@@ -306,6 +306,311 @@ fn attack_leech_rate_heals_from_each_hit() {
 }
 
 #[test]
+fn multi_hit_leech_recomputes_cure_up_by_lost_hp_after_first_hit_heal() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(3_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![
+                    sonettobuf::BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(70022),
+                        from_uid: Some(10),
+                        count: Some(1),
+                        ..Default::default()
+                    },
+                    sonettobuf::BuffInfo {
+                        uid: Some(2),
+                        buff_id: Some(31200124),
+                        from_uid: Some(10),
+                        duration: Some(4),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(50_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(50_000),
+                        defense: Some(500),
+                        mdefense: Some(500),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(50_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(50_000),
+                        defense: Some(500),
+                        mdefense: Some(500),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [31200114], [70022, 31200124]);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let result = crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(invocation)],
+    )
+    .unwrap();
+
+    // Attacker starts at 3000/10000 (loses 20% = 600 -> 2400/10000, 76% missing HP -> +7 * 7.5% + 20% = +72.5% -> 1725 permille).
+    // Hit 1 heals attacker to 10000/10000 (0% missing HP -> +20% -> 1200 permille).
+    // Hit 2 must therefore leech at 200% * 120% = 240% instead of stale 200% * 172.5% = 345%.
+    assert_eq!(managers.hp.current(10), managers.hp.max(10));
+    fn collect_hits_and_leech(
+        frames: &[crate::engine::runtime::record::SemanticFrame],
+        hits: &mut Vec<i32>,
+        leeches: &mut Vec<i32>,
+    ) {
+        for frame in frames {
+            for item in &frame.items {
+                match item {
+                    crate::engine::runtime::record::FrameItem::Change(change) => {
+                        if let crate::engine::runtime::change::BattleChange::Hp(hp) =
+                            change.as_ref()
+                            && let Some(delta) = hp.hp
+                        {
+                            if hp.target_uid < 0 && delta.delta < 0 {
+                                hits.push(delta.delta.saturating_abs());
+                            } else if hp.target_uid == 10
+                                && delta.effect_type
+                                    == sonettobuf::effect_type_enum::EffectType::Bloodlust as i32
+                            {
+                                leeches.push(delta.display_amount.unwrap_or(delta.delta));
+                            }
+                        }
+                    }
+                    crate::engine::runtime::record::FrameItem::Child(child) => {
+                        collect_hits_and_leech(std::slice::from_ref(child), hits, leeches);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut hits = Vec::new();
+    let mut leeches = Vec::new();
+    collect_hits_and_leech(&result.frames, &mut hits, &mut leeches);
+    assert!(
+        hits.len() >= 2 && leeches.len() >= 2,
+        "hits={hits:?}, leeches={leeches:?}"
+    );
+    let hit1_expected = crate::engine::damage::scale_permille(
+        crate::engine::damage::scale_permille(hits[0], 2_000),
+        1_725,
+    );
+    let hit2_expected = crate::engine::damage::scale_permille(
+        crate::engine::damage::scale_permille(hits[1], 2_000),
+        1_200,
+    );
+    assert_eq!(leeches[0], hit1_expected);
+    assert_eq!(leeches[1], hit2_expected);
+    // AdditionalDamage hits (hits[2] and hits[3]) from 60206 also emit BLOODLUST at 200% * 120%.
+    assert_eq!(hits.len(), 4, "hits={hits:?}");
+    assert_eq!(leeches.len(), 4, "leeches={leeches:?}");
+    let add1_expected = crate::engine::damage::scale_permille(
+        crate::engine::damage::scale_permille(hits[2], 2_000),
+        1_200,
+    );
+    let add2_expected = crate::engine::damage::scale_permille(
+        crate::engine::damage::scale_permille(hits[3], 2_000),
+        1_200,
+    );
+    assert_eq!(leeches[2], add1_expected);
+    assert_eq!(leeches[3], add2_expected);
+}
+
+#[test]
+fn attr_take_act_one_buff_expires_once_from_owner_on_attack_only() {
+    use crate::engine::manager::buff::{BuffCommand, BuffGrant};
+    use crate::engine::runtime::record::{FrameItem, FrameOwner, SemanticFrame};
+
+    crate::test_support::init_config();
+    let entity = |uid, team_type, model_id| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(model_id),
+        team_type: Some(team_type),
+        career: Some(1),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            defense: Some(100),
+            mdefense: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1, 3120)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1001)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31200231, 31200114], []);
+
+    managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 70022,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert!(
+        managers
+            .buff
+            .active_for(10)
+            .any(|buff| buff.buff_id == Some(70022))
+    );
+
+    // Non-attack skill does not expire 70022.
+    let mut non_attack: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200231,
+    }
+    .into();
+    non_attack.mode = SkillExecutionMode::Active;
+    non_attack.target = SkillTarget::Explicit(10);
+    crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(non_attack)],
+    )
+    .unwrap();
+    assert!(
+        managers
+            .buff
+            .active_for(10)
+            .any(|buff| buff.buff_id == Some(70022)),
+        "non-attack skill must not expire takeAct=1 Attr buff 70022"
+    );
+
+    // Owner attack expires 70022 exactly once in a BuffAct frame sourced from the owner.
+    let mut attack: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 31200114,
+    }
+    .into();
+    attack.mode = SkillExecutionMode::Active;
+    attack.target = SkillTarget::Explicit(-1);
+    let result = crate::engine::runtime::drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(attack)],
+    )
+    .unwrap();
+    assert!(
+        !managers
+            .buff
+            .active_for(10)
+            .any(|buff| buff.buff_id == Some(70022)),
+        "owner attack must expire takeAct=1 Attr buff 70022"
+    );
+
+    fn collect_70022_removals(frames: &[SemanticFrame], owners: &mut Vec<(i64, i64)>) {
+        for frame in frames {
+            if let FrameOwner::BuffAct {
+                source_uid,
+                owner_uid,
+                buff_id: 70022,
+                ..
+            } = frame.owner
+            {
+                let has_removal = frame.items.iter().any(|item| {
+                    matches!(
+                        item,
+                        FrameItem::Change(change)
+                            if matches!(
+                                change.as_ref(),
+                                crate::engine::runtime::change::BattleChange::Buff(buff)
+                                    if buff
+                                        .change
+                                        .removed
+                                        .iter()
+                                        .any(|r| r.buff.buff_id == Some(70022))
+                            )
+                    )
+                });
+                if has_removal {
+                    owners.push((source_uid, owner_uid));
+                }
+            }
+            for item in &frame.items {
+                if let FrameItem::Child(child) = item {
+                    collect_70022_removals(std::slice::from_ref(child), owners);
+                }
+            }
+        }
+    }
+    let mut removals = Vec::new();
+    collect_70022_removals(&result.frames, &mut removals);
+    assert_eq!(removals, vec![(10, 10)]);
+}
+
+#[test]
 fn mei_lei_er_extra_round_attack_forces_afflatus_advantage() {
     crate::test_support::init_config();
     let entity = |uid, team_type| FightEntityInfo {

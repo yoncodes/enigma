@@ -623,6 +623,81 @@ fn card_setup_rules_commit_enchants_and_temporary_lifecycle_through_the_manager(
     assert_eq!(expired.kind, CardChangeKind::TemporaryExpired);
     assert_eq!(expired.expired_indices, [0, 1, 2, 3]);
     assert!(manager.hand().is_empty());
+}
+
+#[test]
+fn advance_enchant_duration_expires_timed_enchants_and_preserves_permanent_ones() {
+    crate::test_support::init_config();
+    let card = |skill_id| CardInfo {
+        uid: Some(10),
+        skill_id: Some(skill_id),
+        temp_card: Some(false),
+        ..Default::default()
+    };
+    let mut manager = CardManager::new(vec![card(100), card(200), card(300)]);
+    manager
+        .execute_command(CardCommand::EnchantHand(CardEnchantHand {
+            origin: ORIGIN,
+            indices: vec![0],
+            enchant: EnchantedType::Burn,
+            duration: -1,
+            team_type: 1,
+        }))
+        .unwrap();
+    manager
+        .execute_command(CardCommand::EnchantHand(CardEnchantHand {
+            origin: ORIGIN,
+            indices: vec![1],
+            enchant: EnchantedType::Ramona,
+            duration: 1,
+            team_type: 1,
+        }))
+        .unwrap();
+    manager
+        .execute_command(CardCommand::EnchantHand(CardEnchantHand {
+            origin: ORIGIN,
+            indices: vec![2],
+            enchant: EnchantedType::Ramona,
+            duration: 2,
+            team_type: 1,
+        }))
+        .unwrap();
+
+    let advanced = manager
+        .execute_command(CardCommand::AdvanceEnchantDuration(
+            crate::engine::manager::card::CardAdvanceEnchantDuration {
+                origin: ORIGIN,
+                dec_stage: crate::engine::skill::buff_act::effect_time::ROUND_END_ENTITY_SETTLEMENT,
+                team_type: 1,
+            },
+        ))
+        .unwrap();
+    assert_eq!(advanced.kind, CardChangeKind::EnchantDurationsAdvanced);
+    assert!(matches!(
+        advanced.operation,
+        Some(CardChange::Enchant {
+            ref indices,
+            ref cards,
+            team_type: 1,
+        }) if indices == &[1, 2]
+            && cards[0].enchants.is_empty()
+            && cards[1].enchants.len() == 1
+            && cards[1].enchants[0].enchant_id == Some(EnchantedType::Ramona.id())
+            && cards[1].enchants[0].duration == Some(1)
+    ));
+    assert_eq!(manager.hand()[0].enchants.len(), 1);
+    assert_eq!(manager.hand()[0].enchants[0].duration, Some(-1));
+
+    let unchanged = manager
+        .execute_command(CardCommand::AdvanceEnchantDuration(
+            crate::engine::manager::card::CardAdvanceEnchantDuration {
+                origin: ORIGIN,
+                dec_stage: crate::engine::skill::buff_act::effect_time::ROUND_END_AFTER_SETTLEMENT,
+                team_type: 1,
+            },
+        ))
+        .unwrap();
+    assert!(unchanged.operation.is_none());
     assert!(manager.draw_pile().is_empty());
 }
 

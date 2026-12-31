@@ -11,6 +11,10 @@ private-fixtures = []
 name = "preview_begin_round"
 path = "src/bin/preview_begin_round/mod.rs"
 
+[[bin]]
+name = "battle_check"
+path = "src/bin/battle_check/main.rs"
+
 [dependencies]
 anyhow.workspace = true
 base64.workspace = true
@@ -19,4 +23,5 @@ config.workspace = true
 flate2.workspace = true
 prost.workspace = true
 protocol.workspace = true
+serde.workspace = true
 serde_json.workspace = true

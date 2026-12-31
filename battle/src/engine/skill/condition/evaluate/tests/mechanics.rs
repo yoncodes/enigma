@@ -516,6 +516,140 @@ fn power_compare_codes_form_inclusive_config_ranges() {
 }
 
 #[test]
+fn power_compare_evaluates_resolved_condition_targets() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(10),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(1),
+                    num: Some(6),
+                    max: Some(6),
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(sonettobuf::FightTeam {
+            entitys: vec![sonettobuf::FightEntityInfo {
+                uid: Some(-1),
+                power_infos: vec![sonettobuf::PowerInfo {
+                    power_id: Some(6),
+                    num: Some(2),
+                    max: Some(5),
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let self_eureka = exact_condition(180201, "PowerCompare", &["1", "1", "6"]);
+    assert!(conditions_match(
+        std::slice::from_ref(&self_eureka),
+        10,
+        &[10],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+    assert!(!conditions_match(
+        &[self_eureka],
+        10,
+        &[-1],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+
+    let target_detection = exact_condition(180201, "PowerCompare", &["2", "6", "2"]);
+    assert!(conditions_match(
+        std::slice::from_ref(&target_detection),
+        10,
+        &[-1],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+    assert!(!conditions_match(
+        &[target_detection],
+        10,
+        &[],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+}
+
+#[test]
+fn round_end_has_type_buff_ids_more_than_counts_distinct_visible_types_per_target() {
+    init_config();
+    let buff_info = |uid: i64, buff_id: i32| sonettobuf::BuffInfo {
+        uid: Some(uid),
+        buff_id: Some(buff_id),
+        duration: Some(2),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(sonettobuf::FightTeam {
+            entitys: vec![
+                // Ally 10 has 2 distinct visible StatsDown/NegStatus types (710801 + 710802 deduplicate to 1, plus 300401 = 2)
+                sonettobuf::FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![
+                        buff_info(1, 710801),
+                        buff_info(2, 710802),
+                        buff_info(3, 300401),
+                    ],
+                    ..Default::default()
+                },
+                // Ally 11 has 1 distinct visible NegStatus type (31110141)
+                sonettobuf::FightEntityInfo {
+                    uid: Some(11),
+                    buffs: vec![buff_info(4, 31110141)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+
+    // Threshold 3 across [10, 11]: sum would be 3, but neither individual ally has >= 3 distinct types -> false
+    let need_three = exact_condition(511301, "HasTypeBuffIdsMoreThan", &["3", "2,6"]);
+    assert!(!conditions_match(
+        &[need_three],
+        10,
+        &[10, 11],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+
+    // Threshold 2 across [10, 11]: ally 10 has 2 distinct types (2001, 2002) -> true
+    let need_two = exact_condition(511301, "HasTypeBuffIdsMoreThan", &["2", "2,6"]);
+    assert!(conditions_match(
+        std::slice::from_ref(&need_two),
+        10,
+        &[10, 11],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+    assert!(!conditions_match(
+        &[need_two],
+        10,
+        &[11],
+        Some(&managers),
+        &TargetPool::default(),
+        TargetContext::default(),
+    ));
+}
+
+#[test]
 fn fight_progress_value_reads_committed_progress_with_config_comparisons() {
     init_config();
     let fight = Fight {
@@ -558,7 +692,7 @@ fn hurt_kind_reads_the_attacker_damage_type() {
     let reality = ParsedCondition {
         opcode: 20209,
         type_name: "HurtReal".into(),
-        kind: ParsedConditionKind::AttackerDamageType(
+        kind: ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Reality,
         ),
         raw_args: Vec::new(),
@@ -566,7 +700,7 @@ fn hurt_kind_reads_the_attacker_damage_type() {
     let mental = ParsedCondition {
         opcode: 21209,
         type_name: "HurtMagic".into(),
-        kind: ParsedConditionKind::AttackerDamageType(
+        kind: ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Mental,
         ),
         raw_args: Vec::new(),
@@ -579,13 +713,22 @@ fn hurt_kind_reads_the_attacker_damage_type() {
     pool.attacker_all.push(attacker);
     let context = TargetContext {
         hit_source_uid: 10,
+        hit_target_uid: -1,
         ..Default::default()
     };
 
     assert!(conditions_match(
-        &[reality],
+        std::slice::from_ref(&reality),
         -1,
         &[-1],
+        None,
+        &pool,
+        context
+    ));
+    assert!(!conditions_match(
+        &[reality],
+        -2,
+        &[-2],
         None,
         &pool,
         context

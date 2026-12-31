@@ -216,6 +216,34 @@ fn run_card_enchant_round_end(
     )
 }
 
+fn run_card_enchant_duration_advance(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    drain::run(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        [RuleOp::Command(BattleCommand::Card(
+            CardCommand::AdvanceEnchantDuration(
+                crate::engine::manager::card::CardAdvanceEnchantDuration {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "CardEnchantDurationAdvance"),
+                    },
+                    dec_stage: effect_time::ROUND_END_ENTITY_SETTLEMENT,
+                    team_type: 1,
+                },
+            ),
+        ))],
+    )
+}
+
 pub fn run_finished_attacker_settlement(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -366,6 +394,40 @@ pub fn run_after_ai_round_end(
     Ok(result)
 }
 
+pub fn run_after_ai_round_end_with_ai_refill(
+    fight: &sonettobuf::Fight,
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+) -> Result<DrainResult, DrainError> {
+    let (mut result, settled_buffs) =
+        run_defender_settlement(managers, pool, catalog, determinism, context)?;
+    let living_defenders = pool
+        .runtime_view(managers)
+        .defender_main
+        .iter()
+        .filter(|entity| managers.hp.current(entity.uid) > 0)
+        .count();
+    managers
+        .card
+        .record_small_round_end_defender_count(living_defenders);
+    append(
+        &mut result,
+        run_round_end_transition_with_ai_refill(
+            fight,
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            settled_buffs,
+        )?,
+    );
+    Ok(result)
+}
+
 pub(super) fn defender_round_owner_uids(pool: &TargetPool, managers: &BattleManagers) -> Vec<i64> {
     let mut main = pool
         .defender_main
@@ -478,6 +540,71 @@ fn run_round_end_transition(
     );
     append(
         &mut result,
+        run_round_end_transition_tail(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            settled_buffs,
+        )?,
+    );
+    Ok(result)
+}
+
+fn run_round_end_transition_with_ai_refill(
+    fight: &sonettobuf::Fight,
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    settled_buffs: Vec<crate::engine::event::payload::BuffChangeEvent>,
+) -> Result<DrainResult, DrainError> {
+    let mut result = DrainResult::default();
+    push_cue(&mut result.frames, RoundCue::SmallRoundEnd { team_type: 1 });
+    append(
+        &mut result,
+        run_ai_played_card_settlement(managers, pool, catalog, determinism, context)?,
+    );
+    if managers.terminal_outcome().is_none() {
+        append(
+            &mut result,
+            super::refill::run_ai_hand_refill(
+                fight,
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+            )?,
+        );
+    }
+    append(
+        &mut result,
+        run_round_end_transition_tail(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            settled_buffs,
+        )?,
+    );
+    Ok(result)
+}
+
+fn run_round_end_transition_tail(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    settled_buffs: Vec<crate::engine::event::payload::BuffChangeEvent>,
+) -> Result<DrainResult, DrainError> {
+    let mut result = DrainResult::default();
+    append(
+        &mut result,
         run_remove_unready_ultimates(managers, pool, catalog, determinism, context)?,
     );
     append(
@@ -562,8 +689,8 @@ fn run_ai_played_card_settlement(
         .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
         .map(|owner_uid| (owner_uid, 1))
         .collect::<Vec<_>>();
-    for rewards in composed_owners.chunk_by(|left, right| left.0 == right.0) {
-        let ops = rewards.iter().copied().flat_map(|reward| {
+    if !composed_owners.is_empty() {
+        let ops = composed_owners.into_iter().flat_map(|reward| {
             super::card_rewards::changes(origin, [reward])
                 .into_iter()
                 .map(|change| {
@@ -742,7 +869,7 @@ pub fn run_entity_settlement(
                 }
             }
             SettlementStep::Settlement => {
-                let settlement = super::run_round_end_settlement_with_cleanup(
+                let mut settlement = super::run_round_end_settlement_with_cleanup(
                     managers,
                     pool,
                     catalog,
@@ -751,6 +878,18 @@ pub fn run_entity_settlement(
                     &active_owner_uids,
                     cleanup,
                 )?;
+                if side == SettlementSide::Attacker {
+                    append_round_phase(
+                        &mut settlement,
+                        run_card_enchant_duration_advance(
+                            managers,
+                            pool,
+                            catalog,
+                            determinism,
+                            context,
+                        )?,
+                    );
+                }
                 settlement_changes = settlement
                     .events
                     .iter()
@@ -821,23 +960,34 @@ pub fn run_round_end_final_settlement(
 ) -> Result<DrainResult, DrainError> {
     let pool = &pool.runtime_view(managers);
     let owner_uids = final_settlement_owner_order(pool, managers);
-    let mut initial_owners = owner_uids.clone();
-    for side in [
-        crate::engine::fight::rules::ATTACKER_SIDE_UID,
-        crate::engine::fight::rules::DEFENDER_SIDE_UID,
-    ] {
-        for assist in pool.assist_boss(side) {
-            if !initial_owners.contains(&assist) {
-                initial_owners.push(assist);
-            }
-        }
-    }
     let take_stage = effect_time::ROUND_END_FINAL_SETTLEMENT;
     let side_owners = [
         crate::engine::fight::rules::ATTACKER_SIDE_UID,
         crate::engine::manager::emitter::UID,
         crate::engine::fight::rules::DEFENDER_SIDE_UID,
     ];
+    let mut attacker_initial_owners = Vec::new();
+    let mut defender_initial_owners = Vec::new();
+    for owner_uid in &owner_uids {
+        if *owner_uid == crate::engine::fight::rules::ATTACKER_SIDE_UID
+            || *owner_uid == crate::engine::manager::emitter::UID
+            || (!side_owners.contains(owner_uid) && pool.source_is_attacker(*owner_uid))
+        {
+            attacker_initial_owners.push(*owner_uid);
+        } else {
+            defender_initial_owners.push(*owner_uid);
+        }
+    }
+    for assist in pool.assist_boss(crate::engine::fight::rules::ATTACKER_SIDE_UID) {
+        if !attacker_initial_owners.contains(&assist) {
+            attacker_initial_owners.push(assist);
+        }
+    }
+    for assist in pool.assist_boss(crate::engine::fight::rules::DEFENDER_SIDE_UID) {
+        if !defender_initial_owners.contains(&assist) {
+            defender_initial_owners.push(assist);
+        }
+    }
     let mut result = begin_round_phase(RoundPhase::RoundEndFinalSettlement);
     if managers.fight_version() == FightVersion::V7 {
         let attacker_entity_expiring = managers
@@ -866,7 +1016,7 @@ pub fn run_round_end_final_settlement(
     let initial = drain::run_grouped_owner_event_lanes(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         BattleEvent::BuffsSettled(settled_buffs.clone()),
-        &initial_owners,
+        &attacker_initial_owners,
         &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
     )?;
     append_round_phase(&mut result, initial);
@@ -937,7 +1087,7 @@ pub fn run_round_end_final_settlement(
         &mut result,
         drain::run_grouped_owner_event(
             BattleAccess::new(managers, pool, catalog, determinism, context),
-            BattleEvent::AfterSideFinalExpiry(settled_buffs),
+            BattleEvent::AfterSideFinalExpiry(settled_buffs.clone()),
             &owner_uids,
             drain::ReactionLane::Skills,
         )?,
@@ -946,6 +1096,19 @@ pub fn run_round_end_final_settlement(
     // round": checks for a buff granted as the final settlement's durations expire.
     let after = BattleEvent::Kind(EventKind::RoundEndAfterFinalSettlement);
     let mut after_phase = begin_round_phase(RoundPhase::RoundEndAfterFinalSettlement);
+    let mut defender_initial = drain::run_grouped_owner_event_lanes(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        BattleEvent::BuffsSettled(settled_buffs),
+        &defender_initial_owners,
+        &[drain::ReactionLane::BuffActs, drain::ReactionLane::Skills],
+    )?;
+    if matches!(
+        defender_initial.events.first(),
+        Some(BattleEvent::BuffsSettled(_))
+    ) {
+        defender_initial.events.remove(0);
+    }
+    append_round_phase(&mut after_phase, defender_initial);
     let entity_advances = managers
         .buff
         .duration_targets(take_stage, &owner_uids)

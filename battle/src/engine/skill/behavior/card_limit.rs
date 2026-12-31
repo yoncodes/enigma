@@ -1,10 +1,12 @@
+use sonettobuf::effect_type_enum::EffectType;
+
 use crate::engine::{
     manager::card::{CardCommand, CardHandLimitChange},
     round::modifier::RoundModifiers,
     skill::{
         behavior::{BehaviorOpContext, classify::BehaviorKind, registry::BehaviorHandler},
         effect::{ParsedBehavior, SkillEffectCatalog, SkillEffectSlot},
-        rule::output::{BattleCommand, RuleOp},
+        rule::output::{BattleCommand, EffectMarker, RuleOp},
     },
 };
 
@@ -46,11 +48,20 @@ fn emit(
     behavior: &ParsedBehavior,
     tuning: bool,
 ) -> Option<Vec<RuleOp>> {
-    let [_, delta] = behavior.args.as_slice() else {
+    let [action_points, delta] = behavior.args.as_slice() else {
         return None;
     };
+    let mut ops = Vec::new();
+    if *action_points != 0 {
+        ops.push(RuleOp::EffectMarker(EffectMarker::new(
+            context.target_uid,
+            EffectType::Addact as i32,
+            *action_points,
+            behavior.spec.key.opcode,
+        )));
+    }
     if *delta == 0 {
-        return Some(Vec::new());
+        return Some(ops);
     }
     let base = crate::engine::manager::card::start::hand_size_from_count(
         context
@@ -81,7 +92,8 @@ fn emit(
     } else {
         CardCommand::ChangeHandLimit(change)
     };
-    Some(vec![RuleOp::Command(BattleCommand::Card(command))])
+    ops.push(RuleOp::Command(BattleCommand::Card(command)));
+    Some(ops)
 }
 
 #[cfg(test)]

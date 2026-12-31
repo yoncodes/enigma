@@ -6,11 +6,11 @@ use crate::engine::{
 
 pub fn rule_ops(
     managers: &BattleManagers,
-    pool: &TargetPool,
-    catalog: &SkillEffectCatalog,
+    _pool: &TargetPool,
+    _catalog: &SkillEffectCatalog,
     subscriber: &BuffActSubscriber,
 ) -> Vec<super::BuffActRuleOp> {
-    if lingering_glow::ready_cast_rule_ops(managers, pool, catalog, subscriber).is_none() {
+    if !lingering_glow::has_ready_cast(managers, subscriber) {
         return Vec::new();
     }
     vec![super::BuffActRuleOp::subscriber_from_owner(

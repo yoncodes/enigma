@@ -680,6 +680,7 @@ pub async fn on_fight_end_fight(
     let mut dungeon_settlement = None;
     let mut refund_settlement = None;
     let mut act128_score_updates = None;
+    let mut act128_activity_id = None;
     let mut act229_finish = None;
     let mut weekwalk_update = None;
     let mut weekwalk_v2_update = None;
@@ -707,11 +708,12 @@ pub async fn on_fight_end_fight(
             if let Some(victory) = tower_victory_settlement {
                 tower_push = Some(victory.push);
                 settlement.rewards.extend(victory.rewards);
+                let has_tower_first_bonus = !victory.first_bonus.is_empty();
                 settlement
                     .end_dungeon
-                    .first_bonus
+                    .normal_bonus
                     .extend(victory.first_bonus);
-                if !settlement.end_dungeon.first_bonus.is_empty() {
+                if has_tower_first_bonus {
                     settlement.end_dungeon.first_pass = Some(true);
                 }
             }
@@ -733,6 +735,9 @@ pub async fn on_fight_end_fight(
                     cup_infos: Vec::new(),
                 });
             }
+            act128_activity_id = configs::get()
+                .activity128_battle(active.episode_id, active.battle_id)
+                .map(|route| route.activity_id);
             act128_score_updates =
                 dungeon::act128_score_dungeon_updates(ctx.state.db, player_id, active).await?;
             let mut settlement = if is_abort {
@@ -789,6 +794,9 @@ pub async fn on_fight_end_fight(
         send_refund(ctx, player_id, settlement).await?;
     }
     if let Some((dungeon_update, end_dungeon)) = act128_score_updates {
+        if let Some(activity_id) = act128_activity_id {
+            send_act128_rank_red_dots(ctx, activity_id).await?;
+        }
         ctx.notify(CmdId::DungeonUpdatePushCmd, dungeon_update)
             .await?;
         ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
@@ -903,6 +911,9 @@ pub async fn on_dungeon_end_dungeon(
                     Some(updates) => updates,
                     None => dungeon::abort_dungeon_updates(ctx.state.db, player_id, active).await?,
                 };
+            let act128_activity_id = configs::get()
+                .activity128_battle(active.episode_id, active.battle_id)
+                .map(|route| route.activity_id);
             let refund = dungeon::settle_refund(ctx.state.db, player_id, active, false).await?;
             ctx.player_mut()?.battle.clear_active();
             send_refund(ctx, player_id, refund).await?;
@@ -910,11 +921,22 @@ pub async fn on_dungeon_end_dungeon(
                 ctx.notify(CmdId::TowerBattleFinishPushCmd, tower_push)
                     .await?;
             }
+            if let Some(activity_id) = act128_activity_id {
+                send_act128_rank_red_dots(ctx, activity_id).await?;
+            }
             push::send_instruction_dungeon_info(ctx, player_id).await?;
             ctx.notify(CmdId::DungeonUpdatePushCmd, dungeon_update)
                 .await?;
             ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
                 .await?;
+            if act128_activity_id.is_some() {
+                task_events::sync_snapshot_achievements(
+                    ctx,
+                    player_id,
+                    AchievementSnapshotScope::Act128,
+                )
+                .await?;
+            }
             push::send_end_fight_push(ctx, dungeon::abort_end_fight(active)).await?;
         } else if active.is_victory() {
             if let Some((update, tasks, _)) = settle_weekwalk_victory(ctx, active).await? {
@@ -940,6 +962,9 @@ pub async fn on_dungeon_end_dungeon(
                 .await?;
             }
         } else {
+            let act128_activity_id = configs::get()
+                .activity128_battle(active.episode_id, active.battle_id)
+                .map(|route| route.activity_id);
             let score_updates =
                 dungeon::act128_score_dungeon_updates(ctx.state.db, player_id, active).await?;
             let mut refund = dungeon::settle_failed(ctx.state.db, player_id, active, true).await?;
@@ -950,6 +975,9 @@ pub async fn on_dungeon_end_dungeon(
             }
             send_refund(ctx, player_id, refund).await?;
             if let Some((dungeon_update, end_dungeon)) = score_updates {
+                if let Some(activity_id) = act128_activity_id {
+                    send_act128_rank_red_dots(ctx, activity_id).await?;
+                }
                 ctx.notify(CmdId::DungeonUpdatePushCmd, dungeon_update)
                     .await?;
                 ctx.notify(CmdId::DungeonEndDungeonPushCmd, end_dungeon)
@@ -1281,9 +1309,33 @@ pub(crate) async fn send_completed_dungeon(
         multiplier,
     )
     .await?;
+    let act128_activity_id = configs::get()
+        .episode
+        .get(episode_id)
+        .and_then(|episode| configs::get().activity128_battle(episode_id, episode.battle_id))
+        .map(|route| route.activity_id);
+    if let Some(activity_id) = act128_activity_id {
+        send_act128_rank_red_dots(ctx, activity_id).await?;
+    }
     send_dungeon_settlement(ctx, player_id, settlement).await?;
     task_events::notify(ctx, player_id, TaskEvent::EpisodeFinish { episode_id }).await?;
+    if act128_activity_id.is_some() {
+        task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Act128)
+            .await?;
+    }
     task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Dungeon).await
+}
+
+async fn send_act128_rank_red_dots(
+    ctx: &mut ConnectionContext,
+    activity_id: i32,
+) -> Result<(), AppError> {
+    let groups = ctx
+        .player()?
+        .red_dot
+        .act128_rank_groups(ctx.state.db, activity_id)
+        .await?;
+    push::send_red_dot_groups(ctx, groups).await
 }
 
 async fn notify_dungeon_pass_tasks(

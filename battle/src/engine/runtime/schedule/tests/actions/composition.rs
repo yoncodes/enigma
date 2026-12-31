@@ -309,6 +309,50 @@ fn composition_rewards_emit_separate_effect_steps_per_owner() {
 }
 
 #[test]
+fn refill_cascading_composition_emits_one_ex_point_change_per_merge() {
+    let (mut managers, pool, catalog) = setup(&[31470112, 31470111], 0, 1000);
+    let result = crate::engine::runtime::schedule::refill::run_opening_hand_refill(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        3,
+        crate::engine::runtime::schedule::refill::OpeningRefillSeed {
+            draws: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(31470111),
+                ..Default::default()
+            }],
+        },
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+    let ex_change = sonettobuf::effect_type_enum::EffectType::Expointchange as i32;
+    let cards_compose = sonettobuf::effect_type_enum::EffectType::Cardscompose as i32;
+    let sequence: Vec<(Option<i32>, Option<i64>, Option<i32>)> = steps
+        .iter()
+        .flat_map(|step| step.act_effect.iter())
+        .filter(|effect| {
+            matches!(
+                effect.effect_type,
+                Some(kind) if kind == ex_change || kind == cards_compose
+            )
+        })
+        .map(|effect| (effect.effect_type, effect.target_id, effect.effect_num))
+        .collect();
+    assert_eq!(managers.ex_point.get(10), 2);
+    assert_eq!(
+        sequence,
+        vec![
+            (Some(ex_change), Some(10), Some(1)),
+            (Some(ex_change), Some(10), Some(1)),
+            (Some(cards_compose), Some(0), Some(0)),
+        ]
+    );
+}
+
+#[test]
 fn side_owned_ultimate_card_keeps_its_submitted_target() {
     init_config();
     let entity = |uid, model_id, ex_point, ex_skill, team_type| FightEntityInfo {

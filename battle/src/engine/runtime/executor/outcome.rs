@@ -38,6 +38,7 @@ pub(crate) enum RuleOutcome {
     HitMoxieAward(HitMoxieSettlement),
     Eureka(EurekaChanges),
     AssistCooldown(i32),
+    AssistBossChange(Box<crate::engine::mechanic::assist_boss_change::AssistBossChangeChanges>),
     AssistBossSkillChange(Box<crate::engine::manager::assist_cooldown::AssistBossSkillChange>),
     Gauge(GaugeChange),
     RawGaugeContribution,
@@ -71,6 +72,7 @@ pub(crate) enum RuleOutcome {
     FocusAllEntityBuff(Box<FocusAllEntityBuffChanges>),
     Shell(Box<ShellChanges>),
     RaspberryCapacity(Box<CapacityResult>),
+    RaspberryFeastGrant(Box<crate::engine::skill::buff_act::raspberry::FeastGrantChanges>),
     Summon(SummonChanges),
     Upgrade(UpgradeChange),
     ToughnessRecovered(crate::engine::manager::toughness::ToughnessRecovery),
@@ -227,15 +229,28 @@ impl RuleOutcome {
     }
 
     pub(crate) fn settles_death_immediately(&self) -> bool {
-        let immediate = |changes: &HpChanges| {
-            crate::engine::skill::behavior::registry::find_key(
-                changes.origin.key.opcode,
-                changes.origin.key.type_name,
-            )
-            .is_some_and(|definition| {
-                definition.death_settlement
-                    == crate::engine::skill::behavior::registry::DeathSettlement::Immediate
-            })
+        let immediate = |changes: &HpChanges| match changes.origin.domain {
+            crate::engine::skill::rule::RuleDomain::Behavior => {
+                crate::engine::skill::behavior::registry::find_key(
+                    changes.origin.key.opcode,
+                    changes.origin.key.type_name,
+                )
+                .is_some_and(|definition| {
+                    definition.death_settlement
+                        == crate::engine::skill::behavior::registry::DeathSettlement::Immediate
+                })
+            }
+            crate::engine::skill::rule::RuleDomain::BuffAct => {
+                crate::engine::skill::buff_act::registry::find(
+                    changes.origin.key.opcode,
+                    changes.origin.key.type_name,
+                )
+                .is_some_and(|definition| {
+                    definition.kind
+                        == crate::engine::skill::buff_act::registry::BuffActKind::RepeatPoison
+                })
+            }
+            _ => false,
         };
         match self {
             Self::Hp(execution) => immediate(&execution.changes),
@@ -369,6 +384,9 @@ impl RuleOutcome {
                 .collect(),
             Self::Eureka(change) => vec![BattleChange::Eureka(change.clone())],
             Self::AssistCooldown(remaining) => vec![BattleChange::AssistCooldown(*remaining)],
+            Self::AssistBossChange(change) => {
+                vec![BattleChange::AssistBossChange(change.clone())]
+            }
             Self::AssistBossSkillChange(change) => {
                 vec![BattleChange::AssistBossSkillChange(change.clone())]
             }
@@ -468,6 +486,9 @@ impl RuleOutcome {
                         result.clone(),
                     )))
                     .collect()
+            }
+            Self::RaspberryFeastGrant(changes) => {
+                vec![BattleChange::RaspberryFeastGrant(changes.clone())]
             }
             Self::Summon(change) => vec![BattleChange::Summon(change.clone())],
             Self::Upgrade(change) => vec![BattleChange::Upgrade(change.clone())],

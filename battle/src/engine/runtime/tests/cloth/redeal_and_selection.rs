@@ -134,6 +134,7 @@ fn configured_cloth_skills_drive_universal_and_redeal_card_rules() {
     };
     assert_eq!(added.effect_type, Some(EffectType::Universalcard as i32));
     assert_eq!(added.effect_num, Some(30_000_001));
+    assert_eq!(added.config_effect, Some(60002));
     let [hand, deck] = snapshot.act_effect.as_slice() else {
         panic!("expected settled hand and deck count");
     };
@@ -680,6 +681,116 @@ fn contract_selection_uses_the_offered_uid_and_fight_const_buff_pair() {
         .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31000191))
         .unwrap();
     assert!(owner_buff < owner && owner < bound_buff && bound_buff < bound);
+    assert_eq!(
+        &kinds[bound_buff + 1..=bound_buff + 6],
+        &[
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+            sonettobuf::effect_type_enum::EffectType::Transferaddexpoint as i32,
+            sonettobuf::effect_type_enum::EffectType::Cantgetexskill as i32,
+            sonettobuf::effect_type_enum::EffectType::Becontrancted as i32,
+            sonettobuf::effect_type_enum::EffectType::Monsterlabelbuff as i32,
+        ],
+        "bound buff 31000191 must emit feature markers in exact configured order 834|834|833|722|840|720"
+    );
+    assert_eq!(round.fight_step[0].from_id, Some(-1));
+    assert_eq!(round.fight_step.len(), 2);
+    assert!(round.fight_step[1].act_effect.iter().any(|effect| {
+        effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Cardspush as i32)
+    }));
+}
+
+#[test]
+fn contract_selection_transfers_existing_common_moxie_from_bound_ally_to_owner() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(3100),
+                    position: Some(1),
+                    team_type: Some(1),
+                    career: Some(4),
+                    ex_skill_level: Some(0),
+                    ex_point: Some(0),
+                    current_hp: Some(100),
+                    passive_skill: vec![31000141],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    model_id: Some(3114),
+                    position: Some(2),
+                    team_type: Some(1),
+                    career: Some(1),
+                    ex_point: Some(3),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime
+        .managers
+        .contract
+        .execute(crate::engine::manager::contract::ContractCommand::Offer {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(60092, "NotifyHeroContract"),
+            },
+            owner_uid: -1,
+            candidates: vec![20],
+        })
+        .unwrap();
+
+    let round = runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(0),
+            from_id: Some(-1),
+            to_id: Some(20),
+            r#type: Some(ClothSkillType::Contract as i32),
+        })
+        .unwrap()
+        .round
+        .unwrap();
+
+    assert_eq!(runtime.managers.ex_point.get(20), 0);
+    assert_eq!(runtime.managers.ex_point.get(-1), 3);
+    let effects = &round.fight_step[0].act_effect;
+    let owner = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type == Some(sonettobuf::effect_type_enum::EffectType::Contranct as i32)
+        })
+        .unwrap();
+    let lost = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                && effect.target_id == Some(20)
+                && effect.effect_num == Some(-3)
+        })
+        .unwrap();
+    let gained = effects
+        .iter()
+        .position(|effect| {
+            effect.effect_type
+                == Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
+                && effect.target_id == Some(-1)
+                && effect.effect_num == Some(3)
+        })
+        .unwrap();
+    let bound_buff = effects
+        .iter()
+        .position(|effect| effect.buff.as_ref().and_then(|buff| buff.buff_id) == Some(31000191))
+        .unwrap();
+    assert!(owner < lost && lost < gained && gained < bound_buff);
 }
 
 #[test]
@@ -1011,4 +1122,225 @@ fn battle_selection_initializes_options_adds_card_and_commits_choice() {
             })
             .is_none()
     );
+}
+
+#[test]
+fn redeal_excludes_carrier_with_redeal_card_exclude_buff_when_allies_exist() {
+    crate::test_support::init_config();
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        card_effect: Some(1),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3137),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![31370111, 31370112, 31370113],
+                    skill_group2: vec![31370121, 31370122, 31370123],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    model_id: Some(3097),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    skill_group1: vec![30970111, 30970112, 30970113],
+                    skill_group2: vec![30970121, 30970122, 30970123],
+                    ..Default::default()
+                },
+            ],
+            player_entity: Some(FightEntityInfo {
+                uid: Some(0),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            power: Some(99),
+            cloth_id: Some(1),
+            skill_infos: crate::engine::fight::team::Team::get_player_skills(Some(1)),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(30111002),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime.managers.player.set_power(99);
+    runtime.catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30010202], []);
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: vec![
+                    card(10, 31370111),
+                    card(10, 31370121),
+                    card(20, 30970111),
+                    card(20, 30970121),
+                ],
+                draw_pile: vec![
+                    card(10, 31370111),
+                    card(10, 31370121),
+                    card(20, 30970111),
+                    card(20, 30970121),
+                ],
+                deck_num: 16,
+            },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31370133,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))
+        .unwrap();
+
+    runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(30010202),
+            from_id: Some(0),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ClothSkill as i32),
+        })
+        .unwrap();
+
+    assert_eq!(runtime.card_hand().len(), 4);
+    assert!(
+        runtime.card_hand().iter().all(|card| card.uid == Some(20)),
+        "expected redealt hand to exclude carrier 10 under ReDealCardExclude, got {:?}",
+        runtime.card_hand()
+    );
+
+    // Observed redeal seeding rejects an excluded carrier's card when non-excluded allies exist.
+    assert!(
+        runtime
+            .seed_observed_redeal(&[
+                card(10, 31370111),
+                card(20, 30970111),
+                card(20, 30970121),
+                card(20, 30970111),
+            ])
+            .is_err()
+    );
+    assert!(
+        runtime
+            .seed_observed_redeal(&[
+                card(20, 30970111),
+                card(20, 30970121),
+                card(20, 30970111),
+                card(20, 30970121),
+            ])
+            .is_ok()
+    );
+}
+
+#[test]
+fn redeal_falls_back_to_carrier_when_all_living_allies_have_redeal_card_exclude() {
+    crate::test_support::init_config();
+    let card = |uid, skill_id| CardInfo {
+        uid: Some(uid),
+        skill_id: Some(skill_id),
+        card_effect: Some(1),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3137),
+                team_type: Some(1),
+                current_hp: Some(100),
+                skill_group1: vec![31370111, 31370112, 31370113],
+                skill_group2: vec![31370121, 31370122, 31370123],
+                ..Default::default()
+            }],
+            player_entity: Some(FightEntityInfo {
+                uid: Some(0),
+                current_hp: Some(100),
+                ..Default::default()
+            }),
+            power: Some(99),
+            cloth_id: Some(1),
+            skill_infos: crate::engine::fight::team::Team::get_player_skills(Some(1)),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                model_id: Some(30111002),
+                team_type: Some(2),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut runtime = runtime(fight);
+    runtime.managers.player.set_power(99);
+    runtime.catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30010202], []);
+    runtime
+        .managers
+        .execute_card(crate::engine::manager::card::CardCommand::Setup(
+            CardSetup {
+                hand: vec![card(10, 31370111), card(10, 31370121)],
+                draw_pile: vec![card(10, 31370111), card(10, 31370121)],
+                deck_num: 16,
+            },
+        ))
+        .unwrap();
+    runtime
+        .managers
+        .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
+            crate::engine::manager::buff::BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 31370133,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+        ))
+        .unwrap();
+
+    runtime
+        .use_cloth_skill(UseClothSkillRequest {
+            skill_id: Some(30010202),
+            from_id: Some(0),
+            to_id: Some(0),
+            r#type: Some(ClothSkillType::ClothSkill as i32),
+        })
+        .unwrap();
+
+    assert_eq!(runtime.card_hand().len(), 2);
+    assert!(runtime.card_hand().iter().all(|card| card.uid == Some(10)));
 }

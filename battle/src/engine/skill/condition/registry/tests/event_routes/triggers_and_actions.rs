@@ -79,6 +79,41 @@ fn immediate_buff_type_threshold_observes_add_and_update() {
 }
 
 #[test]
+fn late_ally_action_buff_type_threshold_uses_exact_key_and_metadata() {
+    let definition = find_key(51212999, "HasTypeIdBuffMoreThan").unwrap();
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::AllyAction,
+            phase: None,
+        }
+    );
+    assert_eq!(
+        definition.reaction_timing,
+        ReactionTimingPolicy::Fixed(ReactionTiming::LateAllyAction)
+    );
+    assert_eq!(definition.skill_action_observer, SkillActionObserver::Team);
+    assert_eq!(
+        definition.reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
+    );
+    assert!(definition.dependencies.is_empty());
+    assert_eq!(
+        parse(
+            51212999,
+            "HasTypeIdBuffMoreThan",
+            &["303052011".into(), "3".into()]
+        ),
+        Some(ParsedConditionKind::BuffTypeCount {
+            type_ids: vec![303052011],
+            compare: crate::engine::skill::condition::ConditionCompare::GreaterThanOrEqual,
+            threshold: 3,
+        })
+    );
+    assert!(find_key(51212999, "HasBuffId").is_none());
+}
+
+#[test]
 fn buff_presence_action_opcodes_keep_their_exact_phases() {
     for (opcode, type_name, phase) in [
         (19203, "HasBuffId", SkillPhase::Immediate),
@@ -433,6 +468,38 @@ fn enemy_active_use_marks_the_acting_enemy_as_its_latest_holder() {
     assert_eq!(
         definition.reaction_timing.resolve(Default::default()),
         ReactionTiming::AfterSkill
+    );
+}
+
+#[test]
+fn after_hit_active_attack_conditions_501402_and_502402_keep_exact_routes() {
+    let hurt = find_key(501402, "UseHurtSkill").unwrap();
+    let active = find_key(502402, "ActiveUseSkill").unwrap();
+
+    assert_eq!(
+        parse(501402, "UseHurtSkill", &[]),
+        Some(ParsedConditionKind::UseHurtSkill)
+    );
+    assert_eq!(
+        parse(502402, "ActiveUseSkill", &["0".into()]),
+        Some(ParsedConditionKind::ActiveUseSkill {
+            slot: 0,
+            scope: crate::engine::skill::condition::parse::ActiveUseScope::Action,
+        })
+    );
+    assert_eq!(
+        hurt.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
+    );
+    assert_eq!(
+        active.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::AfterHit),
+        }
     );
 }
 

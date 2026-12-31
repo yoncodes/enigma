@@ -48,22 +48,32 @@ pub(super) fn condition_kind_matches(
             period,
         } => {
             let round = managers
-                .map(|managers| managers.entity.hero_round(source_uid, context.current_round))
+                .map(|managers| {
+                    managers.entity.hero_round(
+                        source_uid,
+                        managers.entity.elapsed_round().max(context.current_round),
+                    )
+                })
                 .unwrap_or(context.current_round);
             super::super::lifecycle::interval_matches(round, *start_round, *period)
         }
         ParsedConditionKind::RoundStartInterval {
             start_round,
             period,
-        } => super::super::lifecycle::interval_matches(
-            managers
-                .and_then(|managers| managers.entity.defender_round(source_uid))
-                .map(|round| round.max(1))
-                .or(context.defender_start_round)
-                .unwrap_or(context.current_round),
-            *start_round,
-            *period,
-        ),
+        } => {
+            let elapsed_round = managers
+                .map(|managers| managers.entity.elapsed_round().max(context.current_round))
+                .unwrap_or(context.current_round);
+            super::super::lifecycle::interval_matches(
+                managers
+                    .and_then(|managers| managers.entity.defender_round(source_uid))
+                    .map(|round| round.max(1))
+                    .or(context.defender_start_round)
+                    .unwrap_or(elapsed_round),
+                *start_round,
+                *period,
+            )
+        }
         ParsedConditionKind::ActionOrder(order) => context.action_order == *order,
         ParsedConditionKind::ActionOrderRange { start, count } => {
             *count > 0
@@ -122,6 +132,14 @@ pub(super) fn condition_kind_matches(
                 .iter()
                 .any(|uid| managers.buff.buff_group_type_count(*uid, group_ids) > 0)
         }),
+        ParsedConditionKind::BuffGroupCountAtLeast {
+            group_id,
+            threshold,
+        } => managers.is_some_and(|managers| {
+            condition_targets
+                .iter()
+                .any(|uid| managers.buff.buff_group_amount(*uid, *group_id) >= *threshold)
+        }),
         ParsedConditionKind::PerBuffGroupCount { group_id } => managers.is_some_and(|managers| {
             condition_targets
                 .iter()
@@ -133,6 +151,10 @@ pub(super) fn condition_kind_matches(
                 crate::engine::skill::buff_act::registry::BuffActKind::Bullet,
             ) >= *divisor
         }),
+        ParsedConditionKind::PerAllyBullet { divisor, .. } => {
+            buff::field_ally_bullet_type_count(source_uid, pool, managers)
+                .is_some_and(|count| count >= *divisor)
+        }
         ParsedConditionKind::NoBuffGroup(group_ids) => managers.is_some_and(|managers| {
             condition_targets
                 .iter()
@@ -301,6 +323,23 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::PerLostHp { interval_permille } => {
             resources::per_lost_hp(interval_permille, condition_targets, managers, context)
         }
+        ParsedConditionKind::ActionStartPerLostHp { interval_permille } => {
+            resources::action_start_per_lost_hp(
+                interval_permille,
+                source_uid,
+                condition_targets,
+                managers,
+                context,
+            )
+        }
+        ParsedConditionKind::LifePerGapTimes { step_permille } => managers.is_some_and(|managers| {
+            crate::engine::skill::condition::hp::life_per_gap_count(
+                source_uid,
+                condition_targets,
+                *step_permille,
+                managers,
+            ) > 0
+        }),
         ParsedConditionKind::TeamLostHpPercent {
             team_type,
             interval_permille,
@@ -403,7 +442,13 @@ pub(super) fn condition_kind_matches(
             compare_code,
             power_id,
             threshold,
-        } => resources::power_compare(compare_code, power_id, threshold, source_uid, managers),
+        } => resources::power_compare(
+            compare_code,
+            power_id,
+            threshold,
+            condition_targets,
+            managers,
+        ),
         ParsedConditionKind::PowerRatio {
             power_id,
             compare_code,
@@ -445,7 +490,8 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::PowerIncrChange { .. }
         | ParsedConditionKind::PerConduitCurrentCost { .. }
         | ParsedConditionKind::CurrentEntityPowerDecrease
-        | ParsedConditionKind::PowerUseAddBuff { .. } => false,
+        | ParsedConditionKind::PowerUseAddBuff { .. }
+        | ParsedConditionKind::AddPower { .. } => false,
         ParsedConditionKind::PowerOverflow {
             power_id,
             max_count,
@@ -616,7 +662,7 @@ pub(super) fn condition_kind_matches(
             actions::specific_skill(group, rank, source_uid, pool, context)
         }
         ParsedConditionKind::ReceivedSpecificSkill { group, rank } => {
-            actions::received_specific_skill(group, rank, pool, context)
+            actions::received_specific_skill(group, rank, condition_targets, pool, context)
         }
         ParsedConditionKind::UseExSkill { slot } => {
             actions::use_ex_skill(slot, source_uid, managers, pool, context)
@@ -667,6 +713,9 @@ pub(super) fn condition_kind_matches(
         ParsedConditionKind::AttackerDamageType(damage_type) => pool
             .entity(context.hit_source_uid)
             .is_some_and(|attacker| attacker.damage_type == *damage_type),
+        ParsedConditionKind::ReceivedDamageType(damage_type) => {
+            received_damage_type_matches(pool, condition_targets, context, *damage_type)
+        }
         ParsedConditionKind::IncomingRealityAttack => {
             let attacker_uid = if context.hit_source_uid == 0 && context.active_skill_is_attack {
                 context.active_skill_source_uid
@@ -678,6 +727,7 @@ pub(super) fn condition_kind_matches(
             })
         }
         ParsedConditionKind::AttackCrit => context.action_crit_count > 0,
+        ParsedConditionKind::NoCrit => is_non_critical_hit(context),
         ParsedConditionKind::PerTeamEntityCritical => context.action_direct_criticals.count() > 0,
         ParsedConditionKind::BeforeCrit => context.action_crit_count > 0,
         ParsedConditionKind::TargetGuardBroken => context.action_guard_break_count > 0,
@@ -813,6 +863,9 @@ pub(super) fn condition_kind_matches(
                     _ => true,
                 }
         }
+        ParsedConditionKind::InAnyMagicCircle => {
+            current_magic_circle_id(source_uid, managers, pool, context) != 0
+        }
         ParsedConditionKind::InMagicCircleId(ids) => {
             let field_id = current_magic_circle_id(source_uid, managers, pool, context);
             field_id != 0 && ids.contains(&field_id)
@@ -852,4 +905,21 @@ pub(super) fn condition_kind_matches(
         }),
         ParsedConditionKind::Unsupported(_) => false,
     }
+}
+
+fn is_non_critical_hit(context: TargetContext) -> bool {
+    context.hit_target_uid != 0 && context.action_crit_count == 0
+}
+
+fn received_damage_type_matches(
+    pool: &TargetPool,
+    condition_targets: &[i64],
+    context: TargetContext,
+    damage_type: crate::engine::skill::target::EntityDamageType,
+) -> bool {
+    context.hit_target_uid != 0
+        && condition_targets.contains(&context.hit_target_uid)
+        && pool
+            .entity(context.hit_source_uid)
+            .is_some_and(|attacker| attacker.damage_type == damage_type)
 }

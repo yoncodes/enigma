@@ -133,6 +133,7 @@ pub enum SetupFrameScope {
     #[default]
     SubscriberFrame,
     SideSubscriberFrame,
+    RootSubscriberFrame,
     MechanicFrame,
     RootMechanicFrame,
     IndependentStep,

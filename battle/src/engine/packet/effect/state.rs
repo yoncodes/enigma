@@ -151,24 +151,6 @@ impl EffectPacket {
         }
     }
 
-    pub fn contract_owner(owner_uid: i64) -> ActEffect {
-        ActEffect {
-            target_id: Some(owner_uid),
-            effect_type: Some(EffectType::Contranct as i32),
-            effect_num: Some(0),
-            ..Default::default()
-        }
-    }
-
-    pub fn contract_bound(bound_uid: i64) -> ActEffect {
-        ActEffect {
-            target_id: Some(bound_uid),
-            effect_type: Some(EffectType::Becontrancted as i32),
-            effect_num: Some(0),
-            ..Default::default()
-        }
-    }
-
     pub fn ex_point(change: ExPointApplyResult) -> ActEffect {
         ActEffect {
             target_id: Some(change.target_uid),
@@ -338,7 +320,10 @@ impl EffectPacket {
         }
     }
 
-    pub fn monster_change(entity: FightEntityInfo, config_effect: i32) -> ActEffect {
+    pub fn monster_change(mut entity: FightEntityInfo, config_effect: i32) -> ActEffect {
+        entity.toughness_value = None;
+        entity.toughness_point = None;
+        entity.is_broken = None;
         ActEffect {
             target_id: entity.uid,
             effect_type: Some(EffectType::Monsterchange as i32),
@@ -488,6 +473,16 @@ impl EffectPacket {
         ActEffect {
             target_id: Some(change.target_uid),
             effect_type: Some(EffectType::Toughnessreset as i32),
+            reserve_str: change.after.map(|after| {
+                format!(
+                    "{},{}|{},{}|{}",
+                    after.point,
+                    after.value,
+                    after.max_point,
+                    after.segment_value,
+                    i32::from(after.broken),
+                )
+            }),
             ..Default::default()
         }
     }

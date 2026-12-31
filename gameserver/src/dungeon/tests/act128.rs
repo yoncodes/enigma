@@ -120,7 +120,9 @@ async fn act128_end_routes_emit_the_current_run_score() {
         player::{Player, PlayerState},
     };
     use prost::Message;
-    use sonettobuf::{CmdId, EndDungeonPush, EndDungeonRequest, EndFightRequest, UpdateTaskPush};
+    use sonettobuf::{
+        CmdId, EndDungeonPush, EndDungeonRequest, EndFightRequest, UpdateRedDotPush, UpdateTaskPush,
+    };
     use tokio::sync::mpsc;
 
     let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -277,6 +279,28 @@ async fn act128_end_routes_emit_the_current_run_score() {
             .expect("Activity 128 settlement must forward the first boss score task");
         assert_eq!(task.r#type, Some(22));
         assert_eq!(task.progress, run_score.min(50_000));
+
+        let red_dot_push = pushes
+            .iter()
+            .filter_map(|packet| {
+                let CommandPacket::Push { cmd_id, body, .. } = packet else {
+                    return None;
+                };
+                (*cmd_id == CmdId::UpdateRedDotPushCmd)
+                    .then(|| UpdateRedDotPush::decode(&**body).unwrap())
+            })
+            .find(|push| {
+                push.red_dot_infos
+                    .iter()
+                    .any(|group| group.define_id == 3246)
+            })
+            .expect("Activity 128 completion must push BossRush handbook/rank red dots");
+        assert!(
+            red_dot_push
+                .red_dot_infos
+                .iter()
+                .any(|group| group.define_id == 3220)
+        );
 
         let info = logic::activity::ActivityManager::new(player_id)
             .act128_info(ctx.state.db, Some(route.activity_id))

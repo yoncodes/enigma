@@ -640,7 +640,7 @@ fn semantic_destination_is_independent_from_wire_metadata() {
             &[],
             None
         )),
-        Some("transaction")
+        Some("subscriber")
     );
     assert_eq!(
         buff_act_capability(buff_act::registry::destination(

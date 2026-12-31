@@ -56,6 +56,12 @@ pub async fn on_item_unlock(
 
     push::send_hero_update_push(ctx, player_id, vec![hero_id]).await?;
     push::send_currency_change_push(ctx, player_id, vec![reward]).await?;
+    push::send_material_change_push(
+        ctx,
+        vec![(2, reward.0 as u32, reward.1)],
+        Some(crate::types::material_get_approach::MaterialGetApproach::HeroItemUnlock),
+    )
+    .await?;
     ctx.send_reply(CmdId::ItemUnlockCmd, reply, 0, req.up_tag)
         .await
 }

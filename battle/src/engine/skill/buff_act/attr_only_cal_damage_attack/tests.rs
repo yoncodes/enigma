@@ -492,7 +492,7 @@ fn attr_real_and_attr_magic_apply_only_to_matching_incoming_damage_type() {
 }
 
 #[test]
-fn counted_extra_action_bullet_defers_charge_consumption_to_bullet_settlement() {
+fn extra_action_740_buffs_defer_removal_to_their_configured_owners() {
     crate::test_support::init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -524,26 +524,8 @@ fn counted_extra_action_bullet_defers_charge_consumption_to_bullet_settlement() 
     };
     let managers = BattleManagers::seeded(&fight);
 
-    assert!(
-        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false, false)
-            .is_empty()
-    );
-    let extra_ops =
-        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false, true);
-    assert!(matches!(
-        extra_ops.as_slice(),
-        [(
-            _,
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(
-                BuffConsume {
-                    target_uid: 1,
-                    selector: BuffSelector::Uid(21),
-                    amount: 1,
-                    ..
-                }
-            )))
-        )]
-    ));
+    assert!(super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, false).is_empty());
+    assert!(super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, true).is_empty());
 }
 
 #[test]
@@ -586,7 +568,7 @@ fn bullet_incantation_and_ritual_might_consume_on_any_attack() {
     let managers = BattleManagers::seeded(&fight);
 
     let consumed_uids = |is_big_skill| {
-        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, is_big_skill, false)
+        super::super::hit_observer_attack_consumption_rule_ops(&managers, 1, is_big_skill)
             .into_iter()
             .filter_map(|(_, op)| match op {
                 RuleOp::Command(BattleCommand::Buff(BuffCommand::ConsumeAttackCharge(

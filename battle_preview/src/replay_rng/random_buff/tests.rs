@@ -128,6 +128,45 @@ fn multi_slot_random_type_buffs_seed_each_slot_in_observed_order() {
 }
 
 #[test]
+fn random_type_group_extracts_observed_pool_choice() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [7253508], []);
+    let expected = [725032006, 725032007, 725032010, 725032011];
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(7253508),
+            from_id: Some(-1),
+            act_effect: expected
+                .map(|buff_id| ActEffect {
+                    target_id: Some(-1),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(buff_id),
+                        from_uid: Some(-1),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one AddBuffRanTypeGroup choice, got {seeded:?}");
+    };
+    assert_eq!(choice.rule.effect_id, 7253508);
+    assert_eq!(choice.rule.slot, 1);
+    assert_eq!(choice.rule.definition.opcode, 20023);
+    assert_eq!(choice.rule.definition.type_name, "AddBuffRanTypeGroup");
+    assert_eq!(choice.source_uid, -1);
+    assert_eq!(choice.target_uid, -1);
+    assert_eq!(choice.buff_ids, expected);
+}
+
+#[test]
 fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
     crate::init_test_config();
     let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
@@ -141,6 +180,7 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
                 buff: Some(BuffInfo {
                     buff_id: Some(31040005),
                     from_uid: Some(-3),
+                    duration: Some(2),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -150,7 +190,7 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
         ..Default::default()
     };
 
-    let seeded = choices(&catalog, &round);
+    let seeded = copy_choices(&catalog, &round);
     let [choice] = seeded.as_slice() else {
         panic!("expected one SelfRandomCopyBuffs choice, got {seeded:?}");
     };
@@ -158,7 +198,13 @@ fn self_random_copy_buffs_extracts_observed_copied_buff_choice() {
     assert_eq!(choice.rule.slot, 1);
     assert_eq!(choice.source_uid, -3);
     assert_eq!(choice.target_uid, -6);
-    assert_eq!(choice.buff_ids, vec![31040005]);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 31040005,
+            duration: Some(2),
+        }]
+    );
 }
 
 #[test]
@@ -198,7 +244,7 @@ fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_appli
         ..Default::default()
     };
 
-    let seeded = choices(&catalog, &round);
+    let seeded = copy_choices(&catalog, &round);
     let [choice] = seeded.as_slice() else {
         panic!("expected one SelfRandomCopyBuffs Buffupdate choice, got {seeded:?}");
     };
@@ -206,5 +252,304 @@ fn self_random_copy_buffs_extracts_deduped_buffupdate_choice_with_original_appli
     assert_eq!(choice.rule.slot, 1);
     assert_eq!(choice.source_uid, -4);
     assert_eq!(choice.target_uid, -8);
-    assert_eq!(choice.buff_ids, vec![30030210]);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 30030210,
+            duration: None,
+        }]
+    );
+}
+
+#[test]
+fn self_random_copy_buffs_preserves_duration_on_timed_independent_stacks_buffupdate() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(370001020),
+            from_id: Some(-2),
+            act_effect: vec![
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(31425002),
+                        duration: Some(1),
+                        from_uid: Some(262204118),
+                        layer: Some(4),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(31425002),
+                        duration: Some(2),
+                        from_uid: Some(262204118),
+                        layer: Some(8),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = copy_choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs choice, got {seeded:?}");
+    };
+    assert_eq!(choice.source_uid, -2);
+    assert_eq!(choice.target_uid, -3);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 31425002,
+            duration: Some(2),
+        }]
+    );
+
+    // Negative control: non-TimedIndependentStacks Buffupdate drops positive duration,
+    // and zero duration on TimedIndependentStacks normalizes to None.
+    let controls = FightRound {
+        fight_step: vec![
+            FightStep {
+                act_id: Some(370001020),
+                from_id: Some(-2),
+                act_effect: vec![ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(30030210),
+                        duration: Some(3),
+                        from_uid: Some(262204118),
+                        layer: Some(4),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            FightStep {
+                act_id: Some(370001020),
+                from_id: Some(-2),
+                act_effect: vec![ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(31425002),
+                        duration: Some(0),
+                        from_uid: Some(262204118),
+                        layer: Some(4),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let control_choices = copy_choices(&catalog, &controls);
+    assert_eq!(control_choices.len(), 2);
+    assert_eq!(
+        control_choices[0].buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 30030210,
+            duration: None,
+        }]
+    );
+    assert_eq!(
+        control_choices[1].buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 31425002,
+            duration: None,
+        }]
+    );
+}
+
+#[test]
+fn self_random_copy_buffs_normalizes_zero_duration_buffadd_to_none() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(370001020),
+            from_id: Some(-7),
+            act_effect: vec![ActEffect {
+                target_id: Some(-4),
+                effect_type: Some(EffectType::Buffadd as i32),
+                buff: Some(BuffInfo {
+                    buff_id: Some(304),
+                    from_uid: Some(-7),
+                    duration: Some(0),
+                    count: Some(1),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = copy_choices(&catalog, &round);
+    let [choice] = seeded.as_slice() else {
+        panic!("expected one SelfRandomCopyBuffs Buffadd choice, got {seeded:?}");
+    };
+    assert_eq!(choice.rule.effect_id, 370001020);
+    assert_eq!(choice.source_uid, -7);
+    assert_eq!(choice.target_uid, -4);
+    assert_eq!(
+        choice.buffs,
+        vec![CopiedBuffChoice {
+            buff_id: 304,
+            duration: None,
+        }]
+    );
+}
+
+#[test]
+fn add_buff_ran_id_extracts_buffupdate_and_buffreplace_choices() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30390156], []);
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(30390156),
+            from_id: Some(20),
+            act_effect: vec![
+                // Target -2: Rigidity (4081) upgraded into Petrify (4021) via BuffReplace.
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4081),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4021),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                // Target -3: Burn (4150001) stacked via repeated Buffupdate keeping original from_uid=10.
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        layer: Some(2),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffupdate as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4150001),
+                        from_uid: Some(10),
+                        layer: Some(7),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let seeded = choices(&catalog, &round);
+    assert_eq!(
+        seeded
+            .iter()
+            .map(|choice| (
+                choice.source_uid,
+                choice.target_uid,
+                choice.buff_ids.clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(20, -2, vec![4081]), (20, -3, vec![4150001])]
+    );
+
+    // Same-buff ReplaceExisting (BUFFDEL X + BUFFADD X) and in-pool displacement
+    // (BUFFDEL A + BUFFADD B where both A and B are in the pool) must not duplicate or count A.
+    let replace_round = FightRound {
+        fight_step: vec![FightStep {
+            act_id: Some(30390156),
+            from_id: Some(20),
+            act_effect: vec![
+                // Target -2: same-buff refresh 300704 -> 300704
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(300704),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-2),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(300704),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                // Target -3: in-pool displacement 4081 -> 300704 (both in pool 30403)
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffdel as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(4081),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ActEffect {
+                    target_id: Some(-3),
+                    effect_type: Some(EffectType::Buffadd as i32),
+                    buff: Some(BuffInfo {
+                        buff_id: Some(300704),
+                        from_uid: Some(20),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let replace_seeded = choices(&catalog, &replace_round);
+    assert_eq!(
+        replace_seeded
+            .iter()
+            .map(|choice| (
+                choice.source_uid,
+                choice.target_uid,
+                choice.buff_ids.clone()
+            ))
+            .collect::<Vec<_>>(),
+        vec![(20, -2, vec![300704]), (20, -3, vec![300704])]
+    );
 }

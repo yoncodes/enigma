@@ -100,6 +100,10 @@ fn skill_extra_type_keeps_its_exact_route() {
             phase: None,
         })
     );
+    assert_eq!(
+        find_key(403212, "SkillExtraType").map(|definition| definition.reaction_frame_target),
+        Some(ReactionFrameTarget::CausingFrame)
+    );
     assert!(find_key(403212, "UseSkill").is_none());
     assert!(parse(403212, "SkillExtraType", &["3".into()]).is_some());
     for invalid in [

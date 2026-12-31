@@ -40,6 +40,9 @@ buff_act_definitions! {
     (955, "AttrByShield") => AttrByShield,
         supports: buff_act::attr_by_shield::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(955, "AttrByShield"), &[EffectType::Attr as i32]));
+    (852, "AttrWhenHaveShield") => AttrWhenHaveShield, effect_time_subscription: false,
+        supports: buff_act::attr_by_shield::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(852, "AttrWhenHaveShield"), &[EffectType::None as i32]));
     (1005, "AttrOnlyCalDamageReplaceAttrADCreator") => AttrOnlyCalDamageReplaceAttrAdCreator,
         attack_replacement: buff_act::attr_only_cal_damage_replace_attr_ad_creator::additional_damage_attack_replacement, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(1005, "AttrOnlyCalDamageReplaceAttrADCreator"), &[EffectType::None as i32]));
     (1007, "AttrOnlyCalDamageReplaceAttr") => AttrOnlyCalDamageReplaceAttr,
@@ -47,7 +50,8 @@ buff_act_definitions! {
     (1009, "BloodValueUseSkill") => BloodValueUseSkill,
         event: EventKind::GaugeChanged,
         transactions: [EventKind::AllyAction],
-        setup: [RoundStart(-2)],
+        setup: [RoundStart(-2), BuffSync(0)],
+        root_subscriber_setup: [BuffSync(0)],
         timings: [EventKind::AllyAction => AfterAction],
         runtime: |context| buff_act::blood_pool::value_use_skill::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         transaction: buff_act::blood_pool::value_use_skill::action_rule_ops,
@@ -151,6 +155,10 @@ buff_act_definitions! {
         effect_time_subscription: false,
         supports: buff_act::add_attr_by_other_buff_layer::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1029, "AddAttrByOtherBuffLayer"), &[EffectType::Attr as i32]));
+    (854, "CritRateAlter") => CritRateAlter,
+        effect_time_subscription: false,
+        supports: buff_act::crit_rate_alter::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(854, "CritRateAlter"), &[EffectType::None as i32]));
     (945, "CritRateAlter2") => CritRateAlter2,
         runtime: |context| buff_act::crit_rate_alter2::supports(&context.subscriber.args).then(Vec::new),
         supports: buff_act::crit_rate_alter2::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(945, "CritRateAlter2"), &[EffectType::None as i32]));

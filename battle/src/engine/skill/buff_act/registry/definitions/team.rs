@@ -44,7 +44,8 @@ buff_act_definitions! {
     (836, "ContractCastChannel") => ContractCastChannel,
         transactions: [EventKind::BuffAdded],
         publication: BeforePublish, frame: CausingFrame,
-        runtime: |context| buff_act::contract_cast_channel::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        recurring_round_start: RecurringRoundStart::AfterReactionDuration,
+        scoped_runtime: |context| buff_act::contract_cast_channel::scoped_rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
         transaction: buff_act::contract_cast_channel::grant_transaction_rule_ops,
         supports: buff_act::contract_cast_channel::supports,
         references: references_for_feature,
@@ -77,7 +78,7 @@ buff_act_definitions! {
     (870, "Shell") => Shell, event: EventKind::BeAttacked, events: [EventKind::DamageShared], frame: CausingFrame, timing: AfterHitShell,
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(870, "Shell"), &[EffectType::None as i32]));
-    (871, "ShellDebuff") => ShellDebuff, event: EventKind::BeAttacked, frame: CausingFrame, timing: BeforeAfterHitObservers,
+    (871, "ShellDebuff") => ShellDebuff, event: EventKind::BeAttacked, events: [EventKind::AttackAvoided], frame: CausingFrame, timing: BeforeAfterHitObservers,
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(871, "ShellDebuff"), &[EffectType::None as i32]));
     (872, "ShareHurt") => ShareHurt, effect_time_subscription: false,
@@ -86,11 +87,9 @@ buff_act_definitions! {
         runtime: |context| buff_act::shell::rule_ops(context.managers, context.pool, context.determinism, context.subscriber, context.event?),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(873, "ShellLock"), &[EffectType::None as i32]));
     (875, "EmitterTag") => EmitterTag,
-        events: [EventKind::ActionQueueCommitted],
         transactions: [EventKind::EurekaChanged],
         setup: [BattleStart(0)], independent_setup: [BattleStart(0, 0)],
         frame: CausingFrame,
-        scoped_runtime: |context| buff_act::emitter_tag::rule_ops(context.managers, context.subscriber, context.event?),
         transaction: buff_act::emitter_tag::transaction_rule_ops,
         setup_handler: |context| buff_act::emitter_tag::setup_rule_ops(context.managers, &context.subscriber.feature, context.subscriber.stage),
         supports: |_| true, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(875, "EmitterTag"), &[EffectType::Emittertag as i32]));
@@ -103,6 +102,18 @@ buff_act_definitions! {
     (879, "EmitterCardAllocateChange") => EmitterCardAllocateChange, effect_time_subscription: false,
         supports: buff_act::emitter_card_allocate_change::supports, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(879, "EmitterCardAllocateChange"), &[EffectType::None as i32]));
     (880, "EmitterDamageUp") => EmitterDamageUp, effect_time_subscription: false, state_consumer: true;
+    (896, "CardAreaRedOrBlue") => CardAreaRedOrBlue,
+        event: EventKind::ActionQueueSubmitted,
+        frame: IndependentEvent,
+        runtime: |context| buff_act::card_area_red_or_blue::rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::card_area_red_or_blue::supports,
+        parser: buff_act::card_area_red_or_blue::parse,
+        wire: (buff_act::wire::BuffActWireDefinition::new(
+            DefinitionKey::new(896, "CardAreaRedOrBlue"),
+            &[],
+            &[],
+            &[],
+        ));
     (897, "RedOrBlueCount") => RedOrBlueCount, source: Owner, actor: Team,
         runtime: |context| buff_act::red_or_blue_count::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::red_or_blue_count::supports,
@@ -123,12 +134,15 @@ buff_act_definitions! {
         runtime: |context| buff_act::fix_attr_team_energy::rule_ops(context.managers, context.pool, context.subscriber, context.event?),
         supports: |args| buff_act::fix_attr_team_energy::supports(BuffActKind::FixAttrTeamEnergyAndBuff, args), wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(883, "FixAttrTeamEnergyAndBuff"), &[EffectType::Fixattrteamenergyandbuff as i32]));
     (884, "AddToBuffEntity3") => AddBuffAfterAttack,
-        event: EventKind::SkillAction, phase: AfterDamage,
-        runtime: |context| buff_act::add_buff_after_attack::rule_ops(context.subscriber, context.event?),
+        event: EventKind::SkillAction, phase: AfterDamage, source: Applier,
+        scoped_runtime: |context| buff_act::add_buff_after_attack::rule_ops(context.subscriber, context.event?),
         supports: buff_act::add_buff_after_attack::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(884, "AddToBuffEntity3"), &[EffectType::None as i32]));
     (889, "BeAttackByEmitterDamage") => BeAttackByEmitterDamage,
         runtime: |context| buff_act::be_attack_by_emitter_damage::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::be_attack_by_emitter_damage::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(889, "BeAttackByEmitterDamage"), &[EffectType::None as i32]));
+    (890, "EmitterMainTarget") => EmitterMainTarget, effect_time_subscription: false,
+        supports: buff_act::emitter_main_target::supports, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(890, "EmitterMainTarget"), &[EffectType::Emittermaintarget as i32]));
     (10010, "BeAttackedFromUseSkill") => BeAttackedFromUseSkill, source: Applier, timing: HpThresholds,
         runtime: |context| buff_act::be_attacked_from_use_skill::rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::be_attacked_from_use_skill::supports, references: references_for_feature,
@@ -155,7 +169,7 @@ buff_act_definitions! {
         supports: |args| args.len() >= 3
             && args.len() % 3 == 0
             && args.chunks_exact(3).all(|values|
-                crate::engine::entity::attr::AttrId::from_raw(values[0]).is_some()), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(922, "AttrAndLayerAttr"), &[EffectType::None as i32]));
+                crate::engine::entity::attr::AttrId::from_raw(values[0]).is_some()), state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(922, "AttrAndLayerAttr"), &[EffectType::None as i32]));
     (923, "AddCardCastChannel") => AddCardCastChannel,
         event: EventKind::ActionQueueCommitted,
         events: [EventKind::EmptyActionAreaResolving],

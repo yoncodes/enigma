@@ -29,7 +29,9 @@ behavior_definitions! {
     [10001 as SKILL_RATE_UP_KEY] "SkillRateUp" => crate::engine::skill::behavior::rate::Handler, SkillRateUp, Immediate, modifier, arguments::at_least_one;
     [10002 as SKILL_RATE_UP1_KEY] "SkillRateUp1" => crate::engine::skill::behavior::rate::Handler, SkillRateUp1, Immediate, modifier, crate::engine::skill::behavior::rate::supports_status_skill_rate;
     [10003] "SkillRateUp2" => crate::engine::skill::behavior::rate::Handler, SkillRateUp2, Immediate, modifier, crate::engine::skill::behavior::rate::supports_status_skill_rate;
+    [10012] "SkillRateUpBuffType" => crate::engine::skill::behavior::rate::skill_rate_up_buff_type::Handler, SkillRateUpBuffType, Immediate, modifier, crate::engine::skill::behavior::rate::skill_rate_up_buff_type::supports;
     [60067 as SKILL_RATE_UP_CARD_LEVEL_KEY] "SkillRateUpCardLevel" => crate::engine::skill::behavior::rate::Handler, SkillRateUpCardLevel, Immediate, modifier, crate::engine::skill::behavior::rate::supports_card_rank_skill_rate;
+    [60235] "AddRateAndBuffByCardRank" => crate::engine::skill::behavior::rate::card_rank_buff::Handler, AddRateAndBuffByCardRank, Immediate, destination, crate::engine::skill::behavior::rate::card_rank_buff::supports;
     [60234 as ADD_SKILL_RATE_BY_TARGET_COUNT_KEY] "AddSkillRateByTargetCount" => crate::engine::skill::behavior::rate::Handler, AddSkillRateByTargetCount, Immediate, modifier, crate::engine::skill::behavior::rate::supports_target_count_rate;
     [60182 as SKILL_RATE_UP_BY_SELF_BUFF_TYPE_KEY] "SkillRateUpBySelfBuffType" => crate::engine::skill::behavior::rate::Handler, SkillRateUpBySelfBuffType, Immediate, modifier, crate::engine::skill::behavior::rate::supports_self_buff_type_rate;
     [60337] "SkillRateAttrByTargetBuffType" => crate::engine::skill::behavior::rate::target_buff_type::Handler, SkillRateAttrByTargetBuffType, Immediate, destination, crate::engine::skill::behavior::rate::target_buff_type::supports;
@@ -53,10 +55,12 @@ behavior_definitions! {
     [30014 as ORIGIN_DAMAGE_KEY] "OriginDamage" => crate::engine::damage::handler::Handler, OriginDamage, Immediate, settled_destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(501201, "UseHurtSkill"), event: EventKind::SkillAction, phase: Some(SkillPhase::SourceOpening) }), crate::engine::damage::handler::supports_origin_damage;
     [30015 as ORIGIN_DAMAGE_CAN_CRIT_KEY] "OriginDamageCanCrit" => crate::engine::damage::handler::Handler, OriginDamageCanCrit, Immediate, destination, crate::engine::damage::handler::supports_origin_damage;
     [60146 as ORIGIN_DAMAGE_BY_TEAM_ATTR_KEY] "OriginDamageByTeamAttr" => crate::engine::damage::handler::Handler, OriginDamageByTeamAttr, AfterDamage, plain, crate::engine::damage::handler::supports_team_attr_damage;
+    [60119] "ConsumeHpOriginDamage" => crate::engine::damage::handler::consume_hp_origin::Handler, ConsumeHpOriginDamage, AfterDamage, settled_destination, crate::engine::damage::handler::consume_hp_origin::supports;
     [60127 as ORIGIN_DAMAGE_BY_ATTR_AND_BUFF_GROUP_SIZE_KEY] "OriginDamageByAttrAndBuffGroupSize" => crate::engine::damage::handler::Handler, OriginDamageByAttrAndBuffGroupSize, AfterDamage, primary_hit_destination, crate::engine::damage::handler::supports_buff_group_damage;
     [60282 as BUTTERFLY_DAMAGE_KEY] "ButterflyDamage" => crate::engine::damage::handler::Handler, ButterflyDamage, AfterDamage, destination, crate::engine::damage::handler::supports_butterfly_damage;
     [20001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
     [90001] "Heal" => crate::engine::damage::handler::Handler, Heal, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_heal;
+    [20012 as MONSTER_HEAL_CANT_CRIT_KEY] "HealCantCrit" => crate::engine::damage::handler::Handler, HealCantCrit, AfterDamage, transfer, @flags[Heals], crate::engine::damage::handler::supports_attr_heal;
     [20016 as HEAL_CANT_CRIT_KEY] "HealCantCrit" => crate::engine::damage::handler::Handler, HealCantCrit, AfterDamage, transfer, @flags[Heals], crate::engine::damage::handler::supports_attr_heal;
     [20018] "HealCantCrit" => crate::engine::damage::handler::fatal_heal::Handler, HealCantCrit, Immediate, destination, @flags[Heals];
     [60232 as HEAL_BY_TWO_ATTR_KEY] "HealByTwoAttr" => crate::engine::damage::handler::Handler, HealByTwoAttr, AfterDamage, destination, @flags[Heals], crate::engine::damage::handler::supports_two_attr_heal;
@@ -72,7 +76,7 @@ behavior_definitions! {
     [60212 as LOST_ALL_LIFE_BY_ATTR_KEY] "LostAllLifeByAttr" => crate::engine::damage::handler::Handler, LostAllLifeByAttr, Immediate, destination, crate::engine::damage::handler::supports_lost_all_life_by_attr;
     [60216 as DAMAGE_REAL_LOST_LIFE_KEY] "DamageRealLostLife" => crate::engine::damage::handler::Handler, DamageRealLostLife, Immediate, destination, crate::engine::damage::handler::supports_damage_real_lost_life;
     [60038] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::Handler, OriginDamageFromInjuryBankBuff, AfterDamage, destination, crate::engine::skill::behavior::injury_bank::supports_damage;
-    [60052] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::ReceivedHealDamage, OriginDamageFromInjuryBankBuff, AfterDamage, destination, crate::engine::skill::behavior::injury_bank::supports_damage;
+    [60052] "OriginDamageFromInjuryBankBuff" => crate::engine::skill::behavior::injury_bank::ReceivedHealDamage, OriginDamageFromInjuryBankBuff, AfterDamage, immediate_death_destination, crate::engine::skill::behavior::injury_bank::supports_damage;
     [60039] "RealDamageSelfAndAddBuffToTarget" => crate::engine::skill::behavior::injury_bank::Handler, RealDamageSelfAndAddBuffToTarget, Immediate, destination, crate::engine::skill::behavior::injury_bank::supports_self_loss;
     [60040] "ClearInjuryBankBuffOriginDamage" => crate::engine::skill::behavior::injury_bank::Handler, ClearInjuryBankBuffOriginDamage, AfterDamage, destination, crate::engine::skill::behavior::injury_bank::supports_clear_damage;
     [60118] "SupplyShield" => crate::engine::skill::behavior::shield::supply::Handler, SupplyShield, Immediate, destination;

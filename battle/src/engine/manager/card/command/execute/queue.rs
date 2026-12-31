@@ -78,6 +78,38 @@ pub(super) fn rewrite_queued_ranks(
     })
 }
 
+pub(super) fn stamp_area_red_or_blue(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    colors: Vec<(i32, i32)>,
+) -> Result<CardChanges, CardCommandError> {
+    if colors.is_empty()
+        || colors
+            .iter()
+            .any(|(card_index, color)| *card_index <= 0 || !(0..=3).contains(color))
+    {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    for (card_index, color) in colors {
+        if let Some(played) = manager
+            .played
+            .iter_mut()
+            .find(|played| played.card_index == card_index)
+        {
+            played.card.area_red_or_blue = Some(color);
+        }
+    }
+    let area_cards = manager
+        .played
+        .iter()
+        .map(|played| played.card.clone())
+        .collect();
+    Ok(CardChanges {
+        area_cards,
+        ..CardChanges::new(Some(origin), CardChangeKind::AreaRedOrBlueStamped)
+    })
+}
+
 pub(super) fn change_queued_ranks(
     manager: &mut CardManager,
     origin: CommandOrigin,

@@ -591,10 +591,46 @@ fn drain_state_queue(
                     );
                 }
             }
+            RuleOp::RepeatPoison(step) => {
+                if managers.hp.current(step.owner_uid()) <= 0 {
+                    managers
+                        .hp
+                        .reserve_hurt_merge_flags(step.unallocated_merge_flags(managers));
+                    continue;
+                }
+                let expanded = crate::engine::skill::buff_act::repeat_poison::expand_step(
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    *step,
+                );
+                if !expanded.is_empty() {
+                    prepend(
+                        queue,
+                        expanded.into_iter().map(|op| QueuedOp {
+                            op,
+                            trigger: trigger.clone(),
+                            skill_execution: None,
+                            frame_path: frame_path.clone(),
+                            parent_path: parent_path.clone(),
+                            frame_group: frame_group.clone(),
+                            independent_parent_group: independent_parent_group.clone(),
+                            frame_owner: frame_owner.clone(),
+                            subscriber: subscriber.clone(),
+                            caster_frame: caster_frame.clone(),
+                        }),
+                    );
+                }
+            }
             RuleOp::HeatScaleUseSkill(mut buff_act) => {
                 buff_act.owner_alive = managers.hp.current(buff_act.owner_uid) > 0;
                 if let Some(cast) = crate::engine::mechanic::lingering_glow::ready_cast_rule_ops(
-                    managers, pool, catalog, &buff_act,
+                    managers,
+                    pool,
+                    catalog,
+                    determinism,
+                    &buff_act,
                 ) {
                     let expanded = cast.outputs.into_iter().map(|op| QueuedOp {
                         op,
@@ -748,6 +784,19 @@ fn drain_state_queue(
                         },
                     )?;
                 }
+            }
+            RuleOp::Command(BattleCommand::Buff(
+                crate::engine::manager::buff::BuffCommand::RemoveConsumedRiposte(ref remove),
+            )) if !crate::engine::skill::buff_act::riposte::admits_consumed_riposte(
+                managers,
+                match &trigger {
+                    SkillOpTrigger::Event(event) => Some(event),
+                    _ => None,
+                },
+                remove,
+            ) =>
+            {
+                continue;
             }
             command @ (RuleOp::Command(_)
             | RuleOp::Publish(_)

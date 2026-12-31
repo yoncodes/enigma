@@ -134,10 +134,12 @@ pub(super) fn finish(
         has_after_hit |= runs_in(SkillPhase::AfterHit);
     }
     has_after_damage |= execution.has_after_damage_ops();
-    if matches!(
-        active_phase,
-        Some(SkillPhase::Immediate | SkillPhase::AdditionalDamage)
-    ) {
+    if invocation.mode.publishes_skill_lifecycle()
+        && matches!(
+            active_phase,
+            Some(SkillPhase::Immediate | SkillPhase::AdditionalDamage)
+        )
+    {
         let subscribers = crate::engine::skill::subscriber::for_compiled_owner_events(
             pool,
             managers,
@@ -158,10 +160,15 @@ pub(super) fn finish(
             .skills
             .into_iter()
             .any(|subscriber| subscriber.key.phase == Some(SkillPhase::AfterDamage))
-            || subscribers
-                .buff_acts
-                .into_iter()
-                .any(|subscriber| subscriber.key.phase == Some(SkillPhase::AfterDamage));
+            || subscribers.buff_acts.into_iter().any(|subscriber| {
+                subscriber.key.phase == Some(SkillPhase::AfterDamage)
+                    || crate::engine::skill::buff_act::registry::participates_in_skill_phase(
+                        subscriber.key.definition.opcode,
+                        subscriber.act_type.as_str(),
+                        subscriber.effect_time,
+                        SkillPhase::AfterDamage,
+                    )
+            });
     }
     if active_phase == Some(crate::engine::skill::action::SkillPhase::Damage) && has_row_damage {
         let damage = plan::damage_ops(
@@ -327,8 +334,9 @@ pub(super) fn finish(
         continuation.additional_moxie = execution.context.additional_moxie;
         continuation
     });
-    let publishes_lifecycle =
-        invocation.condition_key.is_none() && !matches!(trigger, SkillOpTrigger::Setup { .. });
+    let publishes_lifecycle = invocation.condition_key.is_none()
+        && invocation.mode.publishes_skill_lifecycle()
+        && !matches!(trigger, SkillOpTrigger::Setup { .. });
 
     if publishes_lifecycle && active_phase == Some(SkillPhase::SourceOpening) {
         let source_uid = invocation.plan.source_uid;

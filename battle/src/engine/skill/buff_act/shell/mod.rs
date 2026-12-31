@@ -174,16 +174,22 @@ pub fn rule_ops(
             }
         }
         BuffActKind::ShellDebuff => {
-            let BattleEvent::Hit(hit) = event else {
+            let target_uid = if let BattleEvent::Hit(hit) = event {
+                if hit.amount <= 0
+                    || !matches!(
+                        hit.damage_from,
+                        HurtDamageFromType::Skill | HurtDamageFromType::SkillEffect
+                    )
+                {
+                    return Some(Vec::new());
+                }
+                hit.target_uid
+            } else if let BattleEvent::AttackAvoided { target_uid, .. } = event {
+                *target_uid
+            } else {
                 return Some(Vec::new());
             };
-            if hit.target_uid != subscriber.owner_uid
-                || hit.amount <= 0
-                || !matches!(
-                    hit.damage_from,
-                    HurtDamageFromType::Skill | HurtDamageFromType::SkillEffect
-                )
-            {
+            if target_uid != subscriber.owner_uid {
                 return Some(Vec::new());
             }
             let spec = runtime_process_spec(managers, subscriber.buff_id)?;

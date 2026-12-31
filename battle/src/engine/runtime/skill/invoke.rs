@@ -152,15 +152,8 @@ pub(super) fn apply_event_context(
         context.active_skill_is_attack = action.is_attack;
         context.active_attack_afflatus = action.attack_afflatus;
         context.active_skill_rank = action.rank;
-        context.judged_skill_rank = (action.rank == 0)
-            .then(|| {
-                crate::engine::skill::buff_act::ultimate_rank::for_skill(
-                    managers,
-                    action.source_uid,
-                    action.skill_id,
-                )
-            })
-            .flatten();
+        context.judged_skill_rank =
+            judged_skill_rank(managers, action.source_uid, action.skill_id, action.rank);
         context.active_skill_type = action.skill_type;
         context.damage_target_count_kind = action.skill_type;
         context.active_skill_effect_tag = action.effect_tag;
@@ -272,6 +265,12 @@ pub(super) fn apply_event_context(
             context.active_skill_id = hit.skill_id;
             context.active_skill_source_uid = hit.source_uid;
             context.active_skill_rank = catalog.skill_rank(hit.skill_id);
+            context.judged_skill_rank = judged_skill_rank(
+                managers,
+                hit.source_uid,
+                hit.skill_id,
+                context.active_skill_rank,
+            );
             context.logic_target = effects.logic_target(hit.skill_id);
             context.damage_target_count_kind =
                 catalog.damage_target_count_kind(context.logic_target);
@@ -387,5 +386,23 @@ pub(super) fn apply_event_context(
                 )
                 .unwrap_or_default();
         }
+    }
+}
+
+fn judged_skill_rank(
+    managers: &crate::engine::manager::BattleManagers,
+    source_uid: i64,
+    skill_id: i32,
+    rank: i32,
+) -> Option<i32> {
+    if rank == 0 {
+        crate::engine::skill::buff_act::ultimate_rank::for_skill(managers, source_uid, skill_id)
+    } else {
+        let judged = crate::engine::skill::buff_act::rank_judgment::incantation_rank(
+            &managers.buff,
+            source_uid,
+            rank,
+        );
+        (judged != rank).then_some(judged)
     }
 }

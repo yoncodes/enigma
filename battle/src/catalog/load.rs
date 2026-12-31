@@ -12,8 +12,17 @@ pub(super) fn magic_circle_definition(
                 row.complex_effect
             )
         });
+    let power_maintenance = (row.consume_type == 2).then(|| {
+        parse_magic_circle_power_maintenance(&row.consume_num).unwrap_or_else(|reason| {
+            panic!(
+                "invalid magic circle {circle_id} consumeNum {:?}: {reason}",
+                row.consume_num
+            )
+        })
+    });
     Some(MagicCircleDefinition {
         duration: row.round,
+        power_maintenance,
         allied_attributes: parse_attribute_pairs(&row.self_attrs),
         enemy_attributes: parse_attribute_pairs(&row.enemy_attrs),
         allied_buffs: parse_positive_ids(&row.self_buff),
@@ -59,6 +68,23 @@ pub(super) fn parse_magic_circle_complex_effect(
         return Err("unexpected field");
     }
     Ok((Some(skill), buffs))
+}
+
+pub(super) fn parse_magic_circle_power_maintenance(raw: &str) -> Result<(i32, i32), &'static str> {
+    let (power_id, amount) = raw.split_once('#').ok_or("missing power separator")?;
+    let power_id = power_id
+        .trim()
+        .parse::<i32>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or("invalid power id")?;
+    let amount = amount
+        .trim()
+        .parse::<i32>()
+        .ok()
+        .filter(|amount| *amount > 0)
+        .ok_or("invalid power amount")?;
+    Ok((power_id, amount))
 }
 
 fn parse_attribute_pairs(raw: &str) -> Vec<(i32, i32)> {

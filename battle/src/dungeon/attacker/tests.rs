@@ -82,12 +82,15 @@ fn validates_configured_team_slots_and_unique_hero_uids() {
         vec![100102, 100101]
     );
     assert!(configured_aid_ids("100102#bad#100101").is_err());
-    assert!(reserved_uid_offset(&configured_aids, 0, true).is_err());
+    assert_eq!(reserved_uid_offset(&configured_aids, 0, true).unwrap(), 3);
     assert_eq!(
         reserved_uid_offset(&sonettobuf::FightGroup::default(), 0, true).unwrap(),
         1
     );
-    assert!(reserved_uid_offset(&sonettobuf::FightGroup::default(), 2, true).is_err());
+    assert_eq!(
+        reserved_uid_offset(&sonettobuf::FightGroup::default(), 2, true).unwrap(),
+        3
+    );
 }
 
 #[test]

@@ -277,14 +277,17 @@ fn playmode_attack_attributes_use_the_final_damage_lane() {
             ],
             Some(135),
         ),
-        // 300-permille floor applies before PlaymodeDmgImmunity: max(1000 - 800, 300) = 300 -> 30.
+        // FinalDmgBonus has a 0-permille floor (not 300): -900 -> 100 permille (90 damage).
+        (vec![(AttrId::FinalDmgBonus, -900)], Some(90)),
+        // FinalDmgBonus composes multiplicatively with PlaymodeDmgImmunity: (1000 - 800) * 100 / 1000 = 20 -> 18.
         (
             vec![
                 (AttrId::FinalDmgBonus, -800),
                 (AttrId::PlaymodeDmgImmunity, 900),
             ],
-            Some(27),
+            Some(18),
         ),
+        (vec![(AttrId::FinalDmgBonus, -1_000)], None),
         (vec![(AttrId::PlaymodeDmgImmunity, -500)], Some(1_350)),
         (vec![(AttrId::PlaymodeDmgImmunity, 1_000)], None),
     ] {

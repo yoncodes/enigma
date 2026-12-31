@@ -23,6 +23,7 @@ use sonettobuf::effect_type_enum::EffectType;
 use crate::engine::manager::buff::BuffManager;
 
 mod affinity;
+pub(crate) mod consume_hp_origin;
 mod critical;
 pub(crate) mod fatal_heal;
 pub(super) mod heal;
@@ -98,12 +99,10 @@ pub(crate) fn leech_amount(
     leech(managers, source_uid, attack_rate, damage).amount(damage)
 }
 
-pub(crate) fn leech(
+pub(crate) fn leech_efficacy(
     managers: &crate::engine::manager::BattleManagers,
     source_uid: i64,
-    attack_rate: i32,
-    hit_amount: i32,
-) -> crate::engine::manager::hp::HpLeech {
+) -> i32 {
     let (healing_taken_delta, cure_up_delta) = heal::healing_taken_terms(source_uid, managers);
     let base_healing_taken = 1000_i32
         .saturating_add(healing_taken_delta)
@@ -114,10 +113,18 @@ pub(crate) fn leech(
         )
         .max(0);
     let cure_up = 1000_i32.saturating_add(cure_up_delta).max(0);
-    let efficacy = crate::engine::damage::scale_permille(base_healing_taken, cure_up);
+    crate::engine::damage::scale_permille(base_healing_taken, cure_up)
+}
+
+pub(crate) fn leech(
+    managers: &crate::engine::manager::BattleManagers,
+    source_uid: i64,
+    attack_rate: i32,
+    hit_amount: i32,
+) -> crate::engine::manager::hp::HpLeech {
     crate::engine::manager::hp::HpLeech {
         rate: leech_rate(managers, source_uid, attack_rate),
-        efficacy,
+        efficacy: leech_efficacy(managers, source_uid),
         hit_amount,
     }
 }
@@ -226,6 +233,13 @@ impl Handler {
                 if behavior
                     .spec
                     .is(crate::engine::skill::behavior::registry::HEAL_CANT_CRIT_KEY) =>
+            {
+                return heal::noncritical_ops(context, behavior, origin);
+            }
+            BehaviorKind::HealCantCrit
+                if behavior
+                    .spec
+                    .is(crate::engine::skill::behavior::registry::MONSTER_HEAL_CANT_CRIT_KEY) =>
             {
                 return heal::noncritical_ops(context, behavior, origin);
             }

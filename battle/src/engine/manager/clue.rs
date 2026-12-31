@@ -67,11 +67,13 @@ pub struct ClueChanges {
 #[derive(Debug, Clone, Default)]
 pub struct ClueManager {
     teams: HashMap<i32, BTreeMap<i32, Vec<ClueEntry>>>,
+    next_uid: i32,
 }
 
 impl ClueManager {
     pub fn seed(&mut self, fight: &Fight) {
         self.teams.clear();
+        let mut max_uid: Option<i32> = None;
         for (team_type, team) in [(1, fight.attacker.as_ref()), (2, fight.defender.as_ref())] {
             let Some(area) = team.and_then(|team| team.clue_area.as_ref()) else {
                 continue;
@@ -85,8 +87,10 @@ impl ClueManager {
                     .clues
                     .iter()
                     .filter_map(|clue| {
+                        let uid = clue.uid.unwrap_or_default();
+                        max_uid = Some(max_uid.map_or(uid, |prev| prev.max(uid)));
                         Some(ClueEntry {
-                            uid: clue.uid.unwrap_or_default(),
+                            uid,
                             entity_uid: clue.entity_uid?,
                             clue_id: clue.clue_id?,
                         })
@@ -97,6 +101,7 @@ impl ClueManager {
                 }
             }
         }
+        self.next_uid = max_uid.map_or(0, |uid| uid.saturating_add(1));
     }
 
     pub fn wire_info(&self, team_type: i32) -> Option<FightClueAreaInfo> {
@@ -145,8 +150,10 @@ impl ClueManager {
                         .and_then(|index| candidates.get(index).copied())
                 })
                 .unwrap_or(candidates[0]);
+            let uid = self.next_uid;
+            self.next_uid = self.next_uid.saturating_add(1);
             let entry = ClueEntry {
-                uid: 0,
+                uid,
                 entity_uid,
                 clue_id,
             };
@@ -232,5 +239,32 @@ mod tests {
         assert_eq!(count, 1);
         assert_eq!(removed.operations.len(), 1);
         assert!(manager.wire_info(1).is_none());
+
+        // Subsequent additions continue allocating monotonic 0-based UIDs even after removals.
+        determinism.replace_clue_positions([(1, 10, 303201, 2), (1, 10, 303201, 3)]);
+        let second = manager.add_clues(origin, 1, 10, 303201, 1, 4, 2, &mut determinism);
+        assert_eq!(
+            second.operations,
+            vec![
+                ClueChange::Added {
+                    team_type: 1,
+                    position: 2,
+                    clues: vec![ClueEntry {
+                        uid: 1,
+                        entity_uid: 10,
+                        clue_id: 303201,
+                    }],
+                },
+                ClueChange::Added {
+                    team_type: 1,
+                    position: 3,
+                    clues: vec![ClueEntry {
+                        uid: 2,
+                        entity_uid: 10,
+                        clue_id: 303201,
+                    }],
+                },
+            ]
+        );
     }
 }

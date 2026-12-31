@@ -24,6 +24,7 @@ fn hit_damage_reactions_follow_semantic_settlement_phases() {
         attacker: Some(FightTeam {
             entitys: vec![
                 FightEntityInfo {
+                    skill_group1: vec![312301142],
                     buffs: vec![BuffInfo {
                         uid: Some(36),
                         buff_id: Some(109380007),
@@ -516,6 +517,7 @@ fn ally_attacked_reaction_runs_after_hit_skills() {
         }),
         defender: Some(FightTeam {
             entitys: vec![FightEntityInfo {
+                skill_group1: vec![103374111],
                 power_infos: vec![PowerInfo {
                     power_id: Some(9),
                     num: Some(0),

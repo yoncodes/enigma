@@ -271,7 +271,7 @@ fn grant_policies_are_declared_by_their_own_acts() {
 }
 
 #[test]
-fn only_periodic_cure_settles_outside_the_round_start_frame() {
+fn outside_round_start_frame_buff_acts_match_registry() {
     let settling = crate::engine::skill::buff_act::registry::definitions()
         .filter(|definition| {
             definition.runtime.schedule.round_start.recurring
@@ -281,7 +281,10 @@ fn only_periodic_cure_settles_outside_the_round_start_frame() {
         .collect::<Vec<_>>();
     assert_eq!(
         settling,
-        [crate::engine::skill::rule::DefinitionKey::new(201, "Cure")]
+        [
+            crate::engine::skill::rule::DefinitionKey::new(201, "Cure"),
+            crate::engine::skill::rule::DefinitionKey::new(1107, "EnemyExitNumAddBuff"),
+        ]
     );
 }
 

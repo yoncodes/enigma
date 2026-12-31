@@ -46,6 +46,7 @@ pub struct SkillRequest {
 pub enum SkillExecutionMode {
     #[default]
     Nested,
+    NoAct,
     Direct,
     ExtraRound,
     NestedExtra,
@@ -78,6 +79,18 @@ impl SkillExecutionMode {
     pub(crate) fn finishes_selected_conduit_phase(self) -> bool {
         self == Self::Device
     }
+
+    pub(crate) fn publishes_skill_lifecycle(self) -> bool {
+        self != Self::NoAct
+    }
+
+    pub(crate) fn runs_attack_modifier_hooks(self) -> bool {
+        self != Self::NoAct
+    }
+
+    pub(crate) fn runs_inline_in_open_action(self) -> bool {
+        matches!(self, Self::Nested | Self::NoAct)
+    }
 }
 
 pub(crate) fn performs_extra_action(
@@ -89,7 +102,9 @@ pub(crate) fn performs_extra_action(
         || (card_index == 0
             && matches!(
                 mode,
-                SkillExecutionMode::Active | SkillExecutionMode::Synchronization
+                SkillExecutionMode::Active
+                    | SkillExecutionMode::Synchronization
+                    | SkillExecutionMode::NoAct
             ))
 }
 
@@ -101,6 +116,7 @@ pub enum SkillStart {
     AfterCurrentAction,
     AfterShellReceipts,
     AfterLossBatch,
+    Banked,
 }
 
 impl SkillStart {
@@ -270,6 +286,7 @@ pub struct SkillInvocation {
     pub additional_moxie: i32,
     pub moxie_spent: i32,
     pub(crate) paid_ultimate: Option<PaidUltimate>,
+    pub(crate) action_payment: Option<ActionPayment>,
     pub condition_key: Option<DefinitionKey>,
     pub(crate) passive_source: crate::engine::entity::passive::PassiveSourceKind,
     pub(crate) reaction_multiplicity_key: Option<DefinitionKey>,
@@ -299,6 +316,7 @@ pub struct SkillInvocation {
     pub card_enchants: Vec<i32>,
     pub recorded_skill: Option<SkillRequest>,
     pub(crate) round_cap: Option<BuffActRoundCap>,
+    pub(crate) target_hp_below_permille: Option<TargetHpBelowPermille>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -348,6 +366,12 @@ pub(crate) struct BuffActRoundCap {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TargetHpBelowPermille {
+    pub target_uid: i64,
+    pub hp_permille: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct RuleProgressRefund {
     pub owner_uid: i64,
     pub instance_uid: i64,
@@ -363,6 +387,7 @@ impl From<SkillRequest> for SkillInvocation {
             additional_moxie: 0,
             moxie_spent: 0,
             paid_ultimate: None,
+            action_payment: None,
             condition_key: None,
             passive_source: Default::default(),
             reaction_multiplicity_key: None,
@@ -388,6 +413,7 @@ impl From<SkillRequest> for SkillInvocation {
             card_enchants: Vec::new(),
             recorded_skill: None,
             round_cap: None,
+            target_hp_below_permille: None,
         }
     }
 }

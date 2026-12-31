@@ -67,7 +67,7 @@ pub fn rule_ops(
             target_uid: subscriber.owner_uid,
             selector: BuffSelector::TypeId(spec.buff_id),
             amount: spec.consume_count,
-            depleted: DepletedBuff::Remove,
+            depleted: DepletedBuff::RemoveWithZeroLayer,
         }))),
         RuleOp::Command(BattleCommand::Card(CardCommand::AddSkill3(CardAddSkill3 {
             origin,
@@ -173,7 +173,7 @@ mod tests {
                 if consume.target_uid == 1
                     && consume.selector == BuffSelector::TypeId(31160099)
                     && consume.amount == 1
-                    && consume.depleted == DepletedBuff::Remove
+                    && consume.depleted == DepletedBuff::RemoveWithZeroLayer
         ));
         assert!(matches!(
             &ops[1],

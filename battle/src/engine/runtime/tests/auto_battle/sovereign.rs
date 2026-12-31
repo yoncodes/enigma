@@ -89,7 +89,7 @@ fn auto_round_plays_configured_vision_after_one_opening_ultimate() {
             vec![vision.clone(), hand_card(10, 31340111, false)]
         };
         if extra_free_card {
-            hand.push(hand_card(12, 31390122, true));
+            hand.push(free_hand_card(12, 31390122));
         }
         let mut runtime = team_runtime_against(
             vec![beryl.clone(), marsha.clone(), lorentz.clone()],

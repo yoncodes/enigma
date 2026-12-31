@@ -119,6 +119,10 @@ pub async fn start_session(
         .activity
         .sync_act101_login_progress(db, now)
         .await?;
+    conn.player()?
+        .activity
+        .sync_act245_login_tickets(db, now)
+        .await?;
 
     {
         let state = &mut conn.player_mut()?.state;

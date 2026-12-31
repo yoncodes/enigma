@@ -106,15 +106,26 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
     );
     assert_eq!(
         parse(20209, "HurtReal", &[]),
-        Some(ParsedConditionKind::AttackerDamageType(
+        Some(ParsedConditionKind::ReceivedDamageType(
             crate::engine::skill::target::EntityDamageType::Reality,
         ))
     );
     assert_eq!(
         parse(21209, "HurtMagic", &[]),
+        Some(ParsedConditionKind::ReceivedDamageType(
+            crate::engine::skill::target::EntityDamageType::Mental,
+        ))
+    );
+    assert_eq!(
+        parse(21202, "HurtMagic", &[]),
         Some(ParsedConditionKind::AttackerDamageType(
             crate::engine::skill::target::EntityDamageType::Mental,
         ))
+    );
+    assert!(parse(21202, "HurtMagic", &["1".into()]).is_none());
+    assert_eq!(
+        find_key(21202, "HurtMagic").and_then(|definition| definition.attack_modifier_side),
+        Some(AttackModifierSide::IncomingTarget)
     );
     assert_eq!(
         parse(21204, "HurtMagic", &[]),
@@ -132,6 +143,13 @@ fn hurt_kind_opcodes_keep_exact_attacker_type_predicates() {
             crate::engine::skill::target::EntityDamageType::Mental,
         ))
     );
+    assert_eq!(
+        parse(540201, "EntityHurtReal", &[]),
+        Some(ParsedConditionKind::AttackerDamageType(
+            crate::engine::skill::target::EntityDamageType::Reality,
+        ))
+    );
+    assert!(parse(540201, "EntityHurtReal", &["1".into()]).is_none());
     assert_eq!(
         parse(540203, "EntityHurtReal", &[]),
         Some(ParsedConditionKind::AttackerDamageType(
@@ -250,6 +268,7 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
         (25204, "UseExSkill"),
         (33204, "HurtRestraint"),
         (47204, "HurtNotRestraint"),
+        (21202, "HurtMagic"),
         (53204, "HurtNumType"),
         (1204, "LifeLess"),
     ] {
@@ -270,6 +289,15 @@ fn incoming_attack_modifier_conditions_keep_their_exact_side() {
         find_key(18203, "HasBuff").and_then(|definition| definition.attack_modifier_side),
         None
     );
+    let has_buff_203 = find_key(18203, "HasBuff").unwrap();
+    assert_eq!(
+        has_buff_203.role,
+        ConditionRole::Trigger {
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::Immediate),
+        }
+    );
+    assert!(has_buff_203.filters_behavior_targets);
     assert_eq!(
         find_key(19201, "HasBuffId").and_then(|definition| definition.attack_modifier_side),
         None

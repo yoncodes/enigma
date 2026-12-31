@@ -40,6 +40,7 @@ pub struct PlayedCard {
     pub card_index: i32,
     pub(crate) history_index: usize,
     pub hand_index: Option<usize>,
+    pub play_hand_position: Option<(usize, usize)>,
     pub(crate) hand_anchor: Option<super::anchor::HandAnchor>,
     pub skill_id: i32,
     pub(crate) judged_rank: Option<i32>,

@@ -398,6 +398,22 @@ impl HeroManager {
         snapshot(db, heroes.get_hero(hero_id).await?).await
     }
 
+    pub async fn max_bond(self, db: &SqlitePool, hero_id: i32) -> Result<HeroInfo, AppError> {
+        let max_faith = config::configs::get().max_faith();
+        let heroes = UserHeroModel::new(self.player_id, db.clone());
+        if !heroes.set_faith(hero_id, max_faith).await? {
+            return Err(AppError::InvalidRequest);
+        }
+        snapshot(db, heroes.get_hero(hero_id).await?).await
+    }
+
+    pub async fn max_all_bonds(self, db: &SqlitePool) -> Result<Vec<i32>, AppError> {
+        let max_faith = config::configs::get().max_faith();
+        Ok(UserHeroModel::new(self.player_id, db.clone())
+            .set_all_faith(max_faith)
+            .await?)
+    }
+
     pub async fn set_all_portrait_levels(
         self,
         db: &SqlitePool,

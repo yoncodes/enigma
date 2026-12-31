@@ -285,7 +285,7 @@ fn consumed_conduit_powers_use_the_trigger_skill_change_wire() {
 }
 
 #[test]
-fn positive_cost_reduced_to_zero_suppresses_only_the_begin_marker() {
+fn positive_cost_reduced_to_zero_projects_zero_spend_begin_marker() {
     let began = project_change_for_test(&BattleChange::Conduit(
         crate::engine::manager::conduit::ConduitChange::SkillBegan {
             source_uid: 10,
@@ -298,7 +298,14 @@ fn positive_cost_reduced_to_zero_suppresses_only_the_begin_marker() {
         },
     ))
     .unwrap();
-    assert!(began.is_empty());
+    assert_eq!(began.len(), 1);
+    assert_eq!(
+        began[0].effect_type,
+        Some(sonettobuf::effect_type_enum::EffectType::Devicepowerchange as i32)
+    );
+    assert_eq!(began[0].effect_num, Some(-1));
+    assert_eq!(began[0].reserve_str.as_deref(), Some("1#0"));
+    assert_eq!(began[0].team_type, Some(1));
 
     let committed = project_change_for_test(&BattleChange::Conduit(
         crate::engine::manager::conduit::ConduitChange::SkillCostCommitted {

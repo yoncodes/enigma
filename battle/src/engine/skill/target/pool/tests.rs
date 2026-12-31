@@ -92,6 +92,42 @@ fn skill_slot_resolves_card_skill_ids_to_their_configured_effect() {
 }
 
 #[test]
+fn skill_slot_resolves_card_choice_child_skills_to_parent_group() {
+    crate::test_support::init_config();
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(1),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    skill_group2: vec![312001215],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(2),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let managers = BattleManagers::default();
+
+    assert_eq!(pool.skill_slot(&managers, 1, 31200231), 2);
+    assert_eq!(pool.skill_slot(&managers, 2, 31200231), -1);
+}
+
+#[test]
 fn trial_skill_identity_fills_only_missing_groups_without_changing_deck_ownership() {
     crate::test_support::init_config();
     let configured = crate::catalog::BattleCatalog::new(crate::test_support::game_data())

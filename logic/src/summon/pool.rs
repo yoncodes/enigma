@@ -67,6 +67,7 @@ pub(crate) struct GachaPool {
 pub(super) struct GachaState {
     pub(super) pity_6: u32,
     pub(super) up_guaranteed: bool,
+    pub(super) first_ssr_guaranteed: bool,
 }
 
 pub(super) struct GachaRules {
@@ -211,7 +212,11 @@ impl GachaState {
         if rng.random::<f64>() < six_rate {
             self.pity_6 = 0;
             let has_up = !pool.six_up.is_empty();
-            let is_up = has_up && (self.up_guaranteed || rng.random_bool(rules.six_up_rate));
+            let is_up = has_up
+                && (self.first_ssr_guaranteed
+                    || self.up_guaranteed
+                    || rng.random_bool(rules.six_up_rate));
+            self.first_ssr_guaranteed = false;
             self.up_guaranteed = has_up && !is_up;
             let hero_id = pool.choose_top_hero(rng, is_up).unwrap();
             return GachaResult { hero_id };

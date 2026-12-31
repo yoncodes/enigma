@@ -14,6 +14,7 @@ pub enum RedDotId {
     BattlePassSpBonus,
     BattlePassTask,
     BossRushBossSchedule,
+    BossRushHankBookBoss,
     BossRushRankBonus,
     CommandStationBonus,
     CommandStationTaskCatch,
@@ -77,6 +78,7 @@ impl RedDotId {
             Self::BattlePassSpBonus => 2204,
             Self::BattlePassTask => 1027,
             Self::BossRushBossSchedule => 1097,
+            Self::BossRushHankBookBoss => 3246,
             Self::BossRushRankBonus => 3220,
             Self::CommandStationBonus => 3007,
             Self::CommandStationTaskCatch => 3006,
@@ -139,6 +141,7 @@ impl RedDotId {
             2204 => Some(Self::BattlePassSpBonus),
             1027 => Some(Self::BattlePassTask),
             1097 => Some(Self::BossRushBossSchedule),
+            3246 => Some(Self::BossRushHankBookBoss),
             3220 => Some(Self::BossRushRankBonus),
             3007 => Some(Self::CommandStationBonus),
             3006 => Some(Self::CommandStationTaskCatch),
@@ -195,6 +198,11 @@ mod tests {
     fn boss_rush_rank_bonus_uses_the_client_red_dot_id() {
         assert_eq!(RedDotId::BossRushRankBonus.id(), 3220);
         assert_eq!(RedDotId::from_id(3220), Some(RedDotId::BossRushRankBonus));
+        assert_eq!(RedDotId::BossRushHankBookBoss.id(), 3246);
+        assert_eq!(
+            RedDotId::from_id(3246),
+            Some(RedDotId::BossRushHankBookBoss)
+        );
     }
 
     #[test]

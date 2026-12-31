@@ -463,3 +463,180 @@ fn bullet_crit_conversion_counts_configured_buff_group_types() {
         assert_eq!(ultimate.critical_conversion_rate(), expected);
     }
 }
+
+#[test]
+fn condition_57203_gates_skill_rate_up_on_absent_buff() {
+    crate::test_support::init_config();
+    let db = config::configs::get();
+    let condition = crate::engine::skill::condition::parse_conditions(db, "57203#4002");
+    assert_eq!(condition.len(), 1);
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(10001, "SkillRateUp", vec![300]),
+        TargetRequest::self_only(),
+    );
+    slot.condition_target = TargetRequest {
+        code: 1,
+        raw: Vec::new(),
+    };
+    slot.conditions = condition;
+    slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile_for_behavior(
+        &slot.conditions,
+        &slot.behavior.spec,
+    );
+    assert!(slot.compiled_route.is_ok());
+
+    let mut invalid_slot = slot.clone();
+    invalid_slot.behavior = ParsedBehavior::new(10004, "AttrFix", vec![205, 200]);
+    assert!(
+        crate::engine::skill::rule::route::ConditionRoute::compile_for_behavior(
+            &invalid_slot.conditions,
+            &invalid_slot.behavior.spec,
+        )
+        .is_err()
+    );
+
+    let mut effects = SkillEffectCatalog::default();
+    effects.insert(ParsedSkillEffect {
+        skill_id: 30560162,
+        slots: vec![slot],
+    });
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(10_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    current_hp: Some(10_000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(1),
+                        buff_id: Some(4002),
+                        duration: Some(1),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    for (target_uid, expected_rate) in [(-1, 300), (-2, 0)] {
+        let modifiers = active_modifiers(
+            10,
+            30560162,
+            target_uid,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    ..Default::default()
+                },
+            },
+            &RoundDeterminism::default(),
+        );
+        let total: i32 = modifiers
+            .rates
+            .iter()
+            .map(|rate| rate.amount.fixed_value().unwrap_or_default())
+            .sum();
+        assert_eq!(total, expected_rate);
+    }
+}
+
+#[test]
+fn white_blankie_668203_scales_rate_by_poison_count_and_petrify_cap() {
+    crate::test_support::init_config();
+    let effects = SkillEffectCatalog::from_roots(config::configs::get(), [30560162], []);
+    let rate_for = |poison_count: usize, petrified: bool| {
+        let mut buffs: Vec<BuffInfo> = (0..poison_count)
+            .map(|index| BuffInfo {
+                uid: Some(100 + index as i64),
+                buff_id: Some(30560101),
+                duration: Some(2),
+                from_uid: Some(10),
+                ..Default::default()
+            })
+            .collect();
+        if petrified {
+            buffs.push(BuffInfo {
+                uid: Some(500),
+                buff_id: Some(4002),
+                duration: Some(1),
+                from_uid: Some(10),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3056),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    current_hp: Some(10_000),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let modifiers = active_modifiers(
+            10,
+            30560162,
+            -1,
+            RateRuntime {
+                effects: &effects,
+                managers: &managers,
+                pool: &pool,
+                context: TargetContext {
+                    active_skill_is_attack: true,
+                    ..Default::default()
+                },
+            },
+            &RoundDeterminism::default(),
+        );
+        modifiers
+            .rates
+            .iter()
+            .map(|rate| rate.amount.fixed_value().unwrap_or_default())
+            .sum::<i32>()
+    };
+
+    assert_eq!(rate_for(0, false), 0);
+    assert_eq!(rate_for(1, false), 600);
+    assert_eq!(rate_for(2, false), 900);
+    assert_eq!(rate_for(3, false), 1200);
+    assert_eq!(rate_for(4, false), 1500);
+    assert_eq!(rate_for(5, false), 1800);
+    assert_eq!(rate_for(1, true), 1200);
+    assert_eq!(rate_for(3, true), 1800);
+    assert_eq!(rate_for(5, true), 1800);
+}

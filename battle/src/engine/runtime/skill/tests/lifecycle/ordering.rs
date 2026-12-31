@@ -370,6 +370,81 @@ fn exact_active_buff_subscription_keeps_its_required_after_damage_phase() {
 }
 
 #[test]
+fn multi_phase_skill_action_buff_act_keeps_after_damage_phase() {
+    crate::test_support::init_config();
+    assert!(
+        crate::engine::skill::buff_act::registry::participates_in_skill_phase(
+            850,
+            "AddBuffBoth",
+            208,
+            SkillPhase::AfterDamage,
+        )
+    );
+    assert!(
+        !crate::engine::skill::buff_act::registry::participates_in_skill_phase(
+            100,
+            "Attr",
+            0,
+            SkillPhase::AfterDamage,
+        )
+    );
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(22),
+                    buff_id: Some(30091120),
+                    from_uid: Some(10),
+                    layer: Some(2),
+                    count: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [300901321], [30091120]);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 300901321,
+    }
+    .into();
+    invocation.phase = Some(SkillPhase::AdditionalDamage);
+
+    let emission = emit_ops(
+        invocation,
+        &managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut SkillExecution::new(TargetContext::default()),
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+
+    assert_eq!(
+        emission.continuation.and_then(|next| next.phase),
+        Some(SkillPhase::AfterDamage),
+        "300901321 with active 30091120 must schedule AfterDamage before HitPassives"
+    );
+}
+
+#[test]
 fn cast_local_linked_damage_removal_projects_zero_layer_and_count() {
     crate::test_support::init_config();
     let fight = Fight {

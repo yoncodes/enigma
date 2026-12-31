@@ -348,12 +348,14 @@ impl BattleRuntime {
                 .expect("battle runtime was not constructed with a catalog"),
             &self.fight,
         );
+        let candidates =
+            crate::engine::mechanic::card::CardMechanic.redeal_candidates(&self.managers);
         let basics =
             crate::engine::mechanic::card::CardMechanic.redeal_basics(&self.managers, &pool);
         let draws = self
             .managers
             .card
-            .observed_redeal_draws(hand, &basics)
+            .observed_redeal_draws_from(hand, &candidates, &basics)
             .map_err(|reason| format!("captured redeal is not reachable: {reason}"))?;
         self.seed_card_draws(draws);
         Ok(())
@@ -467,6 +469,13 @@ impl BattleRuntime {
         self.determinism.replace_random_buff_pools(choices);
     }
 
+    pub fn seed_random_buff_copies(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::RandomBuffCopyChoice>,
+    ) {
+        self.determinism.replace_random_buff_copies(choices);
+    }
+
     pub fn seed_catapult_choices(&mut self, choices: Vec<determinism::CatapultChoice>) {
         self.determinism.replace_catapult_choices(choices);
     }
@@ -494,6 +503,13 @@ impl BattleRuntime {
         choices: impl IntoIterator<Item = determinism::HandRankChoice>,
     ) {
         self.determinism.replace_hand_rank_choices(choices);
+    }
+
+    pub fn seed_hand_card_choices(
+        &mut self,
+        choices: impl IntoIterator<Item = determinism::HandCardChoice>,
+    ) {
+        self.determinism.replace_hand_card_choices(choices);
     }
 
     pub fn seed_paid_card_ranks(

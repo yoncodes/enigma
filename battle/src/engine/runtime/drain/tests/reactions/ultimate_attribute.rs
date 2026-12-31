@@ -296,3 +296,103 @@ fn primary_ultimate_uses_preparatory_credit_and_excludes_its_own_payment_credit(
     .unwrap();
     assert_eq!(managers.hp.current(-1), 100_000 - 1_554 - 1_614);
 }
+
+#[test]
+fn ultimate_attack_attribute_scales_ultimate_and_consumes_effect_count() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut source = entity(10, 1);
+    source.ex_skill = Some(30730331);
+    source.buffs.push(BuffInfo {
+        uid: Some(20),
+        buff_id: Some(30730211),
+        layer: Some(4),
+        count: Some(1),
+        from_uid: Some(10),
+        ..Default::default()
+    });
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![source],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.attribute.override_ex(
+        10,
+        &HeroExAttribute {
+            cri: Some(800),
+            cri_dmg: Some(1_500),
+            ..Default::default()
+        },
+    );
+    let mut catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+    for skill_id in [30730111, 30730331] {
+        catalog.insert_alias(skill_id, skill_id);
+        catalog.insert(ParsedSkillEffect {
+            skill_id,
+            slots: Vec::new(),
+        });
+        catalog.insert_damage_rate(skill_id, 1_000);
+    }
+    let seed = (0..1_000)
+        .find(|seed| !RoundDeterminism::with_seed(*seed).roll_hidden_crit(30730111, 10, -1, 800))
+        .unwrap();
+
+    let mut incantation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30730111,
+    }
+    .into();
+    incantation.mode = SkillExecutionMode::Active;
+    incantation.target = SkillTarget::Explicit(-1);
+    run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::with_seed(seed),
+        TargetContext::default(),
+        [RuleOp::Skill(incantation)],
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-1), 100_000 - 1_000);
+    assert_eq!(managers.buff.buff_id_amount(10, 30730211), 4);
+    assert_eq!(managers.origin_attribute(10, AttrId::Attack), 1_000);
+
+    let mut ultimate: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 30730331,
+    }
+    .into();
+    ultimate.mode = SkillExecutionMode::Active;
+    ultimate.target = SkillTarget::Explicit(-1);
+    run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::with_seed(seed),
+        TargetContext::default(),
+        [RuleOp::Skill(ultimate)],
+    )
+    .unwrap();
+    assert_eq!(managers.hp.current(-1), 100_000 - 1_000 - 1_680);
+    assert_eq!(managers.buff.buff_id_amount(10, 30730211), 0);
+    assert_eq!(managers.origin_attribute(10, AttrId::Attack), 1_000);
+}

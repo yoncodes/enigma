@@ -59,3 +59,43 @@ fn opening_enchant_requires_one_complete_known_selection() {
     round.team_a_cards1.swap(0, 1);
     assert!(choices(&catalog, &round).is_empty());
 }
+
+#[test]
+fn remove_buff_to_enchant_choices_extracts_observed_card_indices() {
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [31421151], []);
+    let steps = vec![FightStep {
+        act_id: Some(0),
+        act_effect: vec![ActEffect {
+            fight_step: Some(FightStep {
+                act_id: Some(31421151),
+                from_id: Some(10),
+                act_effect: vec![ActEffect {
+                    effect_type: Some(EffectType::Cardeffectchange as i32),
+                    reserve_str: Some("3#7".to_owned()),
+                    team_type: Some(1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+
+    assert_eq!(
+        remove_buff_to_enchant_choices(&catalog, &steps),
+        vec![
+            HandCardChoice {
+                skill_id: 31421151,
+                opcode: 60_285,
+                hand_index: 2,
+            },
+            HandCardChoice {
+                skill_id: 31421151,
+                opcode: 60_285,
+                hand_index: 6,
+            },
+        ]
+    );
+}

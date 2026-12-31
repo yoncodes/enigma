@@ -254,6 +254,84 @@ fn conduit_incantations_spend_the_next_incantation_might() {
 }
 
 #[test]
+fn owner_crit_take_action_consumes_discernment_effect_count() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(100),
+                buffs: vec![BuffInfo {
+                    uid: Some(20),
+                    buff_id: Some(30740172),
+                    from_uid: Some(-1),
+                    count: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut manager = BuffManager::default();
+    manager.seed(&fight);
+
+    let non_crit = SkillActionEvent {
+        source_uid: 10,
+        crit_count: 0,
+        ..action()
+    };
+    assert!(
+        manager
+            .plan_action_settlements(&non_crit, non_crit.skill_slot)
+            .is_empty()
+    );
+
+    let other_crit = SkillActionEvent {
+        source_uid: 11,
+        crit_count: 1,
+        ..action()
+    };
+    assert!(
+        manager
+            .plan_action_settlements(&other_crit, other_crit.skill_slot)
+            .is_empty()
+    );
+
+    let owner_crit = SkillActionEvent {
+        source_uid: 10,
+        crit_count: 1,
+        ..action()
+    };
+    let settlements = manager.plan_action_settlements(&owner_crit, owner_crit.skill_slot);
+    let [settlement] = settlements.as_slice() else {
+        panic!("expected one OwnerCrit settlement for 30740172");
+    };
+    assert_eq!(settlement.buff_uid, 20);
+    assert_eq!(settlement.buff_id, 30740172);
+    assert_eq!(settlement.trigger, BuffTakeActionTrigger::OwnerCrit);
+    assert!(!settlement.in_action);
+    assert!(!settlement.after_hit_reactions);
+    manager
+        .execute(&HpManager::default(), settlement.command.clone())
+        .unwrap();
+    assert_eq!(
+        manager.snapshot(10, 20).and_then(|buff| buff.count),
+        Some(1)
+    );
+
+    let second = manager.plan_action_settlements(&owner_crit, owner_crit.skill_slot);
+    let [second] = second.as_slice() else {
+        panic!("expected second OwnerCrit settlement for 30740172");
+    };
+    manager
+        .execute(&HpManager::default(), second.command.clone())
+        .unwrap();
+    assert!(manager.snapshot(10, 20).is_none());
+}
+
+#[test]
 fn attack_drops_only_the_oldest_include_fourteen_copy() {
     crate::test_support::init_config();
     let buff = |uid, buff_id| BuffInfo {

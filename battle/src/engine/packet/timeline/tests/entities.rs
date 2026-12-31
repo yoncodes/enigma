@@ -92,6 +92,9 @@ fn transformed_entity_projects_the_committed_replacement() {
             uid: Some(-7),
             model_id: Some(251407),
             position: Some(1),
+            toughness_point: Some(6),
+            toughness_value: Some(1125),
+            is_broken: Some(false),
             ..Default::default()
         },
         replaced_uid: None,
@@ -110,6 +113,10 @@ fn transformed_entity_projects_the_committed_replacement() {
     );
     assert_eq!(effects[0].effect_num, Some(251407));
     assert_eq!(effects[0].config_effect, Some(40006));
+    let projected = effects[0].entity.as_ref().unwrap();
+    assert_eq!(projected.toughness_point, None);
+    assert_eq!(projected.toughness_value, None);
+    assert_eq!(projected.is_broken, None);
 }
 
 #[test]

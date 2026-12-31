@@ -769,6 +769,29 @@ fn replay_rounds(
         previous_captured_round = captured;
     }
 
+    let trailing_round = battle.rounds.last().map_or(1, |round| round.index + 1);
+    let reached_trailing_cloth = battle.rounds.last().is_none_or(|last| {
+        run.outcomes
+            .last()
+            .is_some_and(|outcome| outcome.index == last.index && outcome.result.is_ok())
+    });
+    if !battle.trailing_cloth.is_empty() && run.stopped.is_none() && reached_trailing_cloth {
+        match replay_cloth_input(
+            &battle.trailing_cloth,
+            &mut runtime,
+            resync,
+            &mut resynced,
+            &mut run.cloth_outcomes,
+            &mut export,
+            trailing_round,
+        ) {
+            Ok(replies) => record_captured(&mut captured_history, replies),
+            Err(error) => {
+                run.stopped = Some(format!("cloth before round {trailing_round}: {error:#}"));
+            }
+        }
+    }
+
     if compare_end_fight
         && run.stopped.is_none()
         && run

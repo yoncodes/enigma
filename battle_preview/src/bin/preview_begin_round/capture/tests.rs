@@ -109,6 +109,33 @@ fn session_timeline_pairs_a_cloth_reply_with_its_request() {
 }
 
 #[test]
+fn session_timeline_preserves_trailing_cloth_without_following_round() {
+    let files = [
+        "20261130_080404_757_000410_StartTowerBattleReply.json",
+        "20261130_080409_543_000415_UseClothSkillRequest.json",
+        "20261130_080409_600_000416_UseClothSkillReply.json",
+        "20261130_080411_302_000420_BeginRoundRequest.json",
+        "20261130_080411_371_000421_BeginRoundReply.json",
+        "20261130_080415_000_000422_UseClothSkillRequest.json",
+        "20261130_080415_050_000423_UseClothSkillReply.json",
+        "20261130_080420_000_000424_EndFightPush.json",
+    ]
+    .map(PathBuf::from);
+
+    let battles = split_session(&files);
+
+    assert_eq!(battles.len(), 1);
+    assert_eq!(battles[0].rounds.len(), 1);
+    assert_eq!(
+        battles[0].trailing_cloth,
+        vec![CapturedCloth {
+            request: files[5].clone(),
+            reply: Some(files[6].clone()),
+        }]
+    );
+}
+
+#[test]
 fn session_timeline_pairs_auto_planning_with_the_following_round() {
     let files = [
         "20261011_110256_429_002589_StartDungeonReply.json",

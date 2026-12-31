@@ -479,3 +479,310 @@ fn self_random_copy_buffs_extracts_target_from_buffupdate_with_original_applier(
     );
     assert_eq!(choice.targets, [-8]);
 }
+
+#[test]
+fn self_random_copy_buffs_preserves_ordered_multi_cast_targets_and_fails_closed_on_ambiguity() {
+    use sonettobuf::{ActEffect, BuffInfo, FightStep, effect_type_enum::EffectType};
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [370001020], []);
+    let copy_step = |target_uid: i64| FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(370001020),
+        from_id: Some(-2),
+        act_effect: vec![ActEffect {
+            effect_type: Some(EffectType::Buffadd as i32),
+            target_id: Some(target_uid),
+            buff: Some(BuffInfo {
+                buff_id: Some(31423000),
+                from_uid: Some(-2),
+                duration: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let round = FightRound {
+        fight_step: vec![copy_step(-2), copy_step(-2), copy_step(-3), copy_step(-3)],
+        ..Default::default()
+    };
+
+    let picked = choices(&catalog, &round);
+    let targets: Vec<_> = picked
+        .iter()
+        .map(|entry| {
+            (
+                entry.skill_id,
+                entry.source_uid,
+                entry.target_code,
+                entry.targets.clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        vec![
+            (370001020, -2, 131, vec![-2]),
+            (370001020, -2, 131, vec![-2]),
+            (370001020, -2, 131, vec![-3]),
+            (370001020, -2, 131, vec![-3]),
+        ]
+    );
+
+    // Fail-closed: if any cast for the same CastKey is ambiguous (no target), drop all entries.
+    let ambiguous = FightRound {
+        fight_step: vec![
+            copy_step(-2),
+            FightStep {
+                act_type: Some(ActType::Skill as i32),
+                act_id: Some(370001020),
+                from_id: Some(-2),
+                ..Default::default()
+            },
+            copy_step(-3),
+        ],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &ambiguous).is_empty());
+}
+
+#[test]
+fn move_front_choices_extracts_explicit_target_noop_front_fallback_and_suppresses_duplicates() {
+    use sonettobuf::{ActEffect, FightExPointInfo};
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [104332132], []);
+    let ex_point_info = vec![
+        FightExPointInfo {
+            uid: Some(-1),
+            ..Default::default()
+        },
+        FightExPointInfo {
+            uid: Some(10),
+            ..Default::default()
+        },
+        FightExPointInfo {
+            uid: Some(11),
+            ..Default::default()
+        },
+    ];
+
+    // 1. Explicit MOVEFRONT target extraction.
+    let explicit_round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(104332132),
+            from_id: Some(-1),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Movefront as i32),
+                target_id: Some(11),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ex_point_info: ex_point_info.clone(),
+        ..Default::default()
+    };
+    let explicit = choices(&catalog, &explicit_round);
+    let [choice] = explicit.as_slice() else {
+        panic!("expected one MoveFront choice, got {explicit:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (104332132, -1, 206)
+    );
+    assert_eq!(choice.targets, [11]);
+
+    // 2. No-op fallback to front opposite-team enemy from ex_point_info when no MOVEFRONT occurs.
+    let noop_step = FightStep {
+        act_type: Some(ActType::Skill as i32),
+        act_id: Some(104332132),
+        from_id: Some(-1),
+        ..Default::default()
+    };
+    let noop_round = FightRound {
+        fight_step: vec![noop_step.clone()],
+        ex_point_info: ex_point_info.clone(),
+        ..Default::default()
+    };
+    let noop = choices(&catalog, &noop_round);
+    let [choice] = noop.as_slice() else {
+        panic!("expected one no-op MoveFront choice, got {noop:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (104332132, -1, 206)
+    );
+    assert_eq!(choice.targets, [10]);
+
+    // 3. Ambiguity suppression when the same cast key appears twice in one round.
+    let duplicate_round = FightRound {
+        fight_step: vec![noop_step.clone(), noop_step],
+        ex_point_info,
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &duplicate_round).is_empty());
+}
+
+#[test]
+fn logic_target_random_buff_grant_reads_direct_add_and_same_target_replacement() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30840171], []);
+    let buff_effect = |kind, target_uid| ActEffect {
+        effect_type: Some(kind as i32),
+        target_id: Some(target_uid),
+        buff: Some(BuffInfo {
+            buff_id: Some(30840112),
+            from_uid: Some(10),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let initial_round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(30840171),
+            from_id: Some(10),
+            to_id: Some(-2),
+            act_effect: vec![buff_effect(EffectType::Buffadd, -1)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let initial = choices(&catalog, &initial_round);
+    let [choice] = initial.as_slice() else {
+        panic!("expected one logicTarget grant choice, got {initial:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (30840171, 10, 206)
+    );
+    assert_eq!(choice.targets, [-1]);
+
+    let refresh_round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(30840171),
+            from_id: Some(10),
+            to_id: Some(-2),
+            act_effect: vec![
+                buff_effect(EffectType::Buffdel, -1),
+                buff_effect(EffectType::Buffadd, -1),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let refresh = choices(&catalog, &refresh_round);
+    let [choice] = refresh.as_slice() else {
+        panic!("expected one refreshed logicTarget grant choice, got {refresh:?}");
+    };
+    assert_eq!(choice.targets, [-1]);
+}
+
+#[test]
+fn dead_owner_grant_extracts_random_ally_death_marker_and_fails_closed_when_ambiguous() {
+    use sonettobuf::ActEffect;
+
+    crate::init_test_config();
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [7253201], []);
+    let death_marker = |target_uid| ActEffect {
+        effect_type: Some(EffectType::Buffadd as i32),
+        target_id: Some(target_uid),
+        buff: Some(BuffInfo {
+            buff_id: Some(7253204),
+            from_uid: Some(-2),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let round = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-2),
+            act_effect: vec![death_marker(-3)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let picked = choices(&catalog, &round);
+    let [choice] = picked.as_slice() else {
+        panic!("expected one dead-owner random ally grant choice, got {picked:?}");
+    };
+    assert_eq!(
+        (choice.skill_id, choice.source_uid, choice.target_code),
+        (7253201, -2, 106)
+    );
+    assert_eq!(choice.targets, [-3]);
+
+    // Non-team-sentinel step and ambiguous double-add step both produce no choice.
+    let non_sentinel = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-2),
+            to_id: Some(-2),
+            act_effect: vec![death_marker(-3)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &non_sentinel).is_empty());
+
+    // Team-sentinel to_id (battle-rule step, not dead entity owner) emits nothing here.
+    let team_rule = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-99_999),
+            act_effect: vec![ActEffect {
+                effect_type: Some(EffectType::Buffadd as i32),
+                target_id: Some(-3),
+                buff: Some(BuffInfo {
+                    buff_id: Some(7253204),
+                    from_uid: Some(-99_999),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &team_rule).is_empty());
+
+    // Dead-owner step without the matching buff add emits nothing.
+    let unobserved = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-2),
+            act_effect: Vec::new(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &unobserved).is_empty());
+
+    let ambiguous = FightRound {
+        fight_step: vec![FightStep {
+            act_type: Some(ActType::Skill as i32),
+            act_id: Some(7253201),
+            from_id: Some(-99_999),
+            to_id: Some(-2),
+            act_effect: vec![death_marker(-3), death_marker(-4)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert!(choices(&catalog, &ambiguous).is_empty());
+}

@@ -21,18 +21,6 @@ fn battle_crates_keep_their_dependency_boundary() {
         ],
     );
     assert_dependencies(
-        &workspace.join("battle_check/Cargo.toml"),
-        &[
-            "anyhow",
-            "battle",
-            "battle_preview",
-            "config",
-            "protocol",
-            "serde",
-            "serde_json",
-        ],
-    );
-    assert_dependencies(
         &workspace.join("battle_preview/Cargo.toml"),
         &[
             "anyhow",
@@ -42,6 +30,7 @@ fn battle_crates_keep_their_dependency_boundary() {
             "flate2",
             "prost",
             "protocol",
+            "serde",
             "serde_json",
         ],
     );

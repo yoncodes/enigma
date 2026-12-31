@@ -260,7 +260,7 @@ pub(in crate::engine) fn expand_scheduled_dot(
     }
 }
 
-fn attribute_damage(
+pub(super) fn attribute_damage(
     damage: &mut HpDamage,
     origin: CommandOrigin,
     cast: i32,

@@ -54,6 +54,18 @@ pub struct CardAddTemporary {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAddEnchantedTemporary {
+    pub origin: CommandOrigin,
+    pub target_uid: i64,
+    pub skill_id: i32,
+    pub hero_id: i32,
+    pub reserve_id: i64,
+    pub enchant: EnchantedType,
+    pub duration: i32,
+    pub team_type: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CardAddGenerated {
     pub origin: CommandOrigin,
     pub target_uid: i64,
@@ -169,6 +181,13 @@ pub struct CardEnchantHand {
     pub indices: Vec<usize>,
     pub enchant: EnchantedType,
     pub duration: i32,
+    pub team_type: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardAdvanceEnchantDuration {
+    pub origin: CommandOrigin,
+    pub dec_stage: i32,
     pub team_type: i32,
 }
 
@@ -312,9 +331,9 @@ pub struct CardSettleAiPlayedCards {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct CardRefillAiHandOne {
+pub struct CardRefillAiHandBatch {
     pub origin: CommandOrigin,
-    pub card: CardInfo,
+    pub cards: Vec<CardInfo>,
     pub defeated: Arc<[i64]>,
 }
 
@@ -569,6 +588,7 @@ pub enum CardCommand {
     },
     ApplyRedealKeepRanks(CardRedealKeepRanks),
     AddTemporary(CardAddTemporary),
+    AddEnchantedTemporary(CardAddEnchantedTemporary),
     AddCrystal(CardAddCrystal),
     AddPrecast(CardAddPrecast),
     AddTuningPrecast {
@@ -581,6 +601,7 @@ pub enum CardCommand {
     AddMissingPrecast(CardAddMissingPrecast),
     ChangeToTemporary(CardChangeToTemporary),
     EnchantHand(CardEnchantHand),
+    AdvanceEnchantDuration(CardAdvanceEnchantDuration),
     MarkTemporary(CardMarkTemporary),
     PersistTemporary(CardPersistTemporary),
     ExpireTemporary {
@@ -602,7 +623,7 @@ pub enum CardCommand {
     },
     CommitAiQueueSlots(CardCommitAiQueueSlots),
     SettleAiPlayedCards(CardSettleAiPlayedCards),
-    RefillAiHandOne(CardRefillAiHandOne),
+    RefillAiHandBatch(CardRefillAiHandBatch),
     RefreshAiQueue(CardRefreshAiQueue),
     PrepareAiSkill(CardPrepareAiSkill),
     SetAiQueue(CardSetAiQueue),
@@ -644,6 +665,10 @@ pub enum CardCommand {
     RewriteQueuedRanks {
         origin: CommandOrigin,
         upgrades: Vec<QueuedCardRankUp>,
+    },
+    StampAreaRedOrBlue {
+        origin: CommandOrigin,
+        colors: Vec<(i32, i32)>,
     },
     ChangeQueuedRanks {
         origin: CommandOrigin,
@@ -712,10 +737,12 @@ pub enum CardChangeKind {
     PrecastTemporaryAdded,
     ConfiguredSkill3Added,
     HeroTemporaryAdded,
+    EnchantedTemporaryAdded,
     CrystalAdded,
     PrecastAdded,
     TemporaryChanged,
     Enchanted,
+    EnchantDurationsAdvanced,
     TemporaryPersisted,
     TemporaryExpired,
     Played,
@@ -748,6 +775,7 @@ pub enum CardChangeKind {
     HandLimitChanged,
     HandLimitCleared,
     QueuedRanksChanged,
+    AreaRedOrBlueStamped,
     HandRankChanged,
     DeckTopRanksChanged,
     ActionPhaseCompleted,
@@ -774,6 +802,7 @@ pub struct CardChanges {
     pub queued_use_card: Option<QueuedUseCard>,
     pub assist_action: Option<QueuedAssistAction>,
     pub rank_results: Vec<CardRankResult>,
+    pub area_cards: Vec<CardInfo>,
     pub consumed_indices: Vec<usize>,
     pub expired_indices: Vec<usize>,
     pub consumed_owner_uid: Option<i64>,

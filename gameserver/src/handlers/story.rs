@@ -7,9 +7,9 @@ use database::db::game::achievements::AchievementSnapshotScope;
 use prost::Message;
 use sonettobuf::{
     CmdId, FinishNecrologistStoryModeReply, FinishNecrologistStoryModeRequest, GetHeroStoryRequest,
-    GetNecrologistStoryRequest, GetStoryFinishRequest, HeroStoryPlotFinishRequest,
-    HeroStoryWeekTaskGetRequest, HeroStoryWeekTaskPush, StoryFinishPush, UnlocHeroStoryRequest,
-    UpdateNecrologistStoryRequest, UpdateStoryRequest,
+    GetNecrologistStoryRequest, GetStoryFinishRequest, HeroStoryCommonTaskRequest,
+    HeroStoryPlotFinishRequest, HeroStoryWeekTaskGetRequest, HeroStoryWeekTaskPush,
+    StoryFinishPush, UnlocHeroStoryRequest, UpdateNecrologistStoryRequest, UpdateStoryRequest,
 };
 
 pub async fn on_get_story(ctx: &mut ConnectionContext, req: ClientPacket) -> Result<(), AppError> {
@@ -155,6 +155,21 @@ pub async fn on_finish_hero_story_plot(
     task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::HeroStory)
         .await?;
     ctx.send_reply(CmdId::HeroStoryPlotFinishCmd, reply, 0, req.up_tag)
+        .await
+}
+
+pub async fn on_hero_story_common_task(
+    ctx: &mut ConnectionContext,
+    req: ClientPacket,
+) -> Result<(), AppError> {
+    let player_id = ctx.player()?.id;
+    let msg = HeroStoryCommonTaskRequest::decode(&req.data[..])?;
+    let (reply, event) = ctx.player()?.story.hero_story_common_task(
+        msg.id.ok_or(AppError::InvalidRequest)?,
+        msg.num.unwrap_or(1),
+    )?;
+    task_events::notify(ctx, player_id, event).await?;
+    ctx.send_reply(CmdId::HeroStoryCommonTaskCmd, reply, 0, req.up_tag)
         .await
 }
 

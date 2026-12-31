@@ -9,6 +9,7 @@ pub struct PlayerPhaseResult {
     pub(crate) next_action_index: i32,
     pub(crate) extra_round_card_index: Option<i32>,
     pub(crate) canceled_plays: Vec<i32>,
+    pub(crate) spent_action_points: i32,
 }
 
 /// Allocates configured card energy before the owning action phase begins.
@@ -241,8 +242,8 @@ pub(super) struct QueuedPlayerAction {
     skill: crate::engine::skill::action::SkillInvocation,
     source: PlayerActionSource,
     grants_ex_point: bool,
-    grant_after_action: bool,
     composed_owners: Vec<(i64, i32)>,
+    composed_outcomes: Vec<RuleOutcome>,
     before_rewards: Vec<(i64, i32)>,
     assist_payment: Option<EurekaCommand>,
     prelude: Vec<RuleOp>,
@@ -251,7 +252,6 @@ pub(super) struct QueuedPlayerAction {
 pub(super) struct ActiveActionRequest {
     pub(super) skill: crate::engine::skill::action::SkillInvocation,
     pub(super) grants_ex_point: bool,
-    pub(super) grant_after_action: bool,
     pub(super) composition_rewards: Vec<ExPointChange>,
     pub(super) assist_payment: Option<EurekaCommand>,
     pub(super) prelude: Vec<RuleOp>,
@@ -268,7 +268,6 @@ pub(super) fn run_active_action(
     let ActiveActionRequest {
         mut skill,
         grants_ex_point,
-        grant_after_action,
         composition_rewards,
         assist_payment,
         prelude,
@@ -296,6 +295,20 @@ pub(super) fn run_active_action(
         )
     {
         skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+    } else if let crate::engine::skill::action::SkillTarget::Explicit(current_uid) = skill.target {
+        let extra_skill_kind = skill
+            .extra_skill_kind
+            .map(|kind| kind.id())
+            .unwrap_or_else(|| catalog.extra_kind(skill.plan.skill_id));
+        if let Some(target_uid) = crate::engine::skill::target::resolve::taunt_target(
+            source_uid,
+            Some(current_uid),
+            &live_pool,
+            catalog.is_attack(skill.plan.skill_id),
+            extra_skill_kind,
+        ) {
+            skill.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+        }
     }
     let is_ultimate = pool.entity(source_uid).is_some_and(|entity| {
         crate::engine::mechanic::card::CardMechanic.is_ultimate_skill(
@@ -365,9 +378,9 @@ pub(super) fn run_active_action(
     } else {
         ultimate_cost.max(0)
     };
-    let (composition_delta, payment) = if ultimate_moxie > 0 {
+    let (pre_composition, payment) = if ultimate_moxie > 0 {
         (
-            0,
+            Vec::new(),
             Some(crate::engine::skill::action::ActionPayment::ExPoint {
                 cost: ExPointCommand::Spend(ExPointChange {
                     origin: CARD_PLAY_ORIGIN,
@@ -382,20 +395,26 @@ pub(super) fn run_active_action(
         )
     } else {
         (
-            composition_rewards
-                .into_iter()
-                .map(|change| change.delta)
-                .fold(0, i32::saturating_add),
+            composition_rewards,
             assist_payment.map(crate::engine::skill::action::ActionPayment::AssistPower),
         )
     };
-    for delta in [
-        (composition_delta > 0).then_some(composition_delta),
-        resource_delta.filter(|&delta| !grant_after_action && delta > 0),
-    ]
-    .into_iter()
-    .flatten()
-    {
+    for change in pre_composition {
+        append(
+            &mut result,
+            drain::run_command_group(
+                managers,
+                pool,
+                catalog,
+                determinism,
+                context,
+                [RuleOp::Command(BattleCommand::ExPoint(
+                    ExPointCommand::Change(change),
+                ))],
+            )?,
+        );
+    }
+    if let Some(delta) = resource_delta.filter(|&delta| delta > 0) {
         append(
             &mut result,
             drain::run(
@@ -447,28 +466,6 @@ pub(super) fn run_active_action(
         managers.action_order.end_action();
     }
     append(&mut result, round_action?);
-    if let Some(delta) = resource_delta.filter(|_| grant_after_action) {
-        append(
-            &mut result,
-            drain::run(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                [RuleOp::Command(BattleCommand::ExPoint(
-                    ExPointCommand::Change(ExPointChange {
-                        origin: CARD_PLAY_ORIGIN,
-                        source_uid,
-                        target_uid: source_uid,
-                        delta,
-                        config_effect: 0,
-                        effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange as i32,
-                    }),
-                ))],
-            )?,
-        );
-    }
     append(
         &mut result,
         promotion::run_cycles(managers, pool, catalog, determinism, context)?,

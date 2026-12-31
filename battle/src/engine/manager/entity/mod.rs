@@ -133,6 +133,7 @@ pub struct EntityManager {
     defender_entry: defender_entry::DefenderEntryState,
     defender_rounds: HashMap<i64, i32>,
     entry_rounds: HashMap<i64, i32>,
+    elapsed_round: i32,
 }
 
 impl EntityManager {
@@ -232,10 +233,20 @@ impl EntityManager {
             .iter()
             .filter_map(|(side, _, entity)| Some((entity.uid?, entity.team_type.unwrap_or(*side))))
             .collect();
-        let identities: HashMap<i64, FightEntityInfo> = entities
+        let mut identities: HashMap<i64, FightEntityInfo> = entities
             .iter()
             .filter_map(|(_, _, entity)| Some((entity.uid?, entity.clone())))
             .collect();
+        for team in [fight.attacker.as_ref(), fight.defender.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            if let Some(boss) = team.assist_boss.as_ref()
+                && let Some(uid) = boss.uid
+            {
+                identities.entry(uid).or_insert_with(|| boss.clone());
+            }
+        }
         let passive_sources = entities
             .iter()
             .filter_map(|(_, _, entity)| {
@@ -286,6 +297,7 @@ impl EntityManager {
             defender_entry: defender_entry::DefenderEntryState::default(),
             defender_rounds: HashMap::new(),
             entry_rounds: HashMap::new(),
+            elapsed_round: fight.cur_round.unwrap_or(1).max(1),
         }
     }
 
@@ -709,8 +721,17 @@ impl EntityManager {
         self.defender_rounds.get(&uid).copied()
     }
 
+    pub(crate) fn advance_elapsed_round(&mut self) {
+        self.elapsed_round = self.elapsed_round.max(1).saturating_add(1);
+    }
+
+    pub(crate) fn elapsed_round(&self) -> i32 {
+        self.elapsed_round.max(1)
+    }
+
     pub(crate) fn record_entry_round(&mut self, uid: i64, round: i32) {
-        self.entry_rounds.insert(uid, round.max(1));
+        self.entry_rounds
+            .insert(uid, self.elapsed_round.max(round).max(1));
     }
 
     pub(crate) fn hero_round(&self, uid: i64, current_round: i32) -> i32 {
@@ -849,6 +870,12 @@ impl EntityManager {
         team.entitys = self.roster_entities(team_type, RosterLane::Main, &current);
         team.sub_entitys = self.roster_entities(team_type, RosterLane::Reserve, &current);
         team.sp_entitys = self.roster_entities(team_type, RosterLane::Special, &current);
+        if let Some(boss) = team.assist_boss.as_mut()
+            && let Some(uid) = boss.uid
+            && let Some(updated) = self.replacements.get(&uid)
+        {
+            *boss = updated.clone();
+        }
     }
 
     fn roster_entities(

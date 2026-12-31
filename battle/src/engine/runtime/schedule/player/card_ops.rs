@@ -97,6 +97,7 @@ pub(super) fn run_player_card_ops(
     let mut skills = Vec::new();
     let mut pending_rewards = Vec::new();
     let mut assist_queued = false;
+    let mut spent_action_points = 0_i32;
     for op in ops {
         let skill_count = skills.len();
         if let PlayerCardOp::AssistBoss {
@@ -197,8 +198,8 @@ pub(super) fn run_player_card_ops(
                 skill: invocation,
                 source: PlayerActionSource::AssistBoss,
                 grants_ex_point: false,
-                grant_after_action: false,
                 composed_owners: Vec::new(),
+                composed_outcomes: Vec::new(),
                 before_rewards: std::mem::take(&mut pending_rewards),
                 assist_payment,
                 prelude: Vec::new(),
@@ -242,11 +243,14 @@ pub(super) fn run_player_card_ops(
             PlayerCardOp::Move {
                 from_index,
                 to_index,
-            } => CardCommand::Move {
-                origin: CARD_PLAY_ORIGIN,
-                from_index,
-                to_index,
-            },
+            } => {
+                spent_action_points = spent_action_points.saturating_add(1);
+                CardCommand::Move {
+                    origin: CARD_PLAY_ORIGIN,
+                    from_index,
+                    to_index,
+                }
+            }
             PlayerCardOp::UseUniversal {
                 universal_index,
                 target_index,
@@ -276,6 +280,15 @@ pub(super) fn run_player_card_ops(
                 return None;
             };
             let played = changes.played.as_ref()?;
+            if crate::engine::mechanic::card::CardMechanic.uses_action_point(
+                &played.card,
+                played.caster_uid,
+                played.skill_id,
+                managers,
+                catalog,
+            ) {
+                spent_action_points = spent_action_points.saturating_add(1);
+            }
             let mut invocation: crate::engine::skill::action::SkillInvocation =
                 crate::engine::skill::action::SkillRequest {
                     source_uid: played.caster_uid,
@@ -308,8 +321,8 @@ pub(super) fn run_player_card_ops(
                 skill: invocation,
                 source: PlayerActionSource::Card,
                 grants_ex_point,
-                grant_after_action: played.card.temp_card.unwrap_or_default(),
                 composed_owners: Vec::new(),
+                composed_outcomes: Vec::new(),
                 before_rewards: Vec::new(),
                 assist_payment: None,
                 prelude: Vec::new(),
@@ -322,7 +335,7 @@ pub(super) fn run_player_card_ops(
         if !composes_adjacent {
             continue;
         }
-        let composed = drain::run(
+        let mut composed = drain::run(
             managers,
             pool,
             catalog,
@@ -345,16 +358,29 @@ pub(super) fn run_player_card_ops(
             .copied()
             .filter(|owner_uid| managers.ex_point.gains_composition_ex_point(*owner_uid))
             .collect::<Vec<_>>();
-        append(&mut result, composed);
         if skills.len() > skill_count {
             let queued = skills.last_mut().expect("a played card records its skill");
             queued.before_rewards.append(&mut pending_rewards);
             queued
                 .composed_owners
                 .extend(composed_owners.into_iter().map(|owner_uid| (owner_uid, 1)));
+            let mut remaining = Vec::with_capacity(composed.outcomes.len());
+            for outcome in std::mem::take(&mut composed.outcomes) {
+                if matches!(
+                    &outcome,
+                    RuleOutcome::Card(changes)
+                        if changes.kind == crate::engine::manager::card::CardChangeKind::Composed
+                ) {
+                    queued.composed_outcomes.push(outcome);
+                } else {
+                    remaining.push(outcome);
+                }
+            }
+            composed.outcomes = remaining;
         } else {
             pending_rewards.extend(composed_owners.into_iter().map(|owner_uid| (owner_uid, 1)));
         }
+        append(&mut result, composed);
     }
     if skills.is_empty() {
         append(
@@ -437,8 +463,8 @@ pub(super) fn run_player_card_ops(
             skill: action,
             source: PlayerActionSource::Queued,
             grants_ex_point: false,
-            grant_after_action: false,
             composed_owners: Vec::new(),
+            composed_outcomes: Vec::new(),
             before_rewards: Vec::new(),
             assist_payment: None,
             prelude: Vec::new(),
@@ -454,6 +480,7 @@ pub(super) fn run_player_card_ops(
             next_action_index: 1,
             extra_round_card_index,
             canceled_plays: Vec::new(),
+            spent_action_points,
         });
     }
     let reserved_slots = (skills.len() + usize::from(!selections.is_empty())) as i32;
@@ -483,6 +510,7 @@ pub(super) fn run_player_card_ops(
             ))],
         )?,
     );
+    let mut canceled_plays = Vec::new();
     let mut skills = skills.into_iter();
     for position in 0..=skills.len() {
         if position == submitted_actions && !pending_rewards.is_empty() {
@@ -505,12 +533,8 @@ pub(super) fn run_player_card_ops(
         if fight
             .is_some_and(|fight| crate::engine::round::outcome::battle_ended(fight, pool, managers))
         {
-            return Ok(PlayerPhaseResult {
-                drain: result,
-                refill_slots,
-                next_action_index,
-                extra_round_card_index,
-                canceled_plays: std::iter::once(queued)
+            canceled_plays.extend(
+                std::iter::once(queued)
                     .chain(skills)
                     .filter(|action| {
                         matches!(
@@ -520,8 +544,15 @@ pub(super) fn run_player_card_ops(
                                 | PlayerActionSource::Queued
                         )
                     })
-                    .map(|action| action.skill.card_index)
-                    .collect(),
+                    .map(|action| action.skill.card_index),
+            );
+            return Ok(PlayerPhaseResult {
+                drain: result,
+                refill_slots,
+                next_action_index,
+                extra_round_card_index,
+                canceled_plays,
+                spent_action_points,
             });
         }
         let current_pool = pool
@@ -532,8 +563,8 @@ pub(super) fn run_player_card_ops(
             mut skill,
             source,
             grants_ex_point,
-            grant_after_action,
             composed_owners,
+            composed_outcomes,
             before_rewards,
             assist_payment,
             prelude,
@@ -616,6 +647,7 @@ pub(super) fn run_player_card_ops(
                 before_rewards,
             )?,
         );
+        result.outcomes.extend(composed_outcomes);
         let source_blocked = is_card_action
             && card_skill_is_blocked(managers, catalog, source_uid, skill.plan.skill_id);
         if !source_alive
@@ -636,13 +668,13 @@ pub(super) fn run_player_card_ops(
                 )?,
             );
             let mut rewards = Vec::new();
-            if !grant_after_action
-                && let Some(delta) =
-                    card_play_resource_delta(managers, source_uid, grants_ex_point, is_ultimate)
+            if let Some(delta) =
+                card_play_resource_delta(managers, source_uid, grants_ex_point, is_ultimate)
             {
                 rewards.push((source_uid, delta));
             }
             if is_card_action {
+                canceled_plays.push(skill.card_index);
                 let restore = source_alive && !source_blocked && is_ultimate;
                 push_attributed_cue(
                     &mut result.frames,
@@ -689,23 +721,8 @@ pub(super) fn run_player_card_ops(
             );
             continue;
         }
-        let (own_rewards, other_rewards): (Vec<_>, Vec<_>) = composed_owners
-            .into_iter()
-            .partition(|(owner_uid, _)| *owner_uid == source_uid);
-        append(
-            &mut result,
-            run_card_composition_rewards(
-                managers,
-                pool,
-                catalog,
-                determinism,
-                context,
-                CARD_PLAY_ORIGIN,
-                other_rewards,
-            )?,
-        );
         let composition_rewards =
-            super::super::card_rewards::changes(CARD_PLAY_ORIGIN, own_rewards);
+            super::super::card_rewards::changes(CARD_PLAY_ORIGIN, composed_owners);
         append(
             &mut result,
             run_active_action(
@@ -717,7 +734,6 @@ pub(super) fn run_player_card_ops(
                 ActiveActionRequest {
                     skill,
                     grants_ex_point,
-                    grant_after_action,
                     composition_rewards,
                     assist_payment,
                     prelude,
@@ -730,7 +746,8 @@ pub(super) fn run_player_card_ops(
         refill_slots,
         next_action_index,
         extra_round_card_index,
-        canceled_plays: Vec::new(),
+        canceled_plays,
+        spent_action_points,
     })
 }
 

@@ -192,7 +192,9 @@ pub(super) fn drain_command(
     let delegated_payment = delegated_payment::Payment::from_op(&command);
     let converted_buff = matches!(
         command,
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantConverted(_)))
+        RuleOp::Command(BattleCommand::Buff(
+            BuffCommand::GrantConverted(_) | BuffCommand::GrantConvertedDot { .. }
+        ))
     );
     let commit::Committed {
         mut outcome,
@@ -245,17 +247,18 @@ pub(super) fn drain_command(
         } => Some((*source_uid, *skill_id, *target_uid)),
         _ => None,
     };
-    let fanout_output_owner = if entry_halo_fanout || current_skill.is_none() {
-        crate::engine::skill::behavior::registry::OutputOwner::Skill
-    } else {
-        crate::engine::skill::behavior::registry::OutputOwner::CausingEvent.resolve(
-            match trigger {
-                SkillOpTrigger::Event(ref event) => Some(event.kind()),
-                _ => None,
-            },
-            false,
-        )
-    };
+    let fanout_output_owner =
+        if entry_halo_fanout || current_skill.is_none() || event_scope != frame_path {
+            crate::engine::skill::behavior::registry::OutputOwner::Skill
+        } else {
+            crate::engine::skill::behavior::registry::OutputOwner::CausingEvent.resolve(
+                match trigger {
+                    SkillOpTrigger::Event(ref event) => Some(event.kind()),
+                    _ => None,
+                },
+                false,
+            )
+        };
     let layer_halo_fanout_output_owner = if !entry_halo_fanout
         && current_skill.is_some()
         && matches!(trigger, SkillOpTrigger::Setup { .. })
@@ -300,27 +303,32 @@ pub(super) fn drain_command(
         current_skill.map(|(_, id, _)| id),
         &trigger,
     );
-    if matches!(trigger, SkillOpTrigger::Active)
-        && let Some(queued) = queue.iter_mut().find(|queued| {
-            matches!(queued.trigger, SkillOpTrigger::Active)
-                && queued.frame_path.as_ref() == Some(&frame_path)
-                && matches!(queued.op, RuleOp::Skill(_))
-        })
-        && let Some(execution) = queued.skill_execution.as_mut()
+    if matches!(
+        trigger,
+        SkillOpTrigger::Active | SkillOpTrigger::Event(BattleEvent::SkillEffectStarted(_))
+    ) && let Some(queued) = queue.iter_mut().find(|queued| {
+        matches!(queued.trigger, SkillOpTrigger::Active)
+            && queued.frame_path.as_ref() == Some(&frame_path)
+            && matches!(queued.op, RuleOp::Skill(_))
+    }) && let Some(execution) = queued.skill_execution.as_mut()
     {
-        execution.record_attacks(events.iter().filter_map(|event| {
-            let BattleEvent::Hit(hit) = event else {
-                return None;
-            };
-            matches!(
-                hit.damage_from,
-                crate::engine::manager::hp::HurtDamageFromType::Skill
-                    | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
-            )
-            .then_some(hit.target_uid)
-        }));
+        if matches!(trigger, SkillOpTrigger::Active) {
+            execution.record_attacks(events.iter().filter_map(|event| {
+                let BattleEvent::Hit(hit) = event else {
+                    return None;
+                };
+                matches!(
+                    hit.damage_from,
+                    crate::engine::manager::hp::HurtDamageFromType::Skill
+                        | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+                )
+                .then_some(hit.target_uid)
+            }));
+        }
         let source_uid = current_skill.map(|skill| skill.0).unwrap_or_default();
-        if let RuleOutcome::Eureka(EurekaChanges::Changed { change, .. }) = &outcome {
+        if matches!(trigger, SkillOpTrigger::Active)
+            && let RuleOutcome::Eureka(EurekaChanges::Changed { change, .. }) = &outcome
+        {
             execution.record_assist_boss_power_spend(*change, source_uid);
         }
         let results = match &outcome {
@@ -369,33 +377,6 @@ pub(super) fn drain_command(
         state.record_action_shared_damage(path, &events);
     }
     let is_big_skill = current_skill.is_some_and(|(_, skill_id, _)| catalog.is_big_skill(skill_id));
-    let active_skill_mode = skill_execution
-        .as_ref()
-        .or_else(|| {
-            queue.iter().find_map(|queued| {
-                (queued.frame_path.as_ref() == Some(&frame_path))
-                    .then_some(queued.skill_execution.as_ref())
-                    .flatten()
-            })
-        })
-        .map(|execution| execution.active_skill_mode());
-    let extra_action_owner = match owner_at_path(&result.frames, &frame_path) {
-        FrameOwner::Skill {
-            source_uid,
-            skill_id,
-            card_index,
-            ..
-        } => active_skill_mode
-            .is_some_and(|mode| {
-                crate::engine::skill::action::performs_extra_action(
-                    *card_index,
-                    mode,
-                    catalog.extra_kind(*skill_id),
-                )
-            })
-            .then_some(*source_uid),
-        _ => None,
-    };
     let attack_hit_sources = if matches!(&outcome, RuleOutcome::HpBatch(_)) {
         reactions::ordered_hit_entities(&events, |hit| hit.source_uid)
             .into_iter()
@@ -705,7 +686,6 @@ pub(super) fn drain_command(
                     managers,
                     source_uid,
                     is_big_skill,
-                    extra_action_owner == Some(source_uid),
                 )
             {
                 inline_ops.push_back(reactions::queued_buff_act_feature_op(
@@ -811,14 +791,9 @@ pub(super) fn drain_command(
         if let Some(path) = action_scope.as_deref() {
             state.reactions(path).hit_passives_released = true;
         }
-        let target_order = match result.outcomes.last() {
-            Some(RuleOutcome::SkillLifecycle(
-                crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event),
-            )) => event.attacked_target_uids.as_slice(),
-            _ => &[],
-        };
+        let roster_order = pool.entities().map(|entity| entity.uid).collect::<Vec<_>>();
         let mut released_hit_passives =
-            state.take_hit_target_reactions(action_scope.as_ref(), target_order);
+            state.take_hit_target_reactions(action_scope.as_ref(), &roster_order);
         if let Some(hit_passives) = state.take_hit_passive_skills(action_scope.as_ref()) {
             released_hit_passives.extend(hit_passives);
         }
@@ -859,7 +834,6 @@ pub(super) fn drain_command(
             trigger: &trigger,
             frame_path: &frame_path,
             event_scope: &event_scope,
-            current_skill,
             subscriber: subscriber.as_ref(),
         },
         death::Pending {
@@ -970,12 +944,7 @@ pub(super) fn drain_command(
     insert_after_frame(queue, &frame_path, held_casts);
     insert_after_frame(queue, &frame_path, claimed_counters);
     insert_after_frame(queue, &frame_path, after_action);
-    if super::reactive_skill::is_reactive_skill_frame(&result.frames, &frame_path, &trigger)
-        || super::buff_act_frame::publishes_reactions_after_frame(
-            &result.frames,
-            &frame_path,
-            &trigger,
-        )
+    if super::buff_act_frame::publishes_reactions_after_frame(&result.frames, &frame_path, &trigger)
     {
         let (immediate_after_publish, deferred_after_publish) =
             super::reactive_skill::partition_frame_ops(&frame_path, after_publish);

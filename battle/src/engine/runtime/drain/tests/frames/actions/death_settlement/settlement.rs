@@ -562,3 +562,127 @@ fn post_hit_observer_real_damage_kill_emits_marker_before_entity_died_and_wrappe
         ]
     );
 }
+
+#[test]
+fn nested_immediate_death_skips_enclosing_active_skill_after_hit() {
+    crate::test_support::init_config();
+    let run_case = |attacker_hp: i32| {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(attacker_hp),
+                    ex_point: Some(0),
+                    ex_point_max: Some(5),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(100),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(500),
+                        defense: Some(0),
+                        mdefense: Some(0),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![990_002],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [109400111], []);
+        let mut after_hit_slot = SkillEffectSlot::new(
+            ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+            TargetRequest {
+                code: 101,
+                raw: Vec::new(),
+            },
+        );
+        after_hit_slot.conditions = vec![ParsedCondition {
+            opcode: 210,
+            type_name: "None".into(),
+            kind: ParsedConditionKind::None(
+                crate::engine::skill::condition::none::NoneMode::SkillActionAfterHit,
+            ),
+            raw_args: Vec::new(),
+        }];
+        after_hit_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &after_hit_slot.conditions,
+            Default::default(),
+        );
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 109400111,
+            slots: vec![after_hit_slot],
+        });
+
+        let mut counter_slot = SkillEffectSlot::new(
+            ParsedBehavior::from_spec(
+                BehaviorSpec::new(30014, "OriginDamage"),
+                vec![0, AttrId::Attack as i32, 1000],
+                Vec::new(),
+            ),
+            TargetRequest {
+                code: 202,
+                raw: Vec::new(),
+            },
+        );
+        counter_slot.conditions = vec![ParsedCondition {
+            opcode: 209,
+            type_name: "None".into(),
+            kind: ParsedConditionKind::None(
+                crate::engine::skill::condition::none::NoneMode::Attacked,
+            ),
+            raw_args: Vec::new(),
+        }];
+        counter_slot.compiled_route = crate::engine::skill::rule::route::ConditionRoute::compile(
+            &counter_slot.conditions,
+            Default::default(),
+        );
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 990_002,
+            slots: vec![counter_slot],
+        });
+
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 109400111,
+        }
+        .into();
+        invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+        run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        (managers.hp.current(10), managers.ex_point.get(10))
+    };
+
+    // Control: attacker survives the nested immediate-death reaction, so AfterHit runs.
+    assert_eq!(run_case(10_000), (9_500, 1));
+    // Lethal: nested immediate-death reaction defeats the attacker before AfterHit.
+    assert_eq!(run_case(100), (0, 0));
+}

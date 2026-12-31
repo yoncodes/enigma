@@ -102,10 +102,18 @@ pub enum ParsedConditionKind {
         threshold: i32,
     },
     BuffGroup(Vec<i32>),
+    BuffGroupCountAtLeast {
+        group_id: i32,
+        threshold: i32,
+    },
     PerBuffGroupCount {
         group_id: i32,
     },
     PerBullet {
+        divisor: i32,
+        max_count: i32,
+    },
+    PerAllyBullet {
         divisor: i32,
         max_count: i32,
     },
@@ -202,6 +210,12 @@ pub enum ParsedConditionKind {
     },
     PerLostHp {
         interval_permille: i32,
+    },
+    ActionStartPerLostHp {
+        interval_permille: i32,
+    },
+    LifePerGapTimes {
+        step_permille: i32,
     },
     TeamLostHpPercent {
         team_type: i32,
@@ -323,6 +337,10 @@ pub enum ParsedConditionKind {
     PowerUseAddBuff {
         threshold: i32,
     },
+    AddPower {
+        power_id: i32,
+        threshold: i32,
+    },
     LostPower {
         power_id: i32,
         threshold: i32,
@@ -429,8 +447,10 @@ pub enum ParsedConditionKind {
     ReceivedDamageTargetCountKind(i32),
     SourceDamageType(crate::engine::skill::target::EntityDamageType),
     AttackerDamageType(crate::engine::skill::target::EntityDamageType),
+    ReceivedDamageType(crate::engine::skill::target::EntityDamageType),
     IncomingRealityAttack,
     AttackCrit,
+    NoCrit,
     PerTeamEntityCritical,
     BeforeCrit,
     GuardBroken,
@@ -482,6 +502,7 @@ pub enum ParsedConditionKind {
         mode: ExtraActionConditionMode,
         kinds: Vec<i32>,
     },
+    InAnyMagicCircle,
     InMagicCircleId(Vec<i32>),
     InActiveMagicCircle(i32),
     NotInMagicCircleId(Vec<i32>),
@@ -758,6 +779,18 @@ pub(super) fn reality_damage(_: i32, _: &str, raw_args: &[String]) -> Option<Par
         ))
 }
 
+pub(super) fn received_reality_damage(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::ReceivedDamageType(
+            crate::engine::skill::target::EntityDamageType::Reality,
+        ))
+}
+
 pub(super) fn incoming_reality_damage(
     _: i32,
     _: &str,
@@ -776,10 +809,26 @@ pub(super) fn mental_damage(_: i32, _: &str, raw_args: &[String]) -> Option<Pars
         ))
 }
 
+pub(super) fn received_mental_damage(
+    _: i32,
+    _: &str,
+    raw_args: &[String],
+) -> Option<ParsedConditionKind> {
+    raw_args
+        .is_empty()
+        .then_some(ParsedConditionKind::ReceivedDamageType(
+            crate::engine::skill::target::EntityDamageType::Mental,
+        ))
+}
+
 pub(super) fn attack_crit(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
     raw_args
         .is_empty()
         .then_some(ParsedConditionKind::AttackCrit)
+}
+
+pub(super) fn no_crit(_: i32, _: &str, raw_args: &[String]) -> Option<ParsedConditionKind> {
+    raw_args.is_empty().then_some(ParsedConditionKind::NoCrit)
 }
 
 pub(super) fn per_team_entity_critical(

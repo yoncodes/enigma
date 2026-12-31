@@ -299,3 +299,89 @@ async fn tower_info_backfills_missing_permanent_tower_for_existing_accounts() {
         .unwrap();
     assert_eq!(permanent_after.pass_layer_id, Some(12));
 }
+
+#[tokio::test]
+async fn boss_tower_victory_levels_up_assist_boss_and_grants_talent_points() {
+    let data_dir = format!("{}/../data/excel2json", env!("CARGO_MANIFEST_DIR"));
+    let _ = config::init(&data_dir);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at) VALUES (23, 'tower-boss', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    database::db::starter_data::load_all_starter_data(&pool, 23)
+        .await
+        .unwrap();
+
+    // Operatic Reflection (tower_id = 3, boss_id = 3) starts at level 1 with 1 talent point.
+    let before = info(&pool, 23).await.unwrap();
+    let boss_before = before
+        .assist_bosses
+        .iter()
+        .find(|boss| boss.id == Some(3))
+        .unwrap();
+    assert_eq!(boss_before.level, Some(1));
+    assert_eq!(boss_before.talent_plans[0].talent_point, Some(1));
+
+    // Clearing layer 2 (bossLevel = 2) upgrades boss 3 to level 2 and adds level 2's talentPoint.
+    let layer2 = ActiveBattle {
+        episode_id: 90100302,
+        tower_type: Some(2),
+        tower_id: Some(3),
+        layer_id: Some(2),
+        difficulty: Some(0),
+        ..Default::default()
+    };
+    let victory = settle_victory(&pool, 23, &layer2).await.unwrap().unwrap();
+    assert_eq!(victory.push.boss_level, Some(2));
+    assert!(!victory.first_bonus.is_empty());
+
+    let after = info(&pool, 23).await.unwrap();
+    let boss_after = after
+        .assist_bosses
+        .iter()
+        .find(|boss| boss.id == Some(3))
+        .unwrap();
+    assert_eq!(boss_after.level, Some(2));
+    let expected_points_lv2: i32 = config::configs::get()
+        .tower_assist_development(3)
+        .filter(|row| row.level <= 2)
+        .map(|row| row.talent_point)
+        .sum();
+    assert_eq!(
+        boss_after.talent_plans[0].talent_point,
+        Some(expected_points_lv2)
+    );
+
+    // Existing account reconciliation: simulate pass_layer_id = 3 while boss level is still 2.
+    sqlx::query(
+        "UPDATE user_towers SET pass_layer_id = 3
+         WHERE user_id = 23 AND tower_type = 2 AND tower_id = 3",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reconciled = info(&pool, 23).await.unwrap();
+    let boss_reconciled = reconciled
+        .assist_bosses
+        .iter()
+        .find(|boss| boss.id == Some(3))
+        .unwrap();
+    assert_eq!(boss_reconciled.level, Some(3));
+    let expected_points_lv3: i32 = config::configs::get()
+        .tower_assist_development(3)
+        .filter(|row| row.level <= 3)
+        .map(|row| row.talent_point)
+        .sum();
+    assert_eq!(
+        boss_reconciled.talent_plans[0].talent_point,
+        Some(expected_points_lv3)
+    );
+}

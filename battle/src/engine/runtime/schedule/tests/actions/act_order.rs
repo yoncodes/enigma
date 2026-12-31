@@ -552,7 +552,6 @@ fn targetless_attack_bailout_does_not_increment_action_order() {
         ActiveActionRequest {
             skill: targetless_attack,
             grants_ex_point: false,
-            grant_after_action: false,
             composition_rewards: Vec::new(),
             assist_payment: None,
             prelude: Vec::new(),
@@ -578,7 +577,6 @@ fn targetless_attack_bailout_does_not_increment_action_order() {
         ActiveActionRequest {
             skill: first_valid,
             grants_ex_point: false,
-            grant_after_action: false,
             composition_rewards: Vec::new(),
             assist_payment: None,
             prelude: Vec::new(),
@@ -606,7 +604,6 @@ fn targetless_attack_bailout_does_not_increment_action_order() {
         ActiveActionRequest {
             skill: second_valid,
             grants_ex_point: false,
-            grant_after_action: false,
             composition_rewards: Vec::new(),
             assist_payment: None,
             prelude: Vec::new(),

@@ -128,7 +128,9 @@ fn dot_uses_its_exact_after_hit_route_and_known_argument_shapes() {
 fn holder_scaled_dot_keeps_its_exact_round_end_route() {
     assert_eq!(runtime_event(202, "Dot", 302), Some(EventKind::RoundEnd));
     assert!(has_destination(202, "Dot", &[1, 100, 30]));
+    assert!(has_destination(202, "Dot", &[1, 102, 300]));
     assert!(has_destination(202, "Dot", &[0, 101, 50]));
+    assert!(!has_destination(203, "Dot", &[1, 102, 300]));
     assert!(find(202, "Dot").is_some());
     assert!(find(202, "DotNoLimit").is_none());
 }
@@ -182,6 +184,13 @@ fn skill_target_count_attributes_keep_separate_exact_identities() {
 
     assert_eq!(single.kind, BuffActKind::AttrSkillSingle);
     assert_eq!(multiple.kind, BuffActKind::AttrSkillMultiple);
+    assert_eq!(
+        single
+            .wire
+            .unwrap()
+            .markers(crate::engine::skill::buff_act::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::Attr as i32]
+    );
     assert!(single.state.consumer);
     assert!(multiple.state.consumer);
     assert!(has_destination(106, "AttrSkillSingle", &[205, -300]));

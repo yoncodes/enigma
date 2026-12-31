@@ -226,8 +226,9 @@ pub(super) fn try_commit(
                     hp_lost,
                 )?;
             }
-            if let Some(heal) = part.pending_leech {
-                let leech = managers.commit_hit_leech(heal);
+            if let Some(pending) = part.pending_leech
+                && let Some(leech) = managers.commit_hit_leech(pending)
+            {
                 push_change(
                     &mut result.frames,
                     frame_path,

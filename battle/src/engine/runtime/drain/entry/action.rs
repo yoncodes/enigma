@@ -171,7 +171,9 @@ enum RootAction {
 
 impl RootAction {
     fn defender_cleanup(self, immediate_defender_cleanup: bool) -> DefenderCardCleanupOwner {
-        if self == Self::Standalone || immediate_defender_cleanup {
+        if immediate_defender_cleanup {
+            DefenderCardCleanupOwner::DefenderAction
+        } else if self == Self::Standalone {
             DefenderCardCleanupOwner::DeathAction
         } else {
             DefenderCardCleanupOwner::ScheduledRoundPhase

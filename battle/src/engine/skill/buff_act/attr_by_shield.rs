@@ -77,4 +77,45 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn attr_when_have_shield_852_scales_crit_rate_and_registers_none_add_marker() {
+        use super::super::registry::{BuffActDestination, destination};
+
+        let mut hp = HpManager::default();
+        let feature = ActiveBuffFeature {
+            owner_uid: 10,
+            source_uid: 20,
+            buff_uid: 1,
+            buff_id: 303052013,
+            amount: 1,
+            team_type: 1,
+            owner_alive: true,
+            act_type: "AttrWhenHaveShield".into(),
+            effect_time: 203,
+            effect_condition: 0,
+            raw: "852#201#34".into(),
+            values: vec![852, AttrId::CriticalRate.id(), 34],
+        };
+
+        assert_eq!(attribute_delta(&feature, AttrId::CriticalRate, &hp), 0);
+        hp.set_shield(10, 300);
+        assert_eq!(attribute_delta(&feature, AttrId::CriticalRate, &hp), 10);
+        assert_eq!(attribute_delta(&feature, AttrId::DmgBonus, &hp), 0);
+        assert_eq!(
+            destination(
+                None,
+                852,
+                "AttrWhenHaveShield",
+                &[AttrId::CriticalRate.id(), 34],
+                None
+            ),
+            Some(BuffActDestination::StateConsumer)
+        );
+        let wire = super::super::wire::find(852, "AttrWhenHaveShield").unwrap();
+        assert_eq!(
+            wire.markers(super::super::wire::WirePhase::Add),
+            &[sonettobuf::effect_type_enum::EffectType::None as i32]
+        );
+    }
 }

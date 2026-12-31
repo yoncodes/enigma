@@ -98,6 +98,66 @@ fn offer_projects_the_alive_other_allies_from_the_exact_behavior() {
         effect.effect_type,
         Some(sonettobuf::effect_type_enum::EffectType::Notifiyherocontract as i32)
     );
+    assert_eq!(effect.reserve_str.as_deref(), Some("20"));
+
+    managers
+        .contract
+        .execute(ContractCommand::SelectOwner {
+            owner_uid: -1,
+            bound_uid: 20,
+        })
+        .unwrap();
+    managers
+        .contract
+        .execute(ContractCommand::SelectBound {
+            owner_uid: -1,
+            bound_uid: 20,
+        })
+        .unwrap();
+    let suppressed = behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 31000142,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    assert!(suppressed.is_empty());
+
+    managers
+        .contract
+        .execute(ContractCommand::Clear {
+            owner_uid: -1,
+            bound_uid: 20,
+        })
+        .unwrap();
+    let reoffered = behavior::rule_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 31000142,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    assert_eq!(reoffered.len(), 1);
     assert_eq!(effect.config_effect, Some(60092));
     assert_eq!(effect.reserve_str.as_deref(), Some("20"));
 }
@@ -181,7 +241,7 @@ fn bound_death_removes_both_configured_buff_groups_then_clears_the_pair() {
     )
     .unwrap();
 
-    assert_eq!(ops.len(), 6);
+    assert_eq!(ops.len(), 5);
     for (op, target_uid, buff_id) in [
         (&ops[0], -1, 11),
         (&ops[1], -1, 12),
@@ -199,14 +259,6 @@ fn bound_death_removes_both_configured_buff_groups_then_clears_the_pair() {
     }
     assert!(matches!(
         ops[4],
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::Remove(BuffRemove {
-            target_uid: -1,
-            selector: BuffRemoveSelector::Uid(88),
-            ..
-        })))
-    ));
-    assert!(matches!(
-        ops[5],
         RuleOp::Command(BattleCommand::Contract(ContractCommand::Clear {
             owner_uid: -1,
             bound_uid: 20,

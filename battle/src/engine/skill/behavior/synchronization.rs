@@ -266,6 +266,11 @@ fn damage_rule_ops(
         &attack_attributes,
     );
     let conversion_rate = modifiers.critical_conversion_rate()
+        + crate::engine::skill::buff_act::crit_rate_alter::owner_conversion_rate(
+            context.source_uid,
+            &context.managers.buff,
+            &context.managers.hp,
+        )
         + crate::engine::skill::buff_act::crit_rate_alter2::owner_conversion_rate(
             context.source_uid,
             &context.managers.buff,
@@ -377,6 +382,7 @@ fn damage_rule_ops(
         assassinate: damage.assassinate,
         ignore_riposte: damage.ignore_riposte,
         hurt: damage.hurt,
+        hurt_merge_flag: 0,
     };
     let mut ops = vec![RuleOp::Command(BattleCommand::ExPoint(
         ExPointCommand::PublishSynchronizationHit(ExPointPublishSynchronizationHit {

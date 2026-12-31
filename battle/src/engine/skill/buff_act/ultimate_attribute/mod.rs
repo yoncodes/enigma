@@ -4,8 +4,10 @@ use super::{attr_only_cal_damage_attack, is_kind, registry::BuffActKind};
 
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [raw_attr, value]
-        if matches!(AttrId::from_raw(*raw_attr), Some(AttrId::CriticalRate | AttrId::CriticalDmg))
-            && *value != 0)
+        if matches!(
+            AttrId::from_raw(*raw_attr),
+            Some(AttrId::Attack | AttrId::CriticalRate | AttrId::CriticalDmg)
+        ) && *value != 0)
 }
 
 pub fn attributes(

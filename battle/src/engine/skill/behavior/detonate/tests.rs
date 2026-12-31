@@ -491,3 +491,461 @@ fn detonate2_consuming_poison_emits_zero_damage_poison_instance_in_same_merge_gr
     assert_eq!(hits[1].1, -1);
     assert_eq!(hits[1].2, 0);
 }
+
+#[test]
+fn detonate2_consuming_poison_scales_duration_after_per_round_genesis() {
+    use crate::engine::{
+        manager::buff::BuffGrant,
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                attr: Some(HeroAttribute {
+                    attack: Some(1010),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(50),
+                    buff_id: Some(30980152),
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-10),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let granted = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: -10,
+            buff_id: 30980132,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let buff_uid = granted.change.added.unwrap().buff.uid.unwrap();
+    assert_eq!(
+        managers.buff.snapshot(-10, buff_uid).unwrap().duration,
+        Some(2)
+    );
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 30980152,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 30980152,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, 1, 1000])
+        },
+    )
+    .unwrap();
+
+    let amount = ops
+        .iter()
+        .find_map(|op| match op {
+            RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage { damage, .. })) => {
+                Some(damage.amount)
+            }
+            _ => None,
+        })
+        .expect("expected merged detonated poison damage");
+    // 1-round base = trunc(1010 * 200 / 1000) = 202;
+    // 1-round genesis (+35% RealHarmFix) = trunc(202 * 1350 / 1000) = 272;
+    // 2 rounds scaled after per-round genesis = 272 * 2 = 544 (pre-multiplying would give 545).
+    assert_eq!(amount, 544);
+
+    // Selector-matched Poison with include_poison=0 and consume=1 must also scale duration once.
+    let selector_ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 30980152,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 30980152,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![30980132, 0, 1, 1000])
+        },
+    )
+    .unwrap();
+    let selector_amount = selector_ops
+        .iter()
+        .find_map(|op| match op {
+            RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) => Some(damage.amount),
+            _ => None,
+        })
+        .expect("expected selector-matched detonated poison damage");
+    assert_eq!(selector_amount, 544);
+}
+
+#[test]
+fn consuming_detonate2_resolves_and_removes_powerful_poison_scaled_by_duration() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                position: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(2_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-10),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(20_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(20_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let granted = managers
+        .execute_buff(BuffCommand::GrantConvertedDot {
+            grant: crate::engine::manager::buff::BuffGrant {
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(
+                        60284,
+                        "PoisonConvertToPowerfulPoisonBuff",
+                    ),
+                },
+                source_uid: 10,
+                target_uid: -10,
+                buff_id: 31420003,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            },
+            dot_stacks: 4,
+        })
+        .unwrap();
+    let buff_uid = granted.change.added.unwrap().buff.uid.unwrap();
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 300901321,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 300901321,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, 1, 1000])
+        },
+    )
+    .unwrap();
+
+    // 31420003 (1105#500#250): 4 stacks * (2000 * 500 / 1000) = 4000 per round * 2 rounds = 8000.
+    let amount =
+        ops.iter()
+            .find_map(|op| match op {
+                RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+                    damage, ..
+                })) if damage.config_effect == 20009 => Some(damage.amount),
+                _ => None,
+            })
+            .expect("expected merged detonated powerful poison damage");
+    assert_eq!(amount, 8_000);
+    assert!(ops.iter().any(|op| {
+        matches!(
+            op,
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(remove)))
+                if remove.target_uid == -10
+                    && matches!(remove.selector, BuffRemoveSelector::Uid(uid) if uid == buff_uid)
+        )
+    }));
+
+    let non_consuming = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -10,
+            active_skill_id: 300901321,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+            target: &mut TargetContext::default(),
+        },
+        &ParsedBehavior {
+            effect_id: 300901321,
+            ..ParsedBehavior::new(20009, "Detonate2", vec![0, 1, 0, 1000])
+        },
+    )
+    .unwrap();
+    assert!(non_consuming.is_empty());
+}
+
+#[test]
+fn detonate2_scales_advanced_cure_by_layer_and_duration() {
+    crate::test_support::init_config();
+    let emit = |layer: i32, duration: i32, consume: i32| {
+        let fight = Fight {
+            version: Some(FightVersion::V7.as_i32()),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(30_091_111),
+                        from_uid: Some(10),
+                        layer: Some(layer),
+                        duration: Some(duration),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = Default::default();
+        let mut target = TargetContext::default();
+        Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 300_901_311,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &ParsedBehavior::from_spec(
+                BehaviorSpec::new(20009, "Detonate2"),
+                vec![5003, 30_091_111, 1, consume, 1000],
+                vec![
+                    "5003,30091111".into(),
+                    "1".into(),
+                    consume.to_string(),
+                    "1000".into(),
+                ],
+            ),
+        )
+        .unwrap()
+    };
+
+    // 30091111 (849#2#102#500#400): 50% of 1000 ATK = 500 per layer per round.
+    let single_round = emit(2, 1, 1);
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal_single))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(_))),
+    ] = single_round.as_slice()
+    else {
+        panic!("expected AdvancedCure heal and removal");
+    };
+    assert_eq!(
+        (
+            heal_single.amount,
+            heal_single.config_effect,
+            heal_single.origin.domain,
+        ),
+        (
+            1_000,
+            20009,
+            crate::engine::skill::rule::RuleDomain::BuffAct,
+        )
+    );
+
+    let multi_round = emit(2, 3, 1);
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal_multi))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(_))),
+    ] = multi_round.as_slice()
+    else {
+        panic!("expected AdvancedCure heal and removal");
+    };
+    assert_eq!(
+        (
+            heal_multi.amount,
+            heal_multi.config_effect,
+            heal_multi.origin.domain,
+        ),
+        (
+            3_000,
+            20009,
+            crate::engine::skill::rule::RuleDomain::BuffAct,
+        )
+    );
+
+    let non_consuming = emit(2, 3, 0);
+    let [RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal_once)))] = non_consuming.as_slice()
+    else {
+        panic!("expected single-round AdvancedCure heal without removal");
+    };
+    assert_eq!(
+        (
+            heal_once.amount,
+            heal_once.config_effect,
+            heal_once.origin.domain,
+        ),
+        (
+            1_000,
+            20009,
+            crate::engine::skill::rule::RuleDomain::BuffAct,
+        )
+    );
+}
+
+#[test]
+fn detonate2_scales_advanced_cure_before_heal_modifier_truncation() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    attack: Some(1_001),
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                buffs: vec![BuffInfo {
+                    uid: Some(90),
+                    buff_id: Some(30_091_111),
+                    from_uid: Some(10),
+                    duration: Some(2),
+                    layer: Some(2),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = Default::default();
+    let mut target = TargetContext::default();
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 300_901_321,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &ParsedBehavior::from_spec(
+            BehaviorSpec::new(20009, "Detonate2"),
+            vec![5003, 30_091_111, 1, 1, 1000],
+            vec![
+                "5003,30091111".into(),
+                "1".into(),
+                "1".into(),
+                "1000".into(),
+            ],
+        ),
+    )
+    .expect("Detonate2 AdvancedCure scales before truncation");
+    let [
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal))),
+        RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveDetonated(_))),
+    ] = ops.as_slice()
+    else {
+        panic!("expected AdvancedCure heal and removal");
+    };
+    // 1_001 * 500 * (2 * 2 * 1000) / 1_000_000 = 2_002 (not (1_001 * 500 / 1000) * 4 = 2_000).
+    assert_eq!(heal.amount, 2_002);
+    assert_eq!(heal.config_effect, 20009);
+    assert_eq!(
+        heal.origin.domain,
+        crate::engine::skill::rule::RuleDomain::BuffAct
+    );
+}

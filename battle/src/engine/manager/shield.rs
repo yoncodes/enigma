@@ -235,8 +235,9 @@ fn plan(
         ShieldScope::Entity => {
             let replace = command.carrier_duration == ShieldCarrierDuration::Replace
                 || (command.carrier_duration == ShieldCarrierDuration::AuthoredGrant
+                    && managers.hp.shield(command.target_uid) <= max
                     && carrier_uid.is_some_and(|carrier_uid| {
-                        managers.buff.is_own_permanent_shield(
+                        managers.buff.is_own_authored_shield(
                             command.target_uid,
                             command.source_uid,
                             carrier_uid,

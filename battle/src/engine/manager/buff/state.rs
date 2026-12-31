@@ -148,6 +148,45 @@ impl BuffManager {
         }
     }
 
+    pub(super) fn plan_converted_dot_snapshots(
+        definition: &BuffDefinition,
+        source_uid: i64,
+        source_attack: Option<i32>,
+        dot_stacks: i32,
+    ) -> Vec<DotSnapshotPlan> {
+        let stacks = dot_stacks.max(1);
+        definition
+            .features()
+            .iter()
+            .filter(|feature| {
+                matches!(
+                    feature.stat_read_timing,
+                    StatReadTiming::OnGrant | StatReadTiming::ByArguments
+                )
+            })
+            .filter_map(|feature| {
+                let [act_id, permille, _] = feature.values.as_slice() else {
+                    return None;
+                };
+                if feature.kind != Some(BuffActKind::PowerfulPoison) || *permille <= 0 {
+                    return None;
+                }
+                Some(DotSnapshotPlan {
+                    act_id: *act_id,
+                    contribution: DotContribution {
+                        source_uid,
+                        damage_per_stack: crate::engine::damage::attribute_scaled_damage(
+                            source_attack?,
+                            *permille,
+                            1,
+                        ),
+                        stacks,
+                    },
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn plan_grant_snapshots(
         definition: &BuffDefinition,
         source_uid: i64,
@@ -159,6 +198,11 @@ impl BuffManager {
         let stacks = definition
             .layer(args.layer, args.layer_specified, args.count)
             .max(1);
+        let converted_layers = if args.layer_specified && args.layer > 0 {
+            args.layer
+        } else {
+            stacks
+        };
         definition
             .features()
             .iter()
@@ -175,6 +219,9 @@ impl BuffManager {
                 let (source_attribute, permille, stacks) = match (feature.kind, args) {
                     (Some(BuffActKind::Poison), [permille, ..]) => {
                         (source_attack?, *permille, stacks)
+                    }
+                    (Some(BuffActKind::PowerfulPoison), [permille, _]) => {
+                        (source_attack?, *permille, converted_layers)
                     }
                     (Some(BuffActKind::Dot), [0, attr_id, permille]) => {
                         match crate::engine::entity::attr::AttrId::from_raw(*attr_id) {
@@ -287,6 +334,25 @@ impl BuffManager {
                 .iter()
                 .map(|contribution| contribution.damage_per_stack * contribution.stacks)
                 .sum(),
+        )
+    }
+
+    pub fn dot_contributions_for_owner(
+        &self,
+        owner_uid: i64,
+        act_id: i32,
+        triggering_buff_uid: i64,
+    ) -> Option<Vec<(i32, i32)>> {
+        self.buffs.iter().find(|active| {
+            active.owner_uid == owner_uid && active.buff.uid == Some(triggering_buff_uid)
+        })?;
+        let state = self.act_states.get(&(triggering_buff_uid, act_id))?;
+        Some(
+            state
+                .contributions
+                .iter()
+                .map(|contribution| (contribution.damage_per_stack, contribution.stacks))
+                .collect(),
         )
     }
 

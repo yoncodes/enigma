@@ -46,6 +46,10 @@ pub enum TaskEvent {
         hero_id: i32,
         level: i32,
     },
+    HeroStoryCommonTask {
+        id: i32,
+        num: i32,
+    },
     HeroStoryPlotFinish {
         activity_id: i32,
         plot_group_id: i32,
@@ -97,6 +101,7 @@ impl TaskEvent {
             | Self::ProductionLine { count, .. }
             | Self::Rouge2Alchemy { count }
             | Self::TowerMopUp { count } => count.max(1),
+            Self::HeroStoryCommonTask { num, .. } => num.max(1),
             Self::EpisodeFinish { .. }
             | Self::HeroLevelReach { .. }
             | Self::HeroStoryPlotFinish { .. }
@@ -154,6 +159,10 @@ impl TaskEvent {
                 (listener_type == "HeroLevelReach"
                     && matches_hero_level_reach_param(listener_param, hero_id, level))
                     || (listener_type == "DoneCount" && listener_param == "HeroLevelUp")
+            }
+            Self::HeroStoryCommonTask { id, .. } => {
+                listener_type == "HeroStoryCommonTask"
+                    && matches_hero_story_common_task_param(listener_param, id)
             }
             Self::HeroStoryPlotFinish {
                 activity_id,
@@ -256,6 +265,9 @@ pub async fn sync_event_tasks_in_transaction(
     ensure_tasks_for_type_in_transaction(tx, user_id, TaskType::Activity220).await?;
     let mut updated = if matches!(event, TaskEvent::HeroStoryPlotFinish { .. }) {
         super::reconcile_necrologist_story_tasks_in_transaction(tx, user_id).await?
+    } else if matches!(event, TaskEvent::HeroStoryCommonTask { .. }) {
+        ensure_tasks_for_type_in_transaction(tx, user_id, TaskType::NecrologistStory).await?;
+        Vec::new()
     } else {
         Vec::new()
     };
@@ -493,6 +505,15 @@ fn contains_i32_param(value: &str, expected: i32) -> bool {
 fn matches_pair_param(value: &str, first: i32, second: i32) -> bool {
     let mut parts = value.split('#').filter_map(|part| part.parse::<i32>().ok());
     parts.next() == Some(first) && parts.next() == Some(second)
+}
+
+pub(super) fn matches_hero_story_common_task_param(value: &str, id: i32) -> bool {
+    let mut parts = value.split('#').filter_map(|part| part.parse::<i32>().ok());
+    match (parts.next(), parts.next()) {
+        (Some(_), Some(second)) => second == id,
+        (Some(only), None) => only == id,
+        _ => false,
+    }
 }
 
 pub(super) fn matches_activity_pair_param(value: &str, activity_id: i32, second: i32) -> bool {

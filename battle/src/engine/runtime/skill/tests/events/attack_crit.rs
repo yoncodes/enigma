@@ -284,6 +284,7 @@ fn attack_crit_target_attacked_triggers_on_critical_hits() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            action_receipts: Vec::new(),
             defeat: None,
             assassinate: false,
             ignore_riposte: false,
@@ -323,5 +324,169 @@ fn attack_crit_target_attacked_triggers_on_critical_hits() {
             })
             .count();
         assert_eq!(fatigue_grants, expected);
+    }
+}
+
+#[test]
+fn additional_damage_attack_crit_inflicts_burn_before_after_damage_check() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (cri, expected_burn, expected_next_crit_buff) in [(0, 0, false), (1_000, 4, true)] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    passive_skill: vec![30730141, 30730143],
+                    ..entity(10, 1)
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers.attribute.override_ex(
+            10,
+            &sonettobuf::HeroExAttribute {
+                cri: Some(cri),
+                cri_dmg: Some(1_500),
+                ..Default::default()
+            },
+        );
+        let mut catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [30730141, 30730143], []);
+        catalog.insert_alias(30730111, 30730111);
+        catalog.insert(ParsedSkillEffect {
+            skill_id: 30730111,
+            slots: Vec::new(),
+        });
+        catalog.insert_damage_rate(30730111, 1_000);
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: 10,
+            skill_id: 30730111,
+        }
+        .into();
+        invocation.mode = SkillExecutionMode::Active;
+        invocation.target = SkillTarget::Explicit(-1);
+
+        crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(invocation)],
+        )
+        .unwrap();
+
+        assert_eq!(
+            managers.buff.buff_id_amount(-1, 4150001),
+            expected_burn,
+            "cri={cri}"
+        );
+        assert_eq!(
+            managers.buff.has_buff_id(10, 4150011),
+            expected_next_crit_buff,
+            "cri={cri}"
+        );
+        assert!(!managers.buff.has_buff_id(10, 4150042), "cri={cri}");
+        assert!(!managers.buff.has_buff_id(10, 4150043), "cri={cri}");
+    }
+}
+
+#[test]
+fn target_attacked_no_crit_fires_only_on_non_critical_hits() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                ex_point: Some(3),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ex_point: Some(1),
+                passive_skill: vec![342640024],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [342640024], []);
+
+    for (is_crit, expected_deltas) in [(false, vec![(10, -2), (-1, 1)]), (true, Vec::new())] {
+        let mut invocation: SkillInvocation = SkillRequest {
+            source_uid: -1,
+            skill_id: 342640024,
+        }
+        .into();
+        invocation.condition_key = Some(DefinitionKey::new(29209, "NoCrit"));
+        let ops = emit_all_ops(
+            invocation,
+            &managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            &SkillOpTrigger::Event(BattleEvent::Hit(crate::engine::event::payload::HitEvent {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(2, "Damage"),
+                },
+                source_uid: 10,
+                target_uid: -1,
+                skill_id: 100,
+                amount: 100,
+                resolved_damage: 100,
+                shield_absorbed: 0,
+                is_crit,
+                career_restraint: false,
+                damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+                typed_attack: None,
+                share_count: 0,
+                received_share_count: 0,
+                action_receipts: Vec::new(),
+                defeat: None,
+                assassinate: false,
+                ignore_riposte: false,
+            })),
+        )
+        .unwrap();
+        let deltas: Vec<(i64, i32)> = ops
+            .iter()
+            .filter_map(|op| match op {
+                RuleOp::Command(BattleCommand::ExPoint(
+                    crate::engine::manager::ex_point::ExPointCommand::Change(ex)
+                    | crate::engine::manager::ex_point::ExPointCommand::Reduce(ex),
+                )) => Some((ex.target_uid, ex.delta)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(deltas, expected_deltas, "is_crit={is_crit}");
     }
 }

@@ -630,6 +630,123 @@ fn reaction_round_cap_is_spent_when_each_queued_cast_starts() {
 }
 
 #[test]
+fn be_attacked_from_use_skill_drains_in_roster_order_and_rechecks_hp_threshold() {
+    crate::test_support::init_config();
+    let key = crate::engine::skill::rule::DefinitionKey::new(10010, "BeAttackedFromUseSkill");
+    let run_case = |vila_start_hp: i32| {
+        let buff = |uid, buff_id| sonettobuf::BuffInfo {
+            uid: Some(uid),
+            buff_id: Some(buff_id),
+            from_uid: Some(30),
+            duration: Some(99),
+            count: Some(1),
+            ..Default::default()
+        };
+        let ally = |uid, current_hp, attack, buffs| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(1),
+            current_hp: Some(current_hp),
+            attr: Some(HeroAttribute {
+                hp: Some(10_000),
+                attack: Some(attack),
+                defense: Some(100),
+                mdefense: Some(100),
+                ..Default::default()
+            }),
+            buffs,
+            ..Default::default()
+        };
+        let enemy = FightEntityInfo {
+            uid: Some(-1),
+            team_type: Some(2),
+            current_hp: Some(100_000),
+            attr: Some(HeroAttribute {
+                hp: Some(100_000),
+                attack: Some(1_000),
+                defense: Some(100),
+                mdefense: Some(100),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    ally(10, 6_000, 100, vec![buff(1, 30870301)]),
+                    ally(
+                        30,
+                        vila_start_hp,
+                        3_000,
+                        vec![buff(2, 30870301), buff(3, 30870131)],
+                    ),
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![enemy],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_game_db(config::configs::get());
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut attack: SkillInvocation = SkillRequest {
+            source_uid: -1,
+            skill_id: 109400110,
+        }
+        .into();
+        attack.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+        attack.target = SkillTarget::Explicit(30);
+
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+            [RuleOp::Skill(attack)],
+        )
+        .unwrap();
+
+        let healed_targets = result
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                BattleEvent::SkillAction(action)
+                    if action.skill_id == 30870121
+                        && action.phase == crate::engine::skill::action::SkillPhase::AfterHit =>
+                {
+                    Some(action.target_uid)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        let second_charge_available = managers.can_fire_buff_act(30, 0, key, 2);
+        (
+            healed_targets,
+            second_charge_available,
+            managers.hp.current(30),
+        )
+    };
+
+    // Hit order is [30, 10], but roster order drains 10 first; its Wordless Song heals 30 above
+    // 70% HP, so 30's queued reaction is skipped without spending the second round-cap charge.
+    let (targets_healed_above, second_charge_available, vila_hp_after) = run_case(6_800);
+    assert!(
+        vila_hp_after >= 7_000,
+        "expected 30 healed >= 70%, got {vila_hp_after}"
+    );
+    assert_eq!(targets_healed_above, vec![10]);
+    assert!(second_charge_available);
+
+    // Control: when 30 stays below 70% after 10's heal, both fire in roster order [10, 30].
+    let (targets_still_low, second_charge_available_low, _) = run_case(3_000);
+    assert_eq!(targets_still_low, vec![10, 30]);
+    assert!(!second_charge_available_low);
+}
+
+#[test]
 fn per_team_entity_exit_batches_double_defeat_after_dead_and_respects_round_limit() {
     crate::test_support::init_config();
 

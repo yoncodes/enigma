@@ -733,3 +733,156 @@ fn consume_buff_add_buff_limit_caps_chunks_and_scales_grant() {
         ]
     ));
 }
+
+#[test]
+fn add_buff_by_buff_layer_chance_grants_when_layer_probability_triggers() {
+    crate::test_support::init_config();
+    let behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(
+            60335,
+            "AddBuffByBuffLayerChance",
+        ),
+        vec![311101614, 100, 31110201, 1],
+        Vec::new(),
+    );
+    assert!(super::super::supports_add_buff_by_buff_layer_chance(
+        &behavior
+    ));
+    let refs = <super::super::Handler as crate::engine::skill::behavior::registry::BehaviorHandler>::references(&behavior);
+    assert_eq!(refs.buffs, vec![311101614, 31110201]);
+    let invalid = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(
+            60335,
+            "AddBuffByBuffLayerChance",
+        ),
+        vec![311101614, 0, 31110201, 1],
+        Vec::new(),
+    );
+    assert!(!super::super::supports_add_buff_by_buff_layer_chance(
+        &invalid
+    ));
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let run = |managers: &BattleManagers, determinism: &mut RoundDeterminism| {
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = crate::engine::skill::target::TargetContext::default();
+        super::super::super::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: 10,
+                active_skill_id: 31110201,
+                transfer_count: 1,
+                event: None,
+                managers,
+                pool: &pool,
+                determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap()
+    };
+
+    let mut determinism = RoundDeterminism::default();
+
+    // 0 stacks: never grants.
+    assert!(run(&managers, &mut determinism).is_empty());
+
+    // 5 stacks * 100 permille = 500: probabilistic branch exercises both hit and miss.
+    managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 311101614,
+                amount: Some(5),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    let mut saw_hit = false;
+    let mut saw_miss = false;
+    for _ in 0..64 {
+        let ops = run(&managers, &mut determinism);
+        if ops.is_empty() {
+            saw_miss = true;
+        } else {
+            assert!(matches!(
+                ops.as_slice(),
+                [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+                    BuffGrant {
+                        source_uid: 10,
+                        target_uid: 10,
+                        buff_id: 31110201,
+                        amount: Some(1),
+                        ..
+                    }
+                )))]
+            ));
+            saw_hit = true;
+        }
+        if saw_hit && saw_miss {
+            break;
+        }
+    }
+    assert!(saw_hit, "50% roll should hit within 64 draws");
+    assert!(saw_miss, "50% roll should miss within 64 draws");
+
+    // Add 7 more stacks (total 12 * 100 = 1200 >= 1000): guaranteed grant without consuming source stacks.
+    managers
+        .buff
+        .execute(
+            &managers.hp,
+            BuffCommand::Grant(BuffGrant {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: crate::engine::skill::rule::DefinitionKey::new(1, "AddBuff"),
+                },
+                source_uid: 10,
+                target_uid: 10,
+                buff_id: 311101614,
+                amount: Some(7),
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }),
+        )
+        .unwrap();
+    assert_eq!(managers.buff.buff_id_or_type_amount(10, 311101614), 12);
+    for _ in 0..8 {
+        let ops = run(&managers, &mut determinism);
+        assert!(matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+                BuffGrant {
+                    source_uid: 10,
+                    target_uid: 10,
+                    buff_id: 31110201,
+                    amount: Some(1),
+                    ..
+                }
+            )))]
+        ));
+    }
+}

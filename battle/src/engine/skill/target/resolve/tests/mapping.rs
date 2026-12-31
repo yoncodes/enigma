@@ -54,6 +54,62 @@ fn target_309_is_the_selected_bound_ally() {
 }
 
 #[test]
+fn ally_position_codes_124_through_127_select_living_ally_ordinals_1_through_4() {
+    assert_eq!(target_rule(124), Some(TargetRule::LivingAllyOrdinal(1)));
+    assert_eq!(target_rule(125), Some(TargetRule::LivingAllyOrdinal(2)));
+    assert_eq!(target_rule(126), Some(TargetRule::LivingAllyOrdinal(3)));
+    assert_eq!(target_rule(127), Some(TargetRule::LivingAllyOrdinal(4)));
+    assert_eq!(targets_enemy(126), Some(false));
+    assert_eq!(target_rule(113), Some(TargetRule::AllyPosition(1)));
+    assert_eq!(target_rule(116), Some(TargetRule::AllyPosition(4)));
+}
+
+#[test]
+fn target_217_selects_the_leftmost_living_enemy() {
+    assert_eq!(target_rule(217), Some(TargetRule::LeftmostEnemy));
+    assert_eq!(targets_enemy(217), Some(true));
+
+    let alive = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1), entity_at(11, 2), entity_at(12, 3)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        resolve_code(217, -1, &alive, &mut RoundDeterminism::default()),
+        vec![10]
+    );
+
+    let first_defeated = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    current_hp: Some(0),
+                    ..entity_at(10, 1)
+                },
+                entity_at(11, 2),
+                entity_at(12, 3),
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    assert_eq!(
+        resolve_code(217, -1, &first_defeated, &mut RoundDeterminism::default()),
+        vec![11]
+    );
+}
+
+#[test]
 fn target_203_selects_the_event_source() {
     init_config();
     let fight = Fight {
@@ -126,7 +182,7 @@ fn adjacent_front_and_behind_targets_keep_their_direction() {
 }
 
 #[test]
-fn target_131_selects_a_random_other_ally() {
+fn target_131_selects_any_living_field_ally_including_living_source() {
     init_config();
     let fight = Fight {
         defender: Some(FightTeam {
@@ -136,8 +192,8 @@ fn target_131_selects_a_random_other_ally() {
         ..Default::default()
     };
     let pool = TargetPool::from_fight(&fight);
-    let mut determinism = RoundDeterminism::default();
-    determinism.enqueue_skill_target_choices([SkillTargetChoice {
+    let mut other_determinism = RoundDeterminism::default();
+    other_determinism.enqueue_skill_target_choices([SkillTargetChoice {
         skill_id: 1001,
         source_uid: -3,
         target_code: 131,
@@ -146,8 +202,69 @@ fn target_131_selects_a_random_other_ally() {
         crit_targets: Vec::new(),
         additional_crit_targets: Vec::new(),
     }]);
+    assert_eq!(
+        resolve_code(131, -3, &pool, &mut other_determinism),
+        vec![-1]
+    );
 
-    assert_eq!(resolve_code(131, -3, &pool, &mut determinism), vec![-1]);
+    let mut self_determinism = RoundDeterminism::default();
+    self_determinism.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 1001,
+        source_uid: -3,
+        target_code: 131,
+        targets: vec![-3],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }]);
+    assert_eq!(
+        resolve_code(131, -3, &pool, &mut self_determinism),
+        vec![-3]
+    );
+
+    // When source_uid is dead (hp = 0) but retained in the attribution pool via
+    // runtime_view_including (as during EntityDied), target 131 excludes dead source_uid.
+    let mut managers = BattleManagers::seeded(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-3, 1, 100, 100, 0),
+                entity_stats(-1, 3, 100, 100, 0),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let attribution_base = TargetPool::from_fight(&Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-3, 1, 100, 100, 0),
+                entity_stats(-1, 3, 100, 100, 0),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    managers.hp.lose(-3, 100, 0, None);
+    let dead_source_pool = attribution_base.runtime_view_including(&managers, Some(-3));
+    let mut dead_seed = RoundDeterminism::default();
+    dead_seed.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 1001,
+        source_uid: -3,
+        target_code: 131,
+        targets: vec![-3],
+        additional_targets: Vec::new(),
+        crit_targets: Vec::new(),
+        additional_crit_targets: Vec::new(),
+    }]);
+    assert_eq!(
+        resolve_code(131, -3, &dead_source_pool, &mut dead_seed),
+        vec![-1]
+    );
+
+    // When all allies are dead, target 131 resolves to empty even with dead source_uid retained.
+    managers.hp.lose(-1, 100, 0, None);
+    let all_dead_pool = attribution_base.runtime_view_including(&managers, Some(-3));
+    assert!(resolve_code(131, -3, &all_dead_pool, &mut RoundDeterminism::default()).is_empty());
 }
 
 #[test]
@@ -167,13 +284,41 @@ fn captured_ally_slot_targets_select_exact_positions() {
     };
     let pool = TargetPool::from_fight(&fight);
 
-    for (code, uid) in [(124, 10), (125, 11), (127, 13)] {
+    for (code, uid) in [(124, 10), (125, 11), (126, 12), (127, 13)] {
         assert_eq!(
             resolve_code(code, 0, &pool, &mut RoundDeterminism::default()),
             vec![uid]
         );
     }
-    assert!(target_rule(126).is_none());
+
+    let depleted = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-1, 1, 0, 100, 0),
+                entity_at(-2, 2),
+                entity_at(-3, 3),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let depleted_pool = TargetPool::from_fight(&depleted);
+    assert_eq!(
+        resolve_code(124, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        vec![-2]
+    );
+    assert_eq!(
+        resolve_code(125, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        vec![-3]
+    );
+    assert_eq!(
+        resolve_code(126, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        Vec::<i64>::new()
+    );
+    assert_eq!(
+        resolve_code(115, -1, &depleted_pool, &mut RoundDeterminism::default()),
+        vec![-3]
+    );
 }
 
 #[test]

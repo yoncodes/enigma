@@ -83,12 +83,6 @@ impl SkillExecution {
         self.context.causing_skill_is_attack = true;
     }
 
-    pub(in crate::engine::runtime) fn active_skill_mode(
-        &self,
-    ) -> crate::engine::skill::action::SkillExecutionMode {
-        self.context.active_skill_mode
-    }
-
     pub(in crate::engine::runtime) fn preserves_selected_frame_target(
         &self,
         target: SkillTarget,
@@ -134,6 +128,7 @@ impl SkillExecution {
 
     pub(in crate::engine::runtime) fn new(mut context: TargetContext) -> Self {
         context.action_start_ex_point = None;
+        context.action_start_hp = None;
         context.action_moxie_cost = None;
         context.assist_boss_power_spent = 0;
         Self {
@@ -180,6 +175,7 @@ impl SkillExecution {
         modifiers: SkillModifiers,
     ) -> Self {
         context.action_start_ex_point = None;
+        context.action_start_hp = None;
         context.action_moxie_cost = None;
         context.assist_boss_power_spent = 0;
         Self {
@@ -605,6 +601,19 @@ impl PendingAdditionalHit {
                 )?;
                 if let HpCommand::Damage(damage) = &mut command {
                     damage.ignore_riposte = deferred.ignore_riposte;
+                    let attack_rate = deferred
+                        .attack_attributes
+                        .iter()
+                        .filter(|(attr, _)| *attr == crate::engine::entity::attr::AttrId::LeechRate)
+                        .map(|(_, delta)| *delta)
+                        .sum();
+                    damage.leech = Some(damage::leech(
+                        managers,
+                        damage.source_uid,
+                        attack_rate,
+                        damage.amount,
+                    ))
+                    .filter(|leech| leech.rate > 0 && leech.efficacy > 0);
                 }
                 Some(LinkedHit {
                     target_uid: deferred.target_uid,

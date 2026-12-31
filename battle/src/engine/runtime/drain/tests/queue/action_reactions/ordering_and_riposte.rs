@@ -84,7 +84,10 @@ fn an_attacked_targets_attack_start_reaction_runs_before_the_attacks_own_effects
     };
     let fight = Fight {
         attacker: Some(FightTeam {
-            entitys: vec![entity(10)],
+            entitys: vec![FightEntityInfo {
+                skill_group1: vec![31090111],
+                ..entity(10)
+            }],
             ..Default::default()
         }),
         defender: Some(FightTeam {

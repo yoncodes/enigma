@@ -17,6 +17,7 @@ pub type Act128TotalRewardsClaim = reward::RewardedReply<Act128GetTotalRewardsRe
 
 mod gallery;
 mod team;
+pub(crate) use gallery::claimable_boss_types;
 pub use gallery::{Act128ExpClaim, get_act128_exp, get_gallery_infos};
 
 pub async fn act128_info(
@@ -354,6 +355,34 @@ fn ensure_act128_activity(activity_id: i32) -> Result<(), AppError> {
         .filter(|activity| activity.type_id == 128)
         .map(|_| ())
         .ok_or(AppError::InvalidRequest)
+}
+
+pub(crate) async fn has_claimable_milestone_bonus(
+    db: &SqlitePool,
+    player_id: i64,
+    activity_id: i32,
+) -> Result<bool, AppError> {
+    if ensure_act128_activity(activity_id).is_err() {
+        return Ok(false);
+    }
+    let (_, player_level) = rank_state(db, player_id).await?;
+    let states = activity_state::get(
+        db,
+        player_id,
+        activity_id,
+        ActivityStateKind::Act128Milestone,
+    )
+    .await?;
+    let claimed_level = states
+        .get(&0)
+        .map(|(state, _, _)| *state)
+        .unwrap_or_default();
+    let Some(levels) =
+        config::configs::get().activity128_milestone_levels(claimed_level, player_level)
+    else {
+        return Ok(false);
+    };
+    Ok(levels.iter().any(|level| !level.bonus.trim().is_empty()))
 }
 
 async fn rank_state(db: &SqlitePool, player_id: i64) -> Result<(i32, i32), AppError> {

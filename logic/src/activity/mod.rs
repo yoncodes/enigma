@@ -16,21 +16,21 @@ use sonettobuf::{
     Act212ReceiveBonusReply, Act218FinishGameReply, Act221SummonReply, Act228FlipGridGridReply,
     Act228GetFinalBonusReply, Act228Info, Act229BattleFinishPush, Act229HeroNo,
     Act229ModifySkillReply, Act229ModifyStageSubIdReply, Act229ResetStageReply,
-    Act229StageTeamSubIdNo, Act229StageTeamSubIdPush, Act239BonusNo, Act239BonusReply,
-    Act243InfoPush, ActivityInfo, ActivityNewStageReadReply, BuildTrapReply, EndingInfo,
-    FinishAct125EpisodeReply, FinishAct146EpisodeReply, FinishAllAct186TaskReply,
-    Get101BonusListReply, Get101BonusReply, Get101InfosReply, Get101SpBonusReply, Get104InfosReply,
-    Get116InfosReply, Get123InfosReply, Get128InfosReply, Get136InfoReply, Get152InfoReply,
-    Get153InfosReply, Get154InfosReply, Get158InfosReply, Get166InfosReply, Get196InfoReply,
-    Get197InfoReply, Get199InfoReply, Get217InfosReply, Get218InfoReply, Get221InfoReply,
-    GetAct125InfosReply, GetAct146InfosReply, GetAct172InfoReply, GetAct186InfoReply,
-    GetAct186SpBonusInfoReply, GetAct189InfoReply, GetAct189OnceBonusReply, GetAct208InfoReply,
-    GetAct209InfoReply, GetAct212InfoReply, GetAct216InfoReply, GetAct225InfoReply,
-    GetAct228InfoReply, GetAct229InfoReply, GetAct236InfoReply, GetAct239InfoReply,
-    GetAct243InfoReply, GetAct244InfoReply, GetAct246InfoReply, GetActivityInfosReply,
-    GetActivityInfosWithParamReply, GetPartyOutSideInfoReply, MarkActivity104StoryReply,
-    MarkEpisodeAfterStoryReply, MarkPopSummaryReply, PutTrapReply, StepInfo, UnlockPermanentReply,
-    UpgradeElementReply,
+    Act229StageTeamSubIdNo, Act229StageTeamSubIdPush, Act234ExploreReply, Act234FinishGameReply,
+    Act239BonusNo, Act239BonusReply, Act243InfoPush, ActivityInfo, ActivityNewStageReadReply,
+    BuildTrapReply, EndingInfo, FinishAct125EpisodeReply, FinishAct146EpisodeReply,
+    FinishAllAct186TaskReply, Get101BonusListReply, Get101BonusReply, Get101InfosReply,
+    Get101SpBonusReply, Get104InfosReply, Get116InfosReply, Get123InfosReply, Get128InfosReply,
+    Get136InfoReply, Get152InfoReply, Get153InfosReply, Get154InfosReply, Get158InfosReply,
+    Get166InfosReply, Get196InfoReply, Get197InfoReply, Get199InfoReply, Get217InfosReply,
+    Get218InfoReply, Get221InfoReply, Get234InfoReply, GetAct125InfosReply, GetAct146InfosReply,
+    GetAct172InfoReply, GetAct186InfoReply, GetAct186SpBonusInfoReply, GetAct189InfoReply,
+    GetAct189OnceBonusReply, GetAct208InfoReply, GetAct209InfoReply, GetAct212InfoReply,
+    GetAct216InfoReply, GetAct225InfoReply, GetAct228InfoReply, GetAct229InfoReply,
+    GetAct236InfoReply, GetAct239InfoReply, GetAct243InfoReply, GetAct244InfoReply,
+    GetAct246InfoReply, GetActivityInfosReply, GetActivityInfosWithParamReply,
+    GetPartyOutSideInfoReply, MarkActivity104StoryReply, MarkEpisodeAfterStoryReply,
+    MarkPopSummaryReply, PutTrapReply, StepInfo, UnlockPermanentReply, UpgradeElementReply,
 };
 use sonettobuf::{
     Act107GoodsInfo, Act220EpisodePush, Act220EpisodeRecord, Act220FinishEpisodeReply,
@@ -50,7 +50,7 @@ mod act107;
 mod act116;
 mod act123;
 mod act125;
-mod act128;
+pub(crate) mod act128;
 mod act136;
 mod act146;
 mod act152;
@@ -80,6 +80,7 @@ mod act221;
 mod act225;
 mod act228;
 mod act229;
+mod act234;
 mod act236;
 mod act239;
 mod act243;
@@ -129,6 +130,7 @@ use act205::{act205_finish_game, act205_get_game_info, act205_get_info};
 use act206::{act206_choose_direction, act206_get_bonus, act206_get_info};
 use act208::{act208_info, receive_act208_bonus};
 use act209::act209_info;
+pub(crate) use act212::activate_act212_for_purchase_in_transaction;
 use act212::{act212_info, receive_act212_bonus};
 use act216::{act216_info, finish_act216_task, get_act216_once_bonus};
 use act217::act217_infos;
@@ -141,6 +143,8 @@ use act229::{
     act229_battle_episode, act229_heroes_available, act229_info, finish_act229_battle,
     modify_act229_skill, modify_act229_stage_sub_ids, reset_act229_stage, touch_act229_stage_teams,
 };
+pub use act234::Act234RewardClaim;
+use act234::{accept_act234_reward, act234_info, explore_act234, finish_act234_game};
 pub use act236::Act236ChargeUpdate;
 pub(crate) use act236::{act236_charge_update, active_act236_activity_id_at};
 use act236::{act236_get_auto_gain_reward, act236_info};

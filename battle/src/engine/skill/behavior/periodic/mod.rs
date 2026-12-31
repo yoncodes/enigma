@@ -44,16 +44,43 @@ fn emit_with_catalog(
     let [rounds, _, rate] = behavior.args.as_slice() else {
         return None;
     };
+    let damages = poison_damages(context, catalog, behavior, *rounds, *rate)?;
+    if damages.is_empty() {
+        return Some(Vec::new());
+    }
+    let merge_group = crate::engine::manager::hp::next_dot_merge_group();
     Some(
-        poison_damages(context, catalog, behavior, *rounds, *rate)?
+        damages
             .into_iter()
-            .map(damage_op)
+            .map(|damage| merged_damage_op(damage, merge_group))
             .collect(),
     )
 }
 
-fn damage_op(damage: HpDamage) -> RuleOp {
-    RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
+fn merged_damage_op(damage: HpDamage, merge_group: u64) -> RuleOp {
+    RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+        damage,
+        merge_group,
+    }))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PoisonDotKind {
+    Poison,
+    PowerfulPoison,
+}
+
+impl PoisonDotKind {
+    fn from_subscriber(dot: &subscriber::BuffActSubscriber) -> Option<Self> {
+        let kind = buff_act::subscriber_kind(dot)?;
+        if kind == BuffActKind::Poison {
+            Some(Self::Poison)
+        } else if kind == BuffActKind::PowerfulPoison {
+            Some(Self::PowerfulPoison)
+        } else {
+            None
+        }
+    }
 }
 
 fn poison_damages(
@@ -64,22 +91,38 @@ fn poison_damages(
     rate: i32,
 ) -> Option<Vec<HpDamage>> {
     let origin = super::command_origin(behavior)?;
+    let cast = context.active_skill_id;
+    let effect_id = behavior.effect_id;
     let mut damages = Vec::new();
+    let mut crit_latched = false;
     let dots = subscriber::active_buffs_for_owners(
         context.managers,
         EventKind::RoundEnd,
         &[context.target_uid],
     )
     .into_iter()
-    .filter(|dot| buff_act::subscriber_kind(dot) == Some(BuffActKind::Poison))
+    .filter_map(|dot| PoisonDotKind::from_subscriber(&dot).map(|kind| (kind, dot)))
     .collect::<Vec<_>>();
     for _ in 0..rounds {
-        for dot in &dots {
-            let Some(mut damage) = poison_damage(&mut context, catalog, dot, rate) else {
+        for (kind, dot) in &dots {
+            let damage = match kind {
+                PoisonDotKind::Poison => poison_damage(&mut context, catalog, dot, rate),
+                PoisonDotKind::PowerfulPoison => {
+                    powerful_poison_damage(&mut context, catalog, dot, rate)
+                }
+            };
+            let Some(mut damage) = damage else {
                 continue;
             };
-            damage.origin = origin;
-            damage.config_effect = behavior.config_effect;
+            crit_latched |= damage.hurt.is_crit;
+            scheduled::attribute_damage(
+                &mut damage,
+                origin,
+                cast,
+                effect_id,
+                behavior.config_effect,
+                crit_latched,
+            );
             damages.push(damage);
         }
     }
@@ -93,13 +136,35 @@ fn poison_damage(
     rate: i32,
 ) -> Option<HpDamage> {
     let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage))) =
-        buff_act::damage_over_time::damage_rule_op(
+        buff_act::damage_over_time::scheduled_damage_rule_op(
             context.managers,
             context.pool,
             catalog,
             context.determinism,
             dot,
-            false,
+            context.active_skill_id,
+        )?
+    else {
+        return None;
+    };
+    damage.amount = damage.amount.saturating_mul(rate) / 1000;
+    (damage.amount > 0).then_some(damage)
+}
+
+fn powerful_poison_damage(
+    context: &mut BehaviorOpContext<'_>,
+    catalog: &SkillEffectCatalog,
+    dot: &subscriber::BuffActSubscriber,
+    rate: i32,
+) -> Option<HpDamage> {
+    let RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(mut damage))) =
+        buff_act::powerful_poison::scheduled_repeat_damage_op(
+            context.managers,
+            context.pool,
+            catalog,
+            context.determinism,
+            dot,
+            context.active_skill_id,
         )?
     else {
         return None;

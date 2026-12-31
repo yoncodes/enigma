@@ -1,3 +1,4 @@
+#[cfg(test)]
 use sonettobuf::effect_type_enum::EffectType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,8 +23,10 @@ pub struct HaloCarrier {
     pub opcode: i32,
     pub type_name: &'static str,
     pub linked_buff_id: Option<i32>,
+    pub career_filter: Option<i32>,
 }
 
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HaloMarker {
     pub effect_type: EffectType,
@@ -44,6 +47,10 @@ pub fn carriers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<Hal
                 _ => return None,
             };
             let linked_buff_id = parts.next()?.parse().ok().filter(|id| *id > 0);
+            let career_filter = parts
+                .nth(2)
+                .and_then(|value| value.parse().ok())
+                .filter(|career| *career > 0);
             match definition.kind {
                 crate::engine::skill::buff_act::registry::BuffActKind::HaloBase => {
                     Some(HaloCarrier {
@@ -52,6 +59,7 @@ pub fn carriers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<Hal
                         opcode,
                         type_name: definition.key.type_name,
                         linked_buff_id,
+                        career_filter: None,
                     })
                 }
                 crate::engine::skill::buff_act::registry::BuffActKind::MasterHalo => {
@@ -61,6 +69,7 @@ pub fn carriers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<Hal
                         opcode,
                         type_name: definition.key.type_name,
                         linked_buff_id,
+                        career_filter,
                     })
                 }
                 crate::engine::skill::buff_act::registry::BuffActKind::LayerMasterHalo => {
@@ -70,6 +79,7 @@ pub fn carriers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<Hal
                         opcode,
                         type_name: definition.key.type_name,
                         linked_buff_id,
+                        career_filter: None,
                     })
                 }
                 _ => None,
@@ -78,6 +88,7 @@ pub fn carriers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<Hal
         .collect()
 }
 
+#[cfg(test)]
 pub fn fanout_markers(catalog: crate::catalog::BattleCatalog, buff_id: i32) -> Vec<HaloMarker> {
     catalog
         .buff_feature_tokens(buff_id)
@@ -169,12 +180,31 @@ mod tests {
                 opcode: 704,
                 type_name: "HaloBase",
                 linked_buff_id: None,
+                career_filter: None,
             }]
         );
         assert_eq!(
             fanout_markers(catalog, 109320111),
             vec![HaloMarker {
                 effect_type: EffectType::Haloslave,
+            }]
+        );
+    }
+
+    #[test]
+    fn master_halo_parses_optional_career_filter() {
+        crate::test_support::init_config();
+        let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+
+        assert_eq!(
+            carriers(catalog, 31540115),
+            vec![HaloCarrier {
+                kind: HaloKind::Master,
+                scope: HaloScope::AlliedTeam,
+                opcode: 771,
+                type_name: "MasterHalo",
+                linked_buff_id: Some(31540116),
+                career_filter: Some(3),
             }]
         );
     }

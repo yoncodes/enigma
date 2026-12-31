@@ -13,6 +13,7 @@ pub mod add_card_by_no_card;
 pub mod add_card_cast_channel;
 pub mod add_self_skill3_card;
 pub mod add_sp_temp_card;
+pub mod add_temp_enchant_card;
 pub mod add_to_buff_entity;
 pub mod add_to_buff_entity_2;
 pub mod add_to_target;
@@ -48,6 +49,7 @@ pub mod buff_round_add;
 pub mod bullet;
 pub mod burn_real_hurt_fix;
 pub mod butterfly_record_skill;
+pub mod card_area_red_or_blue;
 pub mod card_level_add;
 pub mod card_record;
 pub mod career_ratio_fix;
@@ -73,10 +75,12 @@ pub mod create_hero_cards;
 pub mod create_max_hp_additional_damage_and_remove;
 pub mod create_sovereign_card;
 pub mod create_temp_card;
+pub mod crit_rate_alter;
 pub mod crit_rate_alter2;
 pub mod crit_rate_alter_by_other_buff;
 pub mod crystal_add_buff;
 pub mod cure;
+pub mod cure_be_attacked;
 pub mod cure_up_by_lost_hp;
 pub(crate) mod cycle_to_sub;
 pub(crate) mod damage_extra_with_skill;
@@ -89,6 +93,7 @@ pub mod disarm;
 pub mod disperse_by_tag;
 pub mod dodge_spec_skill;
 pub mod dot_no_limit;
+pub mod dot_stable;
 pub mod dream;
 pub mod dudu_bone_continue_channel;
 pub mod each_change_attr;
@@ -103,10 +108,12 @@ pub mod emitter_career;
 pub mod emitter_damage_type;
 pub mod emitter_energy_add_buff;
 pub mod emitter_extra_damage;
+pub mod emitter_main_target;
 pub mod emitter_num_change;
 pub mod emitter_rend_target;
 pub mod emitter_skill;
 pub mod emitter_tag;
+pub mod enemy_exit_num_add_buff;
 pub mod equip_attr;
 pub mod eureka_to_inspiration;
 pub mod ex_point_add_by_hit;
@@ -151,6 +158,8 @@ mod owner_attack_expiry;
 pub mod paper_circle_continue_channel;
 pub mod per_electric_add_buff;
 pub mod petrified;
+pub mod powerful_poison;
+pub mod powerful_poison_remove_damage;
 pub(crate) mod probability_status_grant;
 pub mod qte_ally_add_buff;
 pub mod qte_cost_modify;
@@ -163,10 +172,12 @@ pub mod raspberry;
 pub mod real_damage_kill;
 pub mod real_hurt_rate_by_origin_dmg;
 pub mod rebound;
+pub mod record_add_buff_layer_to_add_buff;
 pub mod record_replace_magic_circle;
 pub mod red_or_blue_count;
 pub mod registry;
-mod repeat_poison;
+pub(crate) mod repeat_poison;
+pub mod resistances_attr;
 pub mod revive;
 pub mod riposte;
 pub(crate) mod ripple_accrual;
@@ -179,6 +190,7 @@ pub mod share_hurt;
 pub mod shell;
 pub mod shield;
 pub(crate) mod shield_counter;
+pub mod skill_rate_fix;
 pub mod sleep;
 pub mod special_count_cast_channel;
 pub mod special_count_continue_channel;
@@ -332,19 +344,15 @@ pub fn hit_observer_attack_consumption_rule_ops(
     managers: &BattleManagers,
     source_uid: i64,
     is_big_skill: bool,
-    is_extra_action: bool,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
     collect_attack_consumption_rule_ops(managers, source_uid, |feature| {
-        let applies = (feature_kind(feature)
-            == Some(registry::BuffActKind::AttrOnlyCalDamageAttack)
+        let applies = feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageAttack)
             && (attr_only_cal_damage_attack::applies_to_skill(feature, is_big_skill)
                 || managers.buff.buff_has_act(
                     feature.owner_uid,
                     feature.buff_uid,
                     registry::BuffActKind::Bullet,
-                )))
-            || (is_extra_action
-                && feature_kind(feature) == Some(registry::BuffActKind::AttrOnlyCalDamageInExtra));
+                ));
         applies
             .then(|| attr_only_cal_damage_attack::consume_rule_op(managers, feature))
             .flatten()
@@ -357,8 +365,7 @@ pub fn attack_consumption_rule_ops(
     source_uid: i64,
     is_big_skill: bool,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
-    let mut ops =
-        hit_observer_attack_consumption_rule_ops(managers, source_uid, is_big_skill, false);
+    let mut ops = hit_observer_attack_consumption_rule_ops(managers, source_uid, is_big_skill);
     if is_big_skill {
         ops.extend(big_skill_attack_consumption_rule_ops(managers, source_uid));
     }
@@ -879,6 +886,7 @@ use transaction::attribute_transaction_rule_ops;
 use transaction::changed_features;
 use transaction::ex_point_max_transaction_rule_ops;
 use transaction::power_max_transaction_rule_ops;
+pub(crate) use transaction::precedes_cant_get_exskill_grant_marker;
 use transaction::sp_ex_point_max_transaction_rule_ops;
 pub use transaction::transaction_publication;
 #[cfg(test)]

@@ -66,12 +66,14 @@ use grant::{
     snapshot_shared_attribute, stacks_as_copies,
 };
 pub use grant::{random_arsenal_pool, random_buff_pool};
-pub(in crate::engine::skill::behavior) use layer::supports_consume_buff_add_buff_limit;
 pub(super) use layer::supports_team_layer;
 use layer::{
-    add_buff_by_layer_ops, add_buff_by_layer_range_ops, add_buff_by_team_layer_ops,
-    add_buff_from_enemy_burn_ops, consume_buff_add_buff_limit_ops,
+    add_buff_by_buff_layer_chance_ops, add_buff_by_layer_ops, add_buff_by_layer_range_ops,
+    add_buff_by_team_layer_ops, add_buff_from_enemy_burn_ops, consume_buff_add_buff_limit_ops,
     consume_buff_layer_and_team_grant_ops, multiply_buff_count_ops,
+};
+pub(in crate::engine::skill::behavior) use layer::{
+    supports_add_buff_by_buff_layer_chance, supports_consume_buff_add_buff_limit,
 };
 pub(super) use poison::supports_add_target_buff_by_poison;
 use poison::*;
@@ -233,6 +235,9 @@ impl BehaviorHandler for Handler {
             BehaviorKind::ConsumeBuffLayerAndOtherAddBuff => {
                 consume_buff_layer_and_team_grant_ops(&mut context, behavior)
             }
+            BehaviorKind::AddBuffByBuffLayerChance => {
+                add_buff_by_buff_layer_chance_ops(&mut context, behavior)
+            }
             BehaviorKind::ConsumeBuffAddBuffLimit => {
                 consume_buff_add_buff_limit_ops(&context, behavior)
             }
@@ -349,7 +354,7 @@ fn references(behavior: &ParsedBehavior) -> RuleReferences {
             .into_iter()
             .filter_map(|index| behavior.arg(index))
             .collect(),
-        BehaviorKind::ConsumeBuffAddBuffLimit => [0, 2]
+        BehaviorKind::AddBuffByBuffLayerChance | BehaviorKind::ConsumeBuffAddBuffLimit => [0, 2]
             .into_iter()
             .filter_map(|index| behavior.arg(index))
             .collect(),

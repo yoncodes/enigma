@@ -453,6 +453,18 @@ fn refill_capacity_adjusts_to_defeats_without_pending_reserves() {
         5
     );
     assert_eq!(round_start.after_expiry(&[]).hand_size, 6);
+    let round_start = limit.round_start(&fight, &managers);
+    set_hp(&mut managers, 2, 0);
+    assert_eq!(limit.current(&fight, &managers).hand_size, 4);
+    assert_eq!(
+        limit
+            .round_start(&fight, &managers)
+            .after_expiry(&[])
+            .hand_size,
+        4
+    );
+    assert_eq!(round_start.after_expiry(&[]).hand_size, 5);
+    set_hp(&mut managers, 2, 100);
     set_hp(&mut managers, 3, 100);
     set_hp(&mut managers, 4, 100);
     assert_eq!(limit.current(&fight, &managers).hand_size, 8);

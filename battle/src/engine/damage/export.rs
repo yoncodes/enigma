@@ -57,7 +57,8 @@ pub(crate) fn settlement(
         let (amount, config_effect, hurt, effect_kind) = match command {
             HpCommand::Damage(hit)
             | HpCommand::MergedDotDamage { damage: hit, .. }
-            | HpCommand::SettleAccumulatedDamage(hit) => {
+            | HpCommand::SettleAccumulatedDamage(hit)
+            | HpCommand::PreCappedMultiHitDamage(hit) => {
                 (hit.amount, hit.config_effect, hit.hurt, Some(hit.effect_kind))
             }
             HpCommand::Lose(loss)

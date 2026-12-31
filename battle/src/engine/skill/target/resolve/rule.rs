@@ -17,12 +17,12 @@ pub(super) enum TargetRule {
     OtherAllies,
     BoundAlly,
     RandomAllyByRng,
-    RandomOtherAllyByRng,
     LowestHpPercentageAlly { include_source: bool },
     HighestAttackAlly,
     LowestExPointAlly,
     HighestExPointAlly,
     AllyPosition(i32),
+    LivingAllyOrdinal(i32),
     AdjacentAllies,
     AdjacentAlly(i32),
     RelativeAllies { before: bool, include_source: bool },
@@ -43,6 +43,7 @@ pub(super) enum TargetRule {
     EnemyMostShell,
     EnemyMostQueuedAttacks,
     EnemyPosition(i32),
+    LeftmostEnemy,
     BurnPriorityEnemy,
     RandomEnemy,
     EnemyWithSourceModelLabel,
@@ -62,10 +63,7 @@ pub(crate) fn is_random_enemy_by_rng(target_code: i32) -> bool {
 }
 
 pub(crate) fn is_random_ally_by_rng(target_code: i32) -> bool {
-    matches!(
-        target_rule(target_code),
-        Some(TargetRule::RandomAllyByRng | TargetRule::RandomOtherAllyByRng)
-    )
+    matches!(target_rule(target_code), Some(TargetRule::RandomAllyByRng))
 }
 
 pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {
@@ -78,7 +76,7 @@ pub(crate) fn is_burn_priority_enemy(target_code: i32) -> bool {
 pub(crate) fn is_fixed_ally(code: i32) -> bool {
     matches!(
         target_rule(code),
-        Some(TargetRule::Source | TargetRule::AllyPosition(_))
+        Some(TargetRule::Source | TargetRule::AllyPosition(_) | TargetRule::LivingAllyOrdinal(_))
     )
 }
 
@@ -98,7 +96,6 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::BossAllies
         | TargetRule::OtherAllies
         | TargetRule::RandomAllyByRng
-        | TargetRule::RandomOtherAllyByRng
         | TargetRule::AlliesWithBattleTag
         | TargetRule::AlliesWithMonsterLabel(_)
         | TargetRule::AlliesWithCareer(_)
@@ -123,6 +120,7 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::LowestExPointAlly
         | TargetRule::HighestExPointAlly
         | TargetRule::AllyPosition(_)
+        | TargetRule::LivingAllyOrdinal(_)
         | TargetRule::AdjacentAlly(_)
         | TargetRule::AttackTargets
         | TargetRule::Runtime
@@ -134,6 +132,7 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::EnemyMostShell
         | TargetRule::EnemyMostQueuedAttacks
         | TargetRule::EnemyPosition(_)
+        | TargetRule::LeftmostEnemy
         | TargetRule::BurnPriorityEnemy
         | TargetRule::PriorityEnemyWithBuffType
         | TargetRule::PriorityEnemyWithMonsterLabel(_) => false,
@@ -152,7 +151,6 @@ pub(crate) fn uses_rng(target_code: i32) -> bool {
             TargetRule::SingleOrRandomEnemy
                 | TargetRule::RandomEnemyByRng
                 | TargetRule::RandomAllyByRng
-                | TargetRule::RandomOtherAllyByRng
                 | TargetRule::RandomEnemy
                 | TargetRule::BurnPriorityEnemy
         )
@@ -177,6 +175,7 @@ pub fn is_supported_target(request: &TargetRequest) -> bool {
             matches!(request.raw.as_slice(), [buff] if *buff > 0)
         }
         TargetRule::HighestExPointAlly => request.raw.is_empty(),
+        TargetRule::LowestExPointAlly => super::lowest_moxie::supports(&request.raw),
         _ => true,
     })
 }
@@ -207,12 +206,12 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::OtherAllies
         | TargetRule::BoundAlly
         | TargetRule::RandomAllyByRng
-        | TargetRule::RandomOtherAllyByRng
         | TargetRule::LowestHpPercentageAlly { .. }
         | TargetRule::HighestAttackAlly
         | TargetRule::LowestExPointAlly
         | TargetRule::HighestExPointAlly
         | TargetRule::AllyPosition(_)
+        | TargetRule::LivingAllyOrdinal(_)
         | TargetRule::AdjacentAllies
         | TargetRule::AdjacentAlly(_)
         | TargetRule::RelativeAllies { .. }
@@ -233,6 +232,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::EnemyMostShell
         | TargetRule::EnemyMostQueuedAttacks
         | TargetRule::EnemyPosition(_)
+        | TargetRule::LeftmostEnemy
         | TargetRule::BurnPriorityEnemy
         | TargetRule::RandomEnemy
         | TargetRule::EnemyWithSourceModelLabel
@@ -281,8 +281,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         102 => TargetRule::OtherAllies,
         309 => TargetRule::BoundAlly,
         310 => TargetRule::AlliesWithBuff,
-        106 => TargetRule::RandomAllyByRng,
-        131 => TargetRule::RandomOtherAllyByRng,
+        106 | 131 => TargetRule::RandomAllyByRng,
         107 => TargetRule::LowestHpPercentageAlly {
             include_source: false,
         },
@@ -313,9 +312,10 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
             before: false,
             include_source: false,
         },
-        124 => TargetRule::AllyPosition(1),
-        125 => TargetRule::AllyPosition(2),
-        127 => TargetRule::AllyPosition(4),
+        124 => TargetRule::LivingAllyOrdinal(1),
+        125 => TargetRule::LivingAllyOrdinal(2),
+        126 => TargetRule::LivingAllyOrdinal(3),
+        127 => TargetRule::LivingAllyOrdinal(4),
         132 => TargetRule::AlliesWithBattleTag,
         1001 => TargetRule::AlliesWithMonsterLabel(1),
         1002 => TargetRule::AlliesWithMonsterLabel(2),
@@ -340,6 +340,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         207 => TargetRule::HighestAttackEnemy,
         208 => TargetRule::HighestHpEnemy,
         216 | 252 => TargetRule::SecondaryEnemies,
+        217 => TargetRule::LeftmostEnemy,
         235 => TargetRule::EnemyMostShell,
         244 => TargetRule::EnemyMostQueuedAttacks,
         222..=225 => TargetRule::EnemyPosition(code - 221),

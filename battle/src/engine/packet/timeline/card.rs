@@ -207,6 +207,11 @@ pub(super) fn project_card(
                 })
                 .collect()
         }
+        CardChangeKind::AreaRedOrBlueStamped => {
+            vec![CardPacket::to_card_area_red_or_blue(
+                changes.area_cards.clone(),
+            )]
+        }
         CardChangeKind::QueuedRanksChanged => changes
             .rank_results
             .iter()
@@ -314,13 +319,19 @@ pub(super) fn project_card(
                 CardPacket::update_data(index, card, team_type),
             ]
         }
-        CardChangeKind::UniversalAdded => changes
-            .after
-            .iter()
-            .skip(changes.before.len())
-            .filter_map(|card| card.skill_id)
-            .map(CardPacket::universal_card)
-            .collect(),
+        CardChangeKind::UniversalAdded => {
+            let config_effect = changes
+                .origin
+                .map(|origin| origin.key.opcode)
+                .unwrap_or_default();
+            changes
+                .after
+                .iter()
+                .skip(changes.before.len())
+                .filter_map(|card| card.skill_id)
+                .map(|skill_id| CardPacket::universal_card(skill_id, config_effect))
+                .collect()
+        }
         CardChangeKind::RedealtKeepRanks => {
             vec![CardPacket::redeal_keep_ranks(
                 changes
@@ -405,6 +416,38 @@ pub(super) fn project_card(
             };
             vec![CardPacket::hero_temp_card(card, *team_type)]
         }
+        CardChangeKind::EnchantedTemporaryAdded => {
+            let card = changes
+                .added
+                .clone()
+                .expect("enchanted temporary-card commits retain their added card");
+            let operation = changes
+                .operation
+                .clone()
+                .expect("enchanted temporary-card commits retain their exact operation");
+            let crate::engine::manager::card::CardChange::SpCardAdd {
+                target_uid,
+                team_type,
+                ..
+            } = operation
+            else {
+                panic!("enchanted temporary-card commits use SpCardAdd operations")
+            };
+            let index = changes.after.len().saturating_sub(1);
+            vec![
+                CardPacket::from_change(operation),
+                CardPacket::change_to_temp_card(
+                    target_uid,
+                    changes.after.len().to_string(),
+                    team_type,
+                ),
+                CardPacket::from_change(crate::engine::manager::card::CardChange::Enchant {
+                    cards: vec![card],
+                    indices: vec![index],
+                    team_type,
+                }),
+            ]
+        }
         CardChangeKind::ConfiguredSkill3Added => {
             let card = changes
                 .added
@@ -420,7 +463,7 @@ pub(super) fn project_card(
             };
             vec![CardPacket::configured_skill3_card(card, *team_type)]
         }
-        CardChangeKind::Enchanted => changes
+        CardChangeKind::Enchanted | CardChangeKind::EnchantDurationsAdvanced => changes
             .operation
             .clone()
             .map(CardPacket::from_change)

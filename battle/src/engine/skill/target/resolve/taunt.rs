@@ -1,13 +1,14 @@
 use super::*;
 
-pub(super) fn redirect_taunted_single_target(
-    targets: Vec<i64>,
+pub(crate) fn taunt_target(
     source_uid: i64,
+    current_target: Option<i64>,
     pool: &TargetPool,
-    context: TargetContext,
-) -> Vec<i64> {
-    if !context.active_skill_is_attack || targets.len() != 1 || context.extra_skill_kind != 0 {
-        return targets;
+    active_skill_is_attack: bool,
+    extra_skill_kind: i32,
+) -> Option<i64> {
+    if !active_skill_is_attack || extra_skill_kind != 0 {
+        return None;
     }
     let taunted = pool
         .field_enemies(source_uid)
@@ -19,11 +20,31 @@ pub(super) fn redirect_taunted_single_target(
     if taunted.is_empty()
         || taunted
             .iter()
-            .any(|entity| Some(entity.uid) == targets.first().copied())
+            .any(|entity| Some(entity.uid) == current_target)
     {
+        return None;
+    }
+    Some(taunted[0].uid)
+}
+
+pub(super) fn redirect_taunted_single_target(
+    targets: Vec<i64>,
+    source_uid: i64,
+    pool: &TargetPool,
+    context: TargetContext,
+) -> Vec<i64> {
+    if targets.len() != 1 {
         return targets;
     }
-    vec![taunted[0].uid]
+    taunt_target(
+        source_uid,
+        targets.first().copied(),
+        pool,
+        context.active_skill_is_attack,
+        context.extra_skill_kind,
+    )
+    .map(|uid| vec![uid])
+    .unwrap_or(targets)
 }
 
 pub(super) fn redirect_mock_taunted_single_target(

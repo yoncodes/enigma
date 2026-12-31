@@ -56,5 +56,6 @@ behavior_definitions! {
     [60133] "ShellAssign" => crate::engine::skill::behavior::shell::Handler, ShellAssign, AfterDamage, destination, crate::engine::skill::behavior::shell::supports_assign;
     [60134] "ShellRecycle" => crate::engine::skill::behavior::shell::Handler, ShellRecycle, AfterDamage, destination, crate::engine::skill::behavior::shell::supports_recycle;
     [60135] "ShellUseSkill" => crate::engine::skill::behavior::shell::Handler, ShellUseSkill, Immediate, destination, crate::engine::skill::behavior::shell::supports_use_skill;
+    [60122 as ASSIST_BOSS_CHANGE_SELF_KEY] "AssistBossChangeSelf" => crate::engine::skill::behavior::assist_boss_change::Handler, AssistBossChangeSelf, Immediate, destination;
     [60123] "AddAssistBossActiveSkill" => crate::engine::skill::behavior::assist_boss_skill::Handler, AddAssistBossActiveSkill, Immediate, destination;
 }

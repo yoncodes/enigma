@@ -17,6 +17,7 @@ pub(crate) enum BuffTakeActionTrigger {
     Attacked = 2,
     OwnerCastSkill = 9,
     OwnerAttackedBySkill = 10,
+    OwnerCrit = 14,
 }
 
 impl BuffTakeActionTrigger {
@@ -40,6 +41,9 @@ impl BuffTakeActionTrigger {
                 self as i32,
                 "OwnerAttackedBySkillSlot",
             ),
+            Self::OwnerCrit => {
+                crate::engine::skill::rule::DefinitionKey::new(self as i32, "OwnerCrit")
+            }
         }
     }
 }
@@ -52,9 +56,16 @@ pub(crate) struct BuffTakeAction {
 
 impl BuffTakeAction {
     pub(crate) fn parse(value: &str) -> Option<Self> {
-        if value.trim() == "2" {
+        let trimmed = value.trim();
+        if trimmed == "2" {
             return Some(Self {
                 trigger: BuffTakeActionTrigger::Attacked,
+                skill_slots: Vec::new(),
+            });
+        }
+        if trimmed == "14" {
+            return Some(Self {
+                trigger: BuffTakeActionTrigger::OwnerCrit,
                 skill_slots: Vec::new(),
             });
         }
@@ -208,6 +219,9 @@ impl BuffManager {
                     BuffTakeActionTrigger::OwnerAttackedBySkill => {
                         take_action.skill_slots.contains(&action.skill_slot) && attacked
                     }
+                    BuffTakeActionTrigger::OwnerCrit => {
+                        active.owner_uid == action.source_uid && action.crit_count > 0
+                    }
                 };
                 if !matches {
                     return None;
@@ -222,7 +236,9 @@ impl BuffManager {
                     && !copy
                     && matches!(
                         take_action.trigger,
-                        BuffTakeActionTrigger::OwnerCastSkill | BuffTakeActionTrigger::Attacked
+                        BuffTakeActionTrigger::OwnerCastSkill
+                            | BuffTakeActionTrigger::Attacked
+                            | BuffTakeActionTrigger::OwnerCrit
                     ) {
                     BuffCommand::ConsumeCount(BuffConsume {
                         origin,
@@ -747,6 +763,7 @@ impl BuffManager {
             uid,
             model_id: entity.model_id.unwrap_or_default(),
             team_type,
+            career: entity.career.unwrap_or_default(),
             active,
         });
         self.seed_buffs(entity, team_type);

@@ -38,6 +38,10 @@ fn attacked_afflatus_conditions_keep_their_exact_event_route() {
         assert_eq!(definition.role, ConditionRole::Predicate);
         assert_eq!(definition.dependencies, &[EventKind::TargetAttacked]);
         assert_eq!(definition.attack_modifier_side, None);
+        assert_eq!(
+            definition.reaction_timing,
+            ReactionTimingPolicy::Fixed(ReactionTiming::AttackedSkills)
+        );
     }
 
     assert!(find_key(33209, "HurtNotRestraint").is_none());
@@ -125,6 +129,31 @@ fn distinct_status_type_count_keeps_its_exact_predicate_route() {
         })
     );
     assert!(find_key(85203, "PerBuffTypeCountGroupByTypeIdLimit").is_none());
+}
+
+#[test]
+fn incoming_distinct_status_type_count_keeps_its_exact_modifier_route() {
+    let definition = find_key(85204, "PerBuffTypeCountGroupByTypeId").unwrap();
+
+    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(definition.dependencies, &[EventKind::BuffChanged]);
+    assert_eq!(
+        definition.attack_modifier_side,
+        Some(AttackModifierSide::IncomingTarget)
+    );
+    assert_eq!(
+        definition.required_behaviors,
+        &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]
+    );
+    assert_eq!(
+        (definition.parse)(85204, "PerBuffTypeCountGroupByTypeId", &["1,3,5".into()]),
+        Some(ParsedConditionKind::PerTeamBuffStatusTypeCount {
+            status_ids: vec![1, 3, 5],
+            divisor: 1,
+            max_count: i32::MAX,
+        })
+    );
+    assert!(find_key(85204, "PerBuffTypeCountGroupByTypeIdLimit").is_none());
 }
 
 #[test]
@@ -443,7 +472,7 @@ fn active_skill_buff_threshold_is_inclusive() {
 }
 
 #[test]
-fn child_skill_buff_threshold_stays_a_predicate() {
+fn round_end_buff_threshold_routes_to_after_settlement() {
     assert_eq!(
         parse(
             535304,
@@ -458,7 +487,15 @@ fn child_skill_buff_threshold_stays_a_predicate() {
     );
 
     let definition = find_key(535304, "TypeIdBuffCountMoreThan").unwrap();
-    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.role,
+        ConditionRole::Trigger {
+            event: EventKind::RoundEndAfterSettlement,
+            phase: None,
+        }
+    );
+    assert_eq!(definition.reaction_frame_scope, ReactionFrameScope::Causing);
+    assert_eq!(definition.reaction_frame_target, ReactionFrameTarget::Owner);
     assert!(definition.dependencies.is_empty());
     assert!(find_key(535304, "TypeIdBuffCountLessThan").is_none());
     assert_eq!(
@@ -683,6 +720,18 @@ fn active_skill_status_thresholds_use_inclusive_bounds() {
             .unwrap()
             .skill_action_trigger,
         SkillActionTriggerPolicy::SkipEnergyCards
+    );
+    assert_eq!(
+        find_key(630212, "TeammateInjuryCountNotReset")
+            .unwrap()
+            .skill_action_trigger,
+        SkillActionTriggerPolicy::SkipEnergyCards
+    );
+    assert_eq!(
+        find_key(630212, "TeammateInjuryCountNotReset")
+            .unwrap()
+            .reaction_frame_target,
+        ReactionFrameTarget::CausingFrame
     );
     assert_eq!(
         find_key(42203, "HasTypeBuffMoreThan")

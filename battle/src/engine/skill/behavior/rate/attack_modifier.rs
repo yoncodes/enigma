@@ -15,11 +15,14 @@ pub(super) fn collect_attack_modifier_slot(
         hit_scope,
     } = owner;
     let RateRuntime {
+        effects,
         managers,
         pool,
-        context,
-        ..
+        mut context,
     } = runtime;
+    if owner_skill_id != active_skill_id {
+        context.logic_target = effects.logic_target(owner_skill_id);
+    }
     let incoming_side = route == ModifierRoute::IncomingTarget;
     let incoming = condition_registry::attack_modifier_side(&slot.conditions)
         == Some(condition_registry::AttackModifierSide::IncomingTarget);

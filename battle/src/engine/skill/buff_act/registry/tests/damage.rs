@@ -243,6 +243,25 @@ fn dot_uses_only_its_captured_add_and_refresh_markers() {
 }
 
 #[test]
+fn attr_and_layer_attr_uses_only_its_captured_add_marker() {
+    let wire = super::super::super::wire::find(922, "AttrAndLayerAttr").unwrap();
+    let marker = sonettobuf::effect_type_enum::EffectType::None as i32;
+
+    assert_eq!(
+        wire.markers(super::super::super::wire::WirePhase::Add),
+        &[marker]
+    );
+    assert!(
+        wire.markers(super::super::super::wire::WirePhase::Static)
+            .is_empty()
+    );
+    assert!(
+        wire.markers(super::super::super::wire::WirePhase::Refresh)
+            .is_empty()
+    );
+}
+
+#[test]
 fn add_to_attacker_marks_only_the_runtime_trigger() {
     let definition = find(305, "AddToAttacker").unwrap();
     let wire = super::super::super::wire::find(305, "AddToAttacker").unwrap();

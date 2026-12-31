@@ -70,6 +70,10 @@ pub fn supports_round_end_dot(args: &[i32]) -> bool {
             args,
             [0, attr_id, permille] if *attr_id == AttrId::Hp.id() && *permille > 0
         )
+        || matches!(
+            args,
+            [1, attr_id, permille] if *attr_id == AttrId::Attack.id() && *permille > 0
+        )
 }
 
 /// Arguments of every active act of `kind` held by `owner_uid`.
@@ -255,7 +259,7 @@ pub(crate) fn detonated_damage_rule_op(
     if !subscriber.owner_alive || !matches!(kind, DamageOverTimeKind::Poison) {
         return None;
     }
-    let amount = managers.buff.dot_remaining_damage_for_owner(
+    let amount = managers.buff.dot_damage_for_owner(
         subscriber.owner_uid,
         subscriber.key.definition.opcode,
         subscriber.buff_uid,

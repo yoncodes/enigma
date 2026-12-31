@@ -167,7 +167,7 @@ impl SkillEffectSlot {
                 })
             })
             .collect::<Vec<_>>();
-        let entry = route
+        let branch_reactivations = route
             .branches
             .iter()
             .filter_map(|branch| branch.driver_key())
@@ -177,10 +177,12 @@ impl SkillEffectSlot {
                     .reactivation_events
                     .iter()
                     .copied()
-                    .filter(|event| event.is_entry())
+                    .filter(|event| {
+                        *event != crate::engine::event::kind::EventKind::EntityTransformed
+                    })
                     .map(move |event| (definition, event))
             });
-        let other = self
+        let transform = self
             .conditions
             .iter()
             .filter_map(|condition| registry::find_key(condition.opcode, &condition.type_name))
@@ -189,10 +191,12 @@ impl SkillEffectSlot {
                     .reactivation_events
                     .iter()
                     .copied()
-                    .filter(|event| !event.is_entry())
+                    .filter(|event| {
+                        *event == crate::engine::event::kind::EventKind::EntityTransformed
+                    })
                     .map(move |event| (definition, event))
             });
-        for (definition, event) in entry.chain(other) {
+        for (definition, event) in branch_reactivations.chain(transform) {
             let key = SubscriptionKey::new(event, definition.key)
                 .with_publication(definition.publication)
                 .with_timing(definition.reaction_timing.resolve(Default::default()));
@@ -264,6 +268,14 @@ impl SkillEffectSlot {
             phases.push(phase);
         }
         Ok(phases)
+    }
+
+    pub(crate) fn is_round_end_event_slot(&self) -> Result<bool, RouteError> {
+        let subscriptions = self.compiled_subscriptions()?;
+        Ok(!subscriptions.is_empty()
+            && subscriptions
+                .iter()
+                .all(|subscription| subscription.event.is_round_end()))
     }
 
     pub(crate) fn completion(&self) -> Result<Option<SubscriptionKey>, RouteError> {

@@ -27,6 +27,22 @@ impl BuffManager {
                     inputs,
                 )?)),
             ),
+            BuffCommand::GrantConvertedDot { grant, dot_stacks } => (
+                grant.origin,
+                BuffPlanAction::Grant(Box::new(self.plan_grant_with_source_attack(
+                    hp,
+                    GrantRequest {
+                        source_uid: grant.source_uid,
+                        target_uid: grant.target_uid,
+                        buff_id: grant.buff_id,
+                        input: GrantInput::ConvertedDot { dot_stacks },
+                        occurrences: grant.occurrences,
+                        child_uid_reservations: grant.child_uid_reservations,
+                        uid_mode: GrantUidMode::Configured,
+                    },
+                    inputs,
+                )?)),
+            ),
             BuffCommand::GrantOnDeath(grant) => {
                 let mut request = GrantRequest::from(&grant);
                 let mut plan = self.plan_grant_with_source_attack(hp, request, inputs)?;
@@ -236,6 +252,20 @@ impl BuffManager {
                     plan.initial_params = grant.params;
                 }
                 if let Some(act_info) = grant.act_info {
+                    if !renew
+                        && plan.action == GrantAction::Add
+                        && let Ok(policy) =
+                            BuffPolicy::configured(self.catalog().game_data(), plan.route.buff_id)
+                        && super::super::super::family_priority::retains_stronger_for_act_info(
+                            self,
+                            plan.route,
+                            &plan.definition,
+                            &policy,
+                            &act_info,
+                        )
+                    {
+                        plan.action = GrantAction::DiscardWeaker;
+                    }
                     plan.initial_act_info_markers = Some(act_info.clone());
                     plan.initial_act_info = Some(act_info);
                 }
@@ -274,10 +304,38 @@ impl BuffManager {
                 consume.origin,
                 BuffPlanAction::Consume(self.plan_consume(consume, false, ConsumeField::Count)?),
             ),
-            BuffCommand::ConsumeAttackCharge(consume) => (
-                consume.origin,
-                BuffPlanAction::Consume(self.plan_attack_charge(consume)?),
-            ),
+            BuffCommand::ConsumeAttackCharge(consume) => {
+                let origin = consume.origin;
+                let diamond_bullet_triggered = matches!(
+                    consume.selector,
+                    BuffSelector::Uid(buff_uid)
+                        if self.buff_has_act(
+                            consume.target_uid,
+                            buff_uid,
+                            crate::engine::skill::buff_act::registry::BuffActKind::DiamondBullet,
+                        )
+                );
+                (
+                    origin,
+                    BuffPlanAction::ConsumeAttackCharge {
+                        consume: self.plan_attack_charge(consume)?,
+                        diamond_bullet_triggered,
+                    },
+                )
+            }
+            BuffCommand::ConsumeDiamondBulletTrigger {
+                origin,
+                owner_uid,
+                amount,
+            } => {
+                if owner_uid == 0 || amount <= 0 {
+                    return Err(BuffCommandError::InvalidConsume);
+                }
+                (
+                    origin,
+                    BuffPlanAction::ConsumeDiamondBulletTrigger { owner_uid, amount },
+                )
+            }
             BuffCommand::ConsumeEffectCount(consume) => (
                 consume.origin,
                 BuffPlanAction::ConsumeEffectCount(self.plan_consume(
@@ -492,6 +550,16 @@ impl BuffManager {
             BuffCommand::SetStateSnapshot(update) => (
                 update.origin,
                 BuffPlanAction::SetStateSnapshot(self.plan_set_state(update)?),
+            ),
+            BuffCommand::SetStateSnapshotWithConfigEffect {
+                update,
+                config_effect,
+            } => (
+                update.origin,
+                BuffPlanAction::SetStateSnapshotWithConfigEffect {
+                    plan: self.plan_set_state(update)?,
+                    config_effect,
+                },
             ),
             BuffCommand::BankExPointOverflow(update) => (
                 update.origin,

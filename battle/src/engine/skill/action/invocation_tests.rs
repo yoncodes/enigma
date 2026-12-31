@@ -12,6 +12,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         additional_moxie: 0,
         moxie_spent: 0,
         paid_ultimate: None,
+        action_payment: None,
         condition_key: Some(DefinitionKey::new(30, "TestCondition")),
         passive_source: Default::default(),
         reaction_multiplicity_key: None,
@@ -37,6 +38,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         card_enchants: Vec::new(),
         recorded_skill: None,
         round_cap: None,
+        target_hp_below_permille: None,
     };
 
     assert_eq!(invocation.target, SkillTarget::Explicit(-1));

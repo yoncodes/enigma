@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::atomic::{AtomicU64, Ordering},
 };
 
@@ -189,6 +189,7 @@ pub enum HpHealKind {
     Normal,
     Critical,
     Bloodlust,
+    DamageHeal,
     Revive,
     InjuryBank,
 }
@@ -305,6 +306,7 @@ pub enum HpCommand {
         merge_group: u64,
     },
     SettleAccumulatedDamage(HpDamage),
+    PreCappedMultiHitDamage(HpDamage),
     Lose(HpLoss),
     MergedDotLoss {
         loss: HpLoss,
@@ -317,6 +319,10 @@ pub enum HpCommand {
     OriginDamage(HpLoss),
     PayCost(HpLoss),
     Kill(HpKill),
+    AttributedKill {
+        kill: HpKill,
+        hurt: HurtInfoData,
+    },
     Heal(HpHeal),
     SetCurrent(CurrentHpSet),
     GrantShield(ShieldGrant),
@@ -416,6 +422,7 @@ pub struct DamageRecord {
     pub assassinate: bool,
     pub ignore_riposte: bool,
     pub hurt: HurtInfoData,
+    pub hurt_merge_flag: i32,
 }
 
 impl HpChanges {
@@ -591,6 +598,7 @@ impl HpChanges {
                 typed_attack: damage.typed_attack,
                 share_count,
                 received_share_count: 0,
+                action_receipts: Vec::new(),
                 defeat: self.death,
                 assassinate: damage.assassinate,
                 ignore_riposte: damage.ignore_riposte,
@@ -664,6 +672,9 @@ pub struct HpManager {
     total_healing_done: HashMap<i64, i64>,
     next_hurt_merge_flag: i32,
     hurt_merge_groups: HashMap<u64, i32>,
+    terminated_merge_groups: HashSet<(u64, i64)>,
+    round_deaths: Vec<i64>,
+    previous_round_deaths: Vec<i64>,
     order: Vec<i64>,
 }
 
@@ -676,6 +687,16 @@ impl HpManager {
         let flag = self.next_hurt_merge_flag;
         self.hurt_merge_groups.insert(group, flag);
         flag
+    }
+
+    pub(crate) fn reserve_hurt_merge_flags(&mut self, count: i32) {
+        if count > 0 {
+            self.next_hurt_merge_flag = self.next_hurt_merge_flag.saturating_add(count);
+        }
+    }
+
+    pub(crate) fn is_merged_dot_group_terminated(&self, group: u64, target_uid: i64) -> bool {
+        self.terminated_merge_groups.contains(&(group, target_uid))
     }
 }
 

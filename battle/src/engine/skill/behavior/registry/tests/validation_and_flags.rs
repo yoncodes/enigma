@@ -361,6 +361,18 @@ fn configured_skill_without_a_target_override_emits_once_per_slot() {
         find(&behavior).unwrap().target_emission_mode,
         TargetEmissionMode::Once
     );
+    assert_eq!(
+        find(&behavior)
+            .unwrap()
+            .reaction_target(DefinitionKey::new(10, "BuffIdAdd")),
+        Some(crate::engine::skill::condition::registry::ReactionFrameTarget::Owner)
+    );
+    assert_eq!(
+        find(&behavior)
+            .unwrap()
+            .reaction_target(DefinitionKey::new(19210, "HasBuffId")),
+        None
+    );
 }
 
 #[test]
@@ -386,7 +398,9 @@ fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
     heals.sort_unstable();
     assert_eq!(
         heals,
-        [20001, 20016, 20018, 60179, 60209, 60232, 60309, 90001]
+        [
+            20001, 20012, 20016, 20018, 60179, 60209, 60232, 60309, 90001
+        ]
     );
     let mut consequences = definitions()
         .filter_map(|definition| {
@@ -406,6 +420,10 @@ fn heal_and_after_hit_consequence_flags_are_declared_on_their_entries() {
             (
                 60010,
                 crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCastCleanup
+            ),
+            (
+                60223,
+                crate::engine::skill::condition::registry::ConsequencePolicy::AfterHitCast
             ),
         ]
     );

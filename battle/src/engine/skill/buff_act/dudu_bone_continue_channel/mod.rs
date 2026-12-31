@@ -140,6 +140,40 @@ pub fn rule_ops(
     Some(ops)
 }
 
+pub fn scoped_rule_ops(
+    managers: &BattleManagers,
+    pool: &TargetPool,
+    subscriber: &BuffActSubscriber,
+    event: &BattleEvent,
+) -> Option<Vec<super::BuffActRuleOp>> {
+    rule_ops(managers, pool, subscriber, event).map(|ops| {
+        ops.into_iter()
+            .map(super::BuffActRuleOp::subscriber)
+            .collect()
+    })
+}
+
+pub fn grant_transaction_rule_ops(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    super::changed_features(managers, event, BuffActKind::DuduBoneContinueChannel)
+        .into_iter()
+        .filter_map(|(feature, _)| {
+            let origin = super::feature_command_origin(&feature)?;
+            let op = RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(BuffSetState {
+                origin,
+                target_uid: feature.owner_uid,
+                buff_uid: feature.buff_uid,
+                ex_info: Some(0),
+                params: None,
+                act_info: None,
+            })));
+            Some((feature, op))
+        })
+        .collect()
+}
+
 pub fn setup_rule_ops(
     managers: &BattleManagers,
     feature: &ActiveBuffFeature,

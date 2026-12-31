@@ -161,7 +161,6 @@ fn a_cycle_reserve_enters_after_the_action_without_promoting_ordinary_deaths() {
             ActiveActionRequest {
                 skill,
                 grants_ex_point: false,
-                grant_after_action: false,
                 composition_rewards: Vec::new(),
                 assist_payment: None,
                 prelude: Vec::new(),
@@ -1272,4 +1271,170 @@ fn v7_round_phase_rooted_action_runs_reserve_cycle_at_cycle_parent() {
     ));
     assert_eq!(managers.entity.roster_lane(-1), Some(RosterLane::Reserve));
     assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
+}
+
+#[test]
+fn v7_defender_card_action_cleans_defeated_cycle_defender_cards_before_reserve_cycle() {
+    crate::test_support::init_config();
+    let battle_catalog = crate::engine::runtime::BattleCatalog::new(config::configs::get());
+    const SELF_KILL: i32 = 90510;
+    const PLAYER_KILL: i32 = 90511;
+
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: SELF_KILL,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(60015, "Kill", Vec::new()),
+            TargetRequest::self_only(),
+        )],
+    });
+    catalog.insert(ParsedSkillEffect {
+        skill_id: PLAYER_KILL,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::new(60015, "Kill", Vec::new()),
+            TargetRequest {
+                code: 202,
+                raw: Vec::new(),
+            },
+        )],
+    });
+
+    let defender = |uid, pos| FightEntityInfo {
+        uid: Some(uid),
+        model_id: Some(120393512),
+        position: Some(pos),
+        team_type: Some(2),
+        career: Some(1),
+        current_hp: Some(100),
+        attr: Some(HeroAttribute {
+            hp: Some(100),
+            ..Default::default()
+        }),
+        buffs: vec![sonettobuf::BuffInfo {
+            uid: Some(1000 - uid),
+            buff_id: Some(9260001),
+            from_uid: Some(uid),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                career: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![defender(-1, 1)],
+            sub_entitys: vec![defender(-5, 2)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let remove_type = sonettobuf::effect_type_enum::EffectType::Removeentitycards as i32;
+    let split_start_type = sonettobuf::effect_type_enum::EffectType::Splitstart as i32;
+
+    fn count_effect(step: &sonettobuf::FightStep, target_type: i32) -> usize {
+        step.act_effect
+            .iter()
+            .map(|effect| {
+                usize::from(effect.effect_type == Some(target_type))
+                    + effect
+                        .fight_step
+                        .as_ref()
+                        .map_or(0, |child| count_effect(child, target_type))
+            })
+            .sum()
+    }
+
+    let run_case = |source_uid, skill_id, target_uid| {
+        let mut managers =
+            BattleManagers::seeded_with_catalog(battle_catalog, &fight, FightVersion::V7).unwrap();
+        managers
+            .execute_card(CardCommand::DealAiHand(
+                crate::engine::manager::card::CardDealAiHand {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Lifecycle,
+                        key: DefinitionKey::new(0, "TestAiHand"),
+                    },
+                    cards: vec![CardInfo {
+                        uid: Some(-1),
+                        skill_id: Some(SELF_KILL),
+                        ..Default::default()
+                    }],
+                },
+            ))
+            .unwrap();
+        let mut invocation = crate::engine::skill::action::SkillInvocation::from(
+            crate::engine::skill::action::SkillRequest {
+                source_uid,
+                skill_id,
+            },
+        );
+        invocation.card_index = 1;
+        invocation.target = crate::engine::skill::action::SkillTarget::Explicit(target_uid);
+        let drained = drain::run_round_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext::default(),
+            ),
+            [],
+            None,
+            invocation,
+        )
+        .unwrap();
+        let cleaned_during_action = !managers.card.has_uncleaned_ai_cards(-1);
+        let cycled = crate::engine::runtime::schedule::run_cycles(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        )
+        .unwrap();
+        assert!(!managers.card.has_uncleaned_ai_cards(-1));
+        assert_ne!(managers.entity.roster_lane(-1), Some(RosterLane::Main));
+        assert_eq!(managers.entity.roster_lane(-5), Some(RosterLane::Main));
+        let action_steps = crate::engine::packet::timeline::project_wire_fixture(
+            &drained.frames,
+            FightVersion::V7,
+        )
+        .unwrap();
+        let cycle_steps =
+            crate::engine::packet::timeline::project_wire_fixture(&cycled.frames, FightVersion::V7)
+                .unwrap();
+        let action_step = action_steps
+            .iter()
+            .find(|step| step.act_id == Some(skill_id))
+            .expect("action step");
+        let split_step = cycle_steps
+            .iter()
+            .find(|step| count_effect(step, split_start_type) > 0)
+            .expect("ReserveCycle SPLITSTART step");
+        (
+            cleaned_during_action,
+            count_effect(action_step, remove_type),
+            count_effect(split_step, remove_type),
+        )
+    };
+
+    // V7 defender card action cleans defeated CycleToSub defender cards during the action, not in SPLITSTART.
+    assert_eq!(run_case(-1, SELF_KILL, -1), (true, 1, 0));
+    // Contrasting control: V7 player card action defers defeated CycleToSub defender cards into SPLITSTART.
+    assert_eq!(run_case(10, PLAYER_KILL, -1), (false, 0, 1));
 }

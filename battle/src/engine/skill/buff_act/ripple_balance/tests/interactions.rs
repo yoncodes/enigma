@@ -405,14 +405,18 @@ fn leech_skips_ripple_immune_and_fully_shielded_hits_but_keeps_post_shield_and_o
     // 3. Partially shielded hit (400 shield left vs 1000 damage -> 600 post-shield) leeches from 600 -> 300.
     let partially_shielded = managers.execute_rule_hp(damage_cmd(-2, 1_000)).unwrap();
     assert_eq!(managers.hp.current(10), 1_000);
-    let leech = managers.commit_hit_leech(partially_shielded.pending_leech.expect("leech"));
+    let leech = managers
+        .commit_hit_leech(partially_shielded.pending_leech.expect("leech"))
+        .expect("committed leech");
     assert_eq!(leech.hp.map(|hp| hp.delta), Some(300));
     assert_eq!(managers.hp.current(10), 1_300);
 
     // 4. Unshielded overkill (2000 vs 200 HP) leeches from full 2000 -> 1000.
     let overkill = managers.execute_rule_hp(damage_cmd(-3, 2_000)).unwrap();
     assert_eq!(managers.hp.current(10), 1_300);
-    let leech = managers.commit_hit_leech(overkill.pending_leech.expect("leech"));
+    let leech = managers
+        .commit_hit_leech(overkill.pending_leech.expect("leech"))
+        .expect("committed leech");
     assert_eq!(leech.hp.map(|hp| hp.delta), Some(1_000));
     assert_eq!(managers.hp.current(10), 2_300);
 }

@@ -72,11 +72,12 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
                 .unwrap()
         });
     let pool = TargetPool::from_fight(&fight);
-    let behavior = ParsedBehavior::from_spec(
+    let mut behavior = ParsedBehavior::from_spec(
         BehaviorSpec::new(60083, "SettleDotAndCostDotDuration"),
         vec![2, 1, 4000],
         vec!["2".into(), "1".into(), "4000".into()],
     );
+    behavior.effect_id = 109350230;
     let mut determinism = RoundDeterminism::default();
     let mut modifiers = SkillModifiers::default();
     let mut target = TargetContext::default();
@@ -86,7 +87,7 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
             source_uid: 10,
             source_team: 1,
             target_uid: -1,
-            active_skill_id: 1,
+            active_skill_id: 109350230,
             transfer_count: 1,
             event: None,
             managers: &managers,
@@ -103,17 +104,36 @@ fn scheduled_poison_settles_hags_bane_in_buff_order_and_preserves_duration_lock(
     assert_eq!(
         ops.iter()
             .map(|op| match op {
-                RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage))) => damage.amount,
+                RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+                    damage, ..
+                })) => damage.amount,
                 _ => 0,
             })
             .collect::<Vec<_>>(),
         [1_600, 800, 1_600, 800]
     );
+    let first_group = match &ops[0] {
+        RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage { merge_group, .. })) => {
+            *merge_group
+        }
+        other => panic!("expected MergedDotDamage, got {other:?}"),
+    };
     assert!(ops.iter().all(|op| matches!(
         op,
-        RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(damage)))
-            if damage.config_effect == 60083
-                && damage.hurt.display_amount.is_none()
+        RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage {
+            damage,
+            merge_group,
+        })) if *merge_group == first_group
+            && damage.config_effect == 60083
+            && damage.hurt.display_amount.is_none()
+            && damage.hurt.damage_from
+                == crate::engine::manager::hp::HurtDamageFromType::SkillEffect
+            && damage.hurt.skill_id == 109350230
+            && damage.hurt.effect_id == 109350230
+            && damage.hurt.buff_act_id == 0
+            && damage.hurt.buff_uid == 0
+            && damage.hurt.hurt_effect_type
+                == sonettobuf::effect_type_enum::EffectType::Origindamage as i32
     )));
     for buff_uid in buff_uids {
         assert_eq!(
@@ -573,4 +593,252 @@ fn scheduled_dot_batch_allocates_monotonic_merge_flag_and_latches_origincrit_per
             (220, 2, EffectType::Origincrit as i32),
         ]
     );
+}
+
+#[test]
+fn settle_dot_60083_assigns_monotonic_merge_flag_even_when_fully_shield_absorbed() {
+    use crate::engine::{
+        fight::versions::{AbsorbHurtMapLayout, FightVersion},
+        manager::hp::{HpCommand, ShieldGrant},
+        packet::effect::EffectPacket,
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    managers
+        .execute_hp(HpCommand::GrantShield(ShieldGrant {
+            origin,
+            source_uid: -1,
+            target_uid: -1,
+            amount: 50_000,
+            max: 50_000,
+            new_carrier_uid: None,
+        }))
+        .unwrap();
+    for buff_id in [31420000, 31040005] {
+        managers
+            .execute_buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                source_uid: 10,
+                target_uid: -1,
+                buff_id,
+                amount: None,
+                occurrences: 1,
+                child_uid_reservations: 0,
+            }))
+            .unwrap();
+    }
+
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    let mut behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60083, "SettleDotAndCostDotDuration"),
+        vec![1, 1, 1000],
+        vec!["1".into(), "1".into(), "1000".into()],
+    );
+    behavior.effect_id = 31424122;
+
+    for expected_flag in [1, 2] {
+        let mut modifiers = SkillModifiers::default();
+        let mut target = TargetContext::default();
+        let ops = Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 31424122,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &behavior,
+        )
+        .unwrap();
+        let result = crate::engine::runtime::drain::run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext::default(),
+            ops,
+        )
+        .unwrap();
+        let records = result
+            .outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                crate::engine::runtime::executor::RuleOutcome::Hp(execution) => {
+                    assert!(execution.changes.hp.is_none());
+                    execution.changes.damage
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(records.len(), 2);
+        for record in records {
+            assert_eq!(record.hurt_merge_flag, expected_flag);
+            let packet = EffectPacket::fully_absorbed_damage_with_toughness_layout(
+                -1,
+                record,
+                None,
+                FightVersion::V7,
+                AbsorbHurtMapLayout::ThreeMaps,
+            );
+            let hurt = packet.hurt_info.unwrap();
+            assert_eq!(hurt.hurt_merge_flag, Some(expected_flag));
+            assert_eq!(hurt.skill_id, Some(31424122));
+            assert_eq!(hurt.effect_id, Some(31424122));
+            assert_eq!(hurt.buff_act_id, Some(0));
+        }
+    }
+}
+
+#[test]
+fn settle_dot_60083_resolves_powerful_poison_at_rate_without_incrementing_rounds_lasted() {
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(100_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(1, "AddBuff"),
+    };
+    let grant = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: -1,
+            buff_id: 31420003,
+            amount: Some(2),
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    let buff_uid = grant.change.added.unwrap().buff.uid.unwrap();
+    managers
+        .execute_buff(BuffCommand::AccumulateActValue(
+            crate::engine::manager::buff::BuffAccumulateActValue {
+                origin,
+                target_uid: -1,
+                buff_uid,
+                act_id: 1105,
+                delta: 1,
+            },
+        ))
+        .unwrap();
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut behavior = ParsedBehavior::from_spec(
+        BehaviorSpec::new(60083, "SettleDotAndCostDotDuration"),
+        vec![1, 1, 1600],
+        vec!["1".into(), "1".into(), "1600".into()],
+    );
+    behavior.effect_id = 31420123;
+
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 31420123,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    // 1000 ATK * 500/1000 * 2 transformed = 1000 base; rounds_lasted=1 (+25%) => 1250; * 1600/1000 => 2000.
+    assert_eq!(ops.len(), 1);
+    match &ops[0] {
+        RuleOp::Command(BattleCommand::Hp(HpCommand::MergedDotDamage { damage, .. })) => {
+            assert_eq!(damage.amount, 2000);
+            assert_eq!(damage.config_effect, 60083);
+            assert_eq!(damage.hurt.effect_id, 31420123);
+        }
+        other => panic!("expected MergedDotDamage, got {other:?}"),
+    }
+    // Act value and duration are untouched by 60083.
+    assert_eq!(managers.buff.act_value(buff_uid, 1105), 1);
+    let active = managers
+        .buff
+        .active_for(-1)
+        .find(|buff| buff.uid == Some(buff_uid))
+        .unwrap();
+    assert_eq!(active.duration, Some(2));
 }

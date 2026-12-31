@@ -4,7 +4,6 @@ pub(super) struct Scope<'a> {
     pub(super) trigger: &'a SkillOpTrigger,
     pub(super) frame_path: &'a FramePath,
     pub(super) event_scope: &'a FramePath,
-    pub(super) current_skill: Option<(i64, i32, Option<i64>)>,
     pub(super) subscriber: Option<&'a SubscriberContext>,
 }
 
@@ -37,7 +36,6 @@ pub(super) fn settle(
         trigger,
         frame_path,
         event_scope,
-        current_skill,
         subscriber,
     } = scope;
     let Pending {
@@ -87,21 +85,22 @@ pub(super) fn settle(
         .chain(redefeated)
         .filter(|death| managers.hp.is_current_death(*death))
         .collect::<Vec<_>>();
-    if settles_death_immediately
-        && let Some(source_uid) = current_skill.map(|skill| skill.0)
-        && settled_deaths
-            .iter()
-            .any(|death| death.transition().target_uid == source_uid)
-        && let Some(execution) = queue
-            .iter_mut()
-            .find(|queued| {
-                matches!(queued.trigger, SkillOpTrigger::Active)
-                    && queued.frame_path.as_ref() == Some(frame_path)
-                    && matches!(queued.op, RuleOp::Skill(_))
-            })
-            .and_then(|queued| queued.skill_execution.as_mut())
-    {
-        execution.record_immediate_source_death();
+    if settles_death_immediately {
+        for queued in queue.iter_mut() {
+            if matches!(queued.trigger, SkillOpTrigger::Active)
+                && queued
+                    .frame_path
+                    .as_ref()
+                    .is_some_and(|queued_path| frame_path.starts_with(queued_path))
+                && let RuleOp::Skill(invocation) = &queued.op
+                && settled_deaths
+                    .iter()
+                    .any(|death| death.transition().target_uid == invocation.plan.source_uid)
+                && let Some(execution) = queued.skill_execution.as_mut()
+            {
+                execution.record_immediate_source_death();
+            }
+        }
     }
     let mut terminal_death = settled_deaths
         .first()

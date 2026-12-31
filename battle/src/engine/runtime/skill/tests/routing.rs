@@ -482,10 +482,10 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
             .ops
             .into_iter()
             .filter_map(|emission| match emission.op {
-                RuleOp::Command(BattleCommand::Buff(BuffCommand::Accumulate(grant)))
+                RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant)))
                     if grant.origin.key.matches(60022, "BuffCountMulti") =>
                 {
-                    Some(BuffCommand::Accumulate(grant))
+                    Some(BuffCommand::Grant(grant))
                 }
                 _ => None,
             })
@@ -500,7 +500,7 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
     let command_targets = commands
         .iter()
         .map(|command| match command {
-            BuffCommand::Accumulate(grant) => grant.target_uid,
+            BuffCommand::Grant(grant) => grant.target_uid,
             _ => unreachable!(),
         })
         .collect::<Vec<_>>();
@@ -511,11 +511,17 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
         ]
     );
 
+    let max_seeded_uid = targets
+        .iter()
+        .filter_map(|&(uid, _, _)| managers.buff.buff_id_uid(uid, CHIRP_SIGNAL))
+        .max()
+        .unwrap();
+    let command_count = commands.len() as i64;
     let mut capped_refreshes = Vec::new();
     let mut capped_noops = 0;
     for command in commands {
         let target_uid = match &command {
-            BuffCommand::Accumulate(grant) => grant.target_uid,
+            BuffCommand::Grant(grant) => grant.target_uid,
             _ => unreachable!(),
         };
         let uid = managers.buff.buff_id_uid(target_uid, CHIRP_SIGNAL);
@@ -532,6 +538,24 @@ fn buff_count_multiplier_runs_after_damage_for_every_action_target() {
         }
         assert_eq!(managers.buff.buff_id_uid(target_uid, CHIRP_SIGNAL), uid);
     }
+    let follow_up = managers
+        .execute_buff(BuffCommand::Grant(BuffGrant {
+            origin: CommandOrigin {
+                domain: RuleDomain::Skill,
+                key: DefinitionKey::new(1, "AddBuff"),
+            },
+            source_uid: 10,
+            target_uid: 10,
+            buff_id: 31250191,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }))
+        .unwrap();
+    assert_eq!(
+        follow_up.change.added.unwrap().buff.uid,
+        Some(max_seeded_uid + 1 + command_count - capped_noops as i64)
+    );
     for &(uid, layer, _) in &targets {
         assert_eq!(
             managers.buff.buff_id_amount(uid, CHIRP_SIGNAL),
@@ -978,4 +1002,88 @@ fn main_allies_skill_replaces_defeated_selected_frame_target_with_living_ally() 
     .unwrap();
     assert_eq!(defeated_emission.target_uid, Some(-3));
     assert!(defeated_execution.configured_target_replaces(invocation.target, -3, &live_pool));
+}
+
+#[test]
+fn preserved_frame_target_keeps_defeated_explicit_action_event_target() {
+    crate::test_support::init_config();
+    let entity = |uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        ..Default::default()
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-4, 100), entity(-6, 100)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let base_pool = TargetPool::from_fight(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![SkillEffectSlot::new(
+            ParsedBehavior::from_spec(BehaviorSpec::new(20002, "AddExPoint"), vec![1], Vec::new()),
+            TargetRequest {
+                code: 202,
+                raw: Vec::new(),
+            },
+        )],
+    });
+    catalog.insert_logic_target(100, 202);
+    assert_eq!(managers.hp.lose(-4, 100, 0, None).unwrap().delta, -100);
+    let live_pool = base_pool.runtime_view(&managers);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.target = SkillTarget::Explicit(-4);
+    invocation.frame_target = Some(-4);
+
+    let mut execution = SkillExecution::new(TargetContext::default());
+    let preserved = emit_ops(
+        invocation.clone(),
+        &managers,
+        &live_pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    let preserved_target = preserved.ops.iter().find_map(|entry| match &entry.op {
+        RuleOp::SkillLifecycle(crate::engine::skill::action::SkillLifecycle::PhaseCompleted(
+            event,
+        )) => Some(event.target_uid),
+        _ => None,
+    });
+    assert_eq!(preserved_target, Some(-4));
+
+    invocation.frame_target = None;
+    let mut fallback_execution = SkillExecution::new(TargetContext::default());
+    let fallback = emit_ops(
+        invocation,
+        &managers,
+        &live_pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        &mut fallback_execution,
+        &SkillOpTrigger::Active,
+    )
+    .unwrap();
+    let fallback_target = fallback.ops.iter().find_map(|entry| match &entry.op {
+        RuleOp::SkillLifecycle(crate::engine::skill::action::SkillLifecycle::PhaseCompleted(
+            event,
+        )) => Some(event.target_uid),
+        _ => None,
+    });
+    assert_eq!(fallback_target, Some(-6));
 }

@@ -30,8 +30,8 @@ use crate::engine::{
         upgrade::UpgradeCommand,
     },
     mechanic::{
-        buff_precast::BuffPrecastCommand, field_transfer::FieldTransferCommand,
-        focus_all_entity_buff::FocusAllEntityBuffCommand,
+        assist_boss_change::AssistBossChangeCommand, buff_precast::BuffPrecastCommand,
+        field_transfer::FieldTransferCommand, focus_all_entity_buff::FocusAllEntityBuffCommand,
         hedone_device_power::HedoneDevicePowerCommand,
         hedone_starting_charge::HedoneStartingChargeCommand,
         magic_circle_level::MagicCircleLevelCommand, monster_change::MonsterChangeCommand,
@@ -41,7 +41,7 @@ use crate::engine::{
     skill::buff_act::{
         blood_pool::count_add_ex_point::BloodPoolCountAddExPointCommand,
         ex_point_add_by_hit::HitMoxieAward,
-        raspberry::{AddCountCommand, CapacityCommand},
+        raspberry::{AddCountCommand, CapacityCommand, FeastGrantCommand},
     },
 };
 
@@ -195,9 +195,11 @@ pub enum BattleCommand {
     MagicCircleLevel(MagicCircleLevelCommand),
     FocusAllEntityBuff(FocusAllEntityBuffCommand),
     Shell(ShellCommand),
+    AssistBossChange(AssistBossChangeCommand),
     NuoDiKa(NuoDiKaCommand),
     RaspberryCapacity(CapacityCommand),
     RaspberryAddCount(AddCountCommand),
+    RaspberryFeastGrant(FeastGrantCommand),
     BloodPoolCountAddExPoint(BloodPoolCountAddExPointCommand),
     HitMoxieAward(HitMoxieAward),
     Summon(SummonCommand),
@@ -233,6 +235,7 @@ pub enum RuleOp {
         owner_uid: i64,
     },
     ScheduledDot(Box<crate::engine::skill::behavior::periodic::ScheduledDotOp>),
+    RepeatPoison(Box<crate::engine::skill::buff_act::repeat_poison::RepeatPoisonOp>),
     HeatScaleUseSkill(Box<crate::engine::skill::subscriber::BuffActSubscriber>),
     SkillLifecycle(SkillLifecycle),
     ActionHandSettlement {

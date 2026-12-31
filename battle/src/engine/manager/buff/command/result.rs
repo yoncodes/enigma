@@ -14,6 +14,7 @@ pub struct BuffChanges {
     pub lifecycle_transitions: Vec<BuffLifecycleTransition>,
     causing_immunity_charge: Option<BuffLifecycleTransition>,
     pub pre_add_refreshes: usize,
+    pub stack_trim_order: Vec<super::super::BuffTrimEntry>,
     pub fanout: Vec<BuffFanoutResult>,
     pub pre_add_markers_before_remove: bool,
     pub refresh_wire: Vec<BuffRefreshWire>,
@@ -81,6 +82,7 @@ pub struct BuffStateSnapshotWire {
     pub refresh_index: usize,
     pub effect_type: i32,
     pub effect_num: i32,
+    pub config_effect: i32,
     pub reserve_str: Option<String>,
 }
 
@@ -193,8 +195,10 @@ impl BuffChanges {
                     let carrier_buff_uid = added.buff.uid.unwrap_or_default();
                     let carrier_buff_id = added.buff.buff_id.unwrap_or_default();
                     let mut groups = Vec::<BuffFanoutResult>::new();
+                    let mut inline_children = Vec::new();
                     for child in std::mem::take(&mut added.fanout) {
                         let Some(rule) = child.derived_by else {
+                            inline_children.push(child);
                             continue;
                         };
                         if let Some(group) = groups.iter_mut().find(|group| group.rule == rule) {
@@ -211,6 +215,7 @@ impl BuffChanges {
                             });
                         }
                     }
+                    added.fanout = inline_children;
                     groups
                 })
                 .unwrap_or_default(),
@@ -222,6 +227,7 @@ impl BuffChanges {
             lifecycle_transitions: Vec::new(),
             causing_immunity_charge: None,
             pre_add_refreshes: 0,
+            stack_trim_order: Vec::new(),
             depletion: None,
             fanout,
             pre_add_markers_before_remove,
@@ -293,6 +299,43 @@ impl BuffChanges {
         self
     }
 
+    pub(super) fn with_stack_trim_order(mut self, removed_count: usize) -> Self {
+        let removed_count = removed_count.min(self.change.removed.len());
+        let refreshed_count = self.pre_add_refreshes.min(self.change.refreshed.len());
+        if removed_count == 0 && refreshed_count == 0 {
+            return self;
+        }
+        let mut entries: Vec<(usize, super::super::BuffTrimEntry)> = self.change.removed
+            [..removed_count]
+            .iter()
+            .enumerate()
+            .map(|(index, removed)| {
+                (
+                    super::super::result::java_long_hashmap_bucket(
+                        removed.buff.uid.unwrap_or_default(),
+                    ),
+                    super::super::BuffTrimEntry::Removed(index),
+                )
+            })
+            .chain(
+                self.change.refreshed[..refreshed_count]
+                    .iter()
+                    .enumerate()
+                    .map(|(index, update)| {
+                        (
+                            super::super::result::java_long_hashmap_bucket(
+                                update.after.uid.unwrap_or_default(),
+                            ),
+                            super::super::BuffTrimEntry::Refreshed(index),
+                        )
+                    }),
+            )
+            .collect();
+        entries.sort_by_key(|(bucket, _)| *bucket);
+        self.stack_trim_order = entries.into_iter().map(|(_, entry)| entry).collect();
+        self
+    }
+
     pub(super) fn internal(mut self) -> Self {
         self.wire_visible = false;
         self
@@ -315,9 +358,14 @@ impl BuffChanges {
         self.wire_visible
     }
 
-    pub(super) fn with_state_snapshot_wire(
+    pub(super) fn with_state_snapshot_wire(self, catalog: crate::catalog::BattleCatalog) -> Self {
+        self.with_attributed_state_snapshot_wire(catalog, 0)
+    }
+
+    pub(super) fn with_attributed_state_snapshot_wire(
         mut self,
         catalog: crate::catalog::BattleCatalog,
+        config_effect: i32,
     ) -> Self {
         let origin = self.origin;
         self.state_snapshot_wire = self
@@ -352,6 +400,7 @@ impl BuffChanges {
                                 refresh.before.act_common_params.as_deref(),
                                 refresh.after.act_common_params.as_deref(),
                             ),
+                            config_effect,
                             reserve_str,
                         })
                 })

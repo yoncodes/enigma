@@ -216,6 +216,7 @@ fn hit_context_uses_the_explicit_skill_catalog_rank() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -951,6 +952,111 @@ fn apply_event_context_sets_and_clears_judged_skill_rank_for_use_big_skill_like_
         &make_event(31040122, 2),
     );
     assert_eq!(context.judged_skill_rank, None);
+}
+
+#[test]
+fn apply_event_context_populates_judged_skill_rank_for_skill_action_and_hit() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                position: Some(1),
+                current_hp: Some(1_000),
+                buffs: vec![BuffInfo {
+                    uid: Some(1001),
+                    buff_id: Some(30950122), // SkillLevelJudgeAdd (789)
+                    from_uid: Some(10),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                position: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30970252, 30970231], []);
+
+    let mut action_ctx = TargetContext::default();
+    crate::engine::runtime::skill::invoke::apply_event_context(
+        &managers,
+        &catalog,
+        &mut action_ctx,
+        &BattleEvent::SkillAction(crate::engine::skill::action::SkillActionEvent {
+            attack_afflatus: Default::default(),
+            trigger: crate::engine::skill::action::SkillTrigger::None,
+            source_uid: 10,
+            card_index: 1,
+            skill_id: 30970252,
+            target_uid: -1,
+            target_uids: vec![-1],
+            attacked_target_uids: vec![-1],
+            phase: SkillPhase::AfterHit,
+            skill_slot: 0,
+            is_attack: true,
+            rank: 2,
+            skill_type: 1,
+            effect_tag: 1,
+            assassinate: false,
+            ignore_riposte: false,
+            damage_amount: 100,
+            kill_count: 0,
+            crit_count: 0,
+            guard_break_count: 0,
+            additional_moxie: 0,
+            extra_skill_kind: 1,
+            mode: SkillExecutionMode::Active,
+            teammate_injury_count: 0,
+            teammate_injury_count_not_reset: 0,
+            team_injury_count_round: 0,
+            card_enchants: Vec::new(),
+            buff_additions: Box::new([]),
+        }),
+    );
+    assert_eq!(action_ctx.judged_skill_rank, Some(3));
+
+    let mut hit_ctx = TargetContext::default();
+    crate::engine::runtime::skill::invoke::apply_event_context(
+        &managers,
+        &catalog,
+        &mut hit_ctx,
+        &BattleEvent::Hit(crate::engine::event::payload::HitEvent {
+            origin: crate::engine::skill::rule::CommandOrigin {
+                domain: crate::engine::skill::rule::RuleDomain::Behavior,
+                key: crate::engine::skill::rule::DefinitionKey::new(10006, "Damage"),
+            },
+            source_uid: 10,
+            target_uid: -1,
+            skill_id: 30970252,
+            amount: 100,
+            resolved_damage: 100,
+            shield_absorbed: 0,
+            is_crit: false,
+            career_restraint: false,
+            damage_from: crate::engine::manager::hp::HurtDamageFromType::Skill,
+            typed_attack: None,
+            share_count: 0,
+            received_share_count: 0,
+            action_receipts: Vec::new(),
+            defeat: None,
+            assassinate: false,
+            ignore_riposte: false,
+        }),
+    );
+    assert_eq!(hit_ctx.judged_skill_rank, Some(3));
 }
 
 #[test]

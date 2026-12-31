@@ -85,6 +85,7 @@ fn hit(damage_from: HurtDamageFromType) -> BattleEvent {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -114,18 +115,20 @@ fn mode_selects_applier_or_holder_attribute() {
 }
 
 #[test]
-fn additional_damage_is_not_another_attack() {
+fn non_skill_damage_is_not_another_attack() {
     let managers = managers();
 
-    assert_eq!(
-        rule_ops(
-            &managers,
-            &subscriber(0),
-            &hit(HurtDamageFromType::Additional)
-        )
-        .map(|ops| ops.len()),
-        Some(0)
-    );
+    for damage_from in [
+        HurtDamageFromType::Additional,
+        HurtDamageFromType::SkillEffect,
+        HurtDamageFromType::Buff,
+    ] {
+        assert_eq!(
+            rule_ops(&managers, &subscriber(0), &hit(damage_from)).map(|ops| ops.len()),
+            Some(0),
+            "expected {damage_from:?} not to trigger DotNoLimit"
+        );
+    }
 }
 
 #[test]
@@ -218,4 +221,44 @@ fn registry_path_does_not_duplicate_owned_markers() {
             damage_count
         );
     }
+}
+
+#[test]
+fn dodged_attack_triggers_dot_no_limit_for_matching_target() {
+    let managers = managers();
+    let subscriber = subscriber(0);
+    let avoided = BattleEvent::AttackAvoided {
+        source_uid: 10,
+        target_uid: 20,
+    };
+    let ops = rule_ops(&managers, &subscriber, &avoided).unwrap();
+    assert_eq!(ops.len(), 2);
+    assert!(matches!(
+        &ops[0],
+        BuffActRuleOp {
+            source: BuffActFrameSource::Applier,
+            op: RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult {
+                buff_act_id: 721,
+                ..
+            }),
+            ..
+        }
+    ));
+    assert!(matches!(
+        &ops[1].op,
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(HpDamage {
+            target_uid: 20,
+            amount: 200,
+            ..
+        })))
+    ));
+
+    let other_target = BattleEvent::AttackAvoided {
+        source_uid: 10,
+        target_uid: 99,
+    };
+    assert_eq!(
+        rule_ops(&managers, &subscriber, &other_target),
+        Some(Vec::new())
+    );
 }

@@ -165,7 +165,12 @@ pub async fn settle_victory(
             layer_id: Some(layer_id),
             difficulty: Some(difficulty),
             score: Some(0),
-            boss_level: Some(active.assist_boss_level.unwrap_or_default()),
+            boss_level: Some(
+                record
+                    .boss_level
+                    .or(active.assist_boss_level)
+                    .unwrap_or_default(),
+            ),
             team_level: Some(active.team_level.unwrap_or_default()),
             layer: record.layer,
             history_high_score: Some(record.history_high_score),

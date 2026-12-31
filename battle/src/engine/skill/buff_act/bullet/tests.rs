@@ -429,3 +429,24 @@ fn counted_extra_action_bullet_settles_at_hit_passives_in_buff_uid_order() {
     };
     assert!(counted_attack_charge_settlements(&managers, &non_attack).is_empty());
 }
+
+#[test]
+fn diamond_bullet_874_registers_exact_add_marker_and_arg_validation() {
+    let def = super::super::registry::find(874, "DiamondBullet")
+        .expect("buff_act 874 DiamondBullet must be registered");
+    assert_eq!(def.kind, BuffActKind::DiamondBullet);
+    let supports = def.supports.expect("DiamondBullet arg validator");
+    assert!(supports(&[1]));
+    assert!(!supports(&[]));
+    assert!(!supports(&[2]));
+    let wire = super::super::wire::find(874, "DiamondBullet")
+        .expect("buff_act 874 DiamondBullet wire definition must exist");
+    assert_eq!(
+        wire.markers(super::super::wire::WirePhase::Add),
+        &[sonettobuf::effect_type_enum::EffectType::None as i32]
+    );
+    assert!(
+        wire.markers(super::super::wire::WirePhase::Refresh)
+            .is_empty()
+    );
+}

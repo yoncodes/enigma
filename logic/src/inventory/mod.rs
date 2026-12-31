@@ -11,9 +11,9 @@ use sonettobuf::{
     AutoUseExpirePowerItemReply, BuyPowerReply, Currency, CurrencyExchangeNo, EatEquip, Equip,
     EquipBreakReply, EquipDecomposeReply, EquipLockReply, EquipRefineReply, ExchangeDiamondReply,
     ExchangeSameCurrencyReply, ExpireItem, GetBuyPowerInfoReply, GetCurrencyListReply,
-    GetEquipInfoReply, GetItemListReply, InsightItem, Item, M2qEntry, MarkReadSubType21Reply,
-    PopExchangeSameCurrencyReply, PowerItem, TalentItem, UseInsightItemReply, UseItemReply,
-    UsePowerItemInfo, UsePowerItemListReply, UsePowerItemReply,
+    GetEquipInfoReply, GetItemListReply, InsightItem, Item, ItemSubTypeUsePush, M2qEntry,
+    MarkReadSubType21Reply, PopExchangeSameCurrencyReply, PowerItem, TalentItem,
+    UseInsightItemReply, UseItemReply, UsePowerItemInfo, UsePowerItemListReply, UsePowerItemReply,
 };
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -25,10 +25,14 @@ enum ItemSubType {
     SpecifiedGift = 48,
     RandomGift = 49,
     CommonGift = 50,
+    OptionalHeroGift = 52,
     OptionalGift = 53,
+    LifeCircleHeroInvite = 55,
     DestinyStone = 64,
+    SelfSelectSix = 65,
     EquipmentLevelUp = 84,
     NewDestinyStone = 86,
+    SelfSelectSixInvite = 401,
 }
 
 #[repr(i32)]
@@ -59,7 +63,8 @@ use item::item_rewards;
 use item::*;
 use item_effect::{
     convert_maxed_destiny_stone_item, optional_gift_rewards, random_gift_rewards,
-    target_item_rewards, use_destiny_stone_item, use_equipment_level_item,
+    resolve_hero_invite_rewards, target_item_rewards, use_destiny_stone_item,
+    use_equipment_level_item,
 };
 use power::*;
 
@@ -74,6 +79,14 @@ pub struct ItemChanges {
     pub insight_items: Vec<InsightItem>,
     pub expire_items: Vec<ExpireItem>,
     pub talent_items: Vec<TalentItem>,
+}
+
+pub struct UseItemsOutcome {
+    pub reply: UseItemReply,
+    pub changed: reward::AppliedRewards,
+    pub consumed_items: Vec<u32>,
+    pub material_changes: Vec<(u32, u32, i32)>,
+    pub subtype_use_pushes: Vec<ItemSubTypeUsePush>,
 }
 
 impl InventoryManager {
@@ -275,15 +288,7 @@ impl InventoryManager {
         db: &SqlitePool,
         entries: Vec<M2qEntry>,
         target_id: Option<u64>,
-    ) -> Result<
-        (
-            UseItemReply,
-            reward::AppliedRewards,
-            Vec<u32>,
-            Vec<(u32, u32, i32)>,
-        ),
-        AppError,
-    > {
+    ) -> Result<UseItemsOutcome, AppError> {
         use_items(db, self.player_id, entries, target_id).await
     }
 

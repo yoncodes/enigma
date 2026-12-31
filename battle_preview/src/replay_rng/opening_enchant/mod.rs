@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use battle::tooling::{
-    replay::{HandEnchantCard, HandEnchantChoice, SkillRequest, hand_enchant_args},
+    replay::{HandCardChoice, HandEnchantCard, HandEnchantChoice, SkillRequest, hand_enchant_args},
     scan::SkillEffectCatalog,
 };
 use sonettobuf::{CardInfo, FightRound, FightStep, effect_type_enum::EffectType};
@@ -12,6 +12,60 @@ pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<H
         visit(catalog, step, &round.team_a_cards1, &mut choices);
     }
     choices.into_values().flatten().collect()
+}
+
+const REMOVE_BUFF_TO_ENCHANT_OPCODE: i32 = 60_285;
+
+pub(super) fn remove_buff_to_enchant_choices(
+    catalog: &SkillEffectCatalog,
+    steps: &[FightStep],
+) -> Vec<HandCardChoice> {
+    let mut choices = Vec::new();
+    for step in steps {
+        visit_remove_buff_to_enchant(catalog, step, &mut choices);
+    }
+    choices
+}
+
+fn visit_remove_buff_to_enchant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+    choices: &mut Vec<HandCardChoice>,
+) {
+    if let Some(skill_id) = step.act_id
+        && catalog.get(skill_id).is_some_and(|effect| {
+            effect.slots.iter().any(|slot| {
+                slot.behavior.spec.key.opcode == REMOVE_BUFF_TO_ENCHANT_OPCODE
+                    && slot.behavior.spec.key.type_name == "RemoveBuffToEnchant"
+            })
+        })
+    {
+        for effect in &step.act_effect {
+            if effect.effect_type != Some(EffectType::Cardeffectchange as i32) {
+                continue;
+            }
+            let Some(reserve_str) = effect.reserve_str.as_deref() else {
+                continue;
+            };
+            for hand_index in reserve_str
+                .split('#')
+                .filter_map(|value| value.parse::<usize>().ok()?.checked_sub(1))
+            {
+                choices.push(HandCardChoice {
+                    skill_id,
+                    opcode: REMOVE_BUFF_TO_ENCHANT_OPCODE,
+                    hand_index,
+                });
+            }
+        }
+    }
+    for child in step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+    {
+        visit_remove_buff_to_enchant(catalog, child, choices);
+    }
 }
 
 fn visit(

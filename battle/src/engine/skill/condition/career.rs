@@ -4,6 +4,14 @@ pub fn target_career(_: i32, _: &str, args: &[String]) -> Option<ParsedCondition
     Some(ParsedConditionKind::TargetCareer(parse_args(args)?))
 }
 
+pub fn non_empty_target_career(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let careers = parse_args(args)?;
+    if careers.is_empty() || careers.iter().any(|&career| career <= 0) {
+        return None;
+    }
+    Some(ParsedConditionKind::TargetCareer(careers))
+}
+
 pub fn parse_career_check(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
     Some(ParsedConditionKind::TargetSharesCasterCareer {
         param: args.first().and_then(|arg| arg.parse().ok()).unwrap_or(0),

@@ -124,6 +124,7 @@ pub struct TargetContext {
     pub ex_point_kind: i32,
     pub ex_point_delta: i32,
     pub action_start_ex_point: Option<i32>,
+    pub action_start_hp: Option<(i32, i32)>,
     pub(crate) action_moxie_cost: Option<i32>,
     pub additional_moxie: i32,
     pub lost_power_id: i32,
@@ -380,12 +381,25 @@ impl TargetPool {
             teams: self.teams.clone(),
         };
 
+        for (uid, skills) in &mut pool.assist_boss_skills {
+            if let Some(identity) = managers.entity.identity(*uid) {
+                *skills = identity.passive_skill.clone();
+            }
+        }
         for entity in &mut pool.virtual_entities {
-            if let Some(identity) = managers
+            if let Some(mut identity) = managers
                 .entity
                 .identity(entity.uid)
                 .and_then(|entity| TargetEntity::from_fight_entity_with_catalog(catalog, entity))
             {
+                if pool
+                    .assist_bosses
+                    .values()
+                    .any(|&boss_uid| boss_uid == entity.uid)
+                {
+                    identity.crit_rate = entity.crit_rate;
+                    identity.crit_dmg = entity.crit_dmg;
+                }
                 *entity = identity;
             }
             if managers.hp.max(entity.uid) <= 0 {
@@ -491,12 +505,21 @@ impl TargetPool {
         let Some(source) = self.entity(source_uid) else {
             return -1;
         };
-        let effect_id = managers.catalog().skill_effect_id(skill_id);
-        if source.skill_group1.contains(&skill_id) || source.skill_group1.contains(&effect_id) {
+        let catalog = managers.catalog();
+        let effect_id = catalog.skill_effect_id(skill_id);
+        let group_contains = |group: &[i32]| {
+            group.contains(&skill_id)
+                || group.contains(&effect_id)
+                || group.iter().any(|&group_skill_id| {
+                    crate::catalog::configured_card_choices(catalog.game_data(), group_skill_id)
+                        .any(|choice_id| {
+                            choice_id == skill_id || catalog.skill_effect_id(choice_id) == effect_id
+                        })
+                })
+        };
+        if group_contains(&source.skill_group1) {
             1
-        } else if source.skill_group2.contains(&skill_id)
-            || source.skill_group2.contains(&effect_id)
-        {
+        } else if group_contains(&source.skill_group2) {
             2
         } else if crate::engine::mechanic::card::CardMechanic
             .is_ultimate_skill(managers, skill_id, source)

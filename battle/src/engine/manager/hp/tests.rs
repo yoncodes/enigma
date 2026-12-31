@@ -130,6 +130,7 @@ fn damage_command_commits_shield_hp_crit_and_death_once() {
                 typed_attack: None,
                 share_count: 0,
                 received_share_count: 0,
+                action_receipts: Vec::new(),
                 defeat: changes.death,
                 assassinate: false,
                 ignore_riposte: true,
@@ -262,6 +263,7 @@ fn shield_only_damage_is_a_hit_but_not_hp_loss() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            action_receipts: Vec::new(),
             defeat: None,
             assassinate: false,
             ignore_riposte: false,
@@ -907,4 +909,210 @@ fn revive_and_rekill_invalidates_the_prior_death_transition() {
         .unwrap();
     assert!(!hp.is_current_death(before_register));
     assert!(hp.is_current_death(after_register));
+}
+
+#[test]
+fn merged_dot_lethal_terminates_current_merge_group_even_after_heal() {
+    let mut hp = HpManager::default();
+    hp.states.insert(
+        10,
+        HpState {
+            current: 50,
+            max: 100,
+            base_max: 100,
+        },
+    );
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60083, "SettleDotAndCostDotDuration"),
+    };
+    let make_tick = |amount: i32, merge_group: u64| HpCommand::MergedDotDamage {
+        damage: HpDamage {
+            origin,
+            source_uid: 1,
+            target_uid: 10,
+            amount,
+            config_effect: 60083,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: 1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 60083,
+                skill_id: 31424123,
+                damage_from: HurtDamageFromType::SkillEffect,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 130,
+                display_amount: None,
+            },
+            leech: None,
+        },
+        merge_group,
+    };
+
+    let group_1 = next_dot_merge_group();
+    let lethal = hp.execute_command(make_tick(60, group_1)).unwrap();
+    assert!(lethal.death.is_some());
+    assert!(hp.is_merged_dot_group_terminated(group_1, 10));
+    assert_eq!(hp.current(10), 0);
+
+    // Simulate lethal survival heal (e.g., 512:Cure Moribund) restoring HP above 0.
+    hp.execute_command(HpCommand::Heal(HpHeal {
+        origin,
+        source_uid: 10,
+        target_uid: 10,
+        amount: 40,
+        config_effect: 0,
+        kind: HpHealKind::Normal,
+    }))
+    .unwrap();
+    assert_eq!(hp.current(10), 40);
+
+    // Remaining ticks in the terminated merge_group are skipped.
+    let skipped = hp.execute_command(make_tick(25, group_1)).unwrap();
+    assert!(skipped.damage.is_none());
+    assert!(skipped.hp.is_none());
+    assert_eq!(hp.current(10), 40);
+
+    // A fresh merge_group still applies normally.
+    let group_2 = next_dot_merge_group();
+    let fresh = hp.execute_command(make_tick(15, group_2)).unwrap();
+    assert!(fresh.damage.is_some());
+    assert_eq!(fresh.hp.unwrap().delta, -15);
+    assert_eq!(hp.current(10), 25);
+}
+
+#[test]
+fn execute_rule_hp_batch_skips_share_hurt_on_terminated_merged_dot_after_heal() {
+    use crate::engine::manager::BattleManagers;
+    use sonettobuf::{BuffInfo, Fight, FightTeam, HeroAttribute};
+
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::seeded(&Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    position: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(50),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(50),
+                        buff_id: Some(31090121),
+                        from_uid: Some(11),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    position: Some(2),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                position: Some(1),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60083, "SettleDotAndCostDotDuration"),
+    };
+    let make_tick = |amount: i32, merge_group: u64| HpCommand::MergedDotDamage {
+        damage: HpDamage {
+            origin,
+            source_uid: -1,
+            target_uid: 10,
+            amount,
+            config_effect: 60083,
+            effect_kind: DamageEffectKind::Normal,
+            typed_attack: None,
+            assassinate: false,
+            ignore_riposte: false,
+            hurt: HurtInfoData {
+                from_uid: -1,
+                is_crit: false,
+                career_restraint: false,
+                reduce_hp: 0,
+                effect_id: 60083,
+                skill_id: 31424123,
+                damage_from: HurtDamageFromType::SkillEffect,
+                buff_act_id: 0,
+                buff_uid: 0,
+                hurt_effect_type: 130,
+                display_amount: None,
+            },
+            leech: None,
+        },
+        merge_group,
+    };
+
+    let group_1 = next_dot_merge_group();
+    let lethal = managers
+        .execute_rule_hp_batch(vec![make_tick(500, group_1)])
+        .unwrap();
+    assert_eq!(lethal.len(), 1);
+    assert!(lethal[0].changes.death.is_some());
+    assert!(managers.hp.is_merged_dot_group_terminated(group_1, 10));
+    let ally_hp_after_lethal = managers.hp.current(11);
+    let share_layers_after_lethal = managers.buff.buff_id_amount(10, 31090121);
+
+    // Simulate lethal survival heal restoring target HP above 0.
+    managers
+        .execute_hp(HpCommand::Heal(HpHeal {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            amount: 500,
+            config_effect: 0,
+            kind: HpHealKind::Normal,
+        }))
+        .unwrap();
+
+    // Subsequent tick in the terminated merge_group must be a complete no-op:
+    // no damage, no ShareHurt stack consumption, no ally HP loss.
+    let skipped = managers
+        .execute_rule_hp_batch(vec![make_tick(500, group_1)])
+        .unwrap();
+    assert_eq!(skipped.len(), 1);
+    assert!(skipped[0].changes.damage.is_none());
+    assert!(skipped[0].changes.hp.is_none());
+    assert!(skipped[0].changes.shared_hurt.is_none());
+    assert_eq!(managers.hp.current(10), 500);
+    assert_eq!(managers.hp.current(11), ally_hp_after_lethal);
+    assert_eq!(
+        managers.buff.buff_id_amount(10, 31090121),
+        share_layers_after_lethal
+    );
 }

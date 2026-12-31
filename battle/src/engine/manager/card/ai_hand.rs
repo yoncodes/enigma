@@ -282,17 +282,35 @@ impl AiHand {
         )
     }
 
-    pub(super) fn refill_one(
+    pub(super) fn refill_batch(
         &mut self,
-        card: CardInfo,
+        cards: Vec<CardInfo>,
         rank_up: &HashMap<(i64, i32), i32>,
         defeated: &[i64],
     ) -> Vec<i64> {
-        if !self.managed {
+        if !self.managed || cards.is_empty() {
             return Vec::new();
         }
-        self.deck.insert_hand(0, card);
-        self.deck
-            .compose_adjacent_for(rank_up, |uid| !defeated.contains(&uid))
+        for card in cards {
+            self.deck.insert_hand(0, card);
+        }
+        let committed = &mut self.committed;
+        let consumed = &mut self.consumed;
+        self.deck.compose_adjacent_tracking(
+            rank_up,
+            |uid| !defeated.contains(&uid),
+            |kept_id, removed_id| {
+                for slot in committed.iter_mut() {
+                    if *slot == Some(removed_id) {
+                        *slot = Some(kept_id);
+                    }
+                }
+                for id in consumed.iter_mut() {
+                    if *id == removed_id {
+                        *id = kept_id;
+                    }
+                }
+            },
+        )
     }
 }

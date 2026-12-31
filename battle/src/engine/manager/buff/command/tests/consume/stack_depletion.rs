@@ -502,3 +502,52 @@ fn depleted_layer_consume_reports_zero_in_the_delete_snapshot() {
     assert_eq!(changes.change.removed[0].before_amount, 1);
     assert_eq!(changes.change.removed[0].buff.layer, Some(0));
 }
+
+#[test]
+fn depleted_dispellable_stack_clears_multi_layer_snapshot() {
+    crate::test_support::init_config();
+    for (before_layer, removed_layer) in [(1, 1), (5, 0)] {
+        let mut manager = BuffManager::default();
+        manager.seed(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    buffs: vec![BuffInfo {
+                        buff_id: Some(30530102),
+                        uid: Some(20),
+                        layer: Some(before_layer),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+
+        let changes = manager
+            .execute(
+                &HpManager::default(),
+                BuffCommand::Consume(BuffConsume {
+                    origin: CommandOrigin {
+                        domain: RuleDomain::Behavior,
+                        key: DefinitionKey::new(50014, "ConsumeBuffByTypeId"),
+                    },
+                    target_uid: 10,
+                    selector: BuffSelector::IdOrType(30530102),
+                    amount: 5,
+                    depleted: DepletedBuff::Remove,
+                }),
+            )
+            .unwrap();
+
+        assert!(manager.snapshot(10, 20).is_none());
+        assert_eq!(changes.change.removed[0].before_amount, before_layer);
+        assert_eq!(changes.change.removed[0].buff.layer, Some(removed_layer));
+        assert!(matches!(
+            changes.events().as_slice(),
+            [BattleEvent::BuffRemoved(event)]
+                if event.before_amount == before_layer && event.after_amount == 0
+        ));
+    }
+}

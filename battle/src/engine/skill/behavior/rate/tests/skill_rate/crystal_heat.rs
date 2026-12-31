@@ -218,15 +218,28 @@ fn crystal_focus_prefers_the_first_enemy_tied_for_the_highest_halo() {
     };
     let managers = BattleManagers::seeded(&fight);
     let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let context = BehaviorOpContext {
+        source_uid: 10,
+        source_team: 1,
+        target_uid: 10,
+        active_skill_id: 31340151,
+        transfer_count: 1,
+        event: None,
+        managers: &managers,
+        pool: &pool,
+        determinism: &mut determinism,
+        modifiers: &mut modifiers,
+        target: &mut target,
+    };
 
-    assert_eq!(
-        first_enemy_with_highest_buff_amount(&pool, &managers, 10, 31340001),
-        Some(-2)
-    );
+    assert_eq!(crystal_focus_target(&context, 31340001), Some(-2));
 }
 
 #[test]
-fn crystal_focus_breaks_tied_halo_by_boss_and_lowest_current_hp_skipping_dead() {
+fn crystal_focus_breaks_tied_halo_by_boss_and_runtime_target_skipping_dead() {
     crate::test_support::init_config();
     let enemy = |uid, model_id, hp, layer| FightEntityInfo {
         uid: Some(uid),
@@ -252,9 +265,30 @@ fn crystal_focus_breaks_tied_halo_by_boss_and_lowest_current_hp_skipping_dead() 
         current_hp: Some(100),
         ..Default::default()
     };
+    let focus_for = |pool: &TargetPool, managers: &BattleManagers, runtime_target_uid: i64| {
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = SkillModifiers::default();
+        let mut target = TargetContext {
+            runtime_target_uid,
+            ..Default::default()
+        };
+        let context = BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: 10,
+            active_skill_id: 31340151,
+            transfer_count: 1,
+            event: None,
+            managers,
+            pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        };
+        crystal_focus_target(&context, 31340001)
+    };
 
-    // Boss model (900022101) beats tied non-boss (900022103) even when non-boss appears earlier
-    // and has lower HP.
+    // Boss model (900022101) beats tied non-boss (900022103) even when non-boss is runtime_target_uid.
     let boss_fight = Fight {
         battle_id: Some(9000221),
         cur_wave: Some(1),
@@ -270,13 +304,11 @@ fn crystal_focus_breaks_tied_halo_by_boss_and_lowest_current_hp_skipping_dead() 
     };
     let boss_managers = BattleManagers::seeded(&boss_fight);
     let boss_pool = TargetPool::from_fight(&boss_fight);
-    assert_eq!(
-        first_enemy_with_highest_buff_amount(&boss_pool, &boss_managers, 10, 31340001),
-        Some(-4)
-    );
+    assert_eq!(focus_for(&boss_pool, &boss_managers, -2), Some(-4));
 
-    // Among tied non-boss enemies, lowest living current HP wins and dead enemies are skipped.
-    let hp_fight = Fight {
+    // Among tied non-boss enemies, dead enemies are skipped and runtime_target_uid breaks the tie
+    // regardless of HP (even when the other tied enemy has lower current HP).
+    let tie_fight = Fight {
         attacker: Some(FightTeam {
             entitys: vec![attacker],
             ..Default::default()
@@ -291,12 +323,11 @@ fn crystal_focus_breaks_tied_halo_by_boss_and_lowest_current_hp_skipping_dead() 
         }),
         ..Default::default()
     };
-    let hp_managers = BattleManagers::seeded(&hp_fight);
-    let hp_pool = TargetPool::from_fight(&hp_fight);
-    assert_eq!(
-        first_enemy_with_highest_buff_amount(&hp_pool, &hp_managers, 10, 31340001),
-        Some(-3)
-    );
+    let tie_managers = BattleManagers::seeded(&tie_fight);
+    let tie_pool = TargetPool::from_fight(&tie_fight);
+    assert_eq!(focus_for(&tie_pool, &tie_managers, -2), Some(-2));
+    assert_eq!(focus_for(&tie_pool, &tie_managers, -3), Some(-3));
+    assert_eq!(focus_for(&tie_pool, &tie_managers, 0), Some(-2));
 }
 
 #[test]

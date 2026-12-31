@@ -92,6 +92,7 @@ fn rebound_uses_holder_attack_and_consumes_trigger_count() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -239,6 +240,7 @@ fn ignored_rebound_emits_no_reflected_damage() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,
@@ -313,6 +315,7 @@ fn damage_based_rebound_uses_damage_taken_and_consumes_trigger_count() {
             typed_attack: None,
             share_count: 0,
             received_share_count: 0,
+            action_receipts: Vec::new(),
             defeat: None,
             assassinate: false,
             ignore_riposte: false,
@@ -352,4 +355,89 @@ fn damage_based_rebound_uses_damage_taken_and_consumes_trigger_count() {
         ))))
     ));
     assert!(!supports_damage_based(&[300, AttrId::Hp.id(), 2_000]));
+}
+
+#[test]
+fn rebound_303_skips_assist_boss_attacker() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(2),
+                current_hp: Some(10_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
+    assert!(pool.is_assist_boss(-1));
+    let subscriber = BuffActSubscriber {
+        owner_uid: -2,
+        source_uid: -2,
+        buff_uid: 1_149,
+        buff_id: 725032006,
+        team_type: 2,
+        owner_alive: true,
+        amount: 1,
+        key: crate::engine::event::subscription::SubscriptionKey::new(
+            crate::engine::event::kind::EventKind::BeAttacked,
+            DefinitionKey::new(303, "Rebound"),
+        ),
+        act_type: "Rebound".to_owned(),
+        effect_time: 209,
+        effect_condition: 0,
+        args: vec![2, 300, 102],
+        raw: "303#2#300#102".to_owned(),
+    };
+    let event = BattleEvent::Hit(HitEvent {
+        origin: CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(1, "Damage"),
+        },
+        source_uid: -1,
+        target_uid: -2,
+        skill_id: 12410011,
+        amount: 2_023,
+        resolved_damage: 2_023,
+        shield_absorbed: 0,
+        is_crit: false,
+        career_restraint: false,
+        damage_from: HurtDamageFromType::Skill,
+        typed_attack: None,
+        share_count: 0,
+        received_share_count: 0,
+        action_receipts: Vec::new(),
+        defeat: None,
+        assassinate: false,
+        ignore_riposte: false,
+    });
+    let catalog = crate::engine::skill::effect::SkillEffectCatalog::default();
+    let mut determinism = crate::engine::runtime::determinism::RoundDeterminism::default();
+    let mut context = crate::engine::skill::buff_act::registry::RuntimeContext {
+        managers: &managers,
+        pool: &pool,
+        catalog: &catalog,
+        determinism: &mut determinism,
+        subscriber: &subscriber,
+        event: Some(&event),
+        paid_assist_grants: &[],
+    };
+    assert!(runtime_rule_ops(&mut context).unwrap().is_empty());
 }

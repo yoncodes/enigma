@@ -126,27 +126,66 @@ fn crystal_link_uses_configured_layer_and_acting_source() {
 fn selected_crystals_apply_the_configured_layer_to_attacks() {
     let (mut managers, feature, _) = fixture();
     assert!(managers.emanation.select(10, 111));
-    let event = |rank, extra_skill_kind| {
+    let event = |mode, card_index, rank, extra_skill_kind| {
         BattleEvent::SkillAction(SkillActionEvent {
+            mode,
+            card_index,
             rank,
             extra_skill_kind,
             ..action()
         })
     };
-    let granted_layer = |event| {
+    let granted_layers = |event| {
         rule_ops(&managers, &feature, &event)
             .unwrap()
             .into_iter()
-            .find_map(|op| match op {
+            .filter_map(|op| match op {
                 RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => grant.amount,
                 _ => None,
             })
+            .collect::<Vec<_>>()
     };
 
-    assert_eq!(granted_layer(event(1, 0)), Some(2));
-    assert_eq!(granted_layer(event(1, 1)), Some(1));
-    assert_eq!(granted_layer(event(2, 0)), Some(3));
-    assert_eq!(granted_layer(event(3, 1)), Some(3));
+    // Normal played card (Active, card_index > 0): Purple (+2)
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Active, 1, 1, 0)),
+        vec![2]
+    );
+    // DirectBig ultimate (card_index = 0): Purple (+2)
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::DirectBig, 0, 1, 0)),
+        vec![2]
+    );
+    // Auto-triggered ExtraAction promoted to Active (card_index = 0): Blue (+1) only
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Active, 0, 1, 1)),
+        vec![1]
+    );
+    // Nested ExtraAction (card_index = 0): Blue (+1) only
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Nested, 0, 1, 1)),
+        vec![1]
+    );
+    // Played rank-2 card: Purple (+2) + Green (+1) = [3]
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Active, 1, 2, 0)),
+        vec![3]
+    );
+    // Nested rank-3 ExtraAction: Blue (+1) then Green (+2)
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Nested, 0, 3, 1)),
+        vec![1, 2]
+    );
+    // Actively cast Riposte card (Active, card_index > 0, isExtra = 3): Blue (+1) then Purple (+2)
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Active, 1, 1, 3)),
+        vec![1, 2]
+    );
+    // Passive/triggered Riposte promoted to Active (Active, card_index = 0, isExtra = 3): Blue (+1) only
+    assert_eq!(
+        granted_layers(event(SkillExecutionMode::Active, 0, 1, 3)),
+        vec![1]
+    );
 }
 
 #[test]

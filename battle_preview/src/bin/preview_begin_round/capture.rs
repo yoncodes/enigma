@@ -16,6 +16,7 @@ pub(super) struct CapturedBattle {
     pub metadata: PathBuf,
     pub start_cloth: Vec<CapturedCloth>,
     pub rounds: Vec<CapturedRound>,
+    pub trailing_cloth: Vec<CapturedCloth>,
     pub wire_schema: FightWireSchema,
 }
 
@@ -131,12 +132,14 @@ impl CapturedBattle {
                 }
             }
         }
+        let trailing_round = rounds.last().map_or(1, |round| round.index + 1);
         Ok(Self {
             start,
             start_request,
             metadata: round_path.to_path_buf(),
             start_cloth: cloth_inputs(parent, 0)?,
             rounds,
+            trailing_cloth: cloth_inputs(parent, trailing_round)?,
             wire_schema: FightWireSchema::default(),
         })
     }
@@ -238,6 +241,9 @@ fn split_session(files: &[PathBuf]) -> Vec<CapturedBattle> {
                 last_start_request = Some(file.clone());
             }
             command if is_start_reply(command) => {
+                if let Some(battle) = current.as_mut() {
+                    battle.trailing_cloth = std::mem::take(&mut cloth);
+                }
                 battles.extend(current.take());
                 cloth.clear();
                 request = None;
@@ -320,10 +326,16 @@ fn split_session(files: &[PathBuf]) -> Vec<CapturedBattle> {
                 qtes.clear();
             }
             "EndFightRequest" | "EndFightPush" | "EndFightReply" => {
+                if let Some(battle) = current.as_mut() {
+                    battle.trailing_cloth = std::mem::take(&mut cloth);
+                }
                 battles.extend(current.take());
             }
             _ => {}
         }
+    }
+    if let Some(battle) = current.as_mut() {
+        battle.trailing_cloth = std::mem::take(&mut cloth);
     }
     battles.extend(current);
     battles

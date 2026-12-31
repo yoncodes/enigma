@@ -82,41 +82,40 @@ impl BehaviorHandler for Handler {
                 };
                 let mut ops = Vec::with_capacity(2);
                 if *clear != 0 {
-                    ops.push(RuleOp::Command(BattleCommand::Buff(BuffCommand::SetState(
-                        BuffSetState {
-                            ex_info: None,
-                            origin,
-                            target_uid: context.source_uid,
-                            buff_uid: feature.buff_uid,
-                            params: Some(format!("{}#0#{}", feature.act_id()?, state.cap)),
-                            act_info: None,
-                        },
-                    ))));
-                }
-                let amount = state.current * *permille / 1000;
-                if amount > 0 {
-                    ops.push(RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(
-                        HpLoss {
-                            origin,
-                            source_uid: context.source_uid,
-                            target_uid: context.target_uid,
-                            amount,
+                    ops.push(RuleOp::Command(BattleCommand::Buff(
+                        BuffCommand::SetStateSnapshotWithConfigEffect {
+                            update: BuffSetState {
+                                ex_info: None,
+                                origin,
+                                target_uid: context.source_uid,
+                                buff_uid: feature.buff_uid,
+                                params: Some(format!("{}#0#{}", feature.act_id()?, state.cap)),
+                                act_info: None,
+                            },
                             config_effect: behavior.config_effect,
-                            hurt: Some(HurtInfoData {
-                                from_uid: context.source_uid,
-                                is_crit: false,
-                                career_restraint: false,
-                                reduce_hp: 0,
-                                effect_id: context.active_skill_id,
-                                skill_id: context.active_skill_id,
-                                damage_from: HurtDamageFromType::SkillEffect,
-                                buff_act_id: 0,
-                                buff_uid: 0,
-                                hurt_effect_type: EffectType::Origindamage as i32,
-                                display_amount: None,
-                            }),
                         },
-                    ))));
+                    )));
+                }
+                let base_amount = (i64::from(state.current) * i64::from(*permille) / 1000)
+                    .clamp(0, i64::from(i32::MAX)) as i32;
+                if base_amount > 0 {
+                    let genesis = crate::engine::damage::modifiers::genesis_multiplier(
+                        context.managers,
+                        context.source_uid,
+                        context.target_uid,
+                        crate::engine::damage::modifiers::GenesisSource::Direct,
+                    );
+                    let amount = crate::engine::damage::calculate_genesis(
+                        crate::engine::damage::DamageFormulaInput::genesis(
+                            base_amount,
+                            1000,
+                            genesis,
+                        ),
+                    )
+                    .amount;
+                    if amount > 0 {
+                        ops.extend(origin_damage_op(context, behavior, origin, amount)?);
+                    }
                 }
                 Some(ops)
             }

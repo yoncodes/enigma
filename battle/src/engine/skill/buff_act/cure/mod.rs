@@ -122,6 +122,18 @@ pub(crate) fn heal_command(
     subscriber: &BuffActSubscriber,
     config_effect: i32,
 ) -> Option<HpCommand> {
+    heal_command_scaled(managers, subscriber, config_effect, 1000)
+}
+
+pub(crate) fn heal_command_scaled(
+    managers: &BattleManagers,
+    subscriber: &BuffActSubscriber,
+    config_effect: i32,
+    rate: i32,
+) -> Option<HpCommand> {
+    if rate <= 0 {
+        return None;
+    }
     let source_uid = if subscriber.source_uid != 0 {
         subscriber.source_uid
     } else {
@@ -134,25 +146,26 @@ pub(crate) fn heal_command(
             .chunks_exact(3)
             .try_fold(0_i32, |sum, chunk| {
                 let attr = AttrId::from_raw(chunk[1])?;
-                Some(
-                    sum.saturating_add(
-                        managers
-                            .origin_attribute(subscriber.owner_uid, attr)
-                            .max(0)
-                            .saturating_mul(chunk[2])
-                            / 1000,
-                    ),
-                )
+                let scaled =
+                    (i128::from(managers.origin_attribute(subscriber.owner_uid, attr).max(0))
+                        * i128::from(chunk[2])
+                        * i128::from(rate)
+                        / 1_000_000)
+                        .clamp(0, i128::from(i32::MAX)) as i32;
+                Some(sum.saturating_add(scaled))
             })?,
         BuffActKind::AdvancedCure => {
             let [_mode, raw_attr, permille, _threshold] = subscriber.args.as_slice() else {
                 return None;
             };
-            managers
-                .origin_attribute(source_uid, AttrId::from_raw(*raw_attr)?)
-                .max(0)
-                .saturating_mul(*permille)
-                / 1000
+            (i128::from(
+                managers
+                    .origin_attribute(source_uid, AttrId::from_raw(*raw_attr)?)
+                    .max(0),
+            ) * i128::from(*permille)
+                * i128::from(rate)
+                / 1_000_000)
+                .clamp(0, i128::from(i32::MAX)) as i32
         }
         _ => return None,
     };

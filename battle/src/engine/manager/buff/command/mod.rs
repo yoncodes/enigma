@@ -101,6 +101,9 @@ pub(super) enum GrantUidMode {
 #[derive(Debug, Clone, Copy)]
 pub(super) enum GrantInput {
     Default,
+    ConvertedDot {
+        dot_stacks: i32,
+    },
     Layer(i32),
     ChildUid {
         layer: i32,
@@ -466,6 +469,10 @@ impl BuffDurationAdvance {
 pub enum BuffCommand {
     Grant(BuffGrant),
     GrantConverted(BuffGrant),
+    GrantConvertedDot {
+        grant: BuffGrant,
+        dot_stacks: i32,
+    },
     GrantOnDeath(BuffGrant),
     GrantRelated(RelatedBuffGrant),
     GrantIndependent(BuffGrant),
@@ -486,6 +493,11 @@ pub enum BuffCommand {
     RenewTimedChild(BuffGrantChild),
     Consume(BuffConsume),
     ConsumeAttackCharge(BuffConsume),
+    ConsumeDiamondBulletTrigger {
+        origin: CommandOrigin,
+        owner_uid: i64,
+        amount: i32,
+    },
     ConsumeCount(BuffConsume),
     ConsumeEffectCount(BuffConsume),
     ConsumeCoalesced(BuffConsume),
@@ -516,6 +528,10 @@ pub enum BuffCommand {
     SetState(BuffSetState),
     SetInternalState(BuffSetState),
     SetStateSnapshot(BuffSetState),
+    SetStateSnapshotWithConfigEffect {
+        update: BuffSetState,
+        config_effect: i32,
+    },
     BankExPointOverflow(BuffBankExPointOverflow),
     AccumulateActValue(BuffAccumulateActValue),
     AccumulateCappedActState(BuffAccumulateCappedActState),
@@ -550,6 +566,19 @@ impl BuffPlan {
         plan.stack_trim
             .iter()
             .filter(|action| matches!(action, ConsumeAction::Update { .. }))
+            .count()
+    }
+
+    fn stack_trim_removed(&self) -> usize {
+        let plan = match &self.action {
+            BuffPlanAction::Grant(plan)
+            | BuffPlanAction::GrantInternalChild(plan)
+            | BuffPlanAction::Accumulate(plan) => plan.as_ref(),
+            _ => return 0,
+        };
+        plan.stack_trim
+            .iter()
+            .filter(|action| matches!(action, ConsumeAction::Remove { .. }))
             .count()
     }
 
@@ -841,6 +870,14 @@ enum BuffPlanAction {
     GrantInternalChild(Box<GrantPlan>),
     Accumulate(Box<GrantPlan>),
     Consume(ConsumePlan),
+    ConsumeAttackCharge {
+        consume: ConsumePlan,
+        diamond_bullet_triggered: bool,
+    },
+    ConsumeDiamondBulletTrigger {
+        owner_uid: i64,
+        amount: i32,
+    },
     ConsumeEffectCount(ConsumePlan),
     Convert(Box<ConvertPlan>),
     Replace(Box<ReplacePlan>),
@@ -849,6 +886,10 @@ enum BuffPlanAction {
     SetState(SetStatePlan),
     SetInternalState(SetStatePlan),
     SetStateSnapshot(SetStatePlan),
+    SetStateSnapshotWithConfigEffect {
+        plan: SetStatePlan,
+        config_effect: i32,
+    },
     AccumulateActValue(BuffAccumulateActValue),
     AccumulateCappedActState(AccumulateCappedActStatePlan),
     ChangeDuration(Vec<DurationChangePlan>),

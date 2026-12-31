@@ -35,6 +35,9 @@ pub async fn get_tower_info(
     // Get towers
     let towers = get_towers(pool, user_id).await?;
 
+    // Reconcile assist boss levels and talent points with cleared boss tower layers
+    reconcile_assist_boss_levels(pool, user_id).await?;
+
     // Get assist bosses
     let assist_bosses = get_assist_bosses(pool, user_id).await?;
 
@@ -807,6 +810,105 @@ pub struct TowerVictoryRecord {
     pub layer: Option<sonettobuf::LayerNo>,
     pub history_high_score: i32,
     pub first_clear: bool,
+    pub boss_level: Option<i32>,
+}
+
+fn boss_tower_target_level(tower_id: i32, pass_layer_id: i32) -> Option<(i32, i32)> {
+    if pass_layer_id <= 0 {
+        return None;
+    }
+    let tables = config::configs::get();
+    let boss_id = tables
+        .tower_boss
+        .iter()
+        .find(|row| row.tower_id == tower_id)
+        .map(|row| row.boss_id)?;
+    let target_level = tables
+        .tower_boss_episode
+        .iter()
+        .filter(|row| row.tower_id == tower_id && row.layer_id <= pass_layer_id)
+        .map(|row| row.boss_level)
+        .max()?;
+    Some((boss_id, target_level))
+}
+
+async fn sync_assist_boss_level_in_transaction(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user_id: i64,
+    boss_id: i32,
+    target_level: i32,
+) -> Result<i32> {
+    let Some(current_level) = sqlx::query_scalar::<_, i32>(
+        "SELECT level FROM user_assist_bosses WHERE user_id = ? AND boss_id = ?",
+    )
+    .bind(user_id)
+    .bind(boss_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    else {
+        return Ok(target_level);
+    };
+    if target_level <= current_level {
+        return Ok(current_level);
+    }
+
+    let gained_points: i32 = config::configs::get()
+        .tower_assist_development(boss_id)
+        .filter(|row| row.level > current_level && row.level <= target_level)
+        .map(|row| row.talent_point)
+        .sum();
+    sqlx::query("UPDATE user_assist_bosses SET level = ? WHERE user_id = ? AND boss_id = ?")
+        .bind(target_level)
+        .bind(user_id)
+        .bind(boss_id)
+        .execute(&mut **tx)
+        .await?;
+    if gained_points > 0 {
+        sqlx::query(
+            "UPDATE user_assist_boss_talent_plans
+             SET talent_point = talent_point + ?
+             WHERE user_id = ? AND boss_id = ?",
+        )
+        .bind(gained_points)
+        .bind(user_id)
+        .bind(boss_id)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(target_level)
+}
+
+async fn reconcile_assist_boss_levels(pool: &SqlitePool, user_id: i64) -> Result<()> {
+    let passed_boss_towers: Vec<(i32, i32)> = sqlx::query_as(
+        "SELECT tower_id, pass_layer_id FROM user_towers
+         WHERE user_id = ? AND tower_type = ? AND pass_layer_id > 0",
+    )
+    .bind(user_id)
+    .bind(TowerType::Boss.id())
+    .fetch_all(pool)
+    .await?;
+
+    let mut pending = Vec::new();
+    for (tower_id, pass_layer_id) in passed_boss_towers {
+        if let Some((boss_id, target_level)) = boss_tower_target_level(tower_id, pass_layer_id) {
+            let current = assist_boss_level(pool, user_id, boss_id)
+                .await?
+                .unwrap_or_default();
+            if target_level > current {
+                pending.push((boss_id, target_level));
+            }
+        }
+    }
+    if pending.is_empty() {
+        return Ok(());
+    }
+
+    let mut tx = pool.begin().await?;
+    for (boss_id, target_level) in pending {
+        sync_assist_boss_level_in_transaction(&mut tx, user_id, boss_id, target_level).await?;
+    }
+    tx.commit().await?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -834,11 +936,14 @@ pub async fn record_battle_victory(
     .execute(&mut *tx)
     .await?;
 
-    let first_clear = if tower_type == TowerType::Boss.id() && layer_id == 0 && difficulty > 0 {
+    let (first_clear, boss_level) = if tower_type == TowerType::Boss.id()
+        && layer_id == 0
+        && difficulty > 0
+    {
         let inserted = sqlx::query(
             "INSERT OR IGNORE INTO user_tower_pass_teaches
-             (user_id, tower_type, tower_id, teach_id)
-             VALUES (?, ?, ?, ?)",
+                 (user_id, tower_type, tower_id, teach_id)
+                 VALUES (?, ?, ?, ?)",
         )
         .bind(user_id)
         .bind(tower_type)
@@ -846,7 +951,7 @@ pub async fn record_battle_victory(
         .bind(difficulty)
         .execute(&mut *tx)
         .await?;
-        inserted.rows_affected() > 0
+        (inserted.rows_affected() > 0, None)
     } else {
         let previous_pass_layer_id: i32 = sqlx::query_scalar(
             "SELECT pass_layer_id FROM user_towers
@@ -920,6 +1025,7 @@ pub async fn record_battle_victory(
                 && required_episode_ids
                     .iter()
                     .all(|required| previously_cleared.contains(required)));
+        let mut boss_level = None;
         if layer_completed && layer_id > 0 {
             sqlx::query(
                 "UPDATE user_towers
@@ -932,8 +1038,20 @@ pub async fn record_battle_victory(
             .bind(tower_id)
             .execute(&mut *tx)
             .await?;
+            if tower_type == TowerType::Boss.id()
+                && let Some((boss_id, target_level)) =
+                    boss_tower_target_level(tower_id, previous_pass_layer_id.max(layer_id))
+            {
+                boss_level = Some(
+                    sync_assist_boss_level_in_transaction(&mut tx, user_id, boss_id, target_level)
+                        .await?,
+                );
+            }
         }
-        layer_completed && layer_id > 0 && !was_completed
+        (
+            layer_completed && layer_id > 0 && !was_completed,
+            boss_level,
+        )
     };
 
     tx.commit().await?;
@@ -950,5 +1068,6 @@ pub async fn record_battle_victory(
         layer,
         history_high_score,
         first_clear,
+        boss_level,
     })
 }

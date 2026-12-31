@@ -275,6 +275,137 @@ fn impromptu_add_use_card_follows_action_queue_committed_expiry() {
 }
 
 #[test]
+fn impromptu_inspiration_collection_follows_queue_preparation_and_precedes_commit_expiry() {
+    crate::test_support::init_config();
+    let mut fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                model_id: Some(3134),
+                current_hp: Some(100),
+                skill_group2: vec![313401214, 313401224, 313401234],
+                buffs: vec![
+                    sonettobuf::BuffInfo {
+                        uid: Some(1001),
+                        buff_id: Some(2240000),
+                        from_uid: Some(10),
+                        ..Default::default()
+                    },
+                    sonettobuf::BuffInfo {
+                        uid: Some(1002),
+                        buff_id: Some(306600112),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    fight.attacker.as_mut().unwrap().entitys[0].attr = Some(sonettobuf::HeroAttribute {
+        hp: Some(100),
+        attack: Some(100),
+        ..Default::default()
+    });
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let catalog = SkillEffectCatalog::from_roots(
+        crate::test_support::game_data(),
+        [313401684, 313401214, 313401224],
+        [],
+    );
+    managers
+        .execute_card(CardCommand::Setup(
+            crate::engine::manager::card::CardSetup {
+                hand: vec![
+                    CardInfo {
+                        uid: Some(10),
+                        skill_id: Some(313401684),
+                        energy: Some(0),
+                        ..Default::default()
+                    },
+                    CardInfo {
+                        uid: Some(10),
+                        skill_id: Some(313401214),
+                        energy: Some(2),
+                        ..Default::default()
+                    },
+                ],
+                draw_pile: Vec::new(),
+                deck_num: 10,
+            },
+        ))
+        .unwrap();
+    let features = managers.buff.active_features(&managers.hp);
+    let enabled = enable_rule_ops(
+        crate::catalog::impromptu_definition(crate::test_support::game_data()),
+        &managers.gauge,
+        &features,
+        99998,
+    )
+    .pop()
+    .unwrap();
+    let RuleOp::Command(BattleCommand::Emitter(command)) = enabled.emitter else {
+        unreachable!()
+    };
+    managers.execute_emitter(command);
+    for op in [enabled.team_energy, enabled.inspiration] {
+        let RuleOp::Command(BattleCommand::Gauge(command)) = op else {
+            unreachable!()
+        };
+        managers.execute_gauge(command).unwrap();
+    }
+
+    let result = run_player_phase(
+        &fight,
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext::default(),
+        ),
+        [
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(10),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+            RoundCommand::PlayCard {
+                card_index: 0,
+                target_uid: Some(10),
+                chosen_skill_id: None,
+                recorded_skill: None,
+            },
+        ],
+        &[],
+        1,
+        99998,
+    )
+    .unwrap();
+    let steps = crate::engine::packet::timeline::project_test(&result.drain.frames).unwrap();
+    let commit_effects: Vec<_> = steps[1..5]
+        .iter()
+        .map(|step| step.act_effect[0].effect_type)
+        .collect();
+    assert_eq!(
+        commit_effects,
+        vec![
+            Some(sonettobuf::effect_type_enum::EffectType::Playarounduprank as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Emitterenergychange as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Buffdel as i32),
+            Some(sonettobuf::effect_type_enum::EffectType::Addusecard as i32),
+        ]
+    );
+}
+
+#[test]
 fn player_actions_resolved_groups_visible_inspiration_thresholds() {
     init_config();
     let fight = Fight {

@@ -532,3 +532,150 @@ fn origin_damage_from_injury_bank_60052_truncates_base_before_genesis() {
         assert_eq!(loss.amount, expected, "stored={stored}");
     }
 }
+
+#[test]
+fn clear_injury_bank_origin_damage_60040_applies_direct_genesis_modifiers() {
+    use crate::engine::manager::buff::BuffCommand;
+    use crate::engine::manager::hp::HpCommand;
+    use crate::engine::skill::behavior::BehaviorOpContext;
+    use crate::engine::skill::behavior::registry::BehaviorHandler;
+    use crate::engine::skill::rule::output::{BattleCommand, RuleOp};
+
+    crate::test_support::init_config();
+    for (stored, permille, source_buff, target_buff, expected) in [
+        (1761, 10_000, None, None, Some(17_610)),
+        (1761, 10_000, Some(432821), None, Some(18_842)), // episode=90002601 / battle=9000261 R6 (+7%)
+        (1761, 10_000, Some(432821), Some(30980121), Some(21_484)), // +7% + +15% = 1.22
+        (1761, 0, Some(432821), None, None),              // 38530802 clear-only
+    ] {
+        let mut attacker_buffs = vec![BuffInfo {
+            uid: Some(1),
+            buff_id: Some(30800141),
+            from_uid: Some(10),
+            act_common_params: Some(format!("770#{stored}#3489")),
+            ..Default::default()
+        }];
+        if let Some(buff_id) = source_buff {
+            attacker_buffs.push(BuffInfo {
+                uid: Some(3),
+                buff_id: Some(buff_id),
+                from_uid: Some(10),
+                duration: Some(2),
+                ..Default::default()
+            });
+        }
+        let mut defender_buffs = Vec::new();
+        if let Some(buff_id) = target_buff {
+            defender_buffs.push(BuffInfo {
+                uid: Some(2),
+                buff_id: Some(buff_id),
+                from_uid: Some(11),
+                duration: Some(2),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(10_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(17_449),
+                        ..Default::default()
+                    }),
+                    buffs: attacker_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(50_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(50_000),
+                        ..Default::default()
+                    }),
+                    buffs: defender_buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        let mut determinism = RoundDeterminism::default();
+        let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+        let mut target = TargetContext::default();
+        let mut parsed = ParsedBehavior::new(
+            60040,
+            "ClearInjuryBankBuffOriginDamage",
+            vec![permille, 1, 0],
+        );
+        parsed.config_effect = 60040;
+
+        let ops = super::Handler::emit_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 30800131,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut determinism,
+                modifiers: &mut modifiers,
+                target: &mut target,
+            },
+            &parsed,
+        )
+        .unwrap();
+
+        match expected {
+            Some(expected_amount) => {
+                let [
+                    RuleOp::Command(BattleCommand::Buff(
+                        BuffCommand::SetStateSnapshotWithConfigEffect {
+                            update: clear,
+                            config_effect,
+                        },
+                    )),
+                    RuleOp::Command(BattleCommand::Hp(HpCommand::Lose(loss))),
+                ] = ops.as_slice()
+                else {
+                    panic!(
+                        "expected SetStateSnapshotWithConfigEffect + HpCommand::Lose, got {ops:?}"
+                    );
+                };
+                assert_eq!(clear.params.as_deref(), Some("770#0#3489"));
+                assert_eq!(*config_effect, 60040);
+                assert_eq!(loss.config_effect, 60040);
+                assert_eq!(loss.amount, expected_amount);
+            }
+            None => {
+                let [
+                    RuleOp::Command(BattleCommand::Buff(
+                        BuffCommand::SetStateSnapshotWithConfigEffect {
+                            update: clear,
+                            config_effect,
+                        },
+                    )),
+                ] = ops.as_slice()
+                else {
+                    panic!(
+                        "expected SetStateSnapshotWithConfigEffect only for permille=0, got {ops:?}"
+                    );
+                };
+                assert_eq!(clear.params.as_deref(), Some("770#0#3489"));
+                assert_eq!(*config_effect, 60040);
+            }
+        }
+    }
+}

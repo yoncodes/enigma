@@ -104,7 +104,7 @@ pub(super) fn drain_skill(
     }
     let active_cast = matches!(trigger, SkillOpTrigger::Active)
         || matches!(&frame_owner, Some(FrameOwner::BuffAct { .. }));
-    let nested_inline_in_open_action = invocation.mode == SkillExecutionMode::Nested
+    let nested_inline_in_open_action = invocation.mode.runs_inline_in_open_action()
         && invocation.start == crate::engine::skill::action::SkillStart::Immediate
         && frame_owner.is_none()
         && parent_path
@@ -116,6 +116,14 @@ pub(super) fn drain_skill(
         && let Some(outcome) = managers.terminal_outcome()
         && !invocation.mode.finishes_selected_conduit_phase()
         && !nested_inline_in_open_action
+        && !admits_winner_non_attack_reaction_after_terminal(
+            outcome,
+            pool,
+            catalog,
+            &invocation,
+            frame_owner.as_ref(),
+            caster_frame.as_ref(),
+        )
         && !(invocation.trigger == SkillTrigger::RoundEndHeal
             && outcome
                 .winning_team()
@@ -190,6 +198,13 @@ pub(super) fn drain_skill(
     if reaction_already_fired(state, &invocation) {
         return Ok(());
     }
+    if let Some(guard) = invocation.target_hp_below_permille.take() {
+        let current = i64::from(managers.hp.current(guard.target_uid));
+        let max = i64::from(managers.hp.max(guard.target_uid));
+        if current <= 0 || current * 1000 >= max * i64::from(guard.hp_permille) {
+            return Ok(());
+        }
+    }
     if let Some(cap) = invocation.round_cap.take() {
         if !managers.can_fire_buff_act(cap.owner_uid, cap.buff_uid, cap.key, cap.limit) {
             return Ok(());
@@ -225,7 +240,7 @@ pub(super) fn drain_skill(
         } else {
             (frame_path, parent_path, frame_owner, false)
         };
-    let trigger = if skill_from_buff_act {
+    let mut trigger = if skill_from_buff_act {
         SkillOpTrigger::Active
     } else {
         trigger
@@ -249,6 +264,26 @@ pub(super) fn drain_skill(
                 caster_uid: invocation.plan.source_uid,
             },
         );
+    }
+    if frame_path.is_none()
+        && matches!(trigger, SkillOpTrigger::Active)
+        && invocation.phase.is_none()
+        && invocation.frame_target.is_none()
+        && let SkillTarget::Explicit(current_uid) = invocation.target
+    {
+        let extra_skill_kind = invocation
+            .extra_skill_kind
+            .map(|kind| kind.id())
+            .unwrap_or_else(|| catalog.extra_kind(invocation.plan.skill_id));
+        if let Some(target_uid) = crate::engine::skill::target::resolve::taunt_target(
+            invocation.plan.source_uid,
+            Some(current_uid),
+            pool,
+            catalog.is_attack(invocation.plan.skill_id),
+            extra_skill_kind,
+        ) {
+            invocation.target = SkillTarget::Explicit(target_uid);
+        }
     }
     let frame_path = ensure_frame(
         &mut result.frames,
@@ -297,6 +332,9 @@ pub(super) fn drain_skill(
                 caster_frame: None,
             },
         );
+    }
+    if invocation.phase.is_none() && matches!(trigger, SkillOpTrigger::Active) {
+        managers.buff.clear_triggered_buff_additions();
     }
     if invocation.phase.is_none()
         && matches!(trigger, SkillOpTrigger::Active)
@@ -351,7 +389,9 @@ pub(super) fn drain_skill(
             defeated_owner_card_cleanups.push(death.transition());
         }
     }
-    let mut execution = skill_execution.unwrap_or_else(|| SkillExecution::new(context));
+    let action_payment = invocation.action_payment.take();
+    let mut execution =
+        skill_execution.unwrap_or_else(|| SkillExecution::with_payment(context, action_payment));
     if matches!(trigger, SkillOpTrigger::Event(BattleEvent::EntityDied(_)))
         && let Some(batch_id) = invocation.reaction_batch_id
         && let Some(count) = state.team_exits.opposing_exit_count(
@@ -363,7 +403,10 @@ pub(super) fn drain_skill(
     {
         execution.set_team_entity_exit_count(count);
     }
-    if matches!(trigger, SkillOpTrigger::Event(_)) {
+    if let SkillOpTrigger::Event(event) = &mut trigger {
+        if let Some(action_path) = active_skill_scope_path(&result.frames, &frame_path) {
+            state.bind_shared_damage(Some(&action_path), std::slice::from_mut(event));
+        }
         execution.set_causing_skill_target(
             active_skill_target_uid(&result.frames, &frame_path).unwrap_or_default(),
         );
@@ -505,9 +548,11 @@ pub(super) fn drain_skill(
         let op = attach_buff_grant_relation(op, consequence);
         summons_combatants |= summon_entry::spawns_combatant(&op);
         match op {
-            RuleOp::Skill(child) => {
-                let after_current_action = child.start.waits_for_current_action();
-                let mut child_execution = SkillExecution::new(context);
+            RuleOp::Skill(mut child) => {
+                let after_current_action = child.start.waits_for_current_action()
+                    || consequence == ConsequencePolicy::AfterHitCast;
+                let mut child_execution =
+                    SkillExecution::with_payment(context, child.action_payment.take());
                 if !after_current_action {
                     child_execution.inherit_assassination_marks(&execution);
                 }
@@ -636,4 +681,21 @@ pub(super) fn drain_skill(
     prepend(queue, outputs);
 
     Ok(())
+}
+
+fn admits_winner_non_attack_reaction_after_terminal(
+    outcome: crate::engine::round::outcome::BattleOutcome,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    invocation: &crate::engine::skill::action::SkillInvocation,
+    frame_owner: Option<&FrameOwner>,
+    caster_frame: Option<&FrameOwner>,
+) -> bool {
+    frame_owner.is_none()
+        && caster_frame.is_some()
+        && outcome
+            .winning_team()
+            .is_some_and(|winner| pool.team_type(invocation.plan.source_uid) == Some(winner))
+        && !catalog.is_attack(invocation.plan.skill_id)
+        && targets_enemy(catalog.logic_request(invocation.plan.skill_id).code) == Some(false)
 }

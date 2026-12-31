@@ -82,6 +82,23 @@ impl SkillEffectCatalog {
                     .flat_map(|info| &info.skills)
                     .filter_map(|skill| skill.skill_id),
             );
+            if let Some(boss_id) = team.assist_boss.as_ref().and_then(|boss| boss.model_id) {
+                for row in db
+                    .tower_assist_boss_change
+                    .iter()
+                    .filter(|row| row.boss_id == boss_id)
+                {
+                    if let Some(active) =
+                        crate::engine::mechanic::assist_boss_change::parse_active_skills(
+                            &row.active_skills,
+                        )
+                    {
+                        skills.extend(active.into_iter().filter_map(|skill| skill.skill_id));
+                    }
+                    skills.extend(numeric_ids(&row.passive_skills));
+                    skills.extend(numeric_ids(&row.replace_passive_skills));
+                }
+            }
         }
         if let Some(battle) = crate::engine::fight::configured_battle(db, fight) {
             for rule_id in

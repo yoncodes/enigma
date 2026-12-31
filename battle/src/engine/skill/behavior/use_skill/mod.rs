@@ -24,6 +24,8 @@ use crate::engine::{
     },
 };
 
+pub(crate) mod diamond_bullet;
+pub(crate) mod direct_by_card_rank;
 pub(crate) mod ultimate_repeat;
 
 pub(super) struct Handler;
@@ -153,7 +155,9 @@ impl BehaviorHandler for Handler {
             let skill_id = slot.behavior.arg(0)?;
             let target = direct::aim(&context, slot, catalog, skill_id);
             let cast = defeat_counter::cast(&context, catalog, slot, skill_id, target)
-                .unwrap_or_else(|| direct::cast(&context, Some(catalog), skill_id, target));
+                .unwrap_or_else(|| {
+                    direct::cast_direct_use_skill(&context, Some(catalog), skill_id, target)
+                });
             return Some(vec![cast]);
         }
         let repeat = ultimate_repeat::UltimateRepeat::from_slot(slot);
@@ -513,7 +517,7 @@ impl BehaviorHandler for Handler {
                 cast.extra_skill_kind = Some(ExtraSkillKind::Riposte);
                 Some(vec![RuleOp::Skill(cast)])
             }
-            BehaviorKind::DirectUseSkill => Some(vec![direct::cast(
+            BehaviorKind::DirectUseSkill => Some(vec![direct::cast_direct_use_skill(
                 &context,
                 None,
                 behavior.arg(0)?,
@@ -550,6 +554,7 @@ impl BehaviorHandler for Handler {
                     .into();
                 invocation.target =
                     crate::engine::skill::action::SkillTarget::Explicit(context.target_uid);
+                invocation.mode = crate::engine::skill::action::SkillExecutionMode::Direct;
                 invocation.start = crate::engine::skill::action::SkillStart::AfterCurrentAction;
                 Some(vec![RuleOp::Skill(invocation)])
             }
@@ -564,6 +569,7 @@ impl BehaviorHandler for Handler {
                     }
                     .into();
                 invocation.mode = crate::engine::skill::action::SkillExecutionMode::Active;
+                invocation.card_index = context.target.active_card_index;
                 Some(vec![RuleOp::Skill(invocation)])
             }
             BehaviorKind::DirectUseSkillNoAct2 => direct_no_action_skill(context, behavior),
@@ -992,7 +998,7 @@ fn nested_skill_kind(args: &[i32]) -> i32 {
         .unwrap_or_else(|| ExtraSkillKind::ExtraAction.id())
 }
 
-fn skill_from_group_and_star(
+pub(super) fn skill_from_group_and_star(
     pool: &TargetPool,
     source_uid: i64,
     group: i32,

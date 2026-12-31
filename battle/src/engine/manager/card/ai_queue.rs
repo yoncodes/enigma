@@ -85,11 +85,17 @@ impl CardManager {
         self.ai_hand.settle_played(&self.rank_up, defeated)
     }
 
-    pub(super) fn refill_ai_hand_one(&mut self, card: CardInfo, defeated: &[i64]) -> Vec<i64> {
-        if let Some(owner_uid) = card.uid {
-            self.cleaned_owners.remove(&owner_uid);
+    pub(super) fn refill_ai_hand_batch(
+        &mut self,
+        cards: Vec<CardInfo>,
+        defeated: &[i64],
+    ) -> Vec<i64> {
+        for card in &cards {
+            if let Some(owner_uid) = card.uid {
+                self.cleaned_owners.remove(&owner_uid);
+            }
         }
-        self.ai_hand.refill_one(card, &self.rank_up, defeated)
+        self.ai_hand.refill_batch(cards, &self.rank_up, defeated)
     }
 
     pub(super) fn refresh_ai_queue(&mut self, cards: Vec<CardInfo>) -> Vec<i64> {

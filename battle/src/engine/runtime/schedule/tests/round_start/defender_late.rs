@@ -251,3 +251,110 @@ fn defender_has_buff_id_slots_run_with_after_power_clear_skill_and_do_not_repeat
         );
     }
 }
+
+#[test]
+fn defender_life_less_1105_waits_for_defender_after_power_clear_and_skips_attacker_round_start() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-6),
+                team_type: Some(2),
+                current_hp: Some(400),
+                attr: Some(HeroAttribute {
+                    hp: Some(1_000),
+                    attack: Some(1_000),
+                    ..Default::default()
+                }),
+                passive_skill: vec![30430143],
+                skill_group2: vec![801750221],
+                ..Default::default()
+            }],
+            device_area: Some(Default::default()),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_fight(config::configs::get(), &fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    // Attacker round start must NOT fire defender's 1105 passive.
+    let (_, next_round_begin, _, _) = run_round_start_after_ai_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext {
+            current_round: 4,
+            ..Default::default()
+        },
+        &[],
+        0,
+    )
+    .unwrap();
+    assert!(!managers.buff.has_buff_id(-6, 90201));
+    assert!(!managers.buff.has_buff_id(-6, 601001));
+    assert!(
+        !next_round_begin.events.iter().any(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 90201)
+        )
+    );
+
+    // Defender round start fires 1105 after DEVICEPOWERCLEAR.
+    let defender_start = run_before_ai_round_start(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut determinism,
+            TargetContext {
+                current_round: 4,
+                ..Default::default()
+            },
+        ),
+        2,
+        &[],
+        Some(2),
+    )
+    .unwrap();
+    let power_clear_pos = defender_start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Conduit(ConduitChange::PowersReset { team: 2 })
+            )
+        })
+        .unwrap();
+    let grant_pos = defender_start
+        .outcomes
+        .iter()
+        .position(|outcome| {
+            matches!(
+                outcome,
+                RuleOutcome::Buff(changes)
+                    if changes.change.added.iter().any(|added| added.buff.buff_id == Some(90201))
+            )
+        })
+        .unwrap();
+    assert!(power_clear_pos < grant_pos);
+    assert!(managers.buff.has_buff_id(-6, 90201));
+    assert!(managers.buff.has_buff_id(-6, 601001));
+}

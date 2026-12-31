@@ -261,3 +261,54 @@ pub(super) fn power_max_transaction_rule_ops(
         })
         .collect()
 }
+
+pub(crate) fn precedes_cant_get_exskill_grant_marker(act_id: i32, act_type: &str) -> bool {
+    use crate::engine::event::subscription::PublicationPhase;
+
+    registry::find(act_id, act_type).is_some_and(|definition| {
+        definition.transaction.handler.is_some()
+            && definition
+                .transaction
+                .events
+                .contains(&EventKind::BuffAdded)
+            && !definition
+                .transaction
+                .wire_marker_events
+                .contains(&EventKind::BuffAdded)
+            && registry::runtime_publication(act_id, act_type, EventKind::BuffAdded)
+                == PublicationPhase::AfterPublish
+    })
+}
+
+pub(super) fn cant_get_exskill_grant_rule_ops(
+    managers: &BattleManagers,
+    event: &BattleEvent,
+) -> Vec<(ActiveBuffFeature, RuleOp)> {
+    let BattleEvent::BuffAdded(change) = event else {
+        return Vec::new();
+    };
+    if !managers
+        .buff
+        .is_effective(change.target_uid, change.buff_uid)
+        || managers
+            .buff
+            .is_fanout_instance(change.target_uid, change.buff_uid)
+    {
+        return Vec::new();
+    }
+    managers
+        .buff
+        .after_publish_cant_get_exskill_features(change)
+        .into_iter()
+        .map(|feature| {
+            let op =
+                RuleOp::BuffFeatureMarker(crate::engine::manager::buff::BuffMarkerResult::new(
+                    change.target_uid,
+                    sonettobuf::effect_type_enum::EffectType::Cantgetexskill as i32,
+                    0,
+                    0,
+                ));
+            (feature, op)
+        })
+        .collect()
+}

@@ -48,7 +48,10 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         team_type: 1,
         owner_alive: true,
         amount: 1,
-        key: SubscriptionKey::new(EventKind::SkillCast, DefinitionKey::new(850, "AddBuffBoth")),
+        key: SubscriptionKey::new(
+            EventKind::SkillAction,
+            DefinitionKey::new(850, "AddBuffBoth"),
+        ),
         act_type: "AddBuffBoth".to_owned(),
         effect_time: 208,
         effect_condition: 0,
@@ -64,7 +67,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         target_uid: -1,
         target_uids: vec![-1, -2, -3],
         attacked_target_uids: vec![-2, 11, -3],
-        phase: SkillPhase::HitPassives,
+        phase: SkillPhase::AfterDamage,
         skill_slot: 1,
         is_attack: true,
         rank: 1,
@@ -86,7 +89,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         buff_additions: Default::default(),
     });
 
-    let ops = scoped_rule_ops(
+    let grant_ops = scoped_rule_ops(
         &managers,
         &pool,
         &mut Default::default(),
@@ -94,7 +97,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
         &event,
     )
     .unwrap();
-    let grants = ops
+    let grants = grant_ops
         .iter()
         .filter_map(|scoped| match &scoped.op {
             RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(grant))) => {
@@ -120,7 +123,23 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
             (11, 30091111, None)
         ]
     );
-    let consume = ops.last().expect("trailing depletion op");
+    assert_eq!(grant_ops.len(), 8);
+
+    let mut hit_passives = event.clone();
+    let BattleEvent::SkillAction(action) = &mut hit_passives else {
+        unreachable!()
+    };
+    action.phase = SkillPhase::HitPassives;
+    let consume_ops = scoped_rule_ops(
+        &managers,
+        &pool,
+        &mut Default::default(),
+        &subscriber,
+        &hit_passives,
+    )
+    .unwrap();
+    assert_eq!(consume_ops.len(), 1);
+    let consume = consume_ops.last().expect("trailing depletion op");
     assert_eq!(consume.scope, BuffActFrameScope::SubscriberFrame);
     assert_eq!(consume.source, BuffActFrameSource::Owner);
     assert!(!consume.group_with_siblings);
@@ -136,6 +155,7 @@ fn grants_configured_buffs_to_enemy_and_allies_then_removes_carrier() {
             }
         )))
     ));
+    let ops = grant_ops.into_iter().chain(consume_ops).collect::<Vec<_>>();
 
     let mut non_attack = event.clone();
     let BattleEvent::SkillAction(action) = &mut non_attack else {
@@ -303,7 +323,7 @@ fn duality_potion_includes_attacked_special_enemies_and_excludes_reserves() {
         target_uid: -6,
         target_uids: vec![-6, -2, -9],
         attacked_target_uids: vec![-6, -2, -9],
-        phase: SkillPhase::HitPassives,
+        phase: SkillPhase::AfterDamage,
         skill_slot: 1,
         is_attack: true,
         rank: 1,

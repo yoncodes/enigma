@@ -963,3 +963,38 @@ fn average_life_preserves_capture_precision_across_unequal_max_hp() {
         Some(vec![(1, 7754), (2, 8108), (3, 6867), (4, 7913)])
     );
 }
+
+#[test]
+fn average_life_matches_f64_ratio_truncation_from_v7_captures() {
+    // 4.0.0 Tower/Battle9 R1 (episode=90003201, battle=9000321): exact rational is 184188.0,
+    // sequential f64 ratio sum / 4 * max is 184187.99999999997 -> 184187.
+    assert_eq!(
+        super::super::average_life_values(&[
+            (-2, 155_949, 245_371),
+            (-3, 188_708, 245_371),
+            (-4, 183_014, 245_371),
+            (-5, 209_081, 245_371),
+        ]),
+        Some(vec![
+            (-2, 184_187),
+            (-3, 184_187),
+            (-4, 184_187),
+            (-5, 184_187),
+        ])
+    );
+    // 3.9.0 Tower/Battle13 R1 (episode=90003201, battle=9000321): sequential f64 -> 228650.
+    assert_eq!(
+        super::super::average_life_values(&[
+            (-3, 235_486, 245_371),
+            (-4, 235_050, 245_371),
+            (-5, 243_387, 245_371),
+            (-6, 200_677, 245_371),
+        ]),
+        Some(vec![
+            (-3, 228_650),
+            (-4, 228_650),
+            (-5, 228_650),
+            (-6, 228_650),
+        ])
+    );
+}

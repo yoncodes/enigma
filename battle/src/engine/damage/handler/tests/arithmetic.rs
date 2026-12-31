@@ -140,6 +140,103 @@ fn noncritical_heal_remains_owned_by_its_declaring_skill() {
 }
 
 #[test]
+fn monster_noncritical_heal_20012_emits_normal_attribute_heals() {
+    use crate::engine::{runtime::determinism::RoundDeterminism, skill::action::SkillModifiers};
+
+    crate::test_support::init_config();
+    let definition = crate::engine::skill::behavior::registry::find_key(20012, "HealCantCrit")
+        .expect("20012 HealCantCrit registered");
+    assert_eq!(
+        definition.phase,
+        crate::engine::skill::behavior::registry::BehaviorPhase::AfterDamage
+    );
+    assert!(definition.heals);
+    assert!(crate::engine::skill::behavior::registry::find_key(20012, "Heal").is_none());
+
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(4000),
+                attr: Some(HeroAttribute {
+                    hp: Some(10000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+
+    // Missing HP x10% (20012#1#99#100): (10000 - 4000) * 100 / 1000 = 600
+    let mut lost_hp = ParsedBehavior::new(20012, "HealCantCrit", vec![1, 99, 100]);
+    lost_hp.config_effect = 20012;
+    let mut modifiers = SkillModifiers::default();
+    let mut target = TargetContext::default();
+    let ops = Handler::emit_ops(
+        BehaviorOpContext {
+            modifiers: &mut modifiers,
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 2305,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            target: &mut target,
+            event: None,
+            transfer_count: 1,
+        },
+        &lost_hp,
+    )
+    .expect("valid 20012 LostHp heal");
+    assert_eq!(ops.len(), 1);
+    assert!(matches!(
+        ops[0],
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal)))
+            if heal.source_uid == -1
+                && heal.target_uid == -1
+                && heal.amount == 600
+                && heal.config_effect == 20012
+                && heal.kind == HpHealKind::Normal
+    ));
+
+    // Max HP x6% (20012#1#101#60): 10000 * 60 / 1000 = 600
+    let mut max_hp = ParsedBehavior::new(20012, "HealCantCrit", vec![1, 101, 60]);
+    max_hp.config_effect = 20012;
+    let max_ops = Handler::emit_ops(
+        BehaviorOpContext {
+            modifiers: &mut modifiers,
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 23300313,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            target: &mut target,
+            event: None,
+            transfer_count: 1,
+        },
+        &max_hp,
+    )
+    .expect("valid 20012 MaxHp heal");
+    assert_eq!(max_ops.len(), 1);
+    assert!(matches!(
+        max_ops[0],
+        RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(heal)))
+            if heal.amount == 600
+                && heal.config_effect == 20012
+                && heal.kind == HpHealKind::Normal
+    ));
+}
+
+#[test]
 fn repeated_missing_hp_heals_use_the_preceding_settlement() {
     use crate::engine::{
         event::bus::EventBus,
@@ -592,6 +689,15 @@ fn injury_burn_and_cure_up_apply_in_exact_truncation_order_and_suppress_zero_hea
     );
     let burn_only = BattleManagers::seeded(&build_fight(100_000, 385_422, &[4150001]));
     assert_eq!(super::heal::modified(3_854, 10, 11, &burn_only, &[]), 3_275);
+    // ep=90003901 R2 (2109) and ep=90004401 R3 (3406): healing_done (+220) and Burn (-150) combine before truncation.
+    assert_eq!(
+        super::heal::modified(2_109, 10, 11, &burn_only, &[(AttrId::HealingDone, 220)]),
+        2_187
+    );
+    assert_eq!(
+        super::heal::modified(3_406, 10, 11, &burn_only, &[(AttrId::HealingDone, 220)]),
+        3_532
+    );
 
     // ep=21309 / ep=11320 odd intermediate: 2142 * 1120/1000 = 2399 -> * 500/1000 = 1199 -> * 1650/1000 = 1978.
     let one_injury = BattleManagers::seeded(&build_fight(10_651, 27_291, &[31200124, 70021]));

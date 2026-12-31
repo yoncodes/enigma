@@ -5,12 +5,21 @@ use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
     (100, "Attr") => Attr,
+        effect_time_subscription: false,
+        events: [EventKind::SkillAction],
         transactions: [EventKind::BuffAdded, EventKind::BuffChanged, EventKind::BuffRemoved],
         transaction_wire_markers: [EventKind::BuffChanged],
         publications: [
             EventKind::BuffAdded => BeforePublish
         ],
         frame: CausingFrame,
+        scoped_runtime: |context| {
+            buff_act::attr::owner_attack_expiry_ops(
+                context.managers,
+                context.subscriber,
+                context.event?,
+            )
+        },
         transaction: buff_act::attr::transaction_rule_ops,
         replacement_publication: BeforePublish,
         wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(100, "Attr"), &[EffectType::Attr as i32]).with_attr_max_hp());
@@ -75,6 +84,11 @@ buff_act_definitions! {
     (512, "Cure") => Cure,
         scoped_runtime: |context| buff_act::revive::cure_rule_ops(context.managers, context.subscriber, context.event?),
         supports: buff_act::revive::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(512, "Cure"), &[EffectType::Cure as i32]));
+    (718, "CureBeAttacked") => CureBeAttacked, source: Applier,
+        multiplicity: OncePerActionTarget,
+        runtime: buff_act::cure_be_attacked::runtime_rule_ops,
+        supports: buff_act::cure_be_attacked::supports,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(718, "CureBeAttacked"), &[EffectType::Cure as i32]));
     (849, "AdvancedCure") => AdvancedCure, events: [EventKind::BeAttacked],
         owns_duration: |_| true,
         runtime_marker: BeforeChanges(Owner),
@@ -98,7 +112,7 @@ buff_act_definitions! {
         supports: buff_act::attr_only_cal_damage_attack::supports_extra_action, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add_refresh(DefinitionKey::new(740, "AttrOnlyCalDamageInExtra"), &[EffectType::None as i32]));
     (106, "AttrSkillSingle") => AttrSkillSingle, effect_time_subscription: false,
         supports: buff_act::attr_by_skill_target_count::supports, state_consumer: true,
-        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(106, "AttrSkillSingle"), &[EffectType::None as i32]));
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(106, "AttrSkillSingle"), &[EffectType::Attr as i32]));
     (107, "AttrSkillMultiple") => AttrSkillMultiple, effect_time_subscription: false,
         supports: buff_act::attr_by_skill_target_count::supports, state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(107, "AttrSkillMultiple"), &[EffectType::None as i32]));
@@ -126,6 +140,10 @@ buff_act_definitions! {
         event: EventKind::SkillAction, phase: HitPassives, source: Owner, actor: OpposingTeam, timing: AfterAction,
         runtime: |context| buff_act::riposte::holder_rule_ops(context.pool, context.subscriber, context.event?),
         supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(302, "BeatBack"), &[EffectType::Beatback as i32]));
+    (308, "BeatBack") => BeatBack,
+        event: EventKind::SkillAction, phase: HitPassives, source: Owner, actor: OpposingTeam,
+        runtime: |context| buff_act::riposte::immediate_holder_rule_ops(context.managers, context.pool, context.subscriber, context.event?),
+        supports: buff_act::riposte::supports_holder, references: references_for_feature, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(308, "BeatBack"), &[EffectType::Beatback as i32]));
     (301, "Taunt") => Taunt, effect_time_subscription: false, supports: |_| true, state_consumer: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(301, "Taunt"), &[EffectType::Taunt as i32]));
     (848, "Confusion") => Confusion, effect_time_subscription: false,
         supports: |args| matches!(args, [0]), state_consumer: true,
@@ -133,7 +151,7 @@ buff_act_definitions! {
     (303, "Rebound") => Rebound, source: Applier,
         timing_override: buff_act::rebound::timing,
         multiplicity: OncePerActionTarget,
-        runtime: |context| buff_act::rebound::rule_ops(context.managers, context.subscriber, context.event?),
+        runtime: buff_act::rebound::runtime_rule_ops,
         supports: buff_act::rebound::supports, wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(303, "Rebound"), &[EffectType::Rebound as i32]));
     (305, "AddToAttacker") => AddToAttacker,
         defeating_hit_receipt: EventKind::BeAttacked => buff_act::add_to_target::accepts_defeating_hit,
@@ -141,6 +159,11 @@ buff_act_definitions! {
         scoped_runtime: |context| buff_act::add_to_target::scoped_rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool, buff_act::add_to_target::RecipientScope::Action),
         supports: |args| matches!(args, [buff_id] if *buff_id > 0),
         wire: (buff_act::wire::BuffActWireDefinition::new(DefinitionKey::new(305, "AddToAttacker"), &[EffectType::Addtoattacker as i32], &[EffectType::Addtoattacker as i32], &[]));
+    (304, "ExPointFix") => ExPointFix, event: EventKind::BeAttacked,
+        runtime: |context| buff_act::ex_point_fix::on_attacked_gain_rule_ops(context.managers, context.subscriber, context.event?),
+        supports: buff_act::ex_point_fix::supports_on_attacked_gain,
+        wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(304, "ExPointFix"), &[])
+            .without_initial_state_marker());
     (306, "ExPointFix") => ExPointFix, event: EventKind::BeAttacked,
         runtime: |context| buff_act::ex_point_fix::rule_ops(context.subscriber, context.event?),
         supports: buff_act::ex_point_fix::supports_holder,
@@ -156,7 +179,7 @@ buff_act_definitions! {
     (706, "PassiveSkillInvalid") => PassiveSkillInvalid, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, blocks_passive_rules: true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(706, "PassiveSkillInvalid"), &[EffectType::Passiveskillinvalid as i32]));
     (402, "Petrified") => Petrified, event: EventKind::TargetAttacked, frame: CausingFrame,
-        runtime: |context| buff_act::petrified::rule_ops(context.managers, context.catalog, context.subscriber, context.event?),
+        runtime: |context| buff_act::petrified::rule_ops(context.managers, context.subscriber, context.event?),
         supports: |args| args.is_empty(), state_consumer: true, card_block: Every,
         wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(402, "Petrified"), &[EffectType::Pertrified as i32]));
     (855, "RetainPetrified") => RetainPetrified, effect_time_subscription: false,

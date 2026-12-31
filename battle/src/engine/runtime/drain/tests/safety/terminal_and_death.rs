@@ -683,3 +683,196 @@ fn teammate_dead_ignores_observers_felled_in_the_same_aoe_batch() {
         .collect::<Vec<_>>();
     assert_eq!(reacted_owners, vec![-3, -3]);
 }
+
+#[test]
+fn self_lethal_attack_skips_deferred_beat_back_and_buff_consumption_in_non_terminal_fight() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type, position, hp, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(hp),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        buffs,
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(
+                10,
+                1,
+                1,
+                10_000,
+                vec![sonettobuf::BuffInfo {
+                    uid: Some(101),
+                    buff_id: Some(312101216),
+                    from_uid: Some(10),
+                    duration: Some(1),
+                    ..Default::default()
+                }],
+            )],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity(-1, 2, 1, 100, Vec::new()),
+                entity(-2, 2, 2, 1_000, Vec::new()),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let catalog =
+        SkillEffectCatalog::from_roots(config::configs::get(), [104332132, 312191113], [312101216]);
+
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut attack: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 104332132,
+    }
+    .into();
+    attack.mode = SkillExecutionMode::Active;
+    attack.target = SkillTarget::Explicit(10);
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        [RuleOp::Skill(attack)],
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(-1), 0);
+    assert!(managers.terminal_outcome().is_none());
+    assert!(
+        managers.buff.has_buff_id(10, 312101216),
+        "312101216 must not be consumed when attacker dies before AfterAction"
+    );
+    assert!(
+        !result.events.iter().any(|event| matches!(
+            event,
+            BattleEvent::SkillAction(action) if action.skill_id == 312191113
+        )),
+        "paired 302:BeatBack riposte must not fire against a dead attacker"
+    );
+    fn has_beatback_frame(frames: &[crate::engine::runtime::record::SemanticFrame]) -> bool {
+        frames.iter().any(|frame| {
+            matches!(
+                frame.owner,
+                FrameOwner::BuffAct {
+                    buff_id: 312101216,
+                    ..
+                }
+            ) || frame.items.iter().any(|item| {
+                matches!(
+                    item,
+                    crate::engine::runtime::record::FrameItem::Child(child)
+                        if has_beatback_frame(std::slice::from_ref(child))
+                )
+            })
+        })
+    }
+    assert!(
+        !has_beatback_frame(&result.frames),
+        "skipped 302:BeatBack must not open a BuffAct frame"
+    );
+}
+
+#[test]
+fn terminal_admits_winner_non_attack_after_action_reaction() {
+    crate::test_support::init_config();
+    let entity = |uid, team_type, position, hp, attack, passives, buffs| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team_type),
+        position: Some(position),
+        current_hp: Some(hp),
+        ex_point: Some(0),
+        ex_point_max: Some(5),
+        passive_skill: passives,
+        buffs,
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(
+                10,
+                1,
+                1,
+                10_000,
+                1_000,
+                vec![31570141],
+                vec![sonettobuf::BuffInfo {
+                    uid: Some(101),
+                    buff_id: Some(31570003),
+                    from_uid: Some(10),
+                    layer: Some(2),
+                    ..Default::default()
+                }],
+            )],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 2, 1, 100, 1, Vec::new(), Vec::new())],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let catalog = SkillEffectCatalog::from_roots(
+        config::configs::get(),
+        [104332132, 31570141, 31570124],
+        [31570003],
+    );
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut attack: SkillInvocation = SkillRequest {
+        source_uid: -1,
+        skill_id: 104332132,
+    }
+    .into();
+    attack.mode = SkillExecutionMode::Active;
+    attack.target = SkillTarget::Explicit(10);
+
+    let result = run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            battle_id: 104331100,
+            ..Default::default()
+        },
+        [RuleOp::Skill(attack)],
+    )
+    .unwrap();
+
+    assert_eq!(managers.hp.current(-1), 0);
+    assert_eq!(
+        managers.terminal_outcome(),
+        Some(crate::engine::round::outcome::BattleOutcome::Victory)
+    );
+    assert!(
+        result.events.iter().any(|event| matches!(
+            event,
+            BattleEvent::SkillAction(action) if action.source_uid == 10 && action.skill_id == 31570124
+        )),
+        "winning team non-attack 31570141 -> 31570124 reaction must execute after terminal commit"
+    );
+    assert!(managers.hp.current(10) > 1_000);
+}

@@ -70,6 +70,15 @@ pub async fn get_player_card_info(pool: &SqlitePool, user_id: i64) -> Result<Pla
     .await?;
     info.achievement_count =
         super::achievements::count_finished_achievements(pool, user_id).await?;
+    if let Some(currency_id) = tables.activity128_rank_currency_id() {
+        let exp = super::currencies::get_currency(pool, user_id, currency_id)
+            .await?
+            .map(|currency| currency.quantity)
+            .unwrap_or_default();
+        if let Some(level) = tables.activity128_rank(exp) {
+            info.act128_level = level;
+        }
+    }
 
     Ok(info)
 }

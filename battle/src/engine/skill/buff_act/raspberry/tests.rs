@@ -360,15 +360,27 @@ fn big_skill_transfers_other_allies_capacity_into_data_selected_feast() {
     assert!(matches!(
         ops.as_slice(),
         [
-            RuleOp::Command(BattleCommand::RaspberryCapacity(CapacityCommand { target_uid: 11, current: 0, delta: -1_000, .. })),
-            RuleOp::Command(BattleCommand::RaspberryCapacity(CapacityCommand { target_uid: 12, current: 0, delta: -500, .. })),
-            RuleOp::Command(BattleCommand::Buff(BuffCommand::GrantStateful(BuffGrantChild { buff_id: 31250221, act_info: Some(act_info), .. }))),
-            RuleOp::Command(BattleCommand::Hp(HpCommand::AdjustMax(MaxHpAdjust { target_uid: 10, delta: 525, .. }))),
-        ] if act_info.as_slice() == [BuffActInfo {
-            act_id: Some(1041),
-            param: vec![525],
-            str_param: Some(String::new()),
-        }]
+            RuleOp::Command(BattleCommand::RaspberryCapacity(CapacityCommand {
+                target_uid: 11,
+                current: 0,
+                delta: -1_000,
+                ..
+            })),
+            RuleOp::Command(BattleCommand::RaspberryCapacity(CapacityCommand {
+                target_uid: 12,
+                current: 0,
+                delta: -500,
+                ..
+            })),
+            RuleOp::Command(BattleCommand::RaspberryFeastGrant(FeastGrantCommand {
+                target_uid: 10,
+                buff_id: 31250221,
+                act_id: 1041,
+                capacity_act_id: 1042,
+                bonus: 525,
+                ..
+            })),
+        ]
     ));
 }
 

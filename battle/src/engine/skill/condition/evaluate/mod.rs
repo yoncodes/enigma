@@ -310,8 +310,7 @@ fn specific_skill_matches(
     pool.entity(source_uid).is_some_and(|source| {
         let ultimate_as_rank3 =
             source.ex_skill == context.active_skill_id && context.judged_skill_rank == Some(3);
-        let ranked_skill3 = !pool.is_assist_boss(source_uid)
-            && source.ex_skill != context.active_skill_id
+        let ranked_skill3 = source.ex_skill != context.active_skill_id
             && pool.catalog().skill_rank(context.active_skill_id) > 0;
         let matches_group = match group {
             0 | 4 | 5 => {

@@ -226,3 +226,130 @@ fn weaker_authored_shield_grant_preserves_stronger_carrier_and_consumes_normal_u
         .unwrap();
     assert_eq!(follow_up.change.added.unwrap().buff.uid, Some(1_037));
 }
+
+#[test]
+fn authored_grant_replaces_its_own_timed_carrier_when_not_weaker() {
+    crate::test_support::init_config();
+    const BOUQUET_SHIELD: i32 = 601001;
+    let unit = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_660),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![unit(-3), unit(-4), unit(-6)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let grant = |managers: &mut BattleManagers, source_uid| {
+        let ops = rule_ops(
+            BehaviorOpContext {
+                source_uid,
+                source_team: 2,
+                target_uid: -3,
+                active_skill_id: 801750221,
+                transfer_count: 1,
+                event: None,
+                managers,
+                pool: &pool,
+                determinism: &mut Default::default(),
+                modifiers: &mut Default::default(),
+                target: &mut Default::default(),
+            },
+            &ParsedBehavior::new(1, "AddBuff", vec![BOUQUET_SHIELD]),
+        );
+        let Some([RuleOp::Command(BattleCommand::Shield(command))]) = ops.as_deref() else {
+            panic!("expected a configured shield grant");
+        };
+        execute(managers, *command).unwrap()
+    };
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let first = grant(&mut managers, -6);
+    assert_eq!(first.hp.unwrap().shield_granted.unwrap().after, 1_328);
+    let first_uid = managers.buff.shield_carrier_uid(-3).unwrap();
+
+    // Another source's timed grant does not retire the existing carrier.
+    let other_source = grant(&mut managers, -4);
+    assert!(other_source.retired.is_none());
+    assert_eq!(managers.buff.shield_carrier_uid(-3), Some(first_uid));
+
+    // Same-source timed re-grant with equal or stronger cap replaces the carrier.
+    let renewal = grant(&mut managers, -6);
+    let retired = renewal.retired.unwrap();
+    assert_eq!(
+        (retired.target_uid, retired.buff_uid, retired.value),
+        (-3, first_uid, 1_328)
+    );
+    assert!(managers.buff.snapshot(-3, first_uid).is_none());
+    let new_uid = managers.buff.shield_carrier_uid(-3).unwrap();
+    assert_ne!(new_uid, first_uid);
+    assert_eq!(managers.hp.shield(-3), 1_328);
+    let replacement = renewal.buff.unwrap();
+    assert_eq!(replacement.change.removed[0].buff.uid, Some(first_uid));
+    assert_eq!(replacement.change.added.unwrap().buff.uid, Some(new_uid));
+
+    // Same-source timed re-grant when current shield exceeds the new cap preserves the carrier.
+    let stronger_fight = Fight {
+        version: Some(7),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-3),
+                    current_hp: Some(10_000),
+                    shield_value: Some(2_000),
+                    attr: Some(HeroAttribute {
+                        hp: Some(10_000),
+                        attack: Some(1_660),
+                        ..Default::default()
+                    }),
+                    buffs: vec![sonettobuf::BuffInfo {
+                        uid: Some(1_099),
+                        buff_id: Some(BOUQUET_SHIELD),
+                        from_uid: Some(-6),
+                        duration: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                unit(-6),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let stronger_pool = TargetPool::from_fight(&stronger_fight);
+    let mut stronger_managers = BattleManagers::seeded(&stronger_fight);
+    let ops = rule_ops(
+        BehaviorOpContext {
+            source_uid: -6,
+            source_team: 2,
+            target_uid: -3,
+            active_skill_id: 801750221,
+            transfer_count: 1,
+            event: None,
+            managers: &stronger_managers,
+            pool: &stronger_pool,
+            determinism: &mut Default::default(),
+            modifiers: &mut Default::default(),
+            target: &mut Default::default(),
+        },
+        &ParsedBehavior::new(1, "AddBuff", vec![BOUQUET_SHIELD]),
+    );
+    let Some([RuleOp::Command(BattleCommand::Shield(command))]) = ops.as_deref() else {
+        panic!("expected a configured shield grant");
+    };
+    let weaker_renewal = execute(&mut stronger_managers, *command).unwrap();
+    assert!(weaker_renewal.retired.is_none());
+    assert_eq!(stronger_managers.buff.shield_carrier_uid(-3), Some(1_099));
+    assert_eq!(stronger_managers.hp.shield(-3), 2_000);
+}

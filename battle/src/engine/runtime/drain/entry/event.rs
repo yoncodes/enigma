@@ -505,6 +505,13 @@ fn run_grouped_owner_event_at(
     managers.buff.begin_transaction();
     let result = (|| {
         for &lane in lanes {
+            let batch_round_end_buff_act_deaths =
+                event.kind() == EventKind::RoundEnd && lane == ReactionLane::BuffActs;
+            let mut lane_state = batch_round_end_buff_act_deaths
+                .then(|| DrainState::new(context).with_defender_card_cleanup_owner(cleanup_owner));
+            let lane_death_group = batch_round_end_buff_act_deaths.then(|| {
+                std::rc::Rc::new(std::cell::RefCell::new(SubscriberDeathGroup::default()))
+            });
             for owner_uid in owner_uids {
                 let scope = match lane {
                     ReactionLane::Skills => push_child(
@@ -533,8 +540,18 @@ fn run_grouped_owner_event_at(
                     },
                     None,
                 )?;
-                reactions.assign_subscriber_death_groups(None);
-                let mut queue: VecDeque<_> = reactions.into_ordered().into();
+                let mut queue: VecDeque<_> = if let Some(group) = &lane_death_group {
+                    let mut ordered = reactions.into_ordered();
+                    for operation in &mut ordered {
+                        if let Some(subscriber) = &mut operation.subscriber {
+                            subscriber.group = Some(group.clone());
+                        }
+                    }
+                    ordered.into()
+                } else {
+                    reactions.assign_subscriber_death_groups(None);
+                    reactions.into_ordered().into()
+                };
                 if lane == ReactionLane::Skills && event.kind() == EventKind::SmallRoundEnd {
                     for operation in &mut queue {
                         if let Some(subscriber) = &mut operation.subscriber {
@@ -542,15 +559,78 @@ fn run_grouped_owner_event_at(
                         }
                     }
                 }
-                let next = drain_queue(
-                    BattleAccess::new(managers, pool, catalog, determinism, context),
-                    &mut queue,
-                    std::mem::take(&mut result.frames),
-                    cleanup_owner,
-                )?;
+                let next = if let Some(state) = lane_state.as_mut() {
+                    drain_state_queue(
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        &mut queue,
+                        std::mem::take(&mut result.frames),
+                        state,
+                    )?
+                } else {
+                    drain_queue(
+                        BattleAccess::new(managers, pool, catalog, determinism, context),
+                        &mut queue,
+                        std::mem::take(&mut result.frames),
+                        cleanup_owner,
+                    )?
+                };
                 result.outcomes.extend(next.outcomes);
                 result.events.extend(next.events);
                 result.frames = next.frames;
+            }
+            if let (Some(mut state), Some(group)) = (lane_state, lane_death_group) {
+                let deaths = state
+                    .take_subscriber_deaths(&group)
+                    .into_iter()
+                    .filter(|(death, _)| managers.hp.is_current_death(*death))
+                    .collect::<Vec<_>>();
+                if !deaths.is_empty() {
+                    let batch_frame = push_child(
+                        &mut result.frames,
+                        &root,
+                        FrameOwner::EventRule,
+                        FrameTrigger::Event(event.clone()),
+                    );
+                    let mut settlements = VecDeque::new();
+                    for (death, parent_path) in &deaths {
+                        if let Some(cleanup) = queued_defeated_entity_halo_cleanup(
+                            managers,
+                            death.transition(),
+                            parent_path,
+                        ) {
+                            settlements.push_back(cleanup);
+                        }
+                        settlements
+                            .push_back(queued_death_event_group_settlement(*death, &batch_frame));
+                    }
+                    if let Some((death, parent_path)) = deaths.first() {
+                        let death = death.transition();
+                        settlements.push_back(queued_terminal_settlement(
+                            BattleEvent::EntityDied(
+                                crate::engine::event::payload::EntityDiedEvent {
+                                    source_uid: death.source_uid,
+                                    target_uid: death.target_uid,
+                                },
+                            ),
+                            parent_path,
+                        ));
+                    }
+                    let next = drain_state_queue(
+                        managers,
+                        pool,
+                        catalog,
+                        determinism,
+                        &mut settlements,
+                        std::mem::take(&mut result.frames),
+                        &mut state,
+                    )?;
+                    result.outcomes.extend(next.outcomes);
+                    result.events.extend(next.events);
+                    result.frames = next.frames;
+                }
             }
         }
         result.events.insert(event_index, event);

@@ -54,15 +54,16 @@ pub fn deploy_rule_ops(
             thresholds: field_thresholds(circle_id, team, managers),
         },
     }));
-    let timed = managers.catalog().uses_array_duration(circle_id);
+    let managed =
+        managers.catalog().uses_array_duration(circle_id) || definition.power_maintenance.is_some();
     let mut ops = match managers.field.get(team) {
-        Some(current) if timed && array_lifetime::is_timed(current, managers.catalog()) => {
+        Some(current) if managed && array_lifetime::is_managed(current, managers.catalog()) => {
             array_lifetime::replace(managers, current, origin)
         }
         Some(_) => return Some(vec![field]),
         None => Vec::new(),
     };
-    let array_owner = timed.then_some(ArrayBuffOwner {
+    let array_owner = managed.then_some(ArrayBuffOwner {
         team,
         field_id: circle_id,
         caster_uid: source_uid,
@@ -335,6 +336,9 @@ pub fn active_self_skills(
     managers: &BattleManagers,
     pool: &TargetPool,
 ) -> Vec<i32> {
+    if pool.is_assist_boss(source_uid) {
+        return Vec::new();
+    }
     pool.team_type(source_uid)
         .and_then(|team| managers.field.get(team))
         .and_then(|field| managers.catalog().magic_circle(field.definition.field_id))

@@ -45,7 +45,7 @@ pub(crate) fn run_phase(
     let mut reaction = duration_snapshot(managers, owner_uids, ROUND_START_CARD_REACTION_DURATION);
     let settled = duration_snapshot(managers, owner_uids, ROUND_START_CARD_SETTLED_DURATION);
     let mut result = DrainResult::default();
-    let root = push_root(
+    let buff_root = push_root(
         &mut result.frames,
         FrameOwner::Command,
         FrameTrigger::Active,
@@ -53,10 +53,24 @@ pub(crate) fn run_phase(
     let mut result = drain_group_event_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         &event,
-        &[ReactionLane::BuffActs, ReactionLane::Skills],
+        &[ReactionLane::BuffActs],
         Some(owner_uids),
         result,
-        &root,
+        &buff_root,
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
+    let skill_root = push_root(
+        &mut result.frames,
+        FrameOwner::Command,
+        FrameTrigger::Active,
+    );
+    let mut result = drain_group_event_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &event,
+        &[ReactionLane::Skills],
+        Some(owner_uids),
+        result,
+        &skill_root,
         DefenderCardCleanupOwner::DeathAction,
     )?;
     if let Some(advance) = reaction.take() {
@@ -64,7 +78,7 @@ pub(crate) fn run_phase(
             BattleAccess::new(managers, pool, catalog, determinism, context),
             &event,
             advance,
-            root.clone(),
+            skill_root.clone(),
             std::mem::take(&mut result.frames),
         )?;
         result.outcomes.extend(next.outcomes);
@@ -74,7 +88,7 @@ pub(crate) fn run_phase(
     result = run_after_round_start_at(
         BattleAccess::new(managers, pool, catalog, determinism, context),
         result,
-        &root,
+        &skill_root,
     )?;
     result.events.insert(0, event);
     Ok((result, settled))
@@ -117,6 +131,70 @@ pub(crate) fn run_card_setup_with_settled_duration(
         duration,
         &root,
     )
+}
+
+pub(crate) fn run_opening_threshold_and_card_skills(
+    battle: BattleAccess<'_>,
+    owner_uids: &[i64],
+) -> Result<DrainResult, DrainError> {
+    let BattleAccess {
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+    } = battle;
+    let mut result = run_skill_setup_stage_filtered(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        setup::SetupSelection {
+            stage: SetupStage::RoundStart,
+            priority: crate::engine::skill::rule::setup_priority::ROUND_START_THRESHOLD,
+            owner_uids: None,
+            excluded_owner_uids: &[],
+        },
+        false,
+        SetupFrameContainer::Standalone,
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
+    let mut shared = run_buff_act_setup_stage_filtered(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        setup::SetupSelection {
+            stage: SetupStage::RoundStart,
+            priority: crate::engine::skill::rule::setup_priority::ROUND_START_THRESHOLD,
+            owner_uids: None,
+            excluded_owner_uids: &[],
+        },
+    )?;
+    let event = BattleEvent::Kind(crate::engine::event::kind::EventKind::RoundStartCard);
+    let root = if let Some(index) = shared.frames.iter().rposition(|frame| {
+        matches!(
+            frame.owner,
+            FrameOwner::SetupSide(SetupSide::Attacker) | FrameOwner::Command
+        )
+    }) {
+        vec![index]
+    } else {
+        push_root(
+            &mut shared.frames,
+            FrameOwner::Command,
+            FrameTrigger::Active,
+        )
+    };
+    let event_index = shared.events.len();
+    let mut shared = drain_group_event_at(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &event,
+        &[ReactionLane::Skills],
+        Some(owner_uids),
+        shared,
+        &root,
+        DefenderCardCleanupOwner::DeathAction,
+    )?;
+    shared.events.insert(event_index, event);
+    result.outcomes.extend(shared.outcomes);
+    result.events.extend(shared.events);
+    result.frames.extend(shared.frames);
+    Ok(result)
 }
 
 pub(crate) fn opening_duration(

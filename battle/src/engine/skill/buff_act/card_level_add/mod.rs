@@ -83,6 +83,10 @@ pub fn rule_ops(context: &mut super::registry::RuntimeContext<'_>) -> Option<Vec
         }
     }
 
+    if !ops.is_empty() {
+        ops.push(RuleOp::ActionHandSettlement { origin });
+    }
+
     Some(ops)
 }
 

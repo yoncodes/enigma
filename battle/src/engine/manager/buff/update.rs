@@ -10,7 +10,7 @@ impl BuffManager {
     pub(crate) fn clear_replaced_owner(&mut self, owner_uid: i64) {
         let mut removed_uids = Vec::new();
         self.buffs.retain(|active| {
-            if active.owner_uid == owner_uid {
+            if active.owner_uid == owner_uid && active.array_owner.is_none() {
                 if let Some(buff_uid) = active.buff.uid {
                     removed_uids.push(buff_uid);
                 }
@@ -293,6 +293,19 @@ impl BuffManager {
                 )
             })
             .unwrap_or_default();
+        let removed_act_state = active.buff.uid.and_then(|buff_uid| {
+            let key = crate::engine::skill::buff_act::registry::POWERFUL_POISON_KEY;
+            active
+                .definition
+                .as_ref()?
+                .features()
+                .iter()
+                .any(|feature| {
+                    feature.values.first().copied() == Some(key.opcode)
+                        && feature.act_type == key.type_name
+                })
+                .then(|| (key.opcode, self.act_value(buff_uid, key.opcode)))
+        });
         if let Some(buff_uid) = active.buff.uid {
             self.remove_act_states(buff_uid);
         }
@@ -362,6 +375,7 @@ impl BuffManager {
             delete_reason: None,
             depleted: false,
             fixed_max_hp_delta,
+            removed_act_state,
             expiry: crate::engine::event::payload::BuffExpiry::None,
         });
         removed.extend(following);

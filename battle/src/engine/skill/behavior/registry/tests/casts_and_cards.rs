@@ -290,6 +290,11 @@ fn random_buff_type_pool_keeps_its_exact_identity() {
     assert_eq!(definition.kind, BehaviorKind::AddBuffRanTypeId);
     assert!(definition.destination);
     assert!(find_key(20022, "AddBuffRanId").is_none());
+
+    let group_def = find_key(20023, "AddBuffRanTypeGroup").unwrap();
+    assert_eq!(group_def.kind, BehaviorKind::AddBuffRanTypeGroup);
+    assert!(group_def.destination);
+    assert!(find_key(20023, "AddBuffRanTypeId").is_none());
 }
 
 #[test]
@@ -361,14 +366,7 @@ fn generic_temporary_card_keeps_its_exact_identity_and_arguments() {
     assert_eq!(definition.kind, BehaviorKind::AddSpTempCard);
     assert_eq!(definition.phase, BehaviorPhase::Immediate);
     assert!(definition.destination);
-    assert_eq!(
-        definition.condition_route_override,
-        Some(ConditionRouteOverride::Trigger {
-            key: DefinitionKey::new(19106, "HasBuffId"),
-            event: EventKind::RoundStartCard,
-            phase: None,
-        })
-    );
+    assert_eq!(definition.condition_route_override, None);
     assert!(supports(&ParsedBehavior::new(
         50031,
         "AddSpTempCard",

@@ -347,6 +347,15 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::BloodPoolMoxie(settlement))
         }
+        RuleOp::Command(BattleCommand::AssistBossChange(command)) => {
+            let Some(changes) =
+                crate::engine::mechanic::assist_boss_change::execute(managers, command)?
+            else {
+                return Ok(RuleOutcome::StateChanged);
+            };
+            events.push(changes.event());
+            Ok(RuleOutcome::AssistBossChange(Box::new(changes)))
+        }
         RuleOp::Command(BattleCommand::AssistCooldown(command)) => {
             Ok(match managers.assist_cooldown.execute(command) {
                 Some(crate::engine::manager::assist_cooldown::AssistCooldownOutcome::Cooldown(
@@ -828,6 +837,24 @@ pub(crate) fn execute_rule_op(
             }
             Ok(RuleOutcome::RaspberryCapacity(Box::new(changes)))
         }
+        RuleOp::Command(BattleCommand::RaspberryFeastGrant(command)) => {
+            let changes =
+                crate::engine::skill::buff_act::raspberry::execute_feast_grant(managers, command)?;
+            for event in changes.grant.events() {
+                events.push(event);
+            }
+            if let Some(state_update) = &changes.state_update {
+                for event in state_update.events() {
+                    events.push(event);
+                }
+            }
+            if let Some(hp) = &changes.hp {
+                for event in hp.events() {
+                    events.push(event);
+                }
+            }
+            Ok(RuleOutcome::RaspberryFeastGrant(Box::new(changes)))
+        }
         RuleOp::Command(BattleCommand::Summon(command)) => {
             let changes = managers.execute_summon(command)?;
             for event in changes.events() {
@@ -967,6 +994,7 @@ pub(crate) fn execute_rule_op(
         | RuleOp::ApplyActionStartAttackAttribute { .. }
         | RuleOp::ConvertAndUse { .. }
         | RuleOp::ScheduledDot(_)
+        | RuleOp::RepeatPoison(_)
         | RuleOp::HeatScaleUseSkill(_) => Err(RuleExecutionError::UnexpectedSkill),
     }
 }

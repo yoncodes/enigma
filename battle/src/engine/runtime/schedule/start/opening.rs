@@ -388,10 +388,6 @@ pub(super) fn run_opening_card_setup(
             setup_priority::DEFAULT,
         )?,
     );
-    append(
-        result,
-        run_opening_ai_hand_compose(managers, pool, catalog, determinism, context)?,
-    );
     Ok(OpeningCardDeal {
         hand_limit,
         dealt_cards,
@@ -455,15 +451,6 @@ pub(super) fn run_opening_post_deal_tail(
     );
     append(
         result,
-        drain::run_group_event(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            BattleEvent::Kind(EventKind::RoundStartCard),
-            drain::ReactionLane::Skills,
-            Some(&owner_uids),
-        )?,
-    );
-    append(
-        result,
         super::sovereign::run_unlock(managers, pool, catalog, determinism, context)?,
     );
     append(
@@ -474,7 +461,29 @@ pub(super) fn run_opening_post_deal_tail(
             catalog,
             determinism,
             context,
-            reaction_duration.into_iter().chain(card_duration),
+            reaction_duration,
+        )?,
+    );
+    append(
+        result,
+        run_opening_ai_hand_compose(managers, pool, catalog, determinism, context)?,
+    );
+    append(
+        result,
+        drain::run_opening_threshold_and_card_skills(
+            BattleAccess::new(managers, pool, catalog, determinism, context),
+            &owner_uids,
+        )?,
+    );
+    append(
+        result,
+        drain::run_round_start_card_duration(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+            card_duration,
         )?,
     );
     append(
@@ -588,40 +597,6 @@ fn run_opening_ai_hand_compose(
         );
     }
     Ok(result)
-}
-
-pub(super) fn start_action_phase(
-    battle: BattleAccess<'_>,
-    mut settlement: DrainResult,
-    setup_owner_uids: &[i64],
-    opening_late_ran: &mut bool,
-) -> Result<DrainResult, DrainError> {
-    let BattleAccess {
-        managers,
-        pool,
-        catalog,
-        determinism,
-        context,
-    } = battle;
-    let health = opening_health::settle(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        setup_owner_uids,
-        opening_late_ran,
-    )?;
-    let mut opening = DrainResult::default();
-    if let Some(health) = health {
-        append(&mut opening, settlement);
-        append(&mut opening, health.losses);
-        settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
-        append_round_phase(&mut settlement, health.capacity);
-    }
-
-    append_round_phase(
-        &mut settlement,
-        run_action_phase_start(managers, pool, catalog, determinism, context, 1)?,
-    );
-    append(&mut opening, settlement);
-    Ok(opening)
 }
 
 pub(super) fn append_parent_late_setup(

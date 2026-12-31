@@ -25,6 +25,7 @@ pub(crate) fn projected_hurt_display_amount(changes: &HpChanges) -> Option<i32> 
             crate::engine::manager::hp::HurtDamageFromType::Skill
                 | crate::engine::manager::hp::HurtDamageFromType::SkillEffect
                 | crate::engine::manager::hp::HurtDamageFromType::Buff
+                | crate::engine::manager::hp::HurtDamageFromType::Additional
         )
         && changes
             .shield_absorbed
@@ -41,6 +42,24 @@ pub(super) fn project_hp(
     wire: WireProfile,
 ) -> Vec<ActEffect> {
     if let Some(config_effect) = changes.kill {
+        if wire.version == FightVersion::V7
+            && let Some(hp) = changes.hp
+            && hp.hurt.is_some()
+        {
+            let hp = apply_hp_wire_layout(hp, writes_reduce_hp);
+            let mut effect = EffectPacket::hp_with_hurt_info_and_toughness_layout(
+                hp,
+                changes.toughness,
+                wire.version,
+                wire.absorb,
+            );
+            if wire.schema.includes_immunity_from_type()
+                && let Some(hurt) = &mut effect.hurt_info
+            {
+                hurt.immunity_from_type = Some(ImmunityFromType::None as i32);
+            }
+            return vec![effect];
+        }
         return vec![EffectPacket::kill(changes.target_uid, config_effect)];
     }
     let mut effects = Vec::new();
@@ -113,7 +132,9 @@ pub(super) fn project_hp(
     };
     if let Some(mut effect) = hp_effect {
         if wire.schema.includes_buff_act_heal_id()
-            && changes.hp.is_some_and(|hp| hp.hurt.is_none())
+            && changes
+                .hp
+                .is_some_and(|hp| hp.hurt.is_none() && hp.config_effect == 0)
             && changes.origin.domain == crate::engine::skill::rule::RuleDomain::BuffAct
         {
             effect.buff_act_id = Some(changes.origin.key.opcode);

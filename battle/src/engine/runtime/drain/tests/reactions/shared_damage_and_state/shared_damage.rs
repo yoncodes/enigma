@@ -391,6 +391,7 @@ fn target_attacked_passive_and_be_attacked_buff_act_share_one_hit_payload() {
         typed_attack: None,
         share_count: 0,
         received_share_count: 0,
+        action_receipts: Vec::new(),
         defeat: None,
         assassinate: false,
         ignore_riposte: false,

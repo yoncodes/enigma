@@ -135,7 +135,7 @@ pub async fn notify_task_red_dots(
             ctx,
             red_dot.define_id,
             vec![0],
-            false,
+            true,
             red_dot.value,
             red_dot.expiry,
         )

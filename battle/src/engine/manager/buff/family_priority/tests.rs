@@ -285,7 +285,7 @@ fn static_stats_down_outranks_layer_scaled_stats_down_in_both_directions() {
         .unwrap();
     assert_eq!(
         held_dynamic.buff.act_common_params.as_deref(),
-        Some("790#-22.4")
+        Some("790#-22.400000000000002")
     );
 
     // Static 300404 (-20.0% Mental DEF) replaces held 304131314 (-22.4%).

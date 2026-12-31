@@ -5,6 +5,7 @@ use crate::engine::{
     entity::attr::AttrId,
     skill::buff_act::{modify_attr_by_buff_layer, registry::BuffActKind},
 };
+use sonettobuf::BuffActInfo;
 
 pub(super) fn retains_stronger(
     manager: &BuffManager,
@@ -15,6 +16,26 @@ pub(super) fn retains_stronger(
     let Some((status, attribute, value)) =
         shared_family_attribute(manager, route.source_uid, incoming, policy)
     else {
+        return false;
+    };
+    matching_family_residents(manager, route, policy, status, attribute)
+        .any(|(held_value, _)| held_value > value)
+}
+
+pub(super) fn retains_stronger_for_act_info(
+    manager: &BuffManager,
+    route: BuffRoute,
+    incoming: &BuffDefinition,
+    policy: &BuffPolicy,
+    act_info: &[BuffActInfo],
+) -> bool {
+    if !matches!(
+        policy.match_existing,
+        ExistingBuffMatch::SharedTypeFamily | ExistingBuffMatch::SameTimedType
+    ) {
+        return false;
+    }
+    let Some((status, attribute, value)) = heat_scale_attribute(incoming, act_info) else {
         return false;
     };
     matching_family_residents(manager, route, policy, status, attribute)
@@ -109,6 +130,9 @@ fn resident_attribute(active: &ActiveBuff) -> Option<(BuffStatus, AttrId, i32)> 
     if let Some(static_attr) = static_attribute(definition) {
         return Some(static_attr);
     }
+    if let Some(heat_scale_attr) = heat_scale_attribute(definition, &active.buff.act_info) {
+        return Some(heat_scale_attr);
+    }
     if !eligible_family_definition(definition) {
         return None;
     }
@@ -125,6 +149,39 @@ fn resident_attribute(active: &ActiveBuff) -> Option<(BuffStatus, AttrId, i32)> 
     let (attribute, value) =
         modify_attr_by_buff_layer::snapshotted_attribute_delta(*act_id, args, params)?;
     layer_scaled_magnitude(definition.status, attribute, args, value)
+}
+
+fn heat_scale_attribute(
+    definition: &BuffDefinition,
+    act_info: &[BuffActInfo],
+) -> Option<(BuffStatus, AttrId, i32)> {
+    if !eligible_family_definition(definition) {
+        return None;
+    }
+    let [feature] = definition.features() else {
+        return None;
+    };
+    if !feature.arguments_supported || feature.kind != Some(BuffActKind::AttrByHeatScale) {
+        return None;
+    }
+    let [act_id, raw_attr_id, value_per_step, ..] = feature.values.as_slice() else {
+        return None;
+    };
+    let attribute = AttrId::from_raw(*raw_attr_id)?;
+    let value = act_info
+        .iter()
+        .find(|info| info.act_id == Some(*act_id))
+        .and_then(|info| info.param.first())
+        .copied()?;
+    match definition.status {
+        BuffStatus::StatsUp if *value_per_step > 0 && value >= 0 => {
+            Some((BuffStatus::StatsUp, attribute, value))
+        }
+        BuffStatus::StatsDown if *value_per_step < 0 && value <= 0 => {
+            Some((BuffStatus::StatsDown, attribute, value))
+        }
+        _ => None,
+    }
 }
 
 fn layer_scaled_magnitude(

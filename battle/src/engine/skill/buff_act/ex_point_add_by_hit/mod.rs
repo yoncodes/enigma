@@ -43,7 +43,7 @@ pub fn rule_ops(
         } => (*source_uid, *target_uid),
         _ => return Some(Vec::new()),
     };
-    if !subscriber.owner_alive || target_uid != subscriber.owner_uid {
+    if !subscriber.owner_alive || target_uid != subscriber.owner_uid || source_uid == 0 {
         return Some(Vec::new());
     }
     let layer = managers

@@ -133,7 +133,13 @@ pub(in super::super) fn prepare(
             None,
         )?;
         if !removal_reactions.before_publish.is_empty() {
-            drain_nested_queue(
+            let staged_addition = parts.addition.change.added.as_ref().and_then(|added| {
+                let buff_uid = added.buff.uid?;
+                managers
+                    .buff
+                    .stage_unpublished_replacement(added.target_uid, buff_uid)
+            });
+            let nested_result = drain_nested_queue(
                 managers,
                 pool,
                 catalog,
@@ -141,7 +147,11 @@ pub(in super::super) fn prepare(
                 removal_reactions.before_publish.into(),
                 result,
                 state,
-            )?;
+            );
+            if let Some(staged) = staged_addition {
+                managers.buff.restore_unpublished_replacement(staged);
+            }
+            nested_result?;
         }
         if !parts.removed_buff_uids.is_empty() {
             push_change(
@@ -299,15 +309,11 @@ pub(in super::super) fn prepare(
         std::mem::take(&mut pending_hit_skills.before_publish),
     );
     let (immediate_before_publish, reactive_before_publish) = if paying_attack.is_none()
-        && (super::super::super::reactive_skill::is_reactive_skill_frame(
+        && super::super::super::buff_act_frame::publishes_reactions_after_frame(
             &result.frames,
             frame_path,
             trigger,
-        ) || super::super::super::buff_act_frame::publishes_reactions_after_frame(
-            &result.frames,
-            frame_path,
-            trigger,
-        )) {
+        ) {
         super::super::super::reactive_skill::partition_frame_ops(
             frame_path,
             before_reactions.before_publish,

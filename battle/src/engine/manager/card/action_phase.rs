@@ -24,7 +24,8 @@ impl ActionPhaseCards {
         self.refilled_hand_ids.clear();
     }
 
-    fn begin_post_action_refill(&mut self) {
+    fn begin_post_action_refill(&mut self, hand: &[CardInfo]) {
+        self.completed_hand = hand.to_vec();
         self.post_action_refilled = Some(Vec::new());
         self.refilled_hand_ids.clear();
     }
@@ -64,7 +65,8 @@ impl CardManager {
     }
 
     pub(super) fn begin_post_action_refill(&mut self) {
-        self.action_phase.begin_post_action_refill();
+        let hand = self.hand().to_vec();
+        self.action_phase.begin_post_action_refill(&hand);
     }
 
     pub fn post_action_refill(&self) -> Option<(&[CardInfo], &[CardInfo])> {

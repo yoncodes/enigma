@@ -2,8 +2,9 @@ use crate::{
     error::AppError,
     net::{context::ConnectionContext, packet::ClientPacket},
     types::{material_get_approach::MaterialGetApproach, red_dot_id::RedDotId},
-    util::push,
+    util::{push, task_events},
 };
+use database::db::game::achievements::AchievementSnapshotScope;
 use prost::Message;
 use sonettobuf::{
     Act128ChangeActModeRequest, Act128GetExpRequest, Act128GetMilestoneBonusRequest,
@@ -94,6 +95,17 @@ pub async fn on_act128_get_exp(
         .get_act128_exp(ctx.state.db, msg.activity_id, msg.r#type)
         .await?;
     push::send_currency_change_push(ctx, player_id, claim.currency_changes).await?;
+    task_events::sync_snapshot_achievements(ctx, player_id, AchievementSnapshotScope::Act128)
+        .await?;
+    push::send_player_card_info_push(ctx, player_id).await?;
+    if let Some(activity_id) = claim.reply.activity_id {
+        let groups = ctx
+            .player()?
+            .red_dot
+            .act128_rank_groups(ctx.state.db, activity_id)
+            .await?;
+        push::send_red_dot_groups(ctx, groups).await?;
+    }
     ctx.send_reply(CmdId::Act128GetExpCmd, claim.reply, 0, req.up_tag)
         .await
 }

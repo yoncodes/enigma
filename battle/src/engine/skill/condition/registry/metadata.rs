@@ -491,7 +491,7 @@ pub const fn child_targets_event(mut metadata: ConditionMetadata) -> ConditionMe
 }
 
 pub(super) const fn moxie_spend_targets(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.reaction_frame_target = ReactionFrameTarget::OwnerOnMoxieSpend;
+    metadata.reaction_frame_target = ReactionFrameTarget::Owner;
     metadata.child_target_source = ChildTargetSource::MoxieSpender;
     metadata
 }
@@ -589,6 +589,11 @@ pub const fn in_event_sibling_frame(mut metadata: ConditionMetadata) -> Conditio
 
 pub const fn attack_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
     metadata.skill_action_observer = SkillActionObserver::AttackTarget;
+    metadata
+}
+
+pub const fn opposing_target_observes(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.skill_action_observer = SkillActionObserver::OpposingTarget;
     metadata
 }
 

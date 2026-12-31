@@ -5,7 +5,7 @@ use crate::engine::{
 };
 
 impl BuffManager {
-    pub(super) fn plan_grant_with_source_attack(
+    pub(in crate::engine::manager::buff::command) fn plan_grant_with_source_attack(
         &self,
         hp: &HpManager,
         request: GrantRequest,
@@ -20,7 +20,10 @@ impl BuffManager {
             | GrantInput::TriggeredChildInstance { layer, .. } => layer,
             #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => layer,
-            GrantInput::Default | GrantInput::DiscardWeaker | GrantInput::StackReplacement => 0,
+            GrantInput::Default
+            | GrantInput::ConvertedDot { .. }
+            | GrantInput::DiscardWeaker
+            | GrantInput::StackReplacement => 0,
         };
         if request.buff_id <= 0 || requested_layer < 0 || request.occurrences == 0 {
             return Err(BuffCommandError::InvalidGrant);
@@ -60,6 +63,7 @@ impl BuffManager {
         } else {
             let duration_delta =
                 self.grant_duration_delta(hp, request.target_uid, definition.status)
+                    + self.grant_inflicted_duration_delta(hp, request.source_uid)
                     + self.grant_type_duration_delta(
                         hp,
                         request.source_uid,
@@ -109,7 +113,10 @@ impl BuffManager {
             GrantInput::StackReplacement => BuffAddArgs::layer(0),
             #[cfg(test)]
             GrantInput::UnconditionalLayer(layer) => BuffAddArgs::layer(layer),
-            GrantInput::Default | GrantInput::DiscardWeaker | GrantInput::Layer(_) => {
+            GrantInput::Default
+            | GrantInput::ConvertedDot { .. }
+            | GrantInput::DiscardWeaker
+            | GrantInput::Layer(_) => {
                 let base_amount = if let GrantInput::Layer(amount) = request.input {
                     amount
                 } else {
@@ -132,7 +139,11 @@ impl BuffManager {
         let mut policy = BuffPolicy::configured(self.catalog().game_data(), request.buff_id)
             .map_err(BuffCommandError::InvalidPolicy)?;
         policy.lifetime.duration = definition.duration;
-        if matches!(request.input, GrantInput::Default) && request.occurrences == 1 {
+        if matches!(
+            request.input,
+            GrantInput::Default | GrantInput::ConvertedDot { .. }
+        ) && request.occurrences == 1
+        {
             policy.apply_single_grant_rule(&definition, self.uses_shared_uid_lane());
         }
         let force_instance = match request.input {
@@ -143,6 +154,7 @@ impl BuffManager {
             #[cfg(test)]
             GrantInput::UnconditionalLayer(_) => true,
             GrantInput::Default
+            | GrantInput::ConvertedDot { .. }
             | GrantInput::DiscardWeaker
             | GrantInput::Layer(_)
             | GrantInput::ChildUid { .. }
@@ -385,6 +397,7 @@ impl BuffManager {
                         | GrantInput::CopiedChildUid { .. }
                         | GrantInput::ChildInstance { .. }
                         | GrantInput::TriggeredChildInstance { .. }
+                        | GrantInput::ConvertedDot { .. }
                 ) || policy.uid.allocation.uses_child_for_apply(args),
                 0,
                 0,
@@ -401,6 +414,7 @@ impl BuffManager {
                                 | GrantInput::CopiedChildUid { .. }
                                 | GrantInput::ChildInstance { .. }
                                 | GrantInput::TriggeredChildInstance { .. }
+                                | GrantInput::ConvertedDot { .. }
                         )
                         || (!force_normal_uid
                             && (policy.uid.allocation.uses_child_for_apply(args)
@@ -675,14 +689,22 @@ impl BuffManager {
             );
             post_add_uids.extend(child_uids);
         }
-        let dot_snapshots = Self::plan_grant_snapshots(
-            &definition,
-            route.source_uid,
-            inputs.source_attack,
-            inputs.source_max_hp,
-            args,
-            matches!(action, GrantAction::Add | GrantAction::ReplaceExisting),
-        );
+        let dot_snapshots = match request.input {
+            GrantInput::ConvertedDot { dot_stacks } => Self::plan_converted_dot_snapshots(
+                &definition,
+                route.source_uid,
+                inputs.source_attack,
+                dot_stacks,
+            ),
+            _ => Self::plan_grant_snapshots(
+                &definition,
+                route.source_uid,
+                inputs.source_attack,
+                inputs.source_max_hp,
+                args,
+                matches!(action, GrantAction::Add | GrantAction::ReplaceExisting),
+            ),
+        };
         let grant_values = self.plan_grant_values(&definition, route.source_uid);
         let initial_act_info = definition.initial_planned_act_info(
             inputs.source_attack,

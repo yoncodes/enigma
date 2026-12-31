@@ -602,3 +602,202 @@ fn parse_initial_electric_field_args_requires_two_add_magic_circle_arguments() {
         None
     );
 }
+
+#[test]
+fn power_maintained_array_consumes_eureka_updates_expires_and_replaces() {
+    use crate::engine::packet::timeline::project_test;
+    use crate::engine::runtime::{
+        determinism::RoundDeterminism, drain, schedule::run_round_end_final_settlement,
+    };
+    use crate::engine::skill::effect::SkillEffectCatalog;
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam, PowerInfo, effect_type_enum::EffectType};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3084),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                power_infos: vec![PowerInfo {
+                    power_id: Some(1),
+                    num: Some(3),
+                    max: Some(10),
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [30841611], []);
+
+    let deploy = ParsedBehavior::new(50019, "AddMagicCircle", vec![100031]);
+    let ops = deploy_rule_ops(&deploy, 10, 1, &managers, &pool).unwrap();
+    drain::run(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        ops,
+    )
+    .unwrap();
+    let state = managers.field.get(1).unwrap();
+    assert_eq!(state.definition.field_id, 100031);
+    assert_eq!(state.definition.duration, -1);
+
+    // Redeploying a power-maintained managed array replaces it cleanly (MAGICCIRCLEDELETE + MAGICCIRCLEADD).
+    let redeploy_ops = deploy_rule_ops(&deploy, 10, 1, &managers, &pool).unwrap();
+    let redeployed = drain::run_command_group(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        redeploy_ops,
+    )
+    .unwrap();
+    let redeploy_steps = project_test(&redeployed.frames).unwrap();
+    let redeploy_types: Vec<_> = redeploy_steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.effect_type)
+        .collect();
+    assert_eq!(
+        redeploy_types,
+        vec![
+            EffectType::Magiccircledelete as i32,
+            EffectType::Magiccircleadd as i32,
+        ]
+    );
+    assert_eq!(managers.field.get(1).unwrap().definition.field_id, 100031);
+
+    // Caster defeat withdraws a power-maintained managed array.
+    let mut defeated_managers = managers.clone();
+    let defeat_ops = array_lifetime::caster_defeated(&defeated_managers, 10);
+    assert!(!defeat_ops.is_empty());
+    drain::run(
+        &mut defeated_managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        defeat_ops,
+    )
+    .unwrap();
+    assert!(defeated_managers.field.get(1).is_none());
+
+    // Round end with 3 Eureka (>= 2): consumes 2 Eureka and emits MAGICCIRCLEUPDATE (round=-1, reserve_str="-1").
+    let maintained = run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(managers.eureka.get(10, 1).current, 1);
+    assert_eq!(managers.field.get(1).unwrap().definition.field_id, 100031);
+    let steps = project_test(&maintained.frames).unwrap();
+    let nested = steps[0].act_effect[0]
+        .fight_step
+        .as_ref()
+        .expect("array maintenance child frame");
+    assert_eq!(
+        nested.act_effect[0].effect_type,
+        Some(EffectType::Powerchange as i32)
+    );
+    assert_eq!(nested.act_effect[0].config_effect, Some(1));
+    assert_eq!(nested.act_effect[0].effect_num, Some(-2));
+    assert_eq!(
+        nested.act_effect[1].effect_type,
+        Some(EffectType::Magiccircleupdate as i32)
+    );
+    assert_eq!(nested.act_effect[1].reserve_id, Some(100031));
+    assert_eq!(nested.act_effect[1].reserve_str.as_deref(), Some("-1"));
+    assert_eq!(
+        nested.act_effect[1]
+            .magic_circle
+            .as_ref()
+            .and_then(|circle| circle.round),
+        Some(-1)
+    );
+
+    // Next round end with 1 Eureka (< 2): expires and removes the array without consuming Eureka.
+    run_round_end_final_settlement(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext::default(),
+        Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(managers.eureka.get(10, 1).current, 1);
+    assert!(managers.field.get(1).is_none());
+}
+
+#[test]
+fn active_self_skills_excludes_assist_boss() {
+    use crate::engine::skill::rule::{CommandOrigin, RuleDomain};
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                model_id: Some(3084),
+                team_type: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    managers
+        .field
+        .execute_command(FieldCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: ADD_MAGIC_CIRCLE_KEY,
+            },
+            team: 1,
+            operation: FieldOperation::DeployIfAbsent {
+                definition: FieldDefinition {
+                    field_id: 100031,
+                    duration: -1,
+                },
+                create_uid: 10,
+                initial_level: 0,
+                thresholds: Vec::new(),
+            },
+        })
+        .unwrap();
+
+    assert_eq!(active_self_skills(10, &managers, &pool), vec![30841611]);
+    assert!(active_self_skills(-2, &managers, &pool).is_empty());
+}

@@ -323,3 +323,95 @@ fn status_copy_preserves_remaining_duration_on_timed_buff_execution() {
     assert_eq!(added.buff.buff_id, Some(30980111));
     assert_eq!(added.buff.duration, Some(1));
 }
+
+#[test]
+fn status_copy_consumes_keyed_random_buff_copy_choice_with_matching_duration() {
+    crate::test_support::init_config();
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-4),
+                    team_type: Some(2),
+                    current_hp: Some(0),
+                    buffs: vec![
+                        BuffInfo {
+                            buff_id: Some(31040005),
+                            uid: Some(24),
+                            duration: Some(1),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            buff_id: Some(31040005),
+                            uid: Some(25),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-6),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let mut behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(60117, "SelfRandomCopyBuffs"),
+        vec![1, BuffStatus::NegativeStatus as i32],
+        Vec::new(),
+    );
+    behavior.effect_id = 370001020;
+    behavior.slot = 1;
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_random_buff_copies([
+        crate::engine::runtime::determinism::RandomBuffCopyChoice {
+            rule: crate::engine::skill::rule::ConfiguredRuleKey::new(
+                370001020,
+                1,
+                crate::engine::skill::rule::DefinitionKey::new(60117, "SelfRandomCopyBuffs"),
+            ),
+            source_uid: -4,
+            target_uid: -6,
+            buffs: vec![crate::engine::runtime::determinism::CopiedBuffChoice {
+                buff_id: 31040005,
+                duration: Some(2),
+            }],
+        },
+    ]);
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: -4,
+            source_team: 2,
+            target_uid: -6,
+            active_skill_id: 370001020,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    let [RuleOp::Command(BattleCommand::Buff(command))] = ops.as_slice() else {
+        panic!("expected single buff command, got {ops:?}");
+    };
+    let changes = managers.execute_buff(command.clone()).unwrap();
+    let added = changes.change.added.expect("copied buff should be added");
+    assert_eq!(added.buff.buff_id, Some(31040005));
+    assert_eq!(added.buff.duration, Some(2));
+}

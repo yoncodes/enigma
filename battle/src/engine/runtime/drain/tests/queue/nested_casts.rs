@@ -282,6 +282,100 @@ fn direct_action_cast_completes_before_its_parent_without_a_terminal_outcome() {
 }
 
 #[test]
+fn after_attack_direct_use_skill_not_extra_waits_for_parent_ally_action() {
+    crate::test_support::init_config();
+    let entity = |uid, hp, attack| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(hp),
+        attr: Some(HeroAttribute {
+            hp: Some(hp),
+            attack: Some(attack),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        battle_id: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 1_000, 100)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 10_000, 0)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::default();
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(60223, "DirectUseSkillNotExtra", vec![200, 0]),
+        TargetRequest {
+            code: 103,
+            raw: Vec::new(),
+        },
+    );
+    slot.conditions = vec![ParsedCondition {
+        opcode: 402,
+        type_name: "None".to_owned(),
+        kind: crate::engine::skill::condition::registry::parse(402, "None", &[])
+            .expect("registered condition"),
+        raw_args: Vec::new(),
+    }];
+    slot.compiled_route = ConditionRoute::compile(&slot.conditions, Default::default());
+    slot.condition_target = TargetRequest {
+        code: 103,
+        raw: Vec::new(),
+    };
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![slot],
+    });
+    catalog.insert_logic_target(100, 201);
+    catalog.insert_damage_rate(100, 1_000);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 200,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(200, 202);
+    catalog.insert_damage_rate(200, 1_000);
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let events = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap()
+    .events
+    .into_iter()
+    .filter_map(|event| match event {
+        BattleEvent::AllyAction(action) => Some(action.skill_id),
+        _ => None,
+    })
+    .collect::<Vec<_>>();
+
+    assert_eq!(events, vec![100, 200]);
+}
+
+#[test]
 fn self_destructing_attack_finishes_its_damage_phase() {
     crate::test_support::init_config();
     let entity = |uid, hp, attack| FightEntityInfo {
@@ -1407,4 +1501,207 @@ fn explicitly_self_targeted_reward_settles_when_no_enemies_remain() {
     );
     assert_eq!(managers.buff.buff_id_amount(10, reward), 1);
     assert_eq!(managers.buff.buff_id_amount(11, reward), 1);
+}
+
+#[test]
+fn nested_active_recast_clears_triggered_buff_additions() {
+    crate::test_support::init_config();
+    let entity = |uid| FightEntityInfo {
+        uid: Some(uid),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        battle_id: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                passive_skill: vec![311101512],
+                ..entity(10)
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let mut catalog = SkillEffectCatalog::from_roots(config::configs::get(), [311101512], []);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 100,
+        slots: vec![
+            SkillEffectSlot::new(
+                ParsedBehavior::new(1, "AddBuff", vec![31110141]),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            ),
+            SkillEffectSlot::new(
+                ParsedBehavior::new(50008, "DirectUseSkill", vec![200]),
+                TargetRequest {
+                    code: 202,
+                    raw: Vec::new(),
+                },
+            ),
+        ],
+    });
+    catalog.insert_logic_target(100, 202);
+    catalog.insert(ParsedSkillEffect {
+        skill_id: 200,
+        slots: Vec::new(),
+    });
+    catalog.insert_logic_target(200, 202);
+    catalog.insert_damage_rate(200, 1_000);
+
+    let mut invocation: SkillInvocation = SkillRequest {
+        source_uid: 10,
+        skill_id: 100,
+    }
+    .into();
+    invocation.mode = SkillExecutionMode::Active;
+    invocation.target = SkillTarget::Explicit(-1);
+
+    let result = run_action(
+        BattleAccess::new(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::default(),
+            TargetContext {
+                battle_id: 1,
+                ..Default::default()
+            },
+        ),
+        [],
+        None,
+        invocation,
+    )
+    .unwrap();
+
+    // 311101512 (7042032#31110141 HaveTriggerBuff) fires once for parent cast 100,
+    // which inflicted 31110141, and must NOT re-fire on chained 50008 recast 200.
+    assert_eq!(managers.buff.buff_id_amount(10, 311101614), 2);
+    assert_eq!(managers.ex_point.get(10), 1);
+    let passive_steps = crate::engine::packet::timeline::project_test(&result.frames)
+        .unwrap()
+        .iter()
+        .map(|step| count_steps_by_act_id(step, 311101512))
+        .sum::<usize>();
+    assert_eq!(passive_steps, 1);
+}
+
+#[test]
+fn no_act_attack_skips_after_damage_and_bullet_hit_passives_but_consumes_attack_charge() {
+    crate::test_support::init_config();
+    let run = |mode: SkillExecutionMode| {
+        let entity = |uid, team| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(team),
+            current_hp: Some(10_000),
+            attr: Some(HeroAttribute {
+                hp: Some(10_000),
+                attack: Some(1_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            battle_id: Some(1),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        passive_skill: vec![7253803],
+                        buffs: vec![
+                            BuffInfo {
+                                uid: Some(901),
+                                buff_id: Some(91130038),
+                                from_uid: Some(10),
+                                count: Some(1),
+                                ..Default::default()
+                            },
+                            BuffInfo {
+                                uid: Some(902),
+                                buff_id: Some(91130039),
+                                from_uid: Some(10),
+                                count: Some(1),
+                                ..Default::default()
+                            },
+                        ],
+                        ..entity(10, 1)
+                    },
+                    entity(11, 1),
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog =
+            SkillEffectCatalog::from_roots(config::configs::get(), [3180251, 7253803], []);
+        let result = run_action(
+            BattleAccess::new(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::default(),
+                TargetContext {
+                    battle_id: 1,
+                    ..Default::default()
+                },
+            ),
+            [],
+            None,
+            SkillInvocation {
+                mode,
+                target: SkillTarget::Explicit(-1),
+                ..SkillRequest {
+                    source_uid: 10,
+                    skill_id: 3180251,
+                }
+                .into()
+            },
+        )
+        .unwrap();
+        let precision_steps: usize = crate::engine::packet::timeline::project_test(&result.frames)
+            .unwrap()
+            .iter()
+            .map(|step| count_steps_by_act_id(step, 7253803))
+            .sum();
+        (
+            precision_steps,
+            managers.buff.buff_id_amount(10, 91130038),
+            managers.buff.buff_id_amount(10, 91130039),
+        )
+    };
+
+    // NoAct skips 7253803 (73208 AfterDamage) and 91130038 (827 Bullet HitPassives),
+    // while still consuming 91130039 (113#...#1 after_damage op).
+    assert_eq!(run(SkillExecutionMode::NoAct), (0, 1, 0));
+    // Active contrasting control fires 7253803 and consumes both 91130038 and 91130039.
+    assert_eq!(run(SkillExecutionMode::Active), (1, 0, 0));
+}
+
+fn count_steps_by_act_id(step: &sonettobuf::FightStep, act_id: i32) -> usize {
+    let here = usize::from(step.act_id == Some(act_id));
+    let nested: usize = step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .map(|child| count_steps_by_act_id(child, act_id))
+        .sum();
+    here + nested
 }

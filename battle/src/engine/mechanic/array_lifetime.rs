@@ -3,6 +3,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::{BuffCommand, BuffRemove, BuffRemoveSelector, array::ArrayBuffOwner},
+        eureka::{EurekaChange, EurekaCommand},
         field::{FieldCommand, FieldOperation, FieldState},
     },
     skill::{
@@ -20,6 +21,11 @@ pub(crate) mod entry;
 const ORIGIN: CommandOrigin = CommandOrigin {
     domain: RuleDomain::Lifecycle,
     key: DefinitionKey::new(0, "ArrayDuration"),
+};
+
+const POWER_MAINTENANCE: CommandOrigin = CommandOrigin {
+    domain: RuleDomain::Lifecycle,
+    key: DefinitionKey::new(0, "ArrayPowerMaintenance"),
 };
 
 const CASTER_DEFEAT: CommandOrigin = CommandOrigin {
@@ -48,8 +54,52 @@ pub(crate) fn is_timed(field: FieldState, catalog: BattleCatalog) -> bool {
         && catalog.uses_array_duration(field.definition.field_id)
 }
 
+pub(crate) fn power_maintenance(field: FieldState, catalog: BattleCatalog) -> Option<(i32, i32)> {
+    let key = field.origin.key;
+    if field.definition.duration >= 0
+        || field.origin.domain != RuleDomain::Behavior
+        || !registry::find_key(key.opcode, key.type_name)
+            .is_some_and(|definition| definition.kind == BehaviorKind::AddMagicCircle)
+    {
+        return None;
+    }
+    catalog
+        .magic_circle(field.definition.field_id)?
+        .power_maintenance
+}
+
+pub(crate) fn is_managed(field: FieldState, catalog: BattleCatalog) -> bool {
+    is_timed(field, catalog) || power_maintenance(field, catalog).is_some()
+}
+
 pub(crate) fn advance(managers: &BattleManagers, team: i32) -> Option<Advance> {
     let field = managers.field.get(team)?;
+    if let Some((power_id, amount)) = power_maintenance(field, managers.catalog()) {
+        if managers.eureka.get(field.owner_uid, power_id).current >= amount {
+            return Some(Advance {
+                commands: vec![
+                    RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
+                        origin: POWER_MAINTENANCE,
+                        source_uid: field.owner_uid,
+                        target_uid: field.owner_uid,
+                        power_id,
+                        delta: -amount,
+                        effect_type: sonettobuf::effect_type_enum::EffectType::Powerchange as i32,
+                    }))),
+                    RuleOp::Command(BattleCommand::Field(FieldCommand {
+                        origin: POWER_MAINTENANCE,
+                        team,
+                        operation: FieldOperation::Maintain,
+                    })),
+                ],
+                casts: Vec::new(),
+            });
+        }
+        return Some(Advance {
+            commands: exit(managers, field, POWER_MAINTENANCE, Exit::Expiry),
+            casts: end_skills(managers, field).collect(),
+        });
+    }
     if !is_timed(field, managers.catalog()) {
         return None;
     }
@@ -79,9 +129,16 @@ fn grants_to_remove(
         field_id: field.definition.field_id,
         caster_uid: field.owner_uid,
     };
-    managers
-        .buff
-        .array_buff_uids(owner)
+    let entity_order: Vec<i64> = managers.entity.ordered_uids().collect();
+    let mut owned: Vec<(i64, i64)> = managers.buff.array_buff_uids(owner).collect();
+    owned.sort_by_key(|(target_uid, _)| {
+        entity_order
+            .iter()
+            .position(|uid| uid == target_uid)
+            .unwrap_or(usize::MAX)
+    });
+    owned
+        .into_iter()
         .map(move |(target_uid, buff_uid)| BuffRemove {
             origin,
             target_uid,
@@ -161,7 +218,7 @@ pub(crate) fn caster_defeated(managers: &BattleManagers, caster_uid: i64) -> Vec
         .find(|field| {
             field.owner_uid == caster_uid
                 && !managers.field.is_replacing(field.team)
-                && is_timed(*field, managers.catalog())
+                && is_managed(*field, managers.catalog())
         })
         .map_or_else(Vec::new, |field| withdraw(managers, field, CASTER_DEFEAT))
 }

@@ -7,7 +7,6 @@ members = [
     "gameserver",
     "sdkserver",
     "battle",
-    "battle_check",
     "muipserver",
     "config",
     "config_codegen",

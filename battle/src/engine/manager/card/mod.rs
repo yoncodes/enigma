@@ -32,15 +32,16 @@ pub mod types;
 pub(crate) use ai_hand::DEFENDER_HAND_SIZE;
 pub use change::CardChange;
 pub use command::{
-    CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddGenerated, CardAddHedone,
-    CardAddMissingPrecast, CardAddPrecast, CardAddSkill3, CardAddTemporary, CardAddUniversal,
-    CardChangeKind, CardChanges, CardCommand, CardCommandError, CardCommitAiQueueSlots,
-    CardConsumeAiQueueHead, CardConsumeForEffect, CardConsumptionKind, CardConvertRefilled,
-    CardDealAiHand, CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation, CardEnergyChange,
+    CARD_ENERGY_CLEAR_ORIGIN, CARD_PLAY_ORIGIN, CardAddCrystal, CardAddEnchantedTemporary,
+    CardAddGenerated, CardAddHedone, CardAddMissingPrecast, CardAddPrecast, CardAddSkill3,
+    CardAddTemporary, CardAddUniversal, CardAdvanceEnchantDuration, CardChangeKind, CardChanges,
+    CardCommand, CardCommandError, CardCommitAiQueueSlots, CardConsumeAiQueueHead,
+    CardConsumeForEffect, CardConsumptionKind, CardConvertRefilled, CardDealAiHand,
+    CardDeckRankUpRange, CardEnchantHand, CardEnergyAllocation, CardEnergyChange,
     CardHandLimitChange, CardInitialSovereignBoost, CardInsertSovereign, CardInvalidateAiOwner,
     CardInvalidatePlayed, CardMarkTemporary, CardOpeningDraw, CardPersistTemporary, CardPlay,
     CardQueueUse, CardRankChange, CardRankFailure, CardRankResult, CardRecordAiCast,
-    CardRecordCastChannel, CardRedealKeepRanks, CardRefillAiHandOne, CardRefillOne,
+    CardRecordCastChannel, CardRedealKeepRanks, CardRefillAiHandBatch, CardRefillOne,
     CardRefillStage, CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue,
     CardSetTeamCards, CardSetUltimateAvailability, CardSettleAiPlayedCards, CardSetup,
     CardUnlockHedone, CardUseUniversal, HandCardRankUp, QueuedCardRankChange, QueuedCardRankUp,
@@ -63,6 +64,15 @@ pub enum CastChannelState {
     Resolved,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CompletedCastRank {
+    pub caster_uid: i64,
+    pub skill_id: i32,
+    pub card_index: i32,
+    pub judged_rank: i32,
+    pub ultimate_rank: Option<i32>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CardManager {
     deck: CardDeck,
@@ -74,6 +84,7 @@ pub struct CardManager {
     prepared_ai_skills: Vec<PreparedAiSkill>,
     cleaned_owners: HashSet<i64>,
     played: Vec<PlayedCard>,
+    completed_cast_ranks: Vec<CompletedCastRank>,
     assist_actions: Vec<QueuedAssistAction>,
     ai_casters: Vec<i64>,
     committed_hand: Vec<CardInfo>,
@@ -189,6 +200,7 @@ impl CardManager {
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
+            completed_cast_ranks: Vec::new(),
             assist_actions: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
@@ -223,6 +235,7 @@ impl CardManager {
             prepared_ai_skills: Vec::new(),
             cleaned_owners: HashSet::new(),
             played: Vec::new(),
+            completed_cast_ranks: Vec::new(),
             assist_actions: Vec::new(),
             ai_casters: Vec::new(),
             committed_hand: Vec::new(),
@@ -367,6 +380,7 @@ impl CardManager {
         self.deck_num = deck_num;
         self.deck_capacity = deck_num;
         self.played.clear();
+        self.completed_cast_ranks.clear();
         self.assist_actions.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
@@ -393,6 +407,7 @@ impl CardManager {
 
     pub(super) fn begin_round(&mut self) {
         self.played.clear();
+        self.completed_cast_ranks.clear();
         self.assist_actions.clear();
         self.ai_casters.clear();
         self.committed_hand.clear();
@@ -413,6 +428,10 @@ impl CardManager {
 
     pub fn queued_use_cards(&self) -> &[QueuedUseCard] {
         &self.queued_use_cards
+    }
+
+    pub fn completed_cast_ranks(&self) -> &[CompletedCastRank] {
+        &self.completed_cast_ranks
     }
 
     pub(crate) fn queue_use_card(&mut self, card: QueuedUseCard) {
@@ -648,6 +667,7 @@ impl CardManager {
             let skill_id = replacement.skill_id.unwrap_or_default();
             replacement.skill_id = Some(redeal_skill(&self.rank_up, owner_uid, skill_id, rank));
             replacement.energy = card.energy;
+            replacement.enchants = std::mem::take(&mut card.enchants);
             *card = replacement;
         }
     }

@@ -223,6 +223,122 @@ fn round_incantation_rank_count_reads_completed_allied_judged_ranks() {
 }
 
 #[test]
+fn round_incantation_rank_count_includes_queued_and_direct_extra_casts() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    current_hp: Some(100),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(100),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let condition = exact_condition(622304, "RoundUseSkillLevel", &["2", "2"]);
+    let matches = |managers: &BattleManagers| {
+        conditions_match(
+            std::slice::from_ref(&condition),
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+
+    // Queued ADDUSECARD (not in `played`) counts once completed.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 11,
+            skill_id: 30970252,
+            card_index: 5,
+            judged_rank: Some(2),
+            ..Default::default()
+        });
+    // Enemy cast does not count.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: -1,
+            skill_id: 30950113,
+            card_index: 0,
+            judged_rank: Some(3),
+            ..Default::default()
+        });
+    assert!(!matches(&managers));
+
+    // Unjudged rank-0 cast (no ultimate_rank) does not count.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 10,
+            skill_id: 30950135,
+            card_index: 1,
+            judged_rank: Some(0),
+            ultimate_rank: None,
+            ..Default::default()
+        });
+    assert!(!matches(&managers));
+
+    // Direct extra cast (`card_index == 0`) pushes the allied count to 2.
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 11,
+            skill_id: 30970262,
+            card_index: 0,
+            judged_rank: Some(2),
+            ..Default::default()
+        });
+    assert!(matches(&managers));
+
+    // Allied Ultimate cast with `ultimate_rank: Some(3)` counts toward rank-3 threshold.
+    let rank_three = exact_condition(622304, "RoundUseSkillLevel", &["3", "1"]);
+    let matches_rank_three = |managers: &BattleManagers| {
+        conditions_match(
+            std::slice::from_ref(&rank_three),
+            10,
+            &[10],
+            Some(managers),
+            &pool,
+            TargetContext::default(),
+        )
+    };
+    assert!(!matches_rank_three(&managers));
+    managers
+        .card
+        .record_cast_rank(&crate::engine::skill::action::ActionEvent {
+            source_uid: 10,
+            skill_id: 30950135,
+            card_index: 2,
+            judged_rank: Some(0),
+            ultimate_rank: Some(3),
+            ..Default::default()
+        });
+    assert!(matches_rank_three(&managers));
+}
+
+#[test]
 fn owner_incantation_rank_rejects_an_ally_action() {
     init_config();
     let condition = ParsedCondition {
@@ -370,6 +486,7 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
             &pool,
             TargetContext {
                 active_skill_source_uid,
+                active_skill_slot: 1,
                 active_skill_is_attack: true,
                 active_skill_mode,
                 extra_skill_kind,
@@ -489,6 +606,64 @@ fn completed_active_use_skill_requires_an_active_execution_mode_and_real_source(
 }
 
 #[test]
+fn active_use_skill_slot_zero_requires_a_slotted_skill() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    for opcode in [502202, 502210] {
+        let condition = exact_condition(opcode, "ActiveUseSkill", &["0"]);
+        for slot in [1, 2, 3] {
+            assert!(
+                condition_matches(
+                    &condition,
+                    10,
+                    &[10],
+                    None,
+                    &pool,
+                    TargetContext {
+                        active_skill_source_uid: 10,
+                        active_skill_slot: slot,
+                        active_skill_is_attack: true,
+                        active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                        direct_skill_body: true,
+                        ..Default::default()
+                    },
+                ),
+                "opcode {opcode} should match active skill slot {slot}"
+            );
+        }
+        assert!(
+            !condition_matches(
+                &condition,
+                10,
+                &[10],
+                None,
+                &pool,
+                TargetContext {
+                    active_skill_source_uid: 10,
+                    active_skill_slot: -1,
+                    active_skill_is_attack: true,
+                    active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                    direct_skill_body: true,
+                    ..Default::default()
+                },
+            ),
+            "opcode {opcode} must reject unslotted (-1) active casts"
+        );
+    }
+}
+
+#[test]
 fn hurt_skill_reads_the_resolved_hit_before_its_triggering_skill() {
     init_config();
     let fight = Fight {
@@ -571,4 +746,75 @@ fn hero_round_interval_alternates_from_its_configured_start_round() {
     assert!(!matches(45101, current(2, 2), 3));
     assert!(matches(45101, current(2, 2), 4));
     assert!(!matches(45101, current(2, 2), 5));
+}
+
+#[test]
+fn received_specific_skill_requires_hit_target_match_and_accepts_assist_boss_rank_three() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                team_type: Some(1),
+                current_hp: Some(1_000),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1_000),
+                skill_group1: vec![6300111, 6300112, 6300113],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let rank_two = exact_condition(66209, "UseSpecificSkill", &["5", "2"]);
+    let rank_three = exact_condition(66209, "UseSpecificSkill", &["5", "3"]);
+
+    // Defender's own rank-2 attack hitting an attacker must NOT satisfy defender's 66209.
+    assert!(!conditions_match(
+        std::slice::from_ref(&rank_two),
+        -1,
+        &[-1],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 6300112,
+            active_skill_source_uid: -1,
+            active_skill_rank: 2,
+            hit_source_uid: -1,
+            hit_target_uid: 10,
+            ..Default::default()
+        },
+    ));
+
+    // Assist boss (-2) rank-3 skill (370001002) hitting defender (-1) satisfies 66209#5#3.
+    assert!(conditions_match(
+        std::slice::from_ref(&rank_three),
+        -1,
+        &[-1],
+        None,
+        &pool,
+        TargetContext {
+            active_skill_id: 370001002,
+            active_skill_source_uid: -2,
+            active_skill_rank: 3,
+            hit_source_uid: -2,
+            hit_target_uid: -1,
+            ..Default::default()
+        },
+    ));
 }

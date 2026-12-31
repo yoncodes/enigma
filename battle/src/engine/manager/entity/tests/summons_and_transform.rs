@@ -600,3 +600,155 @@ fn summon_combatant_clears_buffs_on_replaced_defeated_owner_only() {
     assert!(!managers.buff.has_buff_id(-2, 31340001));
     assert!(managers.buff.has_buff_id(-3, 31340001));
 }
+
+#[test]
+fn summon_replacement_preserves_array_owned_buffs_and_orders_array_exit_by_entity_order() {
+    use crate::engine::{
+        manager::{
+            buff::{BuffCommand, BuffGrantChild, array::ArrayBuffOwner},
+            field::{FieldDefinition, FieldState},
+        },
+        mechanic::array_lifetime,
+        skill::rule::output::{BattleCommand, RuleOp},
+    };
+
+    crate::test_support::init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(900043101),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(1000),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-2),
+                    model_id: Some(900043102),
+                    team_type: Some(2),
+                    position: Some(2),
+                    current_hp: Some(0),
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    model_id: Some(900043102),
+                    team_type: Some(2),
+                    position: Some(3),
+                    current_hp: Some(1000),
+                    ..Default::default()
+                },
+            ],
+            sp_entitys: vec![FightEntityInfo {
+                uid: Some(-7),
+                model_id: Some(900026101),
+                team_type: Some(2),
+                position: Some(5),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = crate::engine::manager::BattleManagers::seeded(&fight);
+    let array_origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(50019, "AddMagicCircle"),
+    };
+    let owner = ArrayBuffOwner {
+        team: 1,
+        field_id: 22_100_003,
+        caster_uid: 10,
+    };
+    // Grant a non-array buff on -2 (should be cleared) and array-owned 30980131 on -1, -2, -3, and spEntity -7.
+    managers.buff.add(&managers.hp, 10, -2, 31340001, 0);
+    for target_uid in [-1, -2, -3, -7] {
+        managers
+            .execute_buff(BuffCommand::GrantArray {
+                grant: BuffGrantChild {
+                    origin: array_origin,
+                    source_uid: 10,
+                    target_uid,
+                    buff_id: 30_980_131,
+                    amount: None,
+                    params: None,
+                    act_info: None,
+                },
+                owner,
+            })
+            .unwrap();
+    }
+
+    let changes = managers
+        .execute_entity(EntityCommand {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60008, "Summon"),
+            },
+            source_uid: -1,
+            target_uid: -1,
+            operation: EntityOperation::SummonCombatant {
+                model_id: 900043102,
+                position: 2,
+            },
+        })
+        .unwrap();
+    let summoned_uid = changes.entity.uid.unwrap();
+    assert_eq!(changes.replaced_uid, Some(-2));
+    // Non-array buff on replaced -2 is cleared; array-owned buff on replaced -2 is preserved.
+    assert!(!managers.buff.has_buff_id(-2, 31340001));
+    assert!(managers.buff.has_buff_id(-2, 30_980_131));
+
+    managers
+        .execute_buff(BuffCommand::GrantArray {
+            grant: BuffGrantChild {
+                origin: array_origin,
+                source_uid: 10,
+                target_uid: summoned_uid,
+                buff_id: 30_980_131,
+                amount: None,
+                params: None,
+                act_info: None,
+            },
+            owner,
+        })
+        .unwrap();
+
+    let field = FieldState {
+        origin: array_origin,
+        definition: FieldDefinition {
+            field_id: 22_100_003,
+            duration: 3,
+        },
+        team: 1,
+        owner_uid: 10,
+        create_uid: 10,
+        level: 0,
+        progress: 0,
+        next_upgrade_progress: 0,
+        terminal_progress: 0,
+    };
+    let exit_owners: Vec<i64> = array_lifetime::replace(&managers, field, array_origin)
+        .into_iter()
+        .filter_map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::RemoveAfterTrigger(remove))) => {
+                Some(remove.target_uid)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(exit_owners, vec![-1, summoned_uid, -3, -7, -2]);
+}

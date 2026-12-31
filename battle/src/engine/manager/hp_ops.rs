@@ -30,20 +30,11 @@ struct LeechPlan {
 }
 
 impl LeechPlan {
-    fn resolved_heal(&self, amount: i32) -> Option<hp::HpHeal> {
-        let amount = self.leech.amount(amount);
-        (amount > 0).then_some(hp::HpHeal {
-            amount,
-            ..self.heal
-        })
-    }
-
-    fn commit(&self, hp: &mut HpManager, amount: i32) -> Option<Box<hp::HpChanges>> {
-        self.resolved_heal(amount).map(|heal| {
-            Box::new(hp.commit_validated_command(
-                hp::HpCommand::Heal(heal),
-                hp::DamageSettlement::default(),
-            ))
+    fn pending(&self, damage: i32) -> Option<PendingHitLeech> {
+        (damage > 0 && self.leech.rate > 0).then_some(PendingHitLeech {
+            heal: self.heal,
+            rate: self.leech.rate,
+            damage,
         })
     }
 }
@@ -83,15 +74,30 @@ impl BattleManagers {
             return Err(hp::HpCommandError::MissingInjuryBankOutcome);
         }
         let mut commit = self.commit_hp(plan);
-        if let Some(heal) = commit.pending_leech.take() {
-            commit.changes.leech = Some(Box::new(self.commit_hit_leech(heal)));
+        if let Some(pending) = commit.pending_leech.take() {
+            commit.changes.leech = self.commit_hit_leech(pending).map(Box::new);
         }
         Ok(commit.changes)
     }
 
-    pub(crate) fn commit_hit_leech(&mut self, heal: hp::HpHeal) -> hp::HpChanges {
-        self.hp
-            .commit_validated_command(hp::HpCommand::Heal(heal), hp::DamageSettlement::default())
+    pub(crate) fn commit_hit_leech(&mut self, pending: PendingHitLeech) -> Option<hp::HpChanges> {
+        let efficacy =
+            crate::engine::damage::handler::leech_efficacy(self, pending.heal.source_uid);
+        let amount = hp::HpLeech {
+            rate: pending.rate,
+            efficacy,
+            hit_amount: pending.damage,
+        }
+        .amount(pending.damage);
+        (amount > 0).then(|| {
+            self.hp.commit_validated_command(
+                hp::HpCommand::Heal(hp::HpHeal {
+                    amount,
+                    ..pending.heal
+                }),
+                hp::DamageSettlement::default(),
+            )
+        })
     }
 
     pub(crate) fn execute_rule_hp(
@@ -145,6 +151,28 @@ impl BattleManagers {
         shared_values: &mut HashMap<i64, i32>,
         share_spent: &mut HashMap<i64, i32>,
     ) -> Result<HpPlan, hp::HpCommandError> {
+        if let hp::HpCommand::MergedDotDamage {
+            damage,
+            merge_group,
+        } = command
+            && hp.is_merged_dot_group_terminated(merge_group, damage.target_uid)
+        {
+            hp.validate_command(command)?;
+            return Ok(HpPlan {
+                command,
+                fake_hp: None,
+                team_shared: None,
+                team_shared_buff: None,
+                shield_break: None,
+                share: None,
+                leech: None,
+                foundation_counter: None,
+                ripple: ripple::Preparation::Unchanged,
+                hp_loss_state: Vec::new(),
+                injury_bank: Vec::new(),
+                shield_counter_credits: Vec::new(),
+            });
+        }
         let mut command =
             crate::engine::skill::buff_act::fixed_hurt::resolve_command(&self.buff, hp, command);
         let ripple = ripple::prepare(
@@ -158,7 +186,8 @@ impl BattleManagers {
         let split = match &mut command {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
-            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage) => {
                 let split = crate::engine::skill::buff_act::share_hurt::plan(
                     &self.buff,
                     hp,
@@ -193,12 +222,20 @@ impl BattleManagers {
             }
             _ => None,
         };
+        let share_merge_group = match command {
+            hp::HpCommand::MergedDotDamage { merge_group, .. }
+            | hp::HpCommand::MergedDotLoss { merge_group, .. } => Some(merge_group),
+            _ => None,
+        };
         let share = if let Some(split) = split {
             *share_spent.entry(split.buff_uid).or_default() += 1;
             let shares = split
                 .shares
                 .into_iter()
-                .map(hp::HpCommand::Lose)
+                .map(|loss| match share_merge_group {
+                    Some(merge_group) => hp::HpCommand::MergedDotLoss { loss, merge_group },
+                    None => hp::HpCommand::Lose(loss),
+                })
                 .collect::<Vec<_>>();
             for share in &shares {
                 hp.validate_command(*share)?;
@@ -214,12 +251,17 @@ impl BattleManagers {
             None
         };
         let mut leech = match command {
-            hp::HpCommand::Damage(damage) => damage.leech.map(|leech| (leech, damage)),
+            hp::HpCommand::Damage(damage) | hp::HpCommand::PreCappedMultiHitDamage(damage) => {
+                damage.leech.map(|leech| (leech, damage))
+            }
             _ => None,
         }
         .map(|(leech, damage)| {
             let heal = hp::HpHeal {
-                origin: damage.origin,
+                origin: crate::engine::skill::rule::CommandOrigin {
+                    domain: crate::engine::skill::rule::RuleDomain::Lifecycle,
+                    key: crate::engine::skill::rule::DefinitionKey::new(0, "HitLeech"),
+                },
                 source_uid: damage.source_uid,
                 target_uid: damage.source_uid,
                 amount: 1,
@@ -270,7 +312,8 @@ impl BattleManagers {
             }
         }
         let mut foundation_counter = None;
-        if let hp::HpCommand::Damage(damage) = &mut command
+        if let hp::HpCommand::Damage(damage) | hp::HpCommand::PreCappedMultiHitDamage(damage) =
+            &mut command
             && matches!(
                 damage.effect_kind,
                 hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
@@ -284,6 +327,7 @@ impl BattleManagers {
         {
             let unsupported = share.is_some()
                 || damage_cap.is_some()
+                || self.damage_cap(hp, damage.target_uid).is_some()
                 || crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -320,7 +364,8 @@ impl BattleManagers {
         match &mut command {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
-            | hp::HpCommand::SettleAccumulatedDamage(damage) => {
+            | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage) => {
                 if let Some(cap) = crate::engine::skill::buff_act::lock_hp::max_loss(
                     &self.buff,
                     hp,
@@ -349,6 +394,7 @@ impl BattleManagers {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
             | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage)
                 if damage.amount > 0 =>
             {
                 self.team_shared_shield_for_hit(hp, damage.target_uid, target_count, shared_values)
@@ -362,6 +408,7 @@ impl BattleManagers {
             hp::HpCommand::Damage(damage)
             | hp::HpCommand::MergedDotDamage { damage, .. }
             | hp::HpCommand::SettleAccumulatedDamage(damage)
+            | hp::HpCommand::PreCappedMultiHitDamage(damage)
                 if damage.amount > 0 && damage.effect_kind != hp::DamageEffectKind::Avoided =>
             {
                 crate::engine::skill::buff_act::lost_hp_to_fake_hp::plan_damage(
@@ -375,7 +422,8 @@ impl BattleManagers {
         };
         let team_shared_buff = if let hp::HpCommand::Damage(damage)
         | hp::HpCommand::MergedDotDamage { damage, .. }
-        | hp::HpCommand::SettleAccumulatedDamage(damage) = command
+        | hp::HpCommand::SettleAccumulatedDamage(damage)
+        | hp::HpCommand::PreCappedMultiHitDamage(damage) = command
             && let Some(absorption) = team_shared.and_then(|plan| plan.absorption(damage.amount))
         {
             let plan = self.plan_team_shared_shield_absorption(absorption, damage.origin)?;
@@ -453,10 +501,16 @@ impl BattleManagers {
             return;
         }
         changes.damage_immunity = Some(hp::DamageImmunity::RippleBalance);
+        self.record_zero_absorbed_shield(command, changes);
+    }
+
+    fn record_zero_absorbed_shield(&self, command: hp::HpCommand, changes: &mut hp::HpChanges) {
         if changes.shield_absorbed.is_none()
             && matches!(
                 command,
-                hp::HpCommand::Damage(_) | hp::HpCommand::MergedDotDamage { .. }
+                hp::HpCommand::Damage(_)
+                    | hp::HpCommand::MergedDotDamage { .. }
+                    | hp::HpCommand::PreCappedMultiHitDamage(_)
             )
             && let Some(buff_uid) = self.buff.shield_carrier_uid(changes.target_uid)
         {
@@ -546,8 +600,10 @@ impl BattleManagers {
                         .hp
                         .commit_validated_command(share, hp::DamageSettlement::default());
                     crate::engine::damage::export::settlement(share, &changes, &self.hp, None);
-                    if let (Some(leech), hp::HpCommand::Lose(loss)) = (&plan.leech, share) {
-                        changes.leech = leech.commit(&mut self.hp, loss.amount);
+                    if let (Some(leech), hp::HpCommand::Lose(loss)) = (&plan.leech, share)
+                        && let Some(pending) = leech.pending(loss.amount)
+                    {
+                        changes.leech = self.commit_hit_leech(pending).map(Box::new);
                     }
                     changes
                 })
@@ -558,31 +614,45 @@ impl BattleManagers {
                 damage_from: share.damage_from,
             })
         });
-        let toughness = match plan.command {
-            hp::HpCommand::Damage(damage)
-            | hp::HpCommand::MergedDotDamage { damage, .. }
-            | hp::HpCommand::SettleAccumulatedDamage(damage)
-                if matches!(
-                    damage.effect_kind,
-                    hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
-                ) && matches!(
-                    damage.hurt.damage_from,
-                    hp::HurtDamageFromType::Skill
-                        | hp::HurtDamageFromType::Additional
-                        | hp::HurtDamageFromType::SkillEffect
-                ) =>
-            {
-                self.toughness.reduce_with_limit(
-                    damage.target_uid,
-                    damage.amount,
-                    damage.hurt.career_restraint || self.conduit.is_running(damage.source_uid),
-                    crate::engine::skill::buff_act::toughness::limits_point_loss(
-                        &self.buff,
+        let skip_terminated_merged_dot = matches!(
+            plan.command,
+            hp::HpCommand::MergedDotDamage {
+                damage,
+                merge_group,
+            } if self
+                .hp
+                .is_merged_dot_group_terminated(merge_group, damage.target_uid)
+        );
+        let toughness = if skip_terminated_merged_dot {
+            None
+        } else {
+            match plan.command {
+                hp::HpCommand::Damage(damage)
+                | hp::HpCommand::MergedDotDamage { damage, .. }
+                | hp::HpCommand::SettleAccumulatedDamage(damage)
+                | hp::HpCommand::PreCappedMultiHitDamage(damage)
+                    if matches!(
+                        damage.effect_kind,
+                        hp::DamageEffectKind::Normal | hp::DamageEffectKind::Critical
+                    ) && matches!(
+                        damage.hurt.damage_from,
+                        hp::HurtDamageFromType::Skill
+                            | hp::HurtDamageFromType::Additional
+                            | hp::HurtDamageFromType::SkillEffect
+                    ) =>
+                {
+                    self.toughness.reduce_with_limit(
                         damage.target_uid,
-                    ),
-                )
+                        damage.amount,
+                        damage.hurt.career_restraint || self.conduit.is_running(damage.source_uid),
+                        crate::engine::skill::buff_act::toughness::limits_point_loss(
+                            &self.buff,
+                            damage.target_uid,
+                        ),
+                    )
+                }
+                _ => None,
             }
-            _ => None,
         };
         if let Some(crossing) = toughness
             && crossing.point_delta > 0
@@ -612,6 +682,7 @@ impl BattleManagers {
                 assassinate: false,
                 ignore_riposte: false,
                 hurt,
+                hurt_merge_flag: 0,
             });
         }
         changes.damage_immunity = immune.then_some(hp::DamageImmunity::RippleBalance);
@@ -626,6 +697,11 @@ impl BattleManagers {
                 .unwrap_or_default();
         } else if immune {
             self.apply_ripple_immune_shield(&ripple::Preparation::Immune, command, &mut changes);
+        } else if matches!(
+            command,
+            hp::HpCommand::Damage(damage) if damage.effect_kind == hp::DamageEffectKind::Avoided
+        ) {
+            self.record_zero_absorbed_shield(command, &mut changes);
         }
         if let (Some(shield_break), Some(absorption)) = (plan.shield_break, changes.shield_absorbed)
         {
@@ -657,7 +733,7 @@ impl BattleManagers {
                             .unwrap_or_default(),
                     )
             };
-            leech.resolved_heal(amount)
+            leech.pending(amount)
         });
         crate::engine::damage::export::settlement(
             command,
@@ -677,7 +753,7 @@ impl BattleManagers {
         }
     }
 
-    pub(super) fn damage_cap(&self, hp: &HpManager, target_uid: i64) -> Option<i32> {
+    pub(crate) fn damage_cap(&self, hp: &HpManager, target_uid: i64) -> Option<i32> {
         self.buff
             .active_features(hp)
             .iter()
@@ -790,5 +866,122 @@ impl BattleManagers {
         )
         .map(Some)
         .map_err(|_| hp::HpCommandError::InvalidTeamSharedState)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sonettobuf::{BuffInfo, Fight, FightEntityInfo, FightTeam};
+
+    use super::*;
+    use crate::engine::{
+        damage::handler::resolve_avoided_attack_command,
+        fight::versions::{AbsorbHurtMapLayout, FightVersion, WireProfile},
+        packet::timeline::project,
+        runtime::{
+            change::BattleChange,
+            record::{FrameItem, FrameOwner, SemanticFrame},
+        },
+        skill::rule::{CommandOrigin, DefinitionKey, RuleDomain},
+    };
+
+    fn fight_with_shield(shield_value: i32, shield_buff_uid: Option<i64>) -> Fight {
+        let buffs = shield_buff_uid
+            .map(|uid| {
+                vec![BuffInfo {
+                    uid: Some(uid),
+                    buff_id: Some(303052140),
+                    from_uid: Some(-3),
+                    duration: Some(2),
+                    ..Default::default()
+                }]
+            })
+            .unwrap_or_default();
+        Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    current_hp: Some(10_000),
+                    shield_value: Some(shield_value),
+                    buffs,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn avoided_attack_records_zero_absorbed_shield_carrier_in_v7_hurt_info() {
+        crate::test_support::init_config();
+        let origin = CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(0, "SkillDamage"),
+        };
+
+        let shielded_fight = fight_with_shield(1328, Some(1143));
+        let mut managers = BattleManagers::seeded(&shielded_fight);
+        let changes = managers
+            .execute_hp(resolve_avoided_attack_command(10, -3, origin))
+            .expect("avoided attack on shielded target");
+        assert_eq!(
+            changes.shield_absorbed,
+            Some(hp::ShieldChange {
+                target_uid: -3,
+                buff_uid: 1143,
+                before: 1328,
+                after: 1328,
+                absorbed: 0,
+            })
+        );
+        assert_eq!(managers.hp.shield(-3), 1328);
+
+        let frame = SemanticFrame {
+            owner: FrameOwner::Skill {
+                source_uid: 10,
+                skill_id: 30941121,
+                card_index: 1,
+                target_uid: Some(-3),
+            },
+            trigger: crate::engine::runtime::record::FrameTrigger::Active,
+            items: vec![FrameItem::Change(Box::new(BattleChange::Hp(Box::new(
+                changes,
+            ))))],
+        };
+        let wire = WireProfile {
+            version: FightVersion::V7,
+            absorb: AbsorbHurtMapLayout::ThreeMaps,
+            ..WireProfile::default()
+        };
+        let steps = project(&[frame], wire).expect("project v7 miss");
+        let hurt = steps[0].act_effect[0]
+            .hurt_info
+            .as_ref()
+            .expect("miss hurt_info");
+        assert_eq!(
+            hurt.absorb_hurt_param.as_deref(),
+            Some(
+                r#"{"consumeFakeHpBuffMap":"","reduceTeamShareShieldBuffMap":"","reduceShieldBuffMap":"1143#0"}"#
+            )
+        );
+
+        let unshielded_fight = fight_with_shield(0, None);
+        let mut unshielded = BattleManagers::seeded(&unshielded_fight);
+        let unshielded_changes = unshielded
+            .execute_hp(resolve_avoided_attack_command(10, -3, origin))
+            .expect("avoided attack on unshielded target");
+        assert_eq!(unshielded_changes.shield_absorbed, None);
     }
 }

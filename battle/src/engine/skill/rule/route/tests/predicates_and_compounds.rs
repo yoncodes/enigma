@@ -72,6 +72,84 @@ fn round_interval_owns_timing_when_qualified_by_a_living_teammate() {
 }
 
 #[test]
+fn round_interval_owns_timing_when_qualified_by_round_start_buff_id() {
+    init_config();
+    let db = config::configs::get();
+    let row = db.skill_effect.get(7253534).unwrap();
+    let expected = Some(ConditionDriver::Setup(ConditionSetup {
+        key: DefinitionKey::new(45102, "HeroRoundInterval"),
+        stage: SetupStage::RoundTransitionStart,
+        priority: 0,
+    }));
+    for raw in [&row.condition1, &row.condition2] {
+        let route =
+            ConditionRoute::compile(&parse_conditions(db, raw), Default::default()).unwrap();
+        assert_eq!(route.branches[0].driver, expected);
+        assert_eq!(route.branches[0].conditions.len(), 2);
+    }
+
+    let standalone =
+        ConditionRoute::compile(&parse_conditions(db, "19102#7253534"), Default::default())
+            .unwrap();
+    assert_eq!(
+        standalone.branches[0].driver,
+        Some(ConditionDriver::Setup(ConditionSetup {
+            key: DefinitionKey::new(19102, "HasBuffId"),
+            stage: SetupStage::RoundStartCondition,
+            priority: 102,
+        }))
+    );
+}
+
+#[test]
+fn per_buff_type_count_85209_drives_hit_passives_standalone_and_qualifies_22209() {
+    init_config();
+    let db = config::configs::get();
+
+    let standalone_row = db.skill_effect.get(72540408).unwrap();
+    let standalone = ConditionRoute::compile(
+        &parse_conditions(db, &standalone_row.condition1),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        standalone.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(85209, "PerBuffTypeCountGroupByTypeId"),
+            event: EventKind::SkillAction,
+            phase: Some(SkillPhase::HitPassives),
+        }))
+    );
+    let definition =
+        crate::engine::skill::condition::registry::find_key(85209, "PerBuffTypeCountGroupByTypeId")
+            .unwrap();
+    assert_eq!(
+        definition.skill_action_observer,
+        crate::engine::skill::condition::registry::SkillActionObserver::OpposingTarget
+    );
+    assert_eq!(
+        definition.publication,
+        crate::engine::event::subscription::PublicationPhase::BeforePublish
+    );
+
+    let compound_row = db.skill_effect.get(3121005).unwrap();
+    let compound = ConditionRoute::compile(
+        &parse_conditions(db, &compound_row.condition1),
+        Default::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        compound.branches[0].driver,
+        Some(ConditionDriver::Trigger(ConditionTrigger {
+            key: DefinitionKey::new(22209, "BeAttacked"),
+            event: EventKind::TargetAttacked,
+            phase: None,
+        }))
+    );
+    assert_eq!(compound.branches[0].conditions.len(), 2);
+}
+
+#[test]
 fn common_lifecycle_and_buff_gate_routes_compile_exactly() {
     init_config();
     let setup = ConditionRoute::compile(

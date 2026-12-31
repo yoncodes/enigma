@@ -328,6 +328,33 @@ pub(crate) fn settle_extra_round_start(
     )
 }
 
+pub(crate) fn settle_standard_round_start_after_extra_round(
+    managers: &mut BattleManagers,
+    pool: &TargetPool,
+    catalog: &SkillEffectCatalog,
+    determinism: &mut RoundDeterminism,
+    context: TargetContext,
+    entering_uids: &[i64],
+    extra_round_flag_delta: i32,
+) -> Result<RoundStart, DrainError> {
+    settle_round_start_with_cues(
+        managers,
+        pool,
+        catalog,
+        determinism,
+        context,
+        entering_uids,
+        [
+            RoundCue::ChangeRound {
+                round: context.current_round,
+            },
+            RoundCue::ExtraRoundCleared {
+                delta: extra_round_flag_delta,
+            },
+        ],
+    )
+}
+
 fn settle_round_start_with_cues(
     managers: &mut BattleManagers,
     pool: &TargetPool,
@@ -533,7 +560,18 @@ fn settle_round_start_with_cues(
         );
     }
     let pre_sync_card_cleanup = if policy.track_scheduled_death_card_cleanup {
-        let mut owners = Vec::new();
+        let mut owners = pool
+            .attacker_all
+            .iter()
+            .chain(pool.defender_all.iter())
+            .map(|entity| entity.uid)
+            .filter(|uid| {
+                pre_sync_defeated.contains(uid)
+                    && !managers
+                        .entity
+                        .has_pending_reserve_promotion(*uid, &managers.hp)
+            })
+            .collect::<Vec<_>>();
         for uid in pre_sync_defeated {
             if !owners.contains(&uid)
                 && !managers
@@ -621,17 +659,6 @@ fn settle_round_start_with_cues(
         scheduled_card_cleanup.extend(settled_death_uids(&sync_setup));
     }
     append_round_phase(&mut sync_phase, sync_setup);
-    if policy.unified_round_sync_setup {
-        append_round_phase(
-            &mut sync_phase,
-            drain::run_skill_setup_schedule(
-                drain::BattleAccess::new(managers, pool, catalog, determinism, context),
-                ROUND_START_THRESHOLD_SETUP,
-                None,
-                drain::SetupFrameContainer::Standalone,
-            )?,
-        );
-    }
     let channel_resolution = if policy.defer_after_reaction_channel_to_stage_104 {
         let resolution = drain::run_group_event(
             BattleAccess::new(managers, pool, catalog, determinism, context),

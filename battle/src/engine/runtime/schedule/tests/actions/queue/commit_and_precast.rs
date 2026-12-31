@@ -406,7 +406,7 @@ fn action_queue_prepares_card_ranks_before_expiring_the_committed_teams_buffs() 
 }
 
 #[test]
-fn active_precast_card_publishes_moxie_after_its_card_indexed_skill() {
+fn active_temporary_card_publishes_moxie_before_its_card_indexed_skill() {
     init_config();
     let fight = Fight {
         attacker: Some(FightTeam {
@@ -467,13 +467,13 @@ fn active_precast_card_publishes_moxie_after_its_card_indexed_skill() {
 
     assert_eq!(steps.len(), 3);
     assert_eq!(steps[0].act_effect.len(), 3);
-    assert_eq!(steps[1].act_id, Some(100));
-    assert_eq!(steps[1].card_index, Some(1));
-    assert_eq!(steps[2].act_id, Some(0));
-    assert_eq!(steps[2].act_effect[0].target_id, Some(10));
+    assert_eq!(steps[1].act_id, Some(0));
+    assert_eq!(steps[1].act_effect[0].target_id, Some(10));
     assert_eq!(
-        steps[2].act_effect[0].effect_type,
+        steps[1].act_effect[0].effect_type,
         Some(sonettobuf::effect_type_enum::EffectType::Expointchange as i32)
     );
+    assert_eq!(steps[2].act_id, Some(100));
+    assert_eq!(steps[2].card_index, Some(1));
     assert_eq!(managers.ex_point.get(10), 2);
 }

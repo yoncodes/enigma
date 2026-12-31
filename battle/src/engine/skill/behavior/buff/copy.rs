@@ -22,6 +22,28 @@ pub(super) fn copy_status_ops(
         usize::try_from(*count).ok()?.min(candidates.len())
     };
     let origin = super::command_origin(behavior)?;
+    let rule_key = crate::engine::skill::rule::ConfiguredRuleKey::new(
+        behavior.effect_id,
+        behavior.slot,
+        origin.key,
+    );
+    let mut observed_copies = (*count != 99)
+        .then(|| {
+            let pairs = candidates
+                .iter()
+                .map(|candidate| (candidate.buff_id, candidate.duration))
+                .collect::<Vec<_>>();
+            context.determinism.take_random_buff_copy(
+                rule_key,
+                context.source_uid,
+                context.target_uid,
+                take,
+                &pairs,
+            )
+        })
+        .flatten()
+        .into_iter()
+        .flatten();
     let mut observed = (*count != 99)
         .then(|| {
             let ids = candidates
@@ -29,11 +51,7 @@ pub(super) fn copy_status_ops(
                 .map(|candidate| candidate.buff_id)
                 .collect::<Vec<_>>();
             context.determinism.take_random_buff_pool(
-                crate::engine::skill::rule::ConfiguredRuleKey::new(
-                    behavior.effect_id,
-                    behavior.slot,
-                    origin.key,
-                ),
+                rule_key,
                 context.source_uid,
                 context.target_uid,
                 take,
@@ -47,6 +65,13 @@ pub(super) fn copy_status_ops(
     for _ in 0..take {
         let index = if *count == 99 {
             0
+        } else if let Some(picked) = observed_copies.next() {
+            candidates.iter().position(|candidate| {
+                candidate.buff_id == picked.buff_id
+                    && picked
+                        .duration
+                        .is_none_or(|duration| candidate.duration == Some(duration))
+            })?
         } else {
             let ids = candidates
                 .iter()

@@ -82,7 +82,12 @@ pub(super) fn emit(
                         route,
                     })?;
             if if routed_phases.is_empty() {
-                definition.phase != phase
+                slot.is_round_end_event_slot()
+                    .map_err(|route| SkillOpError::UncompiledRoute {
+                        skill_id: invocation.plan.skill_id,
+                        route,
+                    })?
+                    || definition.phase != phase
                     || invocation.mode.completes_action()
                         && slot
                             .completion()
@@ -253,6 +258,9 @@ pub(super) fn emit(
         let repeats_per_behavior_target =
             crate::engine::skill::condition::recipient_buff_count::applies(
                 &slot.condition_target,
+                &conditions,
+            ) || crate::engine::skill::condition::recipient_buff_count::applies_to_condition_target(
+                slot.target_from_condition,
                 &conditions,
             );
         let fire_count = if per_target_conditions || repeats_per_behavior_target {
@@ -463,8 +471,18 @@ pub(super) fn emit(
                     && slot.target.code == ALL_ENEMIES_TARGET_CODE
                     && slot.target.raw.is_empty()
                     && managers.fight_version() == FightVersion::V7));
-        let uses_attack_targets = !slot.target_from_condition
-            && crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code);
+        let uses_attack_targets =
+            crate::engine::skill::target::resolve::uses_active_attack_targets(slot.target.code)
+                && selected_event.is_some_and(|event| {
+                    event.skill_action_event().is_some_and(|action| {
+                        matches!(
+                            action.phase,
+                            SkillPhase::AfterDamage
+                                | SkillPhase::HitPassives
+                                | SkillPhase::AfterHit
+                        )
+                    })
+                });
         let event_targets = if (condition_uses_hit_targets || uses_attack_targets)
             && slot.target.code != SOURCE_TARGET_CODE
         {
@@ -593,18 +611,14 @@ pub(super) fn emit(
             pool,
             &targets,
         );
-        let action_receipts = match selected_event {
-            Some(crate::engine::event::payload::BattleEvent::DamageShared {
-                action_receipts, ..
-            }) if !action_receipts.is_empty()
-                && crate::engine::skill::condition::registry::conditions_repeat_per_share_recipient(
-                    &conditions,
-                ) =>
-            {
-                Some(action_receipts.as_slice())
-            }
-            _ => None,
-        };
+        let action_receipts = selected_event
+            .map(BattleEvent::share_action_receipts)
+            .filter(|receipts| {
+                !receipts.is_empty()
+                    && crate::engine::skill::condition::registry::conditions_repeat_per_share_recipient(
+                        &conditions,
+                    )
+            });
         let outputs_before = outputs.len();
         let target_count = targets.len();
         let target_start = if slot_index == resume_slot {

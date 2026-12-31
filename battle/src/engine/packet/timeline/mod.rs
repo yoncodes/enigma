@@ -327,7 +327,7 @@ fn project_change(
                     return Ok(Vec::new());
                 };
                 let mut effects = Vec::with_capacity(3);
-                if max_hp.after_current != max_hp.before_current {
+                if max_hp.delta > 0 && max_hp.after_current != max_hp.before_current {
                     effects.push(EffectPacket::current_hp_change(
                         max_hp.target_uid,
                         max_hp.after_current,
@@ -360,6 +360,33 @@ fn project_change(
                 EffectPacket::max_hp_change(sync.target_uid, sync.max_hp, sync.buff_act_id),
             ],
         },
+        BattleChange::RaspberryFeastGrant(changes) => {
+            let mut effects = EffectPacket::recorded_buff_changes(&changes.grant);
+            if let Some(buff_uid) = changes.buff_uid {
+                effects.push(EffectPacket::buff_act_info(
+                    changes.target_uid,
+                    buff_uid,
+                    changes.act_id,
+                    vec![changes.bonus],
+                    String::new(),
+                    0,
+                ));
+            }
+            if let Some(max_hp) = changes.hp.as_ref().and_then(|hp| hp.max_hp) {
+                if max_hp.delta > 0 && max_hp.after_current != max_hp.before_current {
+                    effects.push(EffectPacket::current_hp_change(
+                        max_hp.target_uid,
+                        max_hp.after_current,
+                    ));
+                }
+                effects.push(EffectPacket::max_hp_change(
+                    max_hp.target_uid,
+                    max_hp.after_max,
+                    changes.capacity_act_id,
+                ));
+            }
+            effects
+        }
         BattleChange::BuffFeatureMarker(marker) => vec![EffectPacket::buff_marker(marker)],
         BattleChange::EffectMarker(marker) => vec![EffectPacket::effect_marker(marker.clone())],
         BattleChange::CopyPreview { target_uid } => vec![EffectPacket::copy_preview(*target_uid)],
@@ -374,14 +401,10 @@ fn project_change(
             candidates,
         )],
         BattleChange::Contract(
-            crate::engine::manager::contract::ContractChange::OwnerSelected { owner_uid, .. },
-        ) => vec![EffectPacket::contract_owner(*owner_uid)],
-        BattleChange::Contract(
-            crate::engine::manager::contract::ContractChange::BoundSelected { bound_uid, .. },
-        ) => vec![EffectPacket::contract_bound(*bound_uid)],
-        BattleChange::Contract(crate::engine::manager::contract::ContractChange::Cleared {
-            ..
-        }) => Vec::new(),
+            crate::engine::manager::contract::ContractChange::OwnerSelected { .. }
+            | crate::engine::manager::contract::ContractChange::BoundSelected { .. }
+            | crate::engine::manager::contract::ContractChange::Cleared { .. },
+        ) => Vec::new(),
         BattleChange::FightProgress(change) => {
             EffectPacket::fight_progress_initialized(change.state).to_vec()
         }
@@ -473,6 +496,27 @@ fn project_change(
             target_id: Some(0),
             ..Default::default()
         }],
+        BattleChange::AssistBossChange(change) => vec![
+            ActEffect {
+                effect_type: Some(
+                    sonettobuf::effect_type_enum::EffectType::Assistbosschange as i32,
+                ),
+                target_id: Some(change.target_uid),
+                config_effect: Some(change.config_effect),
+                effect_num: Some(change.form_id),
+                entity: Some(change.entity.clone()),
+                ..Default::default()
+            },
+            ActEffect {
+                effect_type: Some(
+                    sonettobuf::effect_type_enum::EffectType::Assistbossskillchange as i32,
+                ),
+                target_id: Some(change.target_uid),
+                config_effect: Some(change.config_effect),
+                assist_boss_info: Some(change.info.clone()),
+                ..Default::default()
+            },
+        ],
         BattleChange::AssistBossSkillChange(change) => vec![ActEffect {
             effect_type: Some(
                 sonettobuf::effect_type_enum::EffectType::Assistbossskillchange as i32,
@@ -498,13 +542,18 @@ fn project_change(
             CardPacket::card_deck_num(snapshot.deck_num, snapshot.team_type),
         ],
         BattleChange::PlayerActionQueue(queue) => vec![CardPacket::use_cards(&queue.actions)],
-        BattleChange::Field(change) if change.before == change.after => Vec::new(),
+        BattleChange::Field(change)
+            if change.before == change.after && change.kind != FieldChangeKind::Maintained =>
+        {
+            Vec::new()
+        }
         BattleChange::Field(change)
             if matches!(
                 change.kind,
                 FieldChangeKind::Deployed
                     | FieldChangeKind::Progress
                     | FieldChangeKind::Duration
+                    | FieldChangeKind::Maintained
                     | FieldChangeKind::Level
                     | FieldChangeKind::Removed
                     | FieldChangeKind::Replaced
@@ -526,7 +575,9 @@ fn project_change(
                     match kind {
                         FieldChangeKind::Deployed => EffectPacket::magic_circle_add(&applied),
                         FieldChangeKind::Level => EffectPacket::magic_circle_upgrade(&applied),
-                        FieldChangeKind::Progress | FieldChangeKind::Duration => {
+                        FieldChangeKind::Progress
+                        | FieldChangeKind::Duration
+                        | FieldChangeKind::Maintained => {
                             EffectPacket::magic_circle_update(&applied)
                         }
                         FieldChangeKind::Removed
@@ -535,7 +586,10 @@ fn project_change(
                     }
                 }
             };
-            if change.kind == FieldChangeKind::Duration {
+            if matches!(
+                change.kind,
+                FieldChangeKind::Duration | FieldChangeKind::Maintained
+            ) {
                 effect.reserve_str = Some(change.applied_delta.to_string());
             }
             vec![effect]
@@ -721,10 +775,28 @@ fn layer_halo_ally_wire(
             .collect::<Vec<_>>()
     };
     let addition = || {
-        ally.trimmed
-            .iter()
-            .map(EffectPacket::buff_delete)
-            .chain(ally.trim_refreshed.iter().map(EffectPacket::buff_update))
+        let trim_effects = if !ally.trim_order.is_empty() {
+            ally.trim_order
+                .iter()
+                .filter_map(|&entry| match entry {
+                    crate::engine::manager::buff::BuffTrimEntry::Removed(index) => {
+                        ally.trimmed.get(index).map(EffectPacket::buff_delete)
+                    }
+                    crate::engine::manager::buff::BuffTrimEntry::Refreshed(index) => ally
+                        .trim_refreshed
+                        .get(index)
+                        .map(EffectPacket::buff_update),
+                })
+                .collect::<Vec<_>>()
+        } else {
+            ally.trimmed
+                .iter()
+                .map(EffectPacket::buff_delete)
+                .chain(ally.trim_refreshed.iter().map(EffectPacket::buff_update))
+                .collect::<Vec<_>>()
+        };
+        trim_effects
+            .into_iter()
             .chain(ally.added.iter().flat_map(|added| {
                 if leads {
                     EffectPacket::buff_add_body(added)
@@ -824,6 +896,7 @@ fn project_cue(cue: &RoundCue, fight_version: FightVersion) -> Vec<ActEffect> {
             )]
         }
         RoundCue::ExtraRoundGranted => vec![EffectPacket::fight_param_change(18, 1)],
+        RoundCue::ExtraRoundCleared { delta } => vec![EffectPacket::fight_param_change(18, *delta)],
     }
 }
 

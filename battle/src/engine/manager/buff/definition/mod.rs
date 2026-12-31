@@ -300,13 +300,39 @@ impl BuffDefinition {
         }
         self.features
             .iter()
-            .filter(|feature| {
+            .enumerate()
+            .filter(|(index, feature)| {
                 (phase == crate::engine::skill::buff_act::wire::WirePhase::Static
                     || !mutates_max_hp(feature))
-                    && !transaction_owns_marker(feature, transaction_event)
+                    && !self.transaction_owns_feature_marker(*index, feature, transaction_event)
             })
-            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
+            .flat_map(|(_, feature)| feature.wire_markers(phase).iter().copied())
             .collect()
+    }
+
+    pub(super) fn transaction_owns_feature_marker(
+        &self,
+        index: usize,
+        feature: &ResolvedBuffFeature,
+        event: Option<crate::engine::event::kind::EventKind>,
+    ) -> bool {
+        if !transaction_owns_marker(feature, event) {
+            return false;
+        }
+        if event == Some(crate::engine::event::kind::EventKind::BuffAdded)
+            && feature.kind == Some(BuffActKind::CantGetExskill)
+        {
+            return self.features[..index].iter().any(|prior| {
+                prior.arguments_supported
+                    && prior.values.first().copied().is_some_and(|prior_act_id| {
+                        crate::engine::skill::buff_act::precedes_cant_get_exskill_grant_marker(
+                            prior_act_id,
+                            &prior.act_type,
+                        )
+                    })
+            });
+        }
+        true
     }
 
     pub(super) fn command_refresh_wire_markers(
@@ -320,14 +346,15 @@ impl BuffDefinition {
         }
         self.features
             .iter()
-            .filter(|feature| {
+            .enumerate()
+            .filter(|(index, feature)| {
                 !(mutates_max_hp(feature)
                     || self.is_layer_type() && feature.kind == Some(BuffActKind::Dot))
-                    && (!transaction_owns_marker(feature, transaction_event)
+                    && (!self.transaction_owns_feature_marker(*index, feature, transaction_event)
                         || (command_owns_attribute_markers
                             && feature.kind == Some(BuffActKind::Attr)))
             })
-            .flat_map(|feature| feature.wire_markers(phase).iter().copied())
+            .flat_map(|(_, feature)| feature.wire_markers(phase).iter().copied())
             .collect()
     }
 
@@ -336,7 +363,11 @@ impl BuffDefinition {
             || (self.features.iter().any(|feature| {
                 matches!(
                     feature.kind,
-                    Some(BuffActKind::RealHarmFix | BuffActKind::RealHurtFix)
+                    Some(
+                        BuffActKind::RealHarmFix
+                            | BuffActKind::RealHurtFix
+                            | BuffActKind::ShareHurt
+                    )
                 )
             }) && !self.features.iter().any(mutates_max_hp))
     }
@@ -452,6 +483,31 @@ impl BuffDefinition {
         0
     }
 
+    pub(super) fn fanout_markers(
+        &self,
+        phase: crate::engine::skill::buff_act::wire::WirePhase,
+    ) -> Vec<i32> {
+        use crate::engine::skill::buff_act::registry::BuffActKind;
+        use sonettobuf::effect_type_enum::EffectType;
+
+        let mut markers = Vec::new();
+        for feature in &self.features {
+            match feature.kind {
+                Some(BuffActKind::HaloBase) => markers.push(EffectType::Haloslave as i32),
+                Some(BuffActKind::MasterHalo | BuffActKind::LayerMasterHalo) => {
+                    markers.push(EffectType::Layerslavehalo as i32);
+                }
+                Some(BuffActKind::SlaveHalo) => markers.push(EffectType::Slavehalo as i32),
+                _ if !mutates_max_hp(feature) => {
+                    markers.extend(feature.wire_markers(phase).iter().copied());
+                }
+                _ => {}
+            }
+        }
+        markers
+    }
+
+    #[cfg(test)]
     pub(super) fn fanout_wire_markers(
         &self,
         phase: crate::engine::skill::buff_act::wire::WirePhase,
@@ -868,7 +924,6 @@ impl BuffDefinition {
         self.is_layer_type()
             || (before_layer != Some(1)
                 && !self.is_no_show
-                && self.cannot_remove
                 && (self.has_include_type(BuffIncludeType::Stacked)
                     || (self.has_include_type(BuffIncludeType::TimedIndependentStacks)
                         && self.duration == 0)))
@@ -1014,6 +1069,7 @@ impl BuffDefinition {
             || (!self.uses_stack_layer()
                 && self.count == 0
                 && !self.has_include_type(BuffIncludeType::ReplaceExisting)
+                && !self.has_include_type(BuffIncludeType::OwnUid)
                 && !self.has_include_type(BuffIncludeType::ReplaceTimedCopy)
                 && (((!self.is_no_show || self.has_include_type(BuffIncludeType::ReapplyReserve))
                     && self.duration > 0)

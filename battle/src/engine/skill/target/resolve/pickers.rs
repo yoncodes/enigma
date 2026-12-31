@@ -87,6 +87,25 @@ pub(super) fn selected_target(
         .unwrap_or_default()
 }
 
+pub(super) fn selected_ally_target(
+    pool: &TargetPool,
+    source_uid: i64,
+    context: TargetContext,
+) -> Vec<i64> {
+    let selected = runtime_target(context);
+    let allies = pool.field_allies(source_uid);
+    if selected
+        .first()
+        .is_some_and(|selected_uid| allies.iter().any(|ally| ally.uid == *selected_uid))
+    {
+        return selected;
+    }
+    allies
+        .first()
+        .map(|entity| vec![entity.uid])
+        .unwrap_or_default()
+}
+
 pub(super) fn uids(entities: &[TargetEntity]) -> Vec<i64> {
     entities.iter().map(|entity| entity.uid).collect()
 }
@@ -117,6 +136,22 @@ pub(super) fn at_position(entities: &[TargetEntity], position: i32) -> Vec<i64> 
         .iter()
         .filter(|entity| entity.position == position)
         .map(|entity| entity.uid)
+        .collect()
+}
+
+pub(super) fn living_ally_ordinal(entities: &[TargetEntity], ordinal: i32) -> Vec<i64> {
+    let Ok(index) = usize::try_from(ordinal - 1) else {
+        return Vec::new();
+    };
+    let mut living: Vec<_> = entities
+        .iter()
+        .filter(|entity| entity.current_hp > 0 && entity.position > 0)
+        .collect();
+    living.sort_by_key(|entity| entity.position);
+    living
+        .get(index)
+        .map(|entity| entity.uid)
+        .into_iter()
         .collect()
 }
 
@@ -264,16 +299,6 @@ pub(super) fn enemy_with_most_shell(
         .unwrap_or_default()
 }
 
-pub(super) fn lowest_ex_point(entities: &[TargetEntity]) -> Vec<i64> {
-    entities
-        .iter()
-        .filter(|entity| entity.current_hp > 0)
-        .min_by_key(|entity| (entity.ex_point, entity.position, entity.uid))
-        .map(|entity| entity.uid)
-        .into_iter()
-        .collect()
-}
-
 pub(super) fn highest_hp(
     source_uid: i64,
     pool: &TargetPool,
@@ -357,15 +382,8 @@ fn is_select_last(entity: &TargetEntity) -> bool {
 
 pub(super) fn random_enemy_by_rng(
     entities: &[TargetEntity],
-    context: TargetContext,
     determinism: &mut RoundDeterminism,
 ) -> Vec<i64> {
-    if let Some(target) = entities
-        .iter()
-        .find(|entity| entity.uid == context.runtime_target_uid)
-    {
-        return vec![target.uid];
-    }
     let preferred = entities
         .iter()
         .filter(|entity| !is_select_last(entity))
@@ -499,4 +517,72 @@ pub(super) fn priority_enemy_with_monster_label(
         .or_else(|| entities.first())
         .map(|entity| vec![entity.uid])
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use sonettobuf::{Fight, FightEntityInfo, FightTeam};
+
+    use super::*;
+    use crate::engine::skill::target::{TargetPool, TargetRequest, TargetResolver};
+
+    #[test]
+    fn random_enemy_by_rng_rolls_instead_of_locking_onto_runtime_target() {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    FightEntityInfo {
+                        uid: Some(10),
+                        team_type: Some(1),
+                        position: Some(1),
+                        current_hp: Some(1_000),
+                        ..Default::default()
+                    },
+                    FightEntityInfo {
+                        uid: Some(11),
+                        team_type: Some(1),
+                        position: Some(2),
+                        current_hp: Some(1_000),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    position: Some(1),
+                    current_hp: Some(1_000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let target = TargetRequest {
+            code: 206,
+            raw: Vec::new(),
+        };
+        let mut determinism = RoundDeterminism::default();
+        let context = TargetContext {
+            runtime_target_uid: 10,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            TargetResolver::resolve(
+                &target,
+                104332132,
+                -1,
+                &pool,
+                &mut determinism,
+                None,
+                context
+            ),
+            vec![11]
+        );
+    }
 }

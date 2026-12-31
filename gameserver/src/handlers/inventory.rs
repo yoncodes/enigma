@@ -168,23 +168,34 @@ pub async fn on_use_item(ctx: &mut ConnectionContext, req: ClientPacket) -> Resu
     let player_id = player.id;
     let inventory = player.inventory;
     let msg = UseItemRequest::decode(&req.data[..])?;
-    let (reply, changed, consumed, material_changes) = inventory
+    let outcome = inventory
         .use_items(ctx.state.db, msg.entry, msg.target_id)
         .await?;
 
     push::send_applied_reward_pushes(
         ctx,
         player_id,
-        changed,
-        material_changes,
+        outcome.changed,
+        outcome.material_changes,
         Some(MaterialGetApproach::ItemUseReward),
     )
     .await?;
-    push::send_item_change_push(ctx, player_id, consumed, Vec::new(), Vec::new()).await?;
-    if !reply.entry.is_empty() {
+    push::send_item_change_push(
+        ctx,
+        player_id,
+        outcome.consumed_items,
+        Vec::new(),
+        Vec::new(),
+    )
+    .await?;
+    for subtype_push in outcome.subtype_use_pushes {
+        ctx.notify(CmdId::ItemSubTypeUsePushCmd, subtype_push)
+            .await?;
+    }
+    if !outcome.reply.entry.is_empty() {
         push::send_trade_order_red_dot(ctx).await?;
     }
-    ctx.send_reply(CmdId::UseItemCmd, reply, 0, req.up_tag)
+    ctx.send_reply(CmdId::UseItemCmd, outcome.reply, 0, req.up_tag)
         .await
 }
 

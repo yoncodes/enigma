@@ -75,7 +75,7 @@ fn auto_runtime() -> BattleRuntime {
             hand: vec![
                 card(30230111, false),
                 card(30230121, false),
-                card(30230111, true),
+                free_hand_card(10, 30230111),
             ],
             draw_pile: Vec::new(),
             deck_num: 0,
@@ -200,5 +200,15 @@ fn hand_card(uid: i64, skill_id: i32, temp_card: bool) -> CardInfo {
         skill_id: Some(skill_id),
         temp_card: Some(temp_card),
         ..Default::default()
+    }
+}
+
+fn free_hand_card(uid: i64, skill_id: i32) -> CardInfo {
+    CardInfo {
+        extra_infos: vec![sonettobuf::CardExtraInfo {
+            key: Some(8),
+            ..Default::default()
+        }],
+        ..hand_card(uid, skill_id, true)
     }
 }

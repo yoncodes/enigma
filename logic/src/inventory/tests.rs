@@ -139,7 +139,7 @@ async fn use_insight_package_consumes_package_and_persists_rolled_materials() {
         .await
         .unwrap();
 
-    let (_, changed, consumed, material_changes) = use_items(
+    let outcome = use_items(
         &pool,
         33,
         vec![M2qEntry {
@@ -152,10 +152,14 @@ async fn use_insight_package_consumes_package_and_persists_rolled_materials() {
     .await
     .unwrap();
 
-    assert_eq!(consumed, vec![491010]);
-    assert!(!changed.item_ids.is_empty());
-    assert!(!changed.item_ids.contains(&0));
-    let total_gained: i32 = material_changes.iter().map(|(_, _, qty)| *qty).sum();
+    assert_eq!(outcome.consumed_items, vec![491010]);
+    assert!(!outcome.changed.item_ids.is_empty());
+    assert!(!outcome.changed.item_ids.contains(&0));
+    let total_gained: i32 = outcome
+        .material_changes
+        .iter()
+        .map(|(_, _, qty)| *qty)
+        .sum();
     assert_eq!(total_gained, 3);
 
     let remaining: i32 =
@@ -831,14 +835,14 @@ async fn cocoon_of_myths_37_unlocks_and_maxes_euphoria_and_converts_when_maxed()
     assert!(manager.use_items(&pool, entry(), Some(0)).await.is_err());
 
     // Using 644001 on 306601 consumes 1 item, maxes Euphoria to rank 4 level 10, unlocks and equips 306601.
-    let (reply, changed, consumed, material_changes) = manager
+    let outcome = manager
         .use_items(&pool, entry(), Some(306601))
         .await
         .unwrap();
-    assert_eq!(reply.target_id, Some(306601));
-    assert_eq!(changed.hero_ids, vec![3066]);
-    assert_eq!(consumed, vec![644001]);
-    assert!(material_changes.is_empty());
+    assert_eq!(outcome.reply.target_id, Some(306601));
+    assert_eq!(outcome.changed.hero_ids, vec![3066]);
+    assert_eq!(outcome.consumed_items, vec![644001]);
+    assert!(outcome.material_changes.is_empty());
 
     let updated = heroes.get_hero(3066).await.unwrap();
     assert_eq!(updated.record.destiny_rank, 4);
@@ -856,19 +860,18 @@ async fn cocoon_of_myths_37_unlocks_and_maxes_euphoria_and_converts_when_maxed()
     );
 
     // Once 37 is maxed and unlocked, using 644001 with target_id=0 converts it into Cocoon of Myths (642801).
-    let (convert_reply, convert_changed, convert_consumed, convert_materials) =
-        manager.use_items(&pool, entry(), Some(0)).await.unwrap();
-    assert_eq!(convert_reply.target_id, Some(0));
-    assert_eq!(convert_changed.item_ids, vec![642801]);
-    assert_eq!(convert_consumed, vec![644001]);
-    assert_eq!(convert_materials, vec![(1, 642801, 1)]);
+    let convert = manager.use_items(&pool, entry(), Some(0)).await.unwrap();
+    assert_eq!(convert.reply.target_id, Some(0));
+    assert_eq!(convert.changed.item_ids, vec![642801]);
+    assert_eq!(convert.consumed_items, vec![644001]);
+    assert_eq!(convert.material_changes, vec![(1, 642801, 1)]);
 
     let items = super::UserItemModel::new(31, pool.clone());
     assert_eq!(items.get_item(644001).await.unwrap().unwrap().quantity, 0);
     assert_eq!(items.get_item(642801).await.unwrap().unwrap().quantity, 1);
 
     // Generic Cocoon of Myths (642801) works on any eligible non-ignored stone (e.g. 305201).
-    let (_, generic_changed, generic_consumed, _) = manager
+    let generic = manager
         .use_items(
             &pool,
             vec![sonettobuf::M2qEntry {
@@ -880,8 +883,8 @@ async fn cocoon_of_myths_37_unlocks_and_maxes_euphoria_and_converts_when_maxed()
         )
         .await
         .unwrap();
-    assert_eq!(generic_changed.hero_ids, vec![3052]);
-    assert_eq!(generic_consumed, vec![642801]);
+    assert_eq!(generic.changed.hero_ids, vec![3052]);
+    assert_eq!(generic.consumed_items, vec![642801]);
     let hero_3052 = heroes.get_hero(3052).await.unwrap();
     assert_eq!(hero_3052.record.destiny_rank, 4);
     assert_eq!(hero_3052.record.destiny_level, 10);
@@ -958,4 +961,159 @@ async fn expire_and_talent_items_grant_stack_list_and_snapshot() {
     assert_eq!(snapshot.expire_items[0].quantity, Some(2));
     assert_eq!(snapshot.talent_items.len(), 1);
     assert_eq!(snapshot.talent_items[0].talent_item_id, Some(490001));
+}
+
+#[tokio::test]
+async fn wondrous_invitation_grants_unowned_hero_on_zero_target_and_selected_hero_when_chosen() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (34, 'wondrous-invite', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO items (user_id, item_id, quantity) VALUES (34, 401001, 2)")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Own every hero in Wondrous Invitation (401001) except 3144 so target_id=0 must pick 3144.
+    let item = config::configs::get().item.get(401001).unwrap();
+    let all_ids: Vec<i32> = item
+        .effect
+        .split('#')
+        .filter_map(|id| id.parse().ok())
+        .collect();
+    let heroes = UserHeroModel::new(34, pool.clone());
+    let mut tx = pool.begin().await.unwrap();
+    for &hero_id in &all_ids {
+        if hero_id != 3144 {
+            heroes
+                .grant_hero_in_transaction(&mut tx, hero_id)
+                .await
+                .unwrap();
+        }
+    }
+    tx.commit().await.unwrap();
+
+    let inv = super::InventoryManager::new(34);
+    let entry = || {
+        vec![M2qEntry {
+            material_id: Some(401001),
+            quantity: Some(1),
+            ..Default::default()
+        }]
+    };
+
+    let random_outcome = inv.use_items(&pool, entry(), Some(0)).await.unwrap();
+    assert_eq!(random_outcome.consumed_items, vec![401001]);
+    assert_eq!(random_outcome.changed.hero_ids, vec![3144]);
+    assert_eq!(random_outcome.subtype_use_pushes.len(), 1);
+    assert_eq!(random_outcome.subtype_use_pushes[0].item_id, Some(401001));
+    assert_eq!(
+        random_outcome.subtype_use_pushes[0].msg.as_deref(),
+        Some("3144")
+    );
+
+    // Invalid hero target is rejected.
+    assert!(inv.use_items(&pool, entry(), Some(999999)).await.is_err());
+
+    // Choosing a specific hero when all are owned grants that hero and emits the push.
+    let chosen_outcome = inv.use_items(&pool, entry(), Some(3003)).await.unwrap();
+    assert_eq!(chosen_outcome.consumed_items, vec![401001]);
+    assert_eq!(chosen_outcome.changed.hero_ids, vec![3003]);
+    assert_eq!(chosen_outcome.subtype_use_pushes.len(), 1);
+    assert_eq!(
+        chosen_outcome.subtype_use_pushes[0].msg.as_deref(),
+        Some("3003")
+    );
+}
+
+#[tokio::test]
+async fn friendship_in_suitcase_and_mystery_invitation_grant_expected_heroes() {
+    init_config();
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    database::run_migrations(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO users (id, username, created_at, updated_at)
+         VALUES (35, 'friendship-suitcase', 0, 0)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO items (user_id, item_id, quantity)
+         VALUES (35, 520011, 1), (35, 143706, 1), (35, 550001, 1)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let inv = super::InventoryManager::new(35);
+
+    // Friendship in Suitcase (subType=52) requires a selected hero from its pool.
+    assert!(
+        inv.use_items(
+            &pool,
+            vec![M2qEntry {
+                material_id: Some(520011),
+                quantity: Some(1),
+                ..Default::default()
+            }],
+            Some(0),
+        )
+        .await
+        .is_err()
+    );
+
+    let kindred = inv
+        .use_items(
+            &pool,
+            vec![M2qEntry {
+                material_id: Some(520011),
+                quantity: Some(1),
+                ..Default::default()
+            }],
+            Some(3066),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kindred.consumed_items, vec![520011]);
+    assert_eq!(kindred.changed.hero_ids, vec![3066]);
+    assert!(kindred.subtype_use_pushes.is_empty());
+
+    let standard = inv
+        .use_items(
+            &pool,
+            vec![M2qEntry {
+                material_id: Some(143706),
+                quantity: Some(1),
+                ..Default::default()
+            }],
+            Some(3144),
+        )
+        .await
+        .unwrap();
+    assert_eq!(standard.consumed_items, vec![143706]);
+    assert_eq!(standard.changed.hero_ids, vec![3144]);
+
+    // Mystery Invitation (subType=55) rolls an unowned hero on target_id=0.
+    let mystery = inv
+        .use_items(
+            &pool,
+            vec![M2qEntry {
+                material_id: Some(550001),
+                quantity: Some(1),
+                ..Default::default()
+            }],
+            Some(0),
+        )
+        .await
+        .unwrap();
+    assert_eq!(mystery.consumed_items, vec![550001]);
+    assert_eq!(mystery.changed.hero_ids.len(), 1);
+    assert_ne!(mystery.changed.hero_ids[0], 3066);
 }

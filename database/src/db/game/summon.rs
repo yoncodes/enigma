@@ -603,6 +603,23 @@ pub async fn ensure_sp_pool_info<'e>(
     Ok(())
 }
 
+pub async fn mark_first_ssr_guarantee_used_in_transaction(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: i64,
+    pool_id: i32,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE user_sp_pool_info
+         SET used_first_ssr_guarantee = 1
+         WHERE user_id = ? AND pool_id = ? AND used_first_ssr_guarantee = 0",
+    )
+    .bind(user_id)
+    .bind(pool_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 pub async fn use_discount_in_transaction(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: i64,

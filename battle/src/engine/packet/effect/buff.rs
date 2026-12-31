@@ -121,7 +121,7 @@ impl EffectPacket {
         {
             effects.extend(Self::buff_add_pre_markers(added));
         }
-        for removed in change.removed.iter().filter(|_| removes) {
+        let push_removed = |effects: &mut Vec<ActEffect>, removed: &BuffRemoveResult| {
             if let Some(reason) = Self::buff_delete_reason(removed) {
                 effects.push(reason);
             }
@@ -140,14 +140,49 @@ impl EffectPacket {
             {
                 effects.push(Self::shield_delete(shield.target_uid, shield.value));
             }
+        };
+        if removes && adds && !changes.stack_trim_order.is_empty() {
+            let mut emitted_removed = vec![false; change.removed.len()];
+            let mut emitted_refreshed = vec![false; changes.pre_add_refreshes];
+            for &entry in &changes.stack_trim_order {
+                match entry {
+                    crate::engine::manager::buff::BuffTrimEntry::Removed(index) => {
+                        if let Some(removed) = change.removed.get(index) {
+                            emitted_removed[index] = true;
+                            push_removed(&mut effects, removed);
+                        }
+                    }
+                    crate::engine::manager::buff::BuffTrimEntry::Refreshed(index) => {
+                        if index < changes.pre_add_refreshes {
+                            emitted_refreshed[index] = true;
+                            effects
+                                .extend(Self::recorded_buff_refreshes(changes, index..index + 1));
+                        }
+                    }
+                }
+            }
+            for (index, removed) in change.removed.iter().enumerate() {
+                if !emitted_removed[index] {
+                    push_removed(&mut effects, removed);
+                }
+            }
+            for (index, emitted) in emitted_refreshed.iter().enumerate() {
+                if !emitted {
+                    effects.extend(Self::recorded_buff_refreshes(changes, index..index + 1));
+                }
+            }
+        } else {
+            for removed in change.removed.iter().filter(|_| removes) {
+                push_removed(&mut effects, removed);
+            }
+            if !adds {
+                return effects;
+            }
+            effects.extend(Self::recorded_buff_refreshes(
+                changes,
+                0..changes.pre_add_refreshes,
+            ));
         }
-        if !adds {
-            return effects;
-        }
-        effects.extend(Self::recorded_buff_refreshes(
-            changes,
-            0..changes.pre_add_refreshes,
-        ));
         if let Some(added) = &change.added {
             effects.extend(if changes.pre_add_markers_before_remove {
                 Self::buff_add_body(added)
@@ -194,6 +229,7 @@ impl EffectPacket {
                         refreshed.target_uid,
                         wire.effect_type,
                         wire.effect_num,
+                        wire.config_effect,
                         refreshed.after.clone(),
                         wire.reserve_str.clone(),
                     )
@@ -395,6 +431,7 @@ impl EffectPacket {
         target_uid: i64,
         effect_type: i32,
         effect_num: i32,
+        config_effect: i32,
         buff: BuffInfo,
         reserve_str: Option<String>,
     ) -> ActEffect {
@@ -403,7 +440,7 @@ impl EffectPacket {
             effect_type: Some(effect_type),
 
             effect_num: Some(effect_num),
-            config_effect: Some(0),
+            config_effect: Some(config_effect),
             buff_act_id: Some(0),
             reserve_id: Some(0),
             team_type: Some(0),

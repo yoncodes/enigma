@@ -55,6 +55,13 @@ impl CardManager {
         self.deck.enchant(indices, enchant, duration)
     }
 
+    pub(super) fn advance_hand_enchant_durations(
+        &mut self,
+        dec_stage: i32,
+    ) -> (Vec<usize>, Vec<CardInfo>) {
+        self.deck.advance_enchant_durations(dec_stage)
+    }
+
     pub(super) fn mark_hand_temporary(&mut self, indices: &[usize]) -> bool {
         let Some(card_ids) = self.deck.mark_temporary(indices) else {
             return false;

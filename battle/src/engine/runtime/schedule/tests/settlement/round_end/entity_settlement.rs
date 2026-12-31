@@ -819,3 +819,108 @@ fn seed_round_end_buffdel_runs_after_same_entity_dot_before_next_entity() {
         "Seed explosion and Burn must reduce defender HP"
     );
 }
+
+#[test]
+fn round_end_seed_batches_defeated_defender_dead_effects_into_one_trailing_step() {
+    init_config();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(1),
+                team_type: Some(1),
+                current_hp: Some(10_000),
+                attr: Some(sonettobuf::HeroAttribute {
+                    hp: Some(10_000),
+                    attack: Some(2_000),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(-2),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(2001),
+                        buff_id: Some(30030210),
+                        from_uid: Some(1),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(-3),
+                    team_type: Some(2),
+                    current_hp: Some(100),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    buffs: vec![BuffInfo {
+                        uid: Some(2002),
+                        buff_id: Some(30030210),
+                        from_uid: Some(1),
+                        layer: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mut managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::default();
+    let mut determinism = RoundDeterminism::default();
+    let result = run_after_ai_round_end(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut determinism,
+        TargetContext::default(),
+    )
+    .unwrap();
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&result.frames, FightVersion::V7)
+            .unwrap();
+    let round_end_children = steps[0]
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+        .collect::<Vec<_>>();
+    let dead_steps = round_end_children
+        .iter()
+        .enumerate()
+        .filter_map(|(index, step)| {
+            let dead_targets = step
+                .act_effect
+                .iter()
+                .filter(|effect| {
+                    effect.effect_type
+                        == Some(sonettobuf::effect_type_enum::EffectType::Dead as i32)
+                })
+                .filter_map(|effect| effect.target_id)
+                .collect::<Vec<_>>();
+            (!dead_targets.is_empty()).then_some((index, dead_targets))
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        dead_steps,
+        vec![(round_end_children.len() - 1, vec![-2, -3])],
+        "all round-end Seed deaths should flush together in one trailing step"
+    );
+}

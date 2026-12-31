@@ -217,9 +217,15 @@ pub(super) async fn summon(
     let sp_pool = summon::get_sp_pool_info(db, player_id, pool_id).await?;
     let expected_gacha = summon::get_gacha_state(db, player_id, pool_id).await?;
     let (pity_6, up_guaranteed) = expected_gacha.unwrap_or_default();
+    let had_first_ssr_guarantee = SummonType::from(pool_cfg.r#type)
+        == SummonType::StrongCustomOnePick
+        && sp_pool
+            .as_ref()
+            .is_some_and(|sp| !sp.used_first_ssr_guarantee);
     let mut gacha = GachaState {
         pity_6,
         up_guaranteed,
+        first_ssr_guaranteed: had_first_ssr_guarantee,
     };
     let teaching = guide_id
         .zip(step_id)
@@ -319,6 +325,13 @@ pub(super) async fn summon(
         gacha.up_guaranteed,
     )
     .await?
+    {
+        return Err(AppError::InvalidRequest);
+    }
+    if had_first_ssr_guarantee
+        && !gacha.first_ssr_guaranteed
+        && !summon::mark_first_ssr_guarantee_used_in_transaction(&mut tx, player_id, pool_id)
+            .await?
     {
         return Err(AppError::InvalidRequest);
     }

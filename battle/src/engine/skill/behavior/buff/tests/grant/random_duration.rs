@@ -121,6 +121,177 @@ fn random_pool_add_preserves_configured_entry_stacks() {
 }
 
 #[test]
+fn random_type_group_pool_supports_and_replays_observed_grants() {
+    crate::test_support::init_config();
+    let mut behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(20023, "AddBuffRanTypeGroup"),
+        vec![725032001, 4],
+        Vec::new(),
+    );
+    behavior.effect_id = 7253508;
+    behavior.slot = 1;
+    assert!(super::super::super::supports_random_pool(&behavior));
+
+    let invalid_count = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(20023, "AddBuffRanTypeGroup"),
+        vec![725032001, 0],
+        Vec::new(),
+    );
+    assert!(!super::super::super::supports_random_pool(&invalid_count));
+
+    let managers = BattleManagers::seeded(&Fight::default());
+    let key = super::super::super::super::registry::find(&behavior)
+        .unwrap()
+        .key;
+    assert_eq!(key.opcode, 20023);
+    assert_eq!(key.type_name, "AddBuffRanTypeGroup");
+
+    let observed = vec![725032006, 725032007, 725032010, 725032011];
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_random_buff_pools([
+        crate::engine::runtime::determinism::RandomBuffChoice {
+            rule: crate::engine::skill::rule::ConfiguredRuleKey::new(
+                behavior.effect_id,
+                behavior.slot,
+                key,
+            ),
+            source_uid: -1,
+            target_uid: -1,
+            buff_ids: observed.clone(),
+        },
+    ]);
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+    let ops = super::super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: -1,
+            source_team: 2,
+            target_uid: -1,
+            active_skill_id: 7253508,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &TargetPool::default(),
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+    let granted = ops
+        .iter()
+        .map(|op| match op {
+            RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                origin,
+                buff_id,
+                ..
+            }))) => {
+                assert_eq!(origin.key, key);
+                *buff_id
+            }
+            other => panic!("expected BuffCommand::Grant, got {other:?}"),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(granted, observed);
+}
+
+#[test]
+fn random_pool_add_falls_back_to_held_entries_when_all_pool_buffs_are_held() {
+    crate::test_support::init_config();
+    let mut behavior = ParsedBehavior::from_spec(
+        crate::engine::skill::behavior::classify::BehaviorSpec::new(20021, "AddBuffRanId"),
+        vec![30403, 1],
+        Vec::new(),
+    );
+    behavior.effect_id = 30399;
+    behavior.slot = 1;
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(100),
+                buffs: vec![
+                    BuffInfo {
+                        uid: Some(10),
+                        buff_id: Some(4081),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(11),
+                        buff_id: Some(300704),
+                        duration: Some(2),
+                        ..Default::default()
+                    },
+                    BuffInfo {
+                        uid: Some(12),
+                        buff_id: Some(4150001),
+                        count: Some(1),
+                        layer: Some(5),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let key = super::super::super::super::registry::find(&behavior)
+        .unwrap()
+        .key;
+    let mut determinism = RoundDeterminism::default();
+    determinism.replace_random_buff_pools([
+        crate::engine::runtime::determinism::RandomBuffChoice {
+            rule: crate::engine::skill::rule::ConfiguredRuleKey::new(
+                behavior.effect_id,
+                behavior.slot,
+                key,
+            ),
+            source_uid: 10,
+            target_uid: -1,
+            buff_ids: vec![300704],
+        },
+    ]);
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = super::super::super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 0,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &TargetPool::default(),
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &behavior,
+    )
+    .unwrap();
+
+    assert!(
+        matches!(
+            ops.as_slice(),
+            [RuleOp::Command(BattleCommand::Buff(BuffCommand::Grant(
+                BuffGrant {
+                    buff_id: 300704,
+                    amount: None,
+                    ..
+                }
+            )))]
+        ),
+        "ops={ops:?}"
+    );
+}
+
+#[test]
 fn random_type_pool_replays_the_captured_configured_choice() {
     crate::test_support::init_config();
     let managers = BattleManagers::default();

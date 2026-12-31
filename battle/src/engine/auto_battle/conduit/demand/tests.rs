@@ -174,6 +174,7 @@ fn estimates_require_a_verified_prefix() {
         card_index: 1,
         history_index: 0,
         hand_index: Some(0),
+        play_hand_position: None,
         hand_anchor: None,
         skill_id: LIGHT,
         judged_rank: None,

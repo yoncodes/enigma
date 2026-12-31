@@ -473,18 +473,59 @@ fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
     let fight = Fight {
         version: Some(7),
         attacker: Some(FightTeam {
-            entitys: vec![FightEntityInfo {
-                uid: Some(10),
-                position: Some(1),
-                team_type: Some(1),
-                current_hp: Some(100),
-                attr: Some(HeroAttribute {
-                    hp: Some(100),
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3114),
+                    position: Some(1),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![9105, 9106],
+                    buffs: vec![
+                        sonettobuf::BuffInfo {
+                            buff_id: Some(30860131),
+                            duration: Some(1),
+                            uid: Some(1),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                        sonettobuf::BuffInfo {
+                            buff_id: Some(31140143),
+                            duration: Some(1),
+                            layer: Some(1),
+                            uid: Some(2),
+                            from_uid: Some(10),
+                            ..Default::default()
+                        },
+                    ],
                     ..Default::default()
-                }),
-                passive_skill: vec![9105, 9106],
-                ..Default::default()
-            }],
+                },
+                FightEntityInfo {
+                    uid: Some(11),
+                    model_id: Some(3095),
+                    position: Some(2),
+                    team_type: Some(1),
+                    current_hp: Some(100),
+                    attr: Some(HeroAttribute {
+                        hp: Some(100),
+                        ..Default::default()
+                    }),
+                    passive_skill: vec![30950165],
+                    buffs: vec![sonettobuf::BuffInfo {
+                        buff_id: Some(30950113),
+                        duration: Some(3),
+                        layer: Some(16),
+                        uid: Some(3),
+                        from_uid: Some(11),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
             ..Default::default()
         }),
         defender: Some(FightTeam {
@@ -525,7 +566,7 @@ fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
         slot
     };
 
-    let mut catalog = SkillEffectCatalog::default();
+    let mut catalog = SkillEffectCatalog::from_fight(db, &fight);
     catalog.insert(ParsedSkillEffect {
         skill_id: 9105,
         slots: vec![make_slot("105", 30650204)],
@@ -590,6 +631,13 @@ fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
             |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 30650204),
         )
         .expect("Stage 105 (AfterRoundStart) rule must execute");
+    let reaction_dur_105 = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffRemoved(change) if change.buff_id == 30860131),
+        )
+        .expect("Stage 105 reaction duration (30860131) must expire");
     let ai_compose_ex = opening
         .events
         .iter()
@@ -602,6 +650,20 @@ fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
             )
         })
         .expect("opening AI hand composition must grant +1 ExPoint to defender");
+    let round_start_threshold = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffAdded(change) if change.buff_id == 30950132),
+        )
+        .expect("ROUND_START_THRESHOLD rule (30950165 -> 30950132) must execute");
+    let card_dur_106 = opening
+        .events
+        .iter()
+        .position(
+            |event| matches!(event, BattleEvent::BuffRemoved(change) if change.buff_id == 31140143),
+        )
+        .expect("Stage 106 card duration (31140143) must expire");
     let stage_106 = opening
         .events
         .iter()
@@ -611,7 +673,11 @@ fn opening_after_round_start_precedes_ai_hand_compose_and_card_setup_follows() {
         .expect("Stage 106 (CardSetup) rule must execute");
 
     assert!(
-        stage_105 < ai_compose_ex && ai_compose_ex < stage_106,
-        "expected AfterRoundStart (105) < opening AI compose ExPoint < CardSetup (106), got {stage_105}, {ai_compose_ex}, {stage_106}"
+        stage_105 < reaction_dur_105
+            && reaction_dur_105 < ai_compose_ex
+            && ai_compose_ex < round_start_threshold
+            && round_start_threshold < card_dur_106
+            && card_dur_106 < stage_106,
+        "expected AfterRoundStart (105) < reaction_dur (105) < opening AI compose ExPoint < ROUND_START_THRESHOLD < card_dur (106) < CardSetup (106), got {stage_105}, {reaction_dur_105}, {ai_compose_ex}, {round_start_threshold}, {card_dur_106}, {stage_106}"
     );
 }

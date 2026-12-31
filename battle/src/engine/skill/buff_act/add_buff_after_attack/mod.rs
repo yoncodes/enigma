@@ -8,9 +8,9 @@ use crate::engine::{
     },
 };
 
-use super::registry::BuffActKind;
+use super::{BuffActRuleOp, registry::BuffActKind};
 
-pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<Vec<RuleOp>> {
+pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<Vec<BuffActRuleOp>> {
     if !super::subscriber_is_kind(subscriber, BuffActKind::AddBuffAfterAttack) {
         return None;
     }
@@ -26,8 +26,8 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
     let [buff_id, amount] = subscriber.args.as_slice() else {
         return None;
     };
-    Some(vec![RuleOp::Command(BattleCommand::Buff(
-        BuffCommand::GrantIndependent(BuffGrant {
+    Some(vec![BuffActRuleOp::instance_from_applier(RuleOp::Command(
+        BattleCommand::Buff(BuffCommand::GrantIndependent(BuffGrant {
             origin: super::command_origin(subscriber)?,
             source_uid: action.source_uid,
             target_uid: subscriber.owner_uid,
@@ -35,7 +35,7 @@ pub fn rule_ops(subscriber: &BuffActSubscriber, event: &BattleEvent) -> Option<V
             amount: Some(*amount),
             occurrences: 1,
             child_uid_reservations: 0,
-        }),
+        })),
     ))])
 }
 

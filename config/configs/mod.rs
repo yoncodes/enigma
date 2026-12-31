@@ -145,6 +145,8 @@ pub mod activity217_control;
 pub mod activity218_control;
 pub mod activity218_dailydifficultly;
 pub mod activity218_milestone_bonus;
+pub mod activity234_control;
+pub mod activity234_milestone_bonus;
 pub mod activity220_episode;
 pub mod activity220_task;
 pub mod activity221;
@@ -668,6 +670,8 @@ pub struct GameDB {
     pub activity218_control: activity218_control::Activity218ControlTable,
     pub activity218_dailydifficultly: activity218_dailydifficultly::Activity218DailydifficultlyTable,
     pub activity218_milestone_bonus: activity218_milestone_bonus::Activity218MilestoneBonusTable,
+    pub activity234_control: activity234_control::Activity234ControlTable,
+    pub activity234_milestone_bonus: activity234_milestone_bonus::Activity234MilestoneBonusTable,
     pub activity220_episode: activity220_episode::Activity220EpisodeTable,
     pub activity220_task: activity220_task::Activity220TaskTable,
     pub activity221: activity221::Activity221Table,
@@ -1483,6 +1487,12 @@ impl GameDB {
         let activity218_milestone_bonus = activity218_milestone_bonus::Activity218MilestoneBonusTable::load(
             &format!("{}/activity218_milestone_bonus.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity218_milestone_bonus.json: {}", e))?;
+        let activity234_control = activity234_control::Activity234ControlTable::load(
+            &format!("{}/activity234_control.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity234_control.json: {}", e))?;
+        let activity234_milestone_bonus = activity234_milestone_bonus::Activity234MilestoneBonusTable::load(
+            &format!("{}/activity234_milestone_bonus.json", data_dir)
+        ).map_err(|e| anyhow::anyhow!("Failed to load activity234_milestone_bonus.json: {}", e))?;
         let activity220_episode = activity220_episode::Activity220EpisodeTable::load(
             &format!("{}/activity220_episode.json", data_dir)
         ).map_err(|e| anyhow::anyhow!("Failed to load activity220_episode.json: {}", e))?;
@@ -2754,6 +2764,8 @@ impl GameDB {
             activity218_control,
             activity218_dailydifficultly,
             activity218_milestone_bonus,
+            activity234_control,
+            activity234_milestone_bonus,
             activity220_episode,
             activity220_task,
             activity221,

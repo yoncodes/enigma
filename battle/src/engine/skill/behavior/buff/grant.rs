@@ -160,10 +160,12 @@ fn random_pool(
         {
             RandomPool::Ordinary(entries)
         }
-        BehaviorKind::AddBuffRanTypeId => match super::arsenal::select(catalog, &entries).ok()? {
-            Some(bullets) => RandomPool::Arsenal(bullets),
-            None => RandomPool::Ordinary(entries),
-        },
+        BehaviorKind::AddBuffRanTypeId | BehaviorKind::AddBuffRanTypeGroup => {
+            match super::arsenal::select(catalog, &entries).ok()? {
+                Some(bullets) => RandomPool::Arsenal(bullets),
+                None => RandomPool::Ordinary(entries),
+            }
+        }
         _ => return None,
     };
     Some((count_from_pool, pool))
@@ -181,20 +183,30 @@ pub(super) fn random_pool_grant_commands(
             return super::arsenal::grants(context, behavior, count, bullets);
         }
     };
-    let mut candidates = entries
-        .into_iter()
-        .filter(|entry| match definition.kind {
-            BehaviorKind::AddBuffRanId => !context
+    let (mut primary, mut fallback) = if definition.kind == BehaviorKind::AddBuffRanId {
+        let (held, unheld): (Vec<_>, Vec<_>) = entries.into_iter().partition(|entry| {
+            context
                 .managers
                 .buff
-                .has_buff_id(context.target_uid, entry.id),
-            BehaviorKind::AddBuffRanTypeId | BehaviorKind::AddBuffRanTypeGroup => true,
-            _ => false,
-        })
+                .has_buff_id(context.target_uid, entry.id)
+        });
+        if unheld.len() >= count {
+            (unheld, Vec::new())
+        } else if unheld.is_empty() {
+            (held, Vec::new())
+        } else {
+            (unheld, held)
+        }
+    } else {
+        (entries, Vec::new())
+    };
+    let candidate_ids = primary
+        .iter()
+        .chain(fallback.iter())
+        .map(|entry| entry.id)
         .collect::<Vec<_>>();
-    let candidate_ids = candidates.iter().map(|entry| entry.id).collect::<Vec<_>>();
     let mut ops = Vec::new();
-    let count = count.min(candidates.len());
+    let count = count.min(candidate_ids.len());
     let mut observed = context
         .determinism
         .take_random_buff_pool(
@@ -211,17 +223,32 @@ pub(super) fn random_pool_grant_commands(
         .unwrap_or_default()
         .into_iter();
     for _ in 0..count {
-        let candidate_ids = candidates.iter().map(|entry| entry.id).collect::<Vec<_>>();
-        let index = observed
+        let remaining_ids = primary
+            .iter()
+            .chain(fallback.iter())
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>();
+        let chosen = observed
             .next()
-            .or_else(|| context.determinism.take_random_buff(&candidate_ids))
-            .and_then(|buff_id| {
-                candidates
-                    .iter()
-                    .position(|candidate| candidate.id == buff_id)
-            })
-            .or_else(|| context.determinism.lua_random_index(candidates.len()))?;
-        let entry = candidates.remove(index);
+            .or_else(|| context.determinism.take_random_buff(&remaining_ids));
+        let entry = if let Some(buff_id) = chosen {
+            if let Some(index) = primary.iter().position(|candidate| candidate.id == buff_id) {
+                primary.remove(index)
+            } else if let Some(index) = fallback
+                .iter()
+                .position(|candidate| candidate.id == buff_id)
+            {
+                fallback.remove(index)
+            } else {
+                return None;
+            }
+        } else if !primary.is_empty() {
+            let index = context.determinism.lua_random_index(primary.len())?;
+            primary.remove(index)
+        } else {
+            let index = context.determinism.lua_random_index(fallback.len())?;
+            fallback.remove(index)
+        };
         let amount = (entry.stacks > 1)
             .then(|| i32::try_from(entry.stacks).ok())
             .flatten();

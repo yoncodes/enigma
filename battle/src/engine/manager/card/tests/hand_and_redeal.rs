@@ -364,6 +364,41 @@ fn redeal_keep_ranks_preserves_slot_energy() {
 }
 
 #[test]
+fn redeal_keep_ranks_preserves_slot_enchants() {
+    use crate::engine::skill::rule::{CommandOrigin, DefinitionKey, RuleDomain};
+    use sonettobuf::CardEnchant;
+
+    crate::test_support::init_config();
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    let enchanted = vec![CardEnchant {
+        enchant_id: Some(10011),
+        duration: Some(1),
+        ..Default::default()
+    }];
+    let slot_one = CardInfo {
+        enchants: enchanted.clone(),
+        ..card(10, 31170111)
+    };
+    let slot_two = card(20, 30530168);
+    let mut manager = CardManager::new(vec![slot_one, slot_two]);
+    manager.set_catalog(catalog);
+
+    let redealt = manager
+        .execute_command(CardCommand::ApplyRedealKeepRanks(CardRedealKeepRanks {
+            origin: CommandOrigin {
+                domain: RuleDomain::Behavior,
+                key: DefinitionKey::new(60012, "RedealCardKeepStar2"),
+            },
+            replacements: vec![card(10, 30530167), card(20, 306601111)],
+        }))
+        .unwrap();
+
+    assert_eq!(redealt.kind, CardChangeKind::RedealtKeepRanks);
+    assert_eq!(redealt.after[0].enchants, enchanted);
+    assert!(redealt.after[1].enchants.is_empty());
+}
+
+#[test]
 fn is_redealable_excludes_precast_and_energy_cards() {
     crate::test_support::init_config();
     let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
@@ -391,4 +426,28 @@ fn is_redealable_excludes_precast_and_energy_cards() {
 
     let redealable: Vec<_> = manager.redealable_cards().cloned().collect();
     assert_eq!(redealable, vec![normal]);
+}
+
+#[test]
+fn begin_post_action_refill_refreshes_before_cards2_after_enchant_expiry() {
+    let enchanted = CardInfo {
+        enchants: vec![sonettobuf::CardEnchant {
+            enchant_id: Some(10011),
+            duration: Some(1),
+            ex_info: Vec::new(),
+        }],
+        ..card(10, 31424121)
+    };
+    let mut manager = CardManager::new(vec![enchanted]);
+    manager.complete_action_phase(&[]);
+    // Player-turn-end enchant expiry clears 10011 before DEALCARD2 starts post-action refill.
+    manager.hand_mut()[0].enchants.clear();
+    manager.begin_post_action_refill();
+
+    let (before_cards2, refilled) = manager
+        .post_action_refill()
+        .expect("post-action refill started");
+    assert!(refilled.is_empty());
+    assert_eq!(before_cards2.len(), 1);
+    assert!(before_cards2[0].enchants.is_empty());
 }

@@ -1,6 +1,31 @@
 use super::*;
 
 #[test]
+fn include_type_three_replaces_existing_timed_copy_on_regrant() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(725032006).expect("Ricochet I definition");
+    assert_eq!(policy.storage, BuffStorage::Single);
+    assert_eq!(policy.on_duplicate, DuplicateGrant::ReplaceExisting);
+
+    let hp = HpManager::default();
+    let mut manager = BuffManager::default();
+    let first = manager.add_replacing_excluded(&hp, -2, -2, 725032006, 0);
+    let first_uid = first.added.expect("first Ricochet I").buff.uid;
+    let second = manager.add_replacing_excluded(&hp, -2, -2, 725032006, 0);
+    let second_uid = second
+        .added
+        .as_ref()
+        .expect("re-granted Ricochet I")
+        .buff
+        .uid;
+
+    assert_eq!(second.removed.len(), 1);
+    assert_eq!(second.removed[0].buff.uid, first_uid);
+    assert_ne!(second_uid, first_uid);
+    assert_eq!(manager.active_for(-2).count(), 1);
+}
+
+#[test]
 fn include_type_four_stores_one_timed_copy_per_buff_id() {
     init_config();
     let policy = BuffPolicy::for_buff_id(30600101).expect("timed attribute definition");
@@ -265,6 +290,15 @@ fn include_type_fourteen_keeps_each_stack_as_a_capped_copy() {
         manager.attribute_delta(-1, crate::engine::entity::attr::AttrId::DmgTakenReduction),
         200
     );
+}
+
+#[test]
+fn shared_group_capacity_thirteen_expands_multi_stack_grants_as_copies() {
+    init_config();
+    let policy = BuffPolicy::for_buff_id(130100113).expect("Natural Energon definition");
+
+    assert_eq!(policy.storage, BuffStorage::SeparateCopies);
+    assert!(super::super::grants_stacks_as_copies(130100113));
 }
 
 #[test]

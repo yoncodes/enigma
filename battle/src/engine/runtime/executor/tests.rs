@@ -478,7 +478,7 @@ fn fixed_hurt_resolves_damage_bearing_commands_but_not_plain_hp_loss() {
     let change = execution.changes.hp.as_ref().unwrap();
     assert_eq!(change.delta, -1);
     assert_eq!(change.hurt.unwrap().reduce_hp, -1);
-    assert_eq!(change.hurt.unwrap().display_amount, Some(50));
+    assert_eq!(change.hurt.unwrap().display_amount, Some(1));
     assert_eq!(execution.changes.applied_damage(), 1);
     assert_eq!(managers.hp.current(-3), 98);
     assert_eq!(managers.hp.total_damage_dealt(10), 2);

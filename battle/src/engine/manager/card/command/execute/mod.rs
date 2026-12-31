@@ -86,6 +86,9 @@ pub(in crate::engine::manager::card) fn execute(
             draw::apply_redeal_keep_ranks(manager, redeal)?
         }
         CardCommand::AddTemporary(add) => temporary::add_temporary(manager, add)?,
+        CardCommand::AddEnchantedTemporary(add) => {
+            temporary::add_enchanted_temporary(manager, add)?
+        }
         CardCommand::AddCrystal(add) => temporary::add_crystal(manager, add)?,
         CardCommand::AddPrecast(add) => temporary::add_precast(manager, add)?,
         CardCommand::AddTuningPrecast {
@@ -100,6 +103,9 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::AddMissingPrecast(add) => temporary::add_missing_precast(manager, add)?,
         CardCommand::ChangeToTemporary(change) => temporary::change_to_temporary(manager, change)?,
         CardCommand::EnchantHand(change) => hand::enchant_hand(manager, change)?,
+        CardCommand::AdvanceEnchantDuration(change) => {
+            hand::advance_enchant_duration(manager, change)
+        }
         CardCommand::MarkTemporary(change) => temporary::mark_temporary(manager, change)?,
         CardCommand::PersistTemporary(change) => temporary::persist_temporary(manager, change)?,
         CardCommand::ExpireTemporary { origin } => temporary::expire_temporary(manager, origin),
@@ -116,7 +122,7 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::ComposeAiHand { origin } => ai::compose_ai_hand(manager, origin),
         CardCommand::CommitAiQueueSlots(commit) => ai::commit_ai_queue_slots(manager, commit),
         CardCommand::SettleAiPlayedCards(settle) => ai::settle_ai_played_cards(manager, settle),
-        CardCommand::RefillAiHandOne(refill) => ai::refill_ai_hand_one(manager, refill),
+        CardCommand::RefillAiHandBatch(refill) => ai::refill_ai_hand_batch(manager, refill),
         CardCommand::PrepareAiSkill(prepare) => ai::prepare_ai_skill(manager, prepare)?,
         CardCommand::RefreshAiQueue(refresh) => ai::refresh_ai_queue(manager, refresh),
         CardCommand::SetAiQueue(set) => ai::set_ai_queue(manager, set),
@@ -154,6 +160,9 @@ pub(in crate::engine::manager::card) fn execute(
         } => queue::rank_up_queued(manager, origin, after_card_index, count, levels)?,
         CardCommand::RewriteQueuedRanks { origin, upgrades } => {
             queue::rewrite_queued_ranks(manager, origin, upgrades)?
+        }
+        CardCommand::StampAreaRedOrBlue { origin, colors } => {
+            queue::stamp_area_red_or_blue(manager, origin, colors)?
         }
         CardCommand::ChangeQueuedRanks { origin, changes } => {
             queue::change_queued_ranks(manager, origin, changes)?
@@ -226,6 +235,7 @@ impl CardChanges {
             queued_use_card: None,
             assist_action: None,
             rank_results: Vec::new(),
+            area_cards: Vec::new(),
             consumed_indices: Vec::new(),
             expired_indices: Vec::new(),
             consumed_owner_uid: None,

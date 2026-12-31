@@ -131,6 +131,7 @@ fn run_owned_buff_act_groups(
                 | RuleOp::SkillLifecycle(_)
                 | RuleOp::ConvertAndUse { .. }
                 | RuleOp::ScheduledDot(_)
+                | RuleOp::RepeatPoison(_)
                 | RuleOp::HeatScaleUseSkill(_)
                 | RuleOp::ActionHandSettlement { .. }
                 | RuleOp::ImmediateReservePromotion

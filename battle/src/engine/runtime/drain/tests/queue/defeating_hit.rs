@@ -124,7 +124,7 @@ fn gash_reports_the_hit_that_defeats_the_last_enemy() {
         .events
         .iter()
         .find_map(|event| match event {
-            BattleEvent::Hit(hit) if hit.target_uid == -1 => Some(*hit),
+            BattleEvent::Hit(hit) if hit.target_uid == -1 => Some(hit.clone()),
             _ => None,
         })
         .unwrap();
@@ -215,7 +215,7 @@ fn assert_terminal_receipt_scope(
         (
             HitEvent {
                 defeat: None,
-                ..hit
+                ..hit.clone()
             },
             false,
         ),
@@ -226,7 +226,7 @@ fn assert_terminal_receipt_scope(
             .into_iter()
             .map(|op| QueuedOp {
                 op,
-                trigger: SkillOpTrigger::Event(BattleEvent::Hit(candidate)),
+                trigger: SkillOpTrigger::Event(BattleEvent::Hit(candidate.clone())),
                 skill_execution: None,
                 frame_path: None,
                 parent_path: None,

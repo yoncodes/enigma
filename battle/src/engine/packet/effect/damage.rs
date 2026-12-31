@@ -92,6 +92,13 @@ impl EffectPacket {
                 settlement.compound_index,
                 settlement.induced.then(|| "1".to_string()),
             ),
+            None if change.hurt.is_some_and(|hurt| {
+                hurt.buff_act_id
+                    == crate::engine::skill::buff_act::registry::POWERFUL_POISON_KEY.opcode
+            }) =>
+            {
+                (1, None)
+            }
             None => (0, None),
         };
 
@@ -143,7 +150,7 @@ impl EffectPacket {
                 assassinate: damage.assassinate,
                 effect_type: 0,
                 display_amount: Some(0),
-                hurt_merge_flag: 0,
+                hurt_merge_flag: damage.hurt_merge_flag,
                 deadly_poison: None,
             },
             toughness,

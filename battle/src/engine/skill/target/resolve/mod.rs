@@ -14,6 +14,7 @@ use crate::engine::{
 mod battle_tag;
 mod burn_priority;
 mod highest_moxie;
+mod lowest_moxie;
 mod mass_enemies;
 mod self_anchor;
 
@@ -175,7 +176,11 @@ impl TargetResolver {
                         == crate::engine::skill::action::SkillExecutionMode::DirectBig
                     && context.active_skill_is_attack
                     && context.active_skill_id == skill_id
-                    && context.active_skill_source_uid == source_uid =>
+                    && context.active_skill_source_uid == source_uid
+                    && !pool
+                        .field_enemies(source_uid)
+                        .iter()
+                        .any(|entity| entity.uid == context.runtime_target_uid) =>
             {
                 Some(TargetRule::RandomEnemyByRng)
             }
@@ -206,7 +211,6 @@ impl TargetResolver {
         if matches!(
             rule,
             TargetRule::RandomAllyByRng
-                | TargetRule::RandomOtherAllyByRng
                 | TargetRule::SingleOrRandomEnemy
                 | TargetRule::RandomEnemyByRng
                 | TargetRule::RandomEnemy
@@ -219,14 +223,16 @@ impl TargetResolver {
                 TargetRule::BurnPriorityEnemy => {
                     burn_priority::candidates(pool, source_uid, managers)
                 }
-                TargetRule::RandomAllyByRng => pool.field_allies(source_uid),
-                TargetRule::RandomOtherAllyByRng => pool
-                    .field_allies(source_uid)
-                    .into_iter()
-                    .filter(|entity| entity.uid != source_uid)
-                    .collect(),
+                TargetRule::RandomAllyByRng => living_field_allies(pool, source_uid),
                 _ => pool.field_enemies(source_uid),
             };
+            let mut targets = targets;
+            if matches!(
+                rule,
+                TargetRule::RandomAllyByRng | TargetRule::RandomEnemyByRng
+            ) {
+                targets.truncate(1);
+            }
             if !targets.is_empty()
                 && targets
                     .iter()
@@ -294,16 +300,8 @@ impl TargetResolver {
                 .into_iter()
                 .collect(),
             TargetRule::RandomAllyByRng => {
-                random_ally_by_rng(&pool.field_allies(source_uid), determinism)
+                random_ally_by_rng(&living_field_allies(pool, source_uid), determinism)
             }
-            TargetRule::RandomOtherAllyByRng => random_ally_by_rng(
-                &pool
-                    .field_allies(source_uid)
-                    .into_iter()
-                    .filter(|entity| entity.uid != source_uid)
-                    .collect::<Vec<_>>(),
-                determinism,
-            ),
             TargetRule::LowestHpPercentageAlly { include_source } => {
                 let mut allies = pool.field_allies(source_uid);
                 if !include_source
@@ -314,9 +312,18 @@ impl TargetResolver {
                 lowest_hp_percentage(&allies)
             }
             TargetRule::HighestAttackAlly => {
-                highest_attack(&pool.field_allies(source_uid), managers)
+                let mut allies = pool.field_allies(source_uid);
+                if managers.is_some_and(|m| m.fight_version() == FightVersion::V7) {
+                    allies.retain(|ally| ally.uid != source_uid);
+                }
+                highest_attack(&allies, managers)
             }
-            TargetRule::LowestExPointAlly => lowest_ex_point(&pool.field_allies(source_uid)),
+            TargetRule::LowestExPointAlly => lowest_moxie::select(
+                &request.raw,
+                &pool.field_allies(source_uid),
+                source_uid,
+                managers,
+            ),
             TargetRule::HighestExPointAlly if !action && !request.raw.is_empty() => Vec::new(),
             TargetRule::HighestExPointAlly => highest_moxie::select(
                 &request.raw,
@@ -326,6 +333,9 @@ impl TargetResolver {
                 action.then_some(context.runtime_target_uid),
             ),
             TargetRule::AllyPosition(position) => at_position(pool.allies(source_uid), position),
+            TargetRule::LivingAllyOrdinal(ordinal) => {
+                living_ally_ordinal(pool.main_allies(source_uid), ordinal)
+            }
             TargetRule::AdjacentAllies => adjacent_allies(pool.allies(source_uid), source_uid),
             TargetRule::AdjacentAlly(offset) => {
                 adjacent_ally(pool.allies(source_uid), source_uid, offset)
@@ -349,13 +359,21 @@ impl TargetResolver {
                 .map(|entity| entity.uid)
                 .collect(),
             TargetRule::AttackTargets | TargetRule::Runtime => runtime_target(context),
+            TargetRule::SelectedTarget
+                if !context.active_skill_is_attack
+                    && managers.is_some_and(|managers| {
+                        managers.catalog().skill_target_limit(skill_id) == 2
+                    }) =>
+            {
+                selected_ally_target(pool, source_uid, context)
+            }
             TargetRule::SelectedTarget => selected_target(pool, source_uid, context),
             TargetRule::SynchronizationTarget => runtime_target(context),
             TargetRule::SingleOrRandomEnemy => {
                 single_and_random_enemy(&pool.field_enemies(source_uid), context)
             }
             TargetRule::RandomEnemyByRng => {
-                random_enemy_by_rng(&pool.field_enemies(source_uid), context, determinism)
+                random_enemy_by_rng(&pool.field_enemies(source_uid), determinism)
             }
             TargetRule::EnemiesIncludingSpecial
                 if action && managers.is_some_and(|m| m.fight_version() == FightVersion::V7) =>
@@ -394,6 +412,13 @@ impl TargetResolver {
             TargetRule::EnemyPosition(position) => {
                 at_position(&pool.field_enemies(source_uid), position)
             }
+            TargetRule::LeftmostEnemy => pool
+                .field_enemies(source_uid)
+                .into_iter()
+                .min_by_key(|enemy| enemy.position)
+                .map(|enemy| enemy.uid)
+                .into_iter()
+                .collect(),
             TargetRule::RandomEnemy => random_enemy(&pool.field_enemies(source_uid), context),
             TargetRule::EnemyWithSourceModelLabel => enemy_with_source_model_label(
                 &pool.field_enemies(source_uid),
@@ -562,7 +587,6 @@ use pickers::adjacent_allies;
 use pickers::adjacent_ally;
 use pickers::allies_before_or_after;
 use pickers::allies_by_status;
-use pickers::at_position;
 use pickers::enemy_with_buff_act_kind;
 use pickers::enemy_with_most_queued_attacks;
 use pickers::enemy_with_most_shell;
@@ -572,7 +596,6 @@ use pickers::event_source;
 use pickers::highest_attack;
 use pickers::highest_hp;
 use pickers::logic_target;
-use pickers::lowest_ex_point;
 use pickers::lowest_hp_percentage;
 use pickers::other_allies;
 use pickers::priority_enemy_with_buff_type;
@@ -582,9 +605,18 @@ use pickers::random_enemy;
 use pickers::random_enemy_by_rng;
 use pickers::runtime_target;
 use pickers::secondary_targets;
+use pickers::selected_ally_target;
 use pickers::selected_target;
 use pickers::single_and_random_enemy;
 use pickers::uids;
+fn living_field_allies(pool: &TargetPool, source_uid: i64) -> Vec<TargetEntity> {
+    pool.field_allies(source_uid)
+        .into_iter()
+        .filter(|entity| entity.current_hp > 0)
+        .collect()
+}
+
+use pickers::{at_position, living_ally_ordinal};
 use rule::TargetRule;
 pub(crate) use rule::compile_logic_target;
 pub(crate) use rule::is_fixed_ally;
@@ -603,3 +635,4 @@ use taunt::prioritize_provoked_target;
 pub(crate) use taunt::provoke_target;
 use taunt::redirect_mock_taunted_single_target;
 use taunt::redirect_taunted_single_target;
+pub(crate) use taunt::taunt_target;

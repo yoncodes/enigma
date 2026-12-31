@@ -184,20 +184,38 @@ fn run_start_v7(
             |subscriber| state.opening_fields.includes_remaining(subscriber),
         )?,
     );
-    append(
-        result,
-        drain::run_opening_setup_stage_for_owners(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            SetupStage::RoundStartCondition,
-            setup_priority::CONDITION_BEFORE_DURATION,
-            &state.condition_owner_uids,
-            |subscriber| state.opening_fields.includes_remaining(subscriber),
-        )?,
-    );
+    let mut pending_health = opening_health::run_losses(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        &state.setup_owner_uids,
+        &mut state.opening_late_ran,
+    )?;
+    let before_duration_conditions = drain::run_opening_setup_stage_for_owners(
+        BattleAccess::new(managers, pool, catalog, determinism, context),
+        SetupStage::RoundStartCondition,
+        setup_priority::CONDITION_BEFORE_DURATION,
+        &state.condition_owner_uids,
+        |subscriber| state.opening_fields.includes_remaining(subscriber),
+    )?;
+    if let Some(health) = pending_health.as_mut() {
+        append_opening_round_phase(&mut health.losses, before_duration_conditions);
+    } else {
+        append(result, before_duration_conditions);
+    }
     state.opening_condition_timers =
         granted_timers(managers, &state.owner_uids, &before_actor_duration);
 
     let mut settlement = begin_round_phase(RoundPhase::RoundStartSettlement);
+    if let Some(health) = pending_health {
+        let (losses, capacity) = health.finish(BattleAccess::new(
+            managers,
+            pool,
+            catalog,
+            determinism,
+            context,
+        ))?;
+        append(result, losses);
+        append_round_phase(&mut settlement, capacity);
+    }
     append_opening_round_phase(
         &mut settlement,
         drain::run_buff_act_setup_schedule_in_opening_round_phase(
@@ -261,15 +279,11 @@ fn run_start_v7(
             Some(&state.owner_uids),
         )?,
     );
-    append(
-        result,
-        opening::start_action_phase(
-            BattleAccess::new(managers, pool, catalog, determinism, context),
-            settlement,
-            &state.setup_owner_uids,
-            &mut state.opening_late_ran,
-        )?,
+    append_round_phase(
+        &mut settlement,
+        run_action_phase_start(managers, pool, catalog, determinism, context, 1)?,
     );
+    append(result, settlement);
 
     let (mut losses, settlement_plan) = run_round_start_loss_mechanics(
         BattleAccess::new(managers, pool, catalog, determinism, context),
@@ -401,18 +415,6 @@ fn run_start_v7(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::RoundStart,
-            setup_priority::ROUND_START_THRESHOLD,
-        )?,
-    );
     Ok(card_deal)
 }
 
@@ -637,18 +639,6 @@ fn run_start_v6(
         hand_size,
         policy,
     )?;
-    append(
-        result,
-        drain::run_setup_stage(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            SetupStage::RoundStart,
-            setup_priority::ROUND_START_THRESHOLD,
-        )?,
-    );
     Ok(card_deal)
 }
 
@@ -677,4 +667,6 @@ pub use settle::run_round_start_after_ai_split;
 pub(super) use settle::run_round_start_owner_settlement;
 #[cfg(test)]
 pub use settle::run_round_start_split;
-pub(crate) use settle::{settle_extra_round_start, settle_round_start};
+pub(crate) use settle::{
+    settle_extra_round_start, settle_round_start, settle_standard_round_start_after_extra_round,
+};

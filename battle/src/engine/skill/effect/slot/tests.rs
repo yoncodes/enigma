@@ -257,7 +257,7 @@ fn exact_none_condition_keeps_event_and_enter_battle_static_routes() {
         ]
     );
     assert_eq!(
-        slot.compiled_setup_keys(SetupStage::EnterBattleStatic, 0)
+        slot.compiled_setup_keys(SetupStage::OpeningSync, 0)
             .unwrap(),
         vec![crate::engine::skill::rule::DefinitionKey::new(55, "None")]
     );
@@ -286,21 +286,10 @@ fn defender_entry_condition_routes_each_behavior_to_the_same_activation() {
                 Side::Defender,
                 SetupStage::DefenderEntryActivation,
             ),
-            (
-                FightVersion::V6,
-                Side::Defender,
-                SetupStage::EnterBattleStatic,
-            ),
-            (
-                FightVersion::V7,
-                Side::Attacker,
-                SetupStage::EnterBattleStatic,
-            ),
+            (FightVersion::V6, Side::Defender, SetupStage::OpeningSync),
+            (FightVersion::V7, Side::Attacker, SetupStage::OpeningSync),
         ] {
-            for candidate in [
-                SetupStage::EnterBattleStatic,
-                SetupStage::DefenderEntryActivation,
-            ] {
+            for candidate in [SetupStage::OpeningSync, SetupStage::DefenderEntryActivation] {
                 let keys = slot
                     .compiled_setup_keys_for_owner(
                         candidate,
@@ -458,4 +447,66 @@ fn add_buff_with_bare_condition_212_routes_to_active_completion() {
 
     let compound = compiled_slot("212&203");
     assert_eq!(compound.completion().unwrap(), None);
+}
+
+#[test]
+fn round_end_event_slot_distinguishes_round_end_triggers_from_active_slots() {
+    crate::test_support::init_config();
+    let compiled_slot = |raw| {
+        let mut slot = SkillEffectSlot::new(
+            ParsedBehavior::new(
+                60183,
+                "SupplyShield2",
+                vec![116385677, 101, 200, 0, 101, 1000],
+            ),
+            TargetRequest::self_only(),
+        );
+        slot.conditions =
+            crate::engine::skill::condition::parse_conditions(config::configs::get(), raw);
+        slot.compiled_route =
+            ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+        slot
+    };
+
+    assert!(
+        compiled_slot("535304#116385672#5")
+            .is_round_end_event_slot()
+            .unwrap()
+    );
+    assert!(
+        compiled_slot("535304#116385672#1&535304#116385672#2！")
+            .is_round_end_event_slot()
+            .unwrap()
+    );
+    assert!(!compiled_slot("").is_round_end_event_slot().unwrap());
+    assert!(
+        !compiled_slot("535203#116385672#5")
+            .is_round_end_event_slot()
+            .unwrap()
+    );
+    assert!(!compiled_slot("2081").is_round_end_event_slot().unwrap());
+}
+
+#[test]
+fn disjoined_buff_id_add_conditions_subscribe_to_buff_added_reactivation() {
+    crate::test_support::init_config();
+    let mut slot = SkillEffectSlot::new(
+        ParsedBehavior::new(50012, "DirectUseSkillNoAct", vec![3180251, 1]),
+        TargetRequest::self_only(),
+    );
+    slot.conditions = crate::engine::skill::condition::parse_conditions(
+        config::configs::get(),
+        "10#91130031|10#91130032|10#91130038|10#91130039",
+    );
+    slot.compiled_route =
+        ConditionRoute::compile_for_behavior(&slot.conditions, &slot.behavior.spec);
+
+    let events = slot
+        .compiled_subscriptions()
+        .unwrap()
+        .into_iter()
+        .map(|key| key.event)
+        .collect::<Vec<_>>();
+    assert!(events.contains(&EventKind::BuffChanged));
+    assert!(events.contains(&EventKind::BuffAdded));
 }

@@ -182,6 +182,87 @@ fn lost_power_counts_each_point_consumed_by_a_targeted_ally() {
 }
 
 #[test]
+fn add_power_counts_positive_power_gains_in_scope_and_rejects_zero_threshold() {
+    assert_eq!(
+        add_power(570016, "AddPower", &["4".into(), "1".into()]),
+        Some(ParsedConditionKind::AddPower {
+            power_id: 4,
+            threshold: 1,
+        })
+    );
+    assert_eq!(
+        add_power(570016, "AddPower", &["3".into(), "0".into()]),
+        None
+    );
+    assert_eq!(
+        add_power(570016, "AddPower", &["0".into(), "1".into()]),
+        None
+    );
+
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            assist_boss: Some(FightEntityInfo {
+                uid: Some(-2),
+                current_hp: Some(1),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(1),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let condition = condition(ParsedConditionKind::AddPower {
+        power_id: 4,
+        threshold: 1,
+    });
+    let event = |target_uid, eureka_id, applied_delta| ResourceEvent::Eureka {
+        target_uid,
+        eureka_id,
+        applied_delta,
+        overflow: 0,
+    };
+    let scoped = |target_uid, eureka_id, applied_delta| ResourceConditionContext {
+        condition_target_code: 234,
+        ..context(
+            event(target_uid, eureka_id, applied_delta),
+            -2,
+            &[-2],
+            &managers,
+            &pool,
+        )
+    };
+
+    assert!(has_event_condition(std::slice::from_ref(&condition)));
+    assert_eq!(
+        event_conditions_count(std::slice::from_ref(&condition), scoped(-2, 4, 2)),
+        2
+    );
+    assert_eq!(
+        event_conditions_count(std::slice::from_ref(&condition), scoped(-2, 4, -1)),
+        0
+    );
+    assert_eq!(
+        event_conditions_count(std::slice::from_ref(&condition), scoped(-2, 1, 2)),
+        0
+    );
+    assert_eq!(event_conditions_count(&[condition], scoped(-1, 4, 2)), 0);
+}
+
+#[test]
 fn power_use_add_buff_fires_once_when_the_carrier_crosses_the_round_threshold() {
     let mut managers = BattleManagers::default();
     managers.eureka.add_max(10, EUREKA_RESOURCE_ID, 4);

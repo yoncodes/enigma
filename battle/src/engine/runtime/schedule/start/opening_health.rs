@@ -1,15 +1,15 @@
 use super::*;
 
-pub(super) struct OpeningHealth {
+pub(super) struct PendingOpeningHealth {
     pub(super) losses: DrainResult,
-    pub(super) capacity: DrainResult,
+    plan: RoundStartSettlementPlan,
 }
 
-pub(super) fn settle(
+pub(super) fn run_losses(
     battle: BattleAccess<'_>,
     setup_owner_uids: &[i64],
     opening_late_ran: &mut bool,
-) -> Result<Option<OpeningHealth>, DrainError> {
+) -> Result<Option<PendingOpeningHealth>, DrainError> {
     let BattleAccess {
         managers,
         pool,
@@ -32,11 +32,17 @@ pub(super) fn settle(
         setup_owner_uids,
         opening_late_ran,
     )?;
-    let capacity = settle_capacity(
-        BattleAccess::new(managers, pool, catalog, determinism, context),
-        plan,
-    )?;
-    Ok(Some(OpeningHealth { losses, capacity }))
+    Ok(Some(PendingOpeningHealth { losses, plan }))
+}
+
+impl PendingOpeningHealth {
+    pub(super) fn finish(
+        self,
+        battle: BattleAccess<'_>,
+    ) -> Result<(DrainResult, DrainResult), DrainError> {
+        let capacity = settle_capacity(battle, self.plan)?;
+        Ok((self.losses, capacity))
+    }
 }
 
 fn settle_capacity(

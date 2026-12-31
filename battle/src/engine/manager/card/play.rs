@@ -111,6 +111,10 @@ impl CardManager {
             .filter(|uid| *uid != 0)
             .or(self.play_source_card(source).uid)
             .unwrap_or_default();
+        let play_hand_position = match source {
+            PlaySource::Hand(index) => Some((index, self.deck.hand().len())),
+            PlaySource::Team(_) => None,
+        };
         let hand_anchor = match source {
             PlaySource::Hand(index) => self.hand_anchor(index, caster_uid),
             PlaySource::Team(_) => None,
@@ -139,6 +143,7 @@ impl CardManager {
             card_index: action_index,
             history_index,
             hand_index,
+            play_hand_position,
             hand_anchor,
             skill_id,
             judged_rank: None,

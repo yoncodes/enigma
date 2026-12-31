@@ -75,6 +75,11 @@ impl BuffManager {
                                             values, attr_id,
                                         )
                                     }
+                                    Some(BuffActKind::ResistancesAttr) => {
+                                        crate::engine::skill::buff_act::resistances_attr::attribute_delta(
+                                            values, &active.buff, attr_id,
+                                        )
+                                    }
                                     _ => 0,
                                 }
                             })

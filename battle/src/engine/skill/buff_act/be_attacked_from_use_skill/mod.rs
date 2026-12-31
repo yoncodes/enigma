@@ -2,7 +2,10 @@ use crate::engine::{
     event::payload::BattleEvent,
     manager::BattleManagers,
     skill::{
-        action::{BuffActRoundCap, SkillInvocation, SkillRequest, SkillTarget},
+        action::{
+            BuffActRoundCap, SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget,
+            TargetHpBelowPermille,
+        },
         rule::output::RuleOp,
         subscriber::BuffActSubscriber,
     },
@@ -40,12 +43,17 @@ pub fn rule_ops(
         skill_id: *skill_id,
     }
     .into();
+    invocation.mode = SkillExecutionMode::NestedExtra;
     invocation.target = SkillTarget::Explicit(subscriber.owner_uid);
     invocation.round_cap = Some(BuffActRoundCap {
         owner_uid: subscriber.source_uid,
         buff_uid: 0,
         key: subscriber.key.definition,
         limit: *limit,
+    });
+    invocation.target_hp_below_permille = Some(TargetHpBelowPermille {
+        target_uid: subscriber.owner_uid,
+        hp_permille: *hp_permille,
     });
     Some(vec![RuleOp::Skill(invocation)])
 }

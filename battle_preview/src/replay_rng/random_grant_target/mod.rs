@@ -14,7 +14,12 @@ type Grant = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<i64>
 type StageCast = fn(&SkillEffectCatalog, &FightStep) -> Option<(CastKey, Option<Vec<i64>>)>;
 
 pub(super) fn choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
-    collect(catalog, round, grant)
+    let mut choices = collect(catalog, round, grant);
+    choices.extend(collect_ordered(catalog, round, status_copy_grant));
+    choices.extend(collect_ordered(catalog, round, dead_owner_grant));
+    choices.extend(collect(catalog, round, logic_target_grant));
+    choices.extend(move_front_choices(catalog, round));
+    choices
 }
 
 pub(super) fn opening_choices(
@@ -67,6 +72,28 @@ fn collect(
         .filter_map(|((skill_id, source_uid, target_code), target)| {
             Some(choice(skill_id, source_uid, target_code, target?))
         })
+        .collect()
+}
+
+fn collect_ordered(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    select: Grant,
+) -> Vec<SkillTargetChoice> {
+    let mut observations = BTreeMap::<CastKey, Option<Vec<i64>>>::new();
+    for step in &round.fight_step {
+        visit_ordered(catalog, step, select, &mut observations);
+    }
+    observations
+        .into_iter()
+        .filter_map(|((skill_id, source_uid, target_code), targets)| {
+            Some(
+                targets?
+                    .into_iter()
+                    .map(move |target| choice(skill_id, source_uid, target_code, target)),
+            )
+        })
+        .flatten()
         .collect()
 }
 
@@ -124,6 +151,28 @@ fn visit_stage(
     }
 }
 
+fn visit_ordered(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+    select: Grant,
+    observations: &mut BTreeMap<CastKey, Option<Vec<i64>>>,
+) {
+    if let Some((key, target)) = select(catalog, step) {
+        let entry = observations.entry(key).or_insert_with(|| Some(Vec::new()));
+        match (entry.as_mut(), target) {
+            (Some(targets), Some(target)) => targets.push(target),
+            _ => *entry = None,
+        }
+    }
+    for child in step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+    {
+        visit_ordered(catalog, child, select, observations);
+    }
+}
+
 fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, Option<i64>)> {
     let [slot] = catalog.get(step.act_id?)?.slots.as_slice() else {
         return None;
@@ -134,12 +183,138 @@ fn grant(catalog: &SkillEffectCatalog, step: &FightStep) -> Option<(CastKey, Opt
     {
         return Some((key, direct_target(step, source_uid, buff_id)));
     }
+    None
+}
+
+fn status_copy_grant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    let [slot] = catalog.get(step.act_id?)?.slots.as_slice() else {
+        return None;
+    };
+    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
     if is_random_grant_target(slot.target.code)
         && let Some(key) = checked_status_copy(catalog, step, slot, source_uid)
     {
         return Some((key, copied_buff_target(step, source_uid)));
     }
     None
+}
+
+fn dead_owner_grant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    if step.act_type != Some(ActType::Skill as i32) {
+        return None;
+    }
+    let from_id = step.from_id?;
+    if from_id.abs() != 99_999 {
+        return None;
+    }
+    let source_uid = step.to_id.filter(|uid| *uid != 0 && uid.abs() != 99_999)?;
+    let skill_id = step.act_id?;
+    let slots = &catalog.get(skill_id)?.slots;
+    let mut matched = None;
+    for slot in slots {
+        if !is_random_grant_target(slot.target.code) {
+            continue;
+        }
+        let Some((key, buff_id)) = checked_grant(catalog, step, slot, source_uid) else {
+            continue;
+        };
+        if slots
+            .iter()
+            .filter(|other| grant_id(other) == Some(buff_id))
+            .count()
+            != 1
+        {
+            continue;
+        }
+        if step.act_effect.iter().any(|effect| {
+            effect
+                .buff
+                .as_ref()
+                .is_some_and(|buff| buff.buff_id == Some(buff_id))
+        }) {
+            if matched.is_some() {
+                return None;
+            }
+            matched = Some((key, direct_target(step, source_uid, buff_id)));
+        }
+    }
+    matched
+}
+
+fn logic_target_grant(
+    catalog: &SkillEffectCatalog,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    if step.act_type != Some(ActType::Skill as i32) {
+        return None;
+    }
+    let skill_id = step.act_id?;
+    let [slot] = catalog.get(skill_id)?.slots.as_slice() else {
+        return None;
+    };
+    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
+    let logic_target = catalog.logic_target(skill_id);
+    if slot.target.code != 0 || !is_random_grant_target(logic_target) {
+        return None;
+    }
+    let buff_id = grant_id(slot)?;
+    if !(slot
+        .compiled_route
+        .as_ref()
+        .is_ok_and(|route| route.branches.len() == 1)
+        && !slot.target_from_condition
+        && slot.condition_target.code != logic_target
+        && catalog.issues(skill_id).is_empty()
+        && !catalog.is_attack(skill_id)
+        && catalog.damage_rate(skill_id) == 0
+        && slot.target.raw.is_empty())
+    {
+        return None;
+    }
+    Some((
+        (skill_id, source_uid, logic_target),
+        logic_grant_target(step, source_uid, buff_id),
+    ))
+}
+
+fn logic_grant_target(step: &FightStep, source_uid: i64, buff_id: i32) -> Option<i64> {
+    let mut target = None;
+    for effect in &step.act_effect {
+        let Ok(kind) = effect
+            .effect_type
+            .ok_or(())
+            .and_then(|value| EffectType::try_from(value).map_err(|_| ()))
+        else {
+            continue;
+        };
+        if !matches!(kind, EffectType::Buffadd | EffectType::Buffupdate)
+            || effect.buff.as_ref()?.buff_id != Some(buff_id)
+        {
+            continue;
+        }
+        if effect.buff_act_id.unwrap_or_default() != 0
+            || effect.config_effect.unwrap_or_default() != 0
+            || (kind == EffectType::Buffadd
+                && effect.buff.as_ref()?.from_uid.unwrap_or_default() != source_uid)
+        {
+            return None;
+        }
+        let target_uid = effect.target_id.filter(|uid| *uid != 0)?;
+        if let Some(existing) = target {
+            if existing != target_uid {
+                return None;
+            }
+        } else {
+            target = Some(target_uid);
+        }
+    }
+    target
 }
 
 fn is_setup_stage_slot(slot: &SkillEffectSlot, stage: SetupStage) -> bool {
@@ -154,6 +329,72 @@ fn is_setup_stage_slot(slot: &SkillEffectSlot, stage: SetupStage) -> bool {
 
 fn is_random_grant_target(code: i32) -> bool {
     is_random_ally_by_rng(code) || is_random_enemy_by_rng(code)
+}
+
+fn move_front_choices(catalog: &SkillEffectCatalog, round: &FightRound) -> Vec<SkillTargetChoice> {
+    let mut observations = BTreeMap::new();
+    for step in &round.fight_step {
+        visit_move_front(catalog, round, step, &mut observations);
+    }
+    observations
+        .into_iter()
+        .filter_map(|((skill_id, source_uid, target_code), target)| {
+            Some(choice(skill_id, source_uid, target_code, target?))
+        })
+        .collect()
+}
+
+fn visit_move_front(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    step: &FightStep,
+    observations: &mut BTreeMap<CastKey, Option<i64>>,
+) {
+    if let Some((key, target)) = move_front_target(catalog, round, step) {
+        observations
+            .entry(key)
+            .and_modify(|prior| *prior = None)
+            .or_insert(target);
+    }
+    for child in step
+        .act_effect
+        .iter()
+        .filter_map(|effect| effect.fight_step.as_ref())
+    {
+        visit_move_front(catalog, round, child, observations);
+    }
+}
+
+fn move_front_target(
+    catalog: &SkillEffectCatalog,
+    round: &FightRound,
+    step: &FightStep,
+) -> Option<(CastKey, Option<i64>)> {
+    if step.act_type != Some(ActType::Skill as i32) {
+        return None;
+    }
+    let skill_id = step.act_id?;
+    let source_uid = step.from_id.filter(|uid| *uid != 0)?;
+    let slot = catalog.get(skill_id)?.slots.iter().find(|slot| {
+        slot.behavior.spec.kind == BehaviorKind::MoveFront
+            && behavior::is_slot_supported(slot)
+            && is_random_enemy_by_rng(slot.target.code)
+            && slot.target.raw.is_empty()
+    })?;
+    let key = (skill_id, source_uid, slot.target.code);
+    if let Some(moved) = step.act_effect.iter().find_map(|effect| {
+        (effect.effect_type == Some(EffectType::Movefront as i32))
+            .then_some(effect.target_id.unwrap_or_default())
+            .filter(|uid| *uid != 0)
+    }) {
+        return Some((key, Some(moved)));
+    }
+    let front_enemy = round.ex_point_info.iter().find_map(|info| {
+        let uid = info.uid.filter(|uid| *uid != 0)?;
+        let opposite_team = (source_uid < 0) != (uid < 0);
+        opposite_team.then_some(uid)
+    });
+    Some((key, front_enemy))
 }
 
 fn stage_opening_cast(

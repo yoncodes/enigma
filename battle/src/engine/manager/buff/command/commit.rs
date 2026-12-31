@@ -11,6 +11,7 @@ impl BuffManager {
     /// Applies a validated `BuffPlan` exactly once without re-resolving its policies.
     pub(crate) fn commit(&mut self, hp: &HpManager, plan: BuffPlan) -> BuffChanges {
         let pre_add_refreshes = plan.pre_add_refreshes();
+        let stack_trim_removed = plan.stack_trim_removed();
         let stack_replacement = matches!(
             &plan.action,
             BuffPlanAction::Grant(grant) | BuffPlanAction::Accumulate(grant)
@@ -25,9 +26,39 @@ impl BuffManager {
                 let refresh = plan.layer_refresh.is_some();
                 let replaced_uids = plan.replacement_uids.clone();
                 let snapshot_markers = plan.snapshot_markers;
+                let discarded_act_info_markers = (plan.action == GrantAction::DiscardWeaker)
+                    .then(|| {
+                        let buff_uid = plan.uid?.uid;
+                        let target_uid = if plan.snapshot_markers {
+                            0
+                        } else {
+                            plan.route.target_uid
+                        };
+                        Some(
+                            plan.initial_act_info_markers
+                                .clone()?
+                                .into_iter()
+                                .filter_map(move |info| {
+                                    Some(BuffActInfoMarkerResult {
+                                        target_uid,
+                                        buff_uid,
+                                        act_id: info.act_id?,
+                                        params: info.param,
+                                        str_param: info.str_param,
+                                        team_type: 0,
+                                    })
+                                })
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .flatten()
+                    .unwrap_or_default();
                 let change = self.commit_grant_plan(hp, *plan);
                 let mut changes = BuffChanges::new(catalog, origin, change)
                     .with_refresh_initial_state_markers(markers);
+                for marker in discarded_act_info_markers {
+                    changes = changes.with_act_info_marker(marker);
+                }
                 changes.replaced_uids = replaced_uids;
                 changes.leading_pre_markers = snapshot_markers
                     && changes
@@ -73,6 +104,34 @@ impl BuffManager {
                     },
                 ),
             ),
+            BuffPlanAction::ConsumeAttackCharge {
+                consume,
+                diamond_bullet_triggered,
+            } => {
+                let target_uid = consume.target_uid;
+                let result = consume.actions.into_iter().fold(
+                    BuffReplaceResult::default(),
+                    |mut change, action| {
+                        let next = self.commit_consume_action(target_uid, action);
+                        change.removed.extend(next.removed);
+                        change.refreshed.extend(next.refreshed);
+                        change
+                    },
+                );
+                if diamond_bullet_triggered {
+                    *self.diamond_bullet_triggers.entry(target_uid).or_default() += 1;
+                }
+                BuffChanges::without_refresh_echo(catalog, origin, result)
+            }
+            BuffPlanAction::ConsumeDiamondBulletTrigger { owner_uid, amount } => {
+                let triggers = self.diamond_bullet_triggers.entry(owner_uid).or_default();
+                *triggers = triggers.saturating_sub(amount);
+                *self
+                    .diamond_bullet_casts_this_round
+                    .entry(owner_uid)
+                    .or_default() += 1;
+                BuffChanges::new(catalog, origin, BuffReplaceResult::default()).internal()
+            }
             BuffPlanAction::ConsumeEffectCount(plan) => {
                 for action in plan.actions {
                     self.commit_consume_action(plan.target_uid, action);
@@ -254,6 +313,34 @@ impl BuffManager {
                 },
             )
             .with_state_snapshot_wire(catalog),
+            BuffPlanAction::SetStateSnapshotWithConfigEffect {
+                plan,
+                config_effect,
+            } => BuffChanges::new(
+                catalog,
+                origin,
+                BuffReplaceResult {
+                    removed: Vec::new(),
+                    added: None,
+                    refreshed: plan
+                        .exists
+                        .then(|| {
+                            self.set_state(
+                                plan.target_uid,
+                                plan.buff_uid,
+                                plan.ex_info,
+                                plan.params,
+                                plan.act_info,
+                            )
+                        })
+                        .flatten()
+                        .into_iter()
+                        .collect(),
+                    rejected: None,
+                    fanout: Vec::new(),
+                },
+            )
+            .with_attributed_state_snapshot_wire(catalog, config_effect),
             BuffPlanAction::AccumulateActValue(update) => {
                 self.accumulate_act_value(update.buff_uid, update.act_id, update.delta);
                 BuffChanges::new(catalog, origin, BuffReplaceResult::default())
@@ -428,6 +515,7 @@ impl BuffManager {
         changes
             .with_depletion(plan.depletion)
             .with_pre_add_refreshes(pre_add_refreshes)
+            .with_stack_trim_order(stack_trim_removed)
             .with_timed_immunity_order(stack_replacement)
     }
 
@@ -636,8 +724,64 @@ impl BuffManager {
             for uid in plan.post_add_uids {
                 super::uid_policy::commit(self, plan.route.target_uid, uid);
             }
+            if let Some(mut added) = change.added.take() {
+                self.commit_control_resilience(
+                    hp,
+                    plan.route.target_uid,
+                    &plan.definition,
+                    &mut added,
+                    &mut change,
+                );
+                change.added = Some(added);
+            }
         }
         change
+    }
+
+    fn commit_control_resilience(
+        &mut self,
+        hp: &HpManager,
+        target_uid: i64,
+        added_definition: &BuffDefinition,
+        added: &mut super::super::BuffApplyResult,
+        change: &mut BuffReplaceResult,
+    ) {
+        let catalog = self.catalog();
+        let Some(resistance_id) = added_definition
+            .features()
+            .iter()
+            .find_map(|feature| catalog.resistance_id_for_act(&feature.act_type))
+        else {
+            return;
+        };
+        let resilience = self.control_resilience(target_uid);
+        if resilience <= 0 {
+            return;
+        }
+        let duration = catalog.control_resilience_duration();
+        let Ok(mut resilience_plan) = self.plan_grant_with_source_attack(
+            hp,
+            GrantRequest {
+                source_uid: target_uid,
+                target_uid,
+                buff_id: resistance_id,
+                input: GrantInput::Default,
+                occurrences: 1,
+                child_uid_reservations: 0,
+                uid_mode: GrantUidMode::Normal,
+            },
+            GrantInputs::default(),
+        ) else {
+            return;
+        };
+        resilience_plan.definition.duration = duration;
+        resilience_plan.initial_params = Some(format!("807#{resistance_id}#{resilience}"));
+        let resilience_change = self.commit_grant_plan(hp, resilience_plan);
+        if let Some(resilience_added) = resilience_change.added {
+            added.fanout.push(resilience_added);
+        }
+        change.removed.extend(resilience_change.removed);
+        change.refreshed.extend(resilience_change.refreshed);
     }
 
     fn commit_replace_plan(&mut self, hp: &HpManager, plan: ReplacePlan) -> BuffReplaceResult {

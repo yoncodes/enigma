@@ -46,6 +46,39 @@ async fn details(
     Ok(details)
 }
 
+pub(crate) async fn claimable_boss_types(
+    db: &SqlitePool,
+    player_id: i64,
+) -> Result<Vec<i32>, AppError> {
+    let tables = config::configs::get();
+    let mut tx = db.begin().await?;
+    let entries = details(&mut tx, player_id).await?;
+    tx.commit().await?;
+
+    let mut claimable = Vec::new();
+    for entry in entries {
+        let Some(boss_type) = entry.r#type else {
+            continue;
+        };
+        if entry.have_fight != Some(true) {
+            continue;
+        }
+        let Some(points) = tables.activity128_gallery_points(boss_type) else {
+            continue;
+        };
+        let accepted = entry.accept_exp_point.unwrap_or(0);
+        let highest = entry.highest_point.unwrap_or(0);
+        if points
+            .into_iter()
+            .any(|(point, exp)| point > accepted && point <= highest && exp > 0)
+        {
+            claimable.push(boss_type);
+        }
+    }
+    claimable.sort_unstable();
+    Ok(claimable)
+}
+
 pub async fn get_gallery_infos(
     db: &SqlitePool,
     player_id: i64,

@@ -11,10 +11,10 @@ pub(super) fn round_used_minimum_rank(
         let allies = pool.allies(source_uid);
         managers
             .card
-            .played()
+            .completed_cast_ranks()
             .iter()
-            .filter(|played| allies.iter().any(|ally| ally.uid == played.caster_uid))
-            .filter(|played| played.judged_rank.is_some_and(|rank| rank >= *minimum_rank))
+            .filter(|cast| allies.iter().any(|ally| ally.uid == cast.caster_uid))
+            .filter(|cast| cast.ultimate_rank.unwrap_or(cast.judged_rank) >= *minimum_rank)
             .count()
             >= *threshold as usize
     })
@@ -49,11 +49,11 @@ pub(super) fn active_use_skill(
         && active_use_slot_matches(*slot, context.active_skill_slot)
 }
 
-// Arg 4 is "Incantation 1, Incantation 2, or a Conduit skill" (Resonance Energy), i.e. any
-// non-Ultimate slot.
+// Arg 0 is any active skill slot (1, 2, or 3); arg 4 is "Incantation 1, Incantation 2, or a
+// Conduit skill" (Resonance Energy), i.e. any non-Ultimate slot.
 fn active_use_slot_matches(slot: i32, active_slot: i32) -> bool {
     match slot {
-        0 => true,
+        0 => matches!(active_slot, 1..=3),
         4 => matches!(active_slot, 1 | 2),
         slot => active_slot == slot,
     }
@@ -143,9 +143,16 @@ pub(super) fn specific_skill(
 pub(super) fn received_specific_skill(
     group: &i32,
     rank: &i32,
+    condition_targets: &[i64],
     pool: &TargetPool,
     context: TargetContext,
 ) -> bool {
+    if context.hit_target_uid == 0 {
+        return false;
+    }
+    if !condition_targets.contains(&context.hit_target_uid) {
+        return false;
+    }
     specific_skill_matches(
         context.active_skill_source_uid,
         *group,

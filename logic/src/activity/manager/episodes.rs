@@ -290,15 +290,15 @@ impl ActivityManager {
         &mut self,
         db: &SqlitePool,
         activity_id: Option<i32>,
-    ) -> Result<GetAct212InfoReply, AppError> {
-        let reply = act212_info(db, self.player_id, activity_id).await?;
-        if let Some(info) = &reply.act212_info
+    ) -> Result<act212::Act212InfoResult, AppError> {
+        let result = act212_info(db, self.player_id, activity_id).await?;
+        if let Some(info) = &result.reply.act212_info
             && let Some(activity_id) = info.activity_id
         {
             self.refresh_states(db, activity_id, ActivityStateKind::Act212Bonus)
                 .await?;
         }
-        Ok(reply)
+        Ok(result)
     }
 
     pub async fn receive_act212_bonus(
@@ -372,5 +372,38 @@ impl ActivityManager {
         activity_id: Option<i32>,
     ) -> Result<act218::Act218RewardClaim, AppError> {
         accept_act218_reward(db, self.player_id, activity_id).await
+    }
+
+    pub async fn act234_info(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+    ) -> Result<Get234InfoReply, AppError> {
+        act234_info(db, self.player_id, activity_id).await
+    }
+
+    pub async fn finish_act234_game(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+        score: Option<i32>,
+        game_record: Option<String>,
+    ) -> Result<Act234FinishGameReply, AppError> {
+        finish_act234_game(db, self.player_id, activity_id, score, game_record).await
+    }
+
+    pub async fn accept_act234_reward(
+        &mut self,
+        db: &SqlitePool,
+        activity_id: Option<i32>,
+    ) -> Result<Act234RewardClaim, AppError> {
+        accept_act234_reward(db, self.player_id, activity_id).await
+    }
+
+    pub async fn explore_act234(
+        &mut self,
+        activity_id: Option<i32>,
+    ) -> Result<Act234ExploreReply, AppError> {
+        explore_act234(activity_id).await
     }
 }

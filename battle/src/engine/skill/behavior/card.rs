@@ -1,6 +1,6 @@
 use crate::engine::{
     manager::{
-        buff::{BuffCommand, BuffConsume, BuffSelector, DepletedBuff},
+        buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
         card::{
             CardAddTemporary, CardAddUniversal, CardCommand, CardEnchantHand, CardEnergyChange,
             CardMarkTemporary, CardQueueUse, EnchantedType, HandCardRankUp,
@@ -354,15 +354,13 @@ fn remove_buff_to_enchant_ops(
     )?);
 
     let origin = super::command_origin(behavior)?;
-    let mut ops = vec![RuleOp::Command(BattleCommand::Buff(BuffCommand::Consume(
-        BuffConsume {
+    let mut ops = vec![RuleOp::Command(BattleCommand::Buff(
+        BuffCommand::RemoveAfterTrigger(BuffRemove {
             origin,
             target_uid: context.source_uid,
-            selector: BuffSelector::ExactId(*buff_id),
-            amount: i32::try_from(count).ok()?,
-            depleted: DepletedBuff::Remove,
-        },
-    )))];
+            selector: BuffRemoveSelector::ExactId(*buff_id),
+        }),
+    ))];
     if !indices.is_empty() {
         ops.push(RuleOp::Command(BattleCommand::Card(
             CardCommand::EnchantHand(CardEnchantHand {

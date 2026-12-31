@@ -111,6 +111,7 @@ impl BattleManagers {
         self.battle_trigger.begin_round();
         self.buff.clear_act_values(DEADLY_POISON_KEY);
         self.buff.clear_triggered_buff_additions();
+        self.buff.clear_round_diamond_bullet_casts();
         self.configured_rule_progress.begin_round_start();
         self.ex_point.clear_round_ultimate_spend();
         self.hp.begin_round();

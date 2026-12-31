@@ -225,38 +225,33 @@ pub(super) fn run_round_start_duration(
     context: TargetContext,
     snapshot: &[(i64, i64)],
 ) -> Result<DrainResult, DrainError> {
-    let Some(ops) = expiry_ops(managers, snapshot) else {
-        return drain::run(
-            managers,
-            pool,
-            catalog,
-            determinism,
-            context,
-            duration_advance_rule(effect_time::ROUND_START_DURATION, snapshot),
-        );
-    };
+    let ops = round_start_duration_ops(managers, snapshot);
+    if ops.is_empty() {
+        return Ok(DrainResult::default());
+    }
     drain::run_command_group(managers, pool, catalog, determinism, context, ops)
 }
 
-fn expiry_ops(managers: &BattleManagers, snapshot: &[(i64, i64)]) -> Option<Vec<RuleOp>> {
+fn round_start_duration_ops(managers: &BattleManagers, snapshot: &[(i64, i64)]) -> Vec<RuleOp> {
     let take_stage = effect_time::ROUND_START_DURATION;
     let settlements = managers.buff.settling_expiries(take_stage);
-    if !snapshot.iter().any(|timer| settlements.contains(timer)) {
-        return None;
-    }
     let mut ops = Vec::new();
-    for timers in snapshot.chunk_by(|a, b| settlements.contains(a) == settlements.contains(b)) {
-        if settlements.contains(&timers[0]) {
-            ops.extend(timers.iter().map(|&(owner, uid)| {
-                RuleOp::Command(BattleCommand::Buff(duration_command(
-                    take_stage, owner, uid,
-                )))
-            }));
-        } else {
-            ops.extend(duration_advance_rule(take_stage, timers));
+    for owner_timers in snapshot.chunk_by(|a, b| a.0 == b.0) {
+        for timers in
+            owner_timers.chunk_by(|a, b| settlements.contains(a) == settlements.contains(b))
+        {
+            if settlements.contains(&timers[0]) {
+                ops.extend(timers.iter().map(|&(owner, uid)| {
+                    RuleOp::Command(BattleCommand::Buff(duration_command(
+                        take_stage, owner, uid,
+                    )))
+                }));
+            } else {
+                ops.extend(duration_advance_rule(take_stage, timers));
+            }
         }
     }
-    Some(ops)
+    ops
 }
 
 pub(super) fn run_round_start_durations(
@@ -267,13 +262,12 @@ pub(super) fn run_round_start_durations(
     context: TargetContext,
     snapshot: &[(i64, i64)],
 ) -> Result<DrainResult, DrainError> {
-    let Some(ops) = expiry_ops(managers, snapshot) else {
-        let stages = effect_time::ROUND_START_DURATION_STAGES
-            .into_iter()
-            .filter_map(|stage| duration_advance_rule(stage, snapshot));
-        return drain::run(managers, pool, catalog, determinism, context, stages);
+    let ops = round_start_duration_ops(managers, snapshot);
+    let mut result = if ops.is_empty() {
+        DrainResult::default()
+    } else {
+        drain::run_command_group(managers, pool, catalog, determinism, context, ops)?
     };
-    let mut result = drain::run_command_group(managers, pool, catalog, determinism, context, ops)?;
     append(
         &mut result,
         drain::run(

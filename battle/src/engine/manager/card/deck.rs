@@ -455,6 +455,45 @@ impl CardDeck {
         )
     }
 
+    pub fn advance_enchant_durations(&mut self, dec_stage: i32) -> (Vec<usize>, Vec<CardInfo>) {
+        let catalog = self.catalog();
+        let mut indices = Vec::new();
+        let mut cards = Vec::new();
+        for (index, card) in self.hand.iter_mut().enumerate() {
+            let mut changed = false;
+            card.enchants.retain_mut(|enchant| {
+                let Some(enchant_id) = enchant.enchant_id else {
+                    return true;
+                };
+                let matches_stage = catalog
+                    .and_then(|catalog| catalog.card_enchant_dec_stage(enchant_id))
+                    .is_some_and(|stage| stage == dec_stage);
+                if !matches_stage {
+                    return true;
+                }
+                let Some(duration) = enchant.duration else {
+                    return true;
+                };
+                if duration <= 0 {
+                    return true;
+                }
+                changed = true;
+                let next = duration - 1;
+                if next <= 0 {
+                    false
+                } else {
+                    enchant.duration = Some(next);
+                    true
+                }
+            });
+            if changed {
+                indices.push(index);
+                cards.push(card.clone());
+            }
+        }
+        (indices, cards)
+    }
+
     pub(super) fn mark_temporary(&mut self, indices: &[usize]) -> Option<Vec<CardInstanceId>> {
         if indices.is_empty()
             || indices.iter().any(|index| *index >= self.hand.len())

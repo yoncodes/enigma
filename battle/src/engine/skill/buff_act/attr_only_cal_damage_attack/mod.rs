@@ -193,22 +193,9 @@ fn consume_command(managers: &BattleManagers, feature: &ActiveBuffFeature) -> Op
     {
         return None;
     }
-    if kind == Some(super::registry::BuffActKind::AttrOnlyCalDamageInExtra)
-        && managers.buff.buff_has_act(
-            feature.owner_uid,
-            feature.buff_uid,
-            super::registry::BuffActKind::Bullet,
-        )
-    {
-        return None;
-    }
-    let consumes_effect_count = matches!(
-        kind,
-        Some(
-            super::registry::BuffActKind::AttrOnlyCalDamageBasicAttacked
-                | super::registry::BuffActKind::AttrOnlyCalDamageInExtra
-        )
-    ) && managers.catalog().buff_has_effect_count(feature.buff_id);
+    let consumes_effect_count = kind
+        == Some(super::registry::BuffActKind::AttrOnlyCalDamageBasicAttacked)
+        && managers.catalog().buff_has_effect_count(feature.buff_id);
     if !consumes_effect_count && !consumes_after_attack(feature) {
         return None;
     }

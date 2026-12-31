@@ -84,4 +84,20 @@ impl EventKind {
             Self::EntityEntered | Self::ReserveEntry | Self::WaveEntry
         )
     }
+
+    pub fn is_round_end(self) -> bool {
+        matches!(
+            self,
+            Self::SmallRoundEnd
+                | Self::RoundEnd
+                | Self::RoundEndAfterDeal
+                | Self::RoundEndEntitySettlement
+                | Self::RoundEndFinalSettlement
+                | Self::RoundEndAfterSideFinalExpiry
+                | Self::RoundEndAfterFinalSettlement
+                | Self::RoundEndAfterSettlement
+                | Self::RoundEndPostSettlement
+                | Self::RoundEndAfterOwnerSettlement
+        )
+    }
 }

@@ -1343,3 +1343,91 @@ fn conduit_plays_resolve_before_a_ready_impromptu_incantation() {
     let impromptu = first(sonettobuf::effect_type_enum::EffectType::Emitterfightnotify);
     assert!(conduit < impromptu);
 }
+
+#[test]
+fn finish_round_preserves_unspent_action_points() {
+    crate::test_support::init_config();
+    let run_finish = |initial_ap: i32, card_type: i32| {
+        let fight = Fight {
+            cur_round: Some(1),
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3003),
+                    current_hp: Some(1000),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1000),
+                        attack: Some(5000),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    model_id: Some(1001),
+                    current_hp: Some(1),
+                    attr: Some(sonettobuf::HeroAttribute {
+                        hp: Some(1),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut runtime = runtime(fight);
+        runtime.round_state.act_point = initial_ap;
+        runtime
+            .managers
+            .execute_card(crate::engine::manager::card::CardCommand::Setup(
+                CardSetup {
+                    hand: vec![CardInfo {
+                        uid: Some(10),
+                        skill_id: Some(30030111),
+                        temp_card: Some(false),
+                        card_type: Some(card_type),
+                        hero_id: Some(3003),
+                        ..Default::default()
+                    }],
+                    draw_pile: Vec::new(),
+                    deck_num: 1,
+                },
+            ))
+            .unwrap();
+        runtime
+            .build_begin_round_from_schedule(&BeginRoundRequest {
+                opers: vec![BeginRoundOper {
+                    oper_type: Some(crate::engine::manager::card::CardOpType::PlayCard.id()),
+                    param1: Some(1),
+                    param2: Some(-1),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+            .unwrap()
+    };
+
+    let normal = sonettobuf::card_info::CardType::None as i32;
+    let skill3 = sonettobuf::card_info::CardType::Skill3 as i32;
+
+    let partial = run_finish(2, normal);
+    assert_eq!(partial.is_finish, Some(true));
+    assert_eq!(partial.act_point, Some(1));
+
+    let full = run_finish(1, normal);
+    assert_eq!(full.is_finish, Some(true));
+    assert_eq!(full.act_point, Some(0));
+
+    let free_card = run_finish(1, skill3);
+    assert_eq!(free_card.is_finish, Some(true));
+    assert_eq!(free_card.act_point, Some(1));
+
+    let clamped = run_finish(0, normal);
+    assert_eq!(clamped.is_finish, Some(true));
+    assert_eq!(clamped.act_point, Some(0));
+}

@@ -15,6 +15,7 @@ fn played(uid: i64, skill_id: i32) -> PlayedCard {
         card_index: 1,
         history_index: 0,
         hand_index: None,
+        play_hand_position: None,
         hand_anchor: None,
         skill_id,
         judged_rank: None,

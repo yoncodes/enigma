@@ -49,13 +49,16 @@ pub(crate) use command::{BuffPlan, BurnApplication};
 use definition::BuffDefinition;
 pub use feature::BuffPassiveSkillLink;
 pub use feature::{ActiveBuffFeature, BuffHpMaxAddRate, BuffPowerMaxAdd};
-use feature::{active_feature, hp_max_add_rate, passive_skill_links, power_max_add};
+use feature::{
+    active_feature, hp_max_add_rate, passive_skill_links, passive_skill_links_excluding,
+    power_max_add,
+};
 pub(crate) use lifecycle::{BuffDurationTarget, BuffTakeAction, rouge2_event_type, rouge2_mode};
 pub use result::{
     BuffActInfoMarkerResult, BuffActTriggerResult, BuffApplyResult, BuffDeleteReason,
     BuffFanoutResult, BuffFanoutUpdateResult, BuffMarkerResult, BuffRejectResult, BuffRejection,
-    BuffRemoveResult, BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffUpdateResult,
-    BuffWireEffectResult, LayerHaloAllyResult,
+    BuffRemoveResult, BuffReplaceResult, BuffShieldRemoveResult, BuffSyncResult, BuffTrimEntry,
+    BuffUpdateResult, BuffWireEffectResult, LayerHaloAllyResult,
 };
 pub use rules::{BuffPolicy, BuffPolicyError, BuffStorage, DuplicateGrant, ExistingBuffMatch};
 pub use status::BuffStatus;
@@ -91,6 +94,8 @@ pub struct BuffManager {
     added_by_team: HashMap<(i32, i32), i32>,
     added_history: HashMap<i64, Vec<i32>>,
     triggered_buff_additions: Vec<(i64, i32)>,
+    diamond_bullet_triggers: HashMap<i64, i32>,
+    diamond_bullet_casts_this_round: HashMap<i64, i32>,
     layer_settlement: layer_settlement::Ledger,
     act_states: HashMap<(i64, i32), state::DotState>,
     act_values: HashMap<(i64, i32), i32>,
@@ -122,6 +127,8 @@ impl Default for BuffManager {
             added_by_team: HashMap::new(),
             added_history: HashMap::new(),
             triggered_buff_additions: Vec::new(),
+            diamond_bullet_triggers: HashMap::new(),
+            diamond_bullet_casts_this_round: HashMap::new(),
             layer_settlement: layer_settlement::Ledger::default(),
             act_states: HashMap::new(),
             act_values: HashMap::new(),
@@ -146,7 +153,47 @@ struct BuffTransactionState {
     capped_stack_attempts: HashSet<(i64, i32)>,
 }
 
+pub(crate) struct StagedReplacementBuff {
+    index: usize,
+    buff: ActiveBuff,
+}
+
 impl BuffManager {
+    pub fn diamond_bullet_triggers(&self, owner_uid: i64) -> i32 {
+        self.diamond_bullet_triggers
+            .get(&owner_uid)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub fn diamond_bullet_casts_this_round(&self, owner_uid: i64) -> i32 {
+        self.diamond_bullet_casts_this_round
+            .get(&owner_uid)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn clear_round_diamond_bullet_casts(&mut self) {
+        self.diamond_bullet_casts_this_round.clear();
+    }
+
+    pub(crate) fn stage_unpublished_replacement(
+        &mut self,
+        target_uid: i64,
+        buff_uid: i64,
+    ) -> Option<StagedReplacementBuff> {
+        let index = self.buffs.iter().position(|active| {
+            active.owner_uid == target_uid && active.buff.uid == Some(buff_uid)
+        })?;
+        let buff = self.buffs.remove(index);
+        Some(StagedReplacementBuff { index, buff })
+    }
+
+    pub(crate) fn restore_unpublished_replacement(&mut self, staged: StagedReplacementBuff) {
+        let index = staged.index.min(self.buffs.len());
+        self.buffs.insert(index, staged.buff);
+    }
+
     fn tracks_single_transition(definition: &BuffDefinition) -> bool {
         matches!(definition.stack_transition(), Some((threshold, replacement))
             if threshold > 0 && replacement > 0)
@@ -262,6 +309,7 @@ struct TrackedEntity {
     uid: i64,
     model_id: i32,
     team_type: i32,
+    career: i32,
     active: bool,
 }
 
@@ -564,7 +612,9 @@ pub(crate) fn configured_timed_stacks(game: &config::GameDB, buff_id: i32) -> Op
 
 pub(crate) fn grants_stacks_as_copies(buff_id: i32) -> bool {
     BuffDefinition::get(buff_id).is_some_and(|definition| {
-        definition.stacks_as_copies() || definition.expands_reapply_reserve_as_copies()
+        definition.stacks_as_copies()
+            || definition.expands_reapply_reserve_as_copies()
+            || definition.shared_group_capacity().is_some()
     })
 }
 

@@ -47,6 +47,18 @@ pub struct BuffFanoutResult {
     pub allies: Vec<LayerHaloAllyResult>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuffTrimEntry {
+    Removed(usize),
+    Refreshed(usize),
+}
+
+pub(super) fn java_long_hashmap_bucket(uid: i64) -> usize {
+    let bits = uid as u64;
+    let hash = (bits ^ (bits >> 32)) as u32;
+    ((hash ^ (hash >> 16)) as usize) & 15
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerHaloAllyResult {
     pub target_uid: i64,
@@ -54,6 +66,7 @@ pub struct LayerHaloAllyResult {
     pub replaced: Vec<BuffRemoveResult>,
     pub trimmed: Vec<BuffRemoveResult>,
     pub trim_refreshed: Vec<BuffUpdateResult>,
+    pub trim_order: Vec<BuffTrimEntry>,
     pub added: Option<BuffApplyResult>,
     pub refreshed: Option<BuffFanoutUpdateResult>,
 }
@@ -133,6 +146,7 @@ pub struct BuffRemoveResult {
     pub delete_reason: Option<BuffDeleteReason>,
     pub depleted: bool,
     pub fixed_max_hp_delta: i32,
+    pub removed_act_state: Option<(i32, i32)>,
     pub expiry: BuffExpiry,
 }
 
@@ -267,6 +281,7 @@ impl BuffReplaceResult {
                         .act_info
                         .first()
                         .and_then(|info| info.act_id)
+                        .or_else(|| removed.removed_act_state.map(|(act_id, _)| act_id))
                         .unwrap_or_default(),
                     act_value: if removed.fixed_max_hp_delta != 0 {
                         removed.fixed_max_hp_delta
@@ -277,6 +292,7 @@ impl BuffReplaceResult {
                             .first()
                             .and_then(|info| info.param.first())
                             .copied()
+                            .or_else(|| removed.removed_act_state.map(|(_, value)| value))
                             .unwrap_or_default()
                     },
                     replaced_fixed_max_hp: None,
