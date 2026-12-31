@@ -607,6 +607,12 @@ pub enum CardCommand {
     ExpireTemporary {
         origin: CommandOrigin,
     },
+    ReleaseStoredPrecasts {
+        origin: CommandOrigin,
+        owner_uid: i64,
+        buff_uid: i64,
+        immediate: bool,
+    },
     Play(CardPlay),
     Draw(CardDraw),
     DealOpening(CardOpeningDraw),
@@ -745,6 +751,7 @@ pub enum CardChangeKind {
     EnchantDurationsAdvanced,
     TemporaryPersisted,
     TemporaryExpired,
+    StoredPrecastsReturned,
     Played,
     Drawn,
     OpeningDrawn,
@@ -805,6 +812,7 @@ pub struct CardChanges {
     pub area_cards: Vec<CardInfo>,
     pub consumed_indices: Vec<usize>,
     pub expired_indices: Vec<usize>,
+    pub(crate) stored_precasts: Vec<(usize, crate::engine::manager::ex_point::ExPointChange)>,
     pub consumed_owner_uid: Option<i64>,
     pub consumption_kind: Option<CardConsumptionKind>,
     pub entity: Option<FightEntityInfo>,

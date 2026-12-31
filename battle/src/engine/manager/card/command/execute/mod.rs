@@ -109,6 +109,15 @@ pub(in crate::engine::manager::card) fn execute(
         CardCommand::MarkTemporary(change) => temporary::mark_temporary(manager, change)?,
         CardCommand::PersistTemporary(change) => temporary::persist_temporary(manager, change)?,
         CardCommand::ExpireTemporary { origin } => temporary::expire_temporary(manager, origin),
+        CardCommand::ReleaseStoredPrecasts {
+            origin,
+            owner_uid,
+            buff_uid,
+            immediate,
+        } => CardChanges {
+            drawn: manager.release_stored_precasts(owner_uid, buff_uid, immediate),
+            ..CardChanges::new(Some(origin), CardChangeKind::StoredPrecastsReturned)
+        },
         CardCommand::Play(play) => hand::play(manager, play)?,
         CardCommand::Draw(draw) => draw::draw(manager, draw)?,
         CardCommand::DealOpening(draw) => draw::deal_opening(manager, draw)?,
@@ -238,6 +247,7 @@ impl CardChanges {
             area_cards: Vec::new(),
             consumed_indices: Vec::new(),
             expired_indices: Vec::new(),
+            stored_precasts: Vec::new(),
             consumed_owner_uid: None,
             consumption_kind: None,
             hand_limit: None,

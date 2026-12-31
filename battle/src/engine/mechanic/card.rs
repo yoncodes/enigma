@@ -6,7 +6,7 @@ use crate::engine::{
     manager::{
         BattleManagers,
         buff::ActiveBuffFeature,
-        card::{CardInstanceId, start::hand_size_from_count},
+        card::{CardInstanceId, enchant::waives_hand_limit, start::hand_size_from_count},
         eureka::{EurekaState, PowerType},
         ex_point::ExPointKind,
     },
@@ -526,7 +526,8 @@ impl CardMechanic {
         managers: &BattleManagers,
         pool: &TargetPool,
     ) -> bool {
-        (!card.temp_card.unwrap_or_default() || self.is_device_card(managers, card))
+        !waives_hand_limit(card)
+            && (!card.temp_card.unwrap_or_default() || self.is_device_card(managers, card))
             && pool
                 .entity(card.uid.unwrap_or_default())
                 .is_none_or(|entity| {
@@ -616,7 +617,7 @@ impl CardMechanic {
         pool: &'a TargetPool,
     ) -> impl Fn(&CardInfo) -> bool + 'a {
         let waiver = V7DrawWaiver::new(managers);
-        move |card| waiver.waives_card(managers, pool, card)
+        move |card| waives_hand_limit(card) || waiver.waives_card(managers, pool, card)
     }
 
     fn skill_ignores_limit(

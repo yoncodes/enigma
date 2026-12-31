@@ -26,6 +26,7 @@ mod sovereign;
 pub use sovereign::{SovereignChargeTarget, SovereignEnhancement};
 pub mod start;
 mod statistics;
+mod stored_precast;
 pub mod temp;
 pub mod types;
 
@@ -99,6 +100,7 @@ pub struct CardManager {
     expiring_temporary: Vec<CardInstanceId>,
     pending_temporary: Vec<CardInstanceId>,
     persisting_temporary: Vec<CardInstanceId>,
+    stored_precasts: HashMap<(i64, i64), stored_precast::Storage>,
     hand_limit_bonus: i32,
     tuning_hand_limit_bonus: i32,
     dealt_hand_limit_bonus: usize,
@@ -215,6 +217,7 @@ impl CardManager {
             expiring_temporary: Vec::new(),
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
+            stored_precasts: HashMap::new(),
             hand_limit_bonus: 0,
             tuning_hand_limit_bonus: 0,
             dealt_hand_limit_bonus: 0,
@@ -250,6 +253,7 @@ impl CardManager {
             expiring_temporary: Vec::new(),
             pending_temporary: Vec::new(),
             persisting_temporary: Vec::new(),
+            stored_precasts: HashMap::new(),
             hand_limit_bonus: 0,
             tuning_hand_limit_bonus: 0,
             dealt_hand_limit_bonus: 0,
@@ -279,7 +283,7 @@ impl CardManager {
     pub fn normal_hand_len(&self) -> usize {
         self.hand()
             .iter()
-            .filter(|card| !card.temp_card.unwrap_or_default())
+            .filter(|card| !card.temp_card.unwrap_or_default() && !enchant::waives_hand_limit(card))
             .count()
     }
 
@@ -353,6 +357,7 @@ impl CardManager {
             return None;
         }
         let removed = self.deck.remove_owner_cards(owner_uid);
+        self.remove_stored_precasts(owner_uid);
         if !self.preserve_deck_count {
             self.deck_num = self.deck_num.saturating_sub(removed.undrawn).max(0);
             self.deck_capacity = self.deck_capacity.saturating_sub(removed.total).max(0);
@@ -394,6 +399,7 @@ impl CardManager {
         self.expiring_temporary.clear();
         self.pending_temporary.clear();
         self.persisting_temporary.clear();
+        self.stored_precasts.clear();
         self.dealt_hand_limit_bonus = 0;
         self.refill_floor = 0;
         self.preserve_deck_count = false;
@@ -416,6 +422,7 @@ impl CardManager {
         self.clear_action_phase();
         self.close_opening_deal();
         self.queued_use_cards.clear();
+        self.begin_precast_round();
         for card_id in std::mem::take(&mut self.pending_temporary) {
             if !self.expiring_temporary.contains(&card_id) {
                 self.expiring_temporary.push(card_id);

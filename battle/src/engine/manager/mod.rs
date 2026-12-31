@@ -428,6 +428,9 @@ impl BattleManagers {
             _ => None,
         };
         let mut changes = self.card.execute_command(command)?;
+        if !changes.expired_indices.is_empty() {
+            self.store_expired_precasts(&mut changes);
+        }
         if let Some(entity) = skill_group_replacement {
             let owner_uid = entity.uid.unwrap_or_default();
             self.entity.update(entity);

@@ -104,6 +104,17 @@ fn transform_cleanup_changes(
 impl RuleOutcome {
     pub(crate) fn followups(&self) -> Vec<(RuleOp, OutputOwner)> {
         match self {
+            Self::Card(changes) => changes
+                .stored_precasts
+                .iter()
+                .map(|(_, reward)| {
+                    let command = crate::engine::manager::ex_point::ExPointCommand::Change(*reward);
+                    (
+                        RuleOp::Command(BattleCommand::ExPoint(command)),
+                        OutputOwner::Skill,
+                    )
+                })
+                .collect(),
             Self::MonsterChange(changes) => changes
                 .pending_cleanup
                 .into_iter()
