@@ -363,7 +363,11 @@ impl BuffDefinition {
             || (self.features.iter().any(|feature| {
                 matches!(
                     feature.kind,
-                    Some(BuffActKind::RealHarmFix | BuffActKind::RealHurtFix)
+                    Some(
+                        BuffActKind::RealHarmFix
+                            | BuffActKind::RealHurtFix
+                            | BuffActKind::ShareHurt
+                    )
                 )
             }) && !self.features.iter().any(mutates_max_hp))
     }

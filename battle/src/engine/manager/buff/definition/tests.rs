@@ -323,6 +323,17 @@ fn command_refresh_markers_keep_their_registered_owner() {
             sonettobuf::effect_type_enum::EffectType::Realhurtfix as i32,
         ]
     );
+    assert_eq!(
+        BuffDefinition::get(109_400_202)
+            .unwrap()
+            .command_refresh_wire_markers(
+                Some(crate::engine::event::kind::EventKind::BuffChanged,)
+            ),
+        vec![
+            sonettobuf::effect_type_enum::EffectType::Attr as i32,
+            sonettobuf::effect_type_enum::EffectType::None as i32,
+        ]
+    );
 }
 
 #[test]
