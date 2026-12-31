@@ -203,7 +203,7 @@ condition_definitions! {
     [51103] "HasTypeIdBuffMoreThan" => buff::buff_type_at_least, setup_route(SetupStage::RoundStart, 1, &[]);
     [511201] "HasTypeBuffIdsMoreThan" => buff::buff_status_at_least, predicate(&[EventKind::BuffChanged]);
     [511301] "HasTypeBuffIdsMoreThan" => buff::visible_buff_status_types_at_least, strict_arguments(event_trigger(EventKind::SmallRoundEnd, None));
-    [42102] "HasTypeBuffMoreThan" => buff::positive_visible_stacked_status_types_at_least, strict_arguments(qualifies_driver(setup_route(SetupStage::RoundStartCondition, 102, &[]), ROUND_TRANSITION_INTERVAL_KEY));
+    [42102] "HasTypeBuffMoreThan" => buff::positive_visible_stacked_status_types_at_least, strict_arguments(qualifies_drivers(setup_route(SetupStage::RoundStartCondition, 102, &[]), &[ROUND_TRANSITION_INTERVAL_KEY]));
     [42201] "HasTypeBuffMoreThan" => buff::visible_status_threshold, attack_only(event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate)));
     [42203] "HasTypeBuffMoreThan" => buff::visible_stacked_status_types_at_least, reaction_targets_causing_frame(skip_energy_cards(event_trigger(EventKind::SkillEffectsPrepared, Some(SkillPhase::Immediate))));
     [42204] "HasTypeBuffMoreThan" => buff::visible_stacked_status_types_at_least, incoming_attack_modifier(predicate(&[]));
@@ -230,7 +230,7 @@ condition_definitions! {
     [85201] "PerBuffTypeCountGroupByTypeId" => buff::status_category_type_count, requires_behaviors(strict_arguments(predicate(&[])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [85203] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, predicate(&[EventKind::BuffChanged]);
     [85204] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, requires_behaviors(incoming_attack_modifier(predicate(&[EventKind::BuffChanged])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
-    [85209] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, qualifies_driver(opposing_target_observes(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))), DefinitionKey::new(22209, "BeAttacked"));
+    [85209] "PerBuffTypeCountGroupByTypeId" => buff::per_distinct_status_type_count, qualifies_drivers(opposing_target_observes(before_publish(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))), &[DefinitionKey::new(22209, "BeAttacked")]);
     [503203] "PerBuffTypeCountGroupByTypeIdLimit" => buff::per_distinct_status_type_count_with_limit, predicate(&[EventKind::BuffChanged]);
     [705203] "PerBuffTypeCountWithLimit" => buff::per_status_type_count_with_limit, predicate(&[EventKind::BuffChanged]);
     [706203] "PerBuffLayerCountWithLimit" => buff::per_status_layer_count_with_limit, predicate(&[EventKind::BuffChanged]);

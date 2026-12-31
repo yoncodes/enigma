@@ -1017,11 +1017,11 @@ fn round_start_has_type_buff_more_than_42102_keeps_exact_strict_route() {
         }
     );
     assert_eq!(
-        definition.qualifies_driver,
-        Some(crate::engine::skill::rule::DefinitionKey::new(
+        definition.qualified_drivers,
+        &[crate::engine::skill::rule::DefinitionKey::new(
             45102,
             "HeroRoundInterval",
-        ))
+        )]
     );
     assert!(definition.strict_arguments);
     assert!(find_key(42102, "HasTypeBuffIdsMoreThan").is_none());
