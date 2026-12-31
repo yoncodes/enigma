@@ -1,6 +1,32 @@
 use super::*;
 
 #[test]
+fn incoming_rank_set_negation_requires_exclusion_from_the_entire_list() {
+    let db = crate::test_support::game_data();
+    let pool = TargetPool::from_fight(&Fight::default());
+    for raw in ["620202#2,3!", "620209#2,3！", "620210#2,3!"] {
+        let conditions = crate::engine::skill::condition::parse::parse_conditions(db, raw);
+        for rank in 0..=3 {
+            assert_eq!(
+                conditions_match(
+                    &conditions,
+                    10,
+                    &[-1],
+                    None,
+                    &pool,
+                    TargetContext {
+                        active_skill_rank: rank,
+                        ..Default::default()
+                    }
+                ),
+                rank == 1,
+                "{raw} at rank {rank}"
+            );
+        }
+    }
+}
+
+#[test]
 fn card_anchor_conditions_read_the_committed_hand_order() {
     init_config();
     let fight = Fight {
