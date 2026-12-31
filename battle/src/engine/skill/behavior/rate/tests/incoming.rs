@@ -1,6 +1,94 @@
 use super::*;
 
 #[test]
+fn received_specific_skill_uses_the_attackers_rank_on_the_passive_holder() {
+    let db = crate::test_support::game_data();
+    for (passive, attr, rate, all_ranks) in [
+        (9270102, AttrId::CriticalRate, -1000, false),
+        (6300142, AttrId::DmgBonus, -600, false),
+        (9291002, AttrId::DmgBonus, -700, true),
+        (390100116, AttrId::CriticalRate, -1000, false),
+        (9280302, AttrId::DmgBonus, -300, true),
+    ] {
+        let effects =
+            SkillEffectCatalog::from_roots(db, [passive, 30230111, 30230112, 30230131], []);
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(1000),
+                    skill_group1: vec![30230111, 30230112],
+                    ex_skill: Some(30230131),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(-1),
+                    team_type: Some(2),
+                    current_hp: Some(1000),
+                    passive_skill: vec![passive],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        let pool = TargetPool::from_fight(&fight);
+        for (skill, rank, expected) in [
+            (30230111, 1, true),
+            (30230112, 2, all_ranks),
+            (30230131, 0, false),
+        ] {
+            let context = TargetContext {
+                active_skill_id: skill,
+                active_skill_source_uid: 10,
+                active_skill_is_attack: true,
+                active_skill_rank: rank,
+                ..Default::default()
+            };
+            let attributes = incoming_target_attack_modifiers(
+                10,
+                -1,
+                skill,
+                RateRuntime {
+                    effects: &effects,
+                    managers: &managers,
+                    pool: &pool,
+                    context,
+                },
+                &mut RoundDeterminism::with_seed(421),
+            )
+            .attack_attributes;
+            assert_eq!(
+                attributes.contains(&(attr, rate)),
+                expected,
+                "passive {passive} skill {skill} attributes {attributes:?}"
+            );
+            assert!(
+                incoming_target_attack_modifiers(
+                    -1,
+                    10,
+                    skill,
+                    RateRuntime {
+                        effects: &effects,
+                        managers: &managers,
+                        pool: &pool,
+                        context
+                    },
+                    &mut RoundDeterminism::with_seed(421)
+                )
+                .attack_attributes
+                .is_empty()
+            );
+        }
+    }
+}
+
+#[test]
 fn hit_recipient_attr_fix_only_applies_to_hits_it_receives() {
     crate::test_support::init_config();
     let effects = SkillEffectCatalog::from_roots(config::configs::get(), [116385637], []);

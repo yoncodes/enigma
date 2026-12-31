@@ -248,6 +248,7 @@ condition_definitions! {
     [519208] "PerSelfTeamHasBuffTypeLayer" => buff::per_team_type_layer, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [77201] "HasBuffGroup" => buff::buff_group, requires_behaviors(filters_behavior_targets(predicate(&[EventKind::BuffChanged])), &[crate::engine::skill::behavior::registry::ATTR_FIX_KEY]);
     [77203] "HasBuffGroup" => buff::buff_group, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
+    [77204] "HasBuffGroup" => buff::buff_group, incoming_attack_modifier(attack_target_observes(filters_behavior_targets(predicate(&[]))));
     [77208] "HasBuffGroup" => buff::buff_group, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [78208] "NoBuffGroup" => buff::no_buff_group, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [1007204] "FromBuffAndToBuff" => buff::from_and_to_buff, incoming_attack_modifier(predicate(&[EventKind::BuffChanged]));
@@ -463,6 +464,7 @@ condition_definitions! {
     [502402] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [659212] "UseSkill" => active_skill::use_skill, event_trigger(EventKind::AllyAction, None);
     [66203] "UseSpecificSkill" => active_skill::specific_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [66204] "UseSpecificSkill" => active_skill::received_specific_skill, qualifies_drivers(incoming_attack_modifier(attacked_skills(event_target_observes(event_trigger(EventKind::TargetAttacked, None)))), &[DefinitionKey::new(22204, "BeAttacked")]);
     [66208] "UseSpecificSkill" => active_skill::specific_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage));
     [66209] "UseSpecificSkill" => active_skill::received_specific_skill, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [66210] "UseSpecificSkill" => active_skill::specific_skill, predicate(&[EventKind::SkillAction]);
