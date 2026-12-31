@@ -279,7 +279,7 @@ fn collect_passive_skill_links(
                 }
             }
             (Some(BuffActKind::AddPassiveSkillByLayer), [_, threshold, skill_id])
-                if amount >= *threshold && *skill_id > 0 =>
+                if feature.arguments_supported && amount >= *threshold =>
             {
                 output.push(BuffPassiveSkillLink {
                     owner_uid,

@@ -469,3 +469,65 @@ fn poison_array_condition_is_owned_by_living_opposing_entry_lanes() {
         assert!(owners(SetupStage::RoundStartLate, 0).is_empty());
     }
 }
+
+#[test]
+fn opposing_array_fear_loads_the_threshold_skill_before_the_tenth_layer() {
+    let db = crate::test_support::game_data();
+    for (status, threshold) in [
+        (12110011, 10),
+        (817000032, 10),
+        (9270204, 10),
+        (900045124, 10),
+    ] {
+        for layers in [threshold - 1, threshold] {
+            let fight = Fight {
+                version: Some(7),
+                attacker: Some(FightTeam {
+                    entitys: vec![FightEntityInfo {
+                        uid: Some(10),
+                        team_type: Some(1),
+                        position: Some(1),
+                        current_hp: Some(1_000),
+                        attr: Some(sonettobuf::HeroAttribute {
+                            hp: Some(1_000),
+                            ..Default::default()
+                        }),
+                        buffs: vec![sonettobuf::BuffInfo {
+                            uid: Some(920),
+                            buff_id: Some(status),
+                            from_uid: Some(10),
+                            layer: Some(layers),
+                            duration: Some(-1),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let pool = TargetPool::from_fight(&fight);
+            let mut managers = BattleManagers::seeded(&fight);
+            let catalog = SkillEffectCatalog::from_fight(db, &fight);
+            assert!(catalog.get(12110011).is_some());
+            drain::run_owner_event(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::with_seed(421),
+                TargetContext {
+                    current_round: 3,
+                    ..Default::default()
+                },
+                BattleEvent::Kind(crate::engine::event::kind::EventKind::SmallRoundEnd),
+                &[10],
+            )
+            .unwrap();
+            assert_eq!(
+                managers.hp.current(10),
+                if layers == threshold { 100 } else { 1_000 },
+                "buff {status} layers {layers}"
+            );
+        }
+    }
+}

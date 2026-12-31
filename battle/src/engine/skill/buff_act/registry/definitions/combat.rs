@@ -110,6 +110,7 @@ buff_act_definitions! {
     (805, "AddPassiveSkillByLayer") => AddPassiveSkillByLayer,
         effect_time_subscription: false,
         supports: |args| matches!(args, [threshold, skill_id] if *threshold > 0 && *skill_id > 0),
+        references: references_for_feature,
         state_consumer: true,
         wire: (buff_act::wire::BuffActWireDefinition::all(DefinitionKey::new(805, "AddPassiveSkillByLayer"), &[]));
     (722, "CantGetExskill") => CantGetExskill,
