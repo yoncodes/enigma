@@ -64,8 +64,11 @@ fn clear_self_card_route_accepts_only_witnessed_argument_forms() {
     for (args, supported, unsupported) in [
         (vec![900035102, 0, 0], true, false),
         (vec![900025201, 1000, 0], true, false),
-        (vec![900025201, 200, 0], false, true),
-        (vec![900025201, 1000, 1], false, true),
+        (vec![900025201, 200, 0], true, false),
+        (vec![900025201, 1000, 1], true, false),
+        (vec![900025201, -1, 0], false, false),
+        (vec![900025201, 1001, 1], false, false),
+        (vec![900025201, 200, 2], false, false),
         (vec![117372022, 1000, 1, 0, 500], false, true),
         (vec![117372023, 1000, 1, 0, 0], false, true),
         (vec![117372022, 1000, 1, -1, 500], false, false),
@@ -108,6 +111,62 @@ fn clear_self_card_route_accepts_only_witnessed_argument_forms() {
             ));
         }
     }
+}
+
+#[test]
+fn clear_self_card_route_preserves_all_three_parameters_from_the_frozen_effects() {
+    let db = crate::test_support::game_data();
+    let mut checked = 0;
+    let mut unavailable = 0;
+    let mut extended = 0;
+    let mut rejected = Vec::new();
+    for row in db.skill_effect.iter() {
+        let fields = serde_json::to_value(row).unwrap();
+        for slot in 1..=20 {
+            let Some(raw) = fields[format!("behavior{slot}")]
+                .as_str()
+                .and_then(|s| s.strip_prefix("40008#"))
+            else {
+                continue;
+            };
+            let args = raw
+                .split('#')
+                .map(|s| s.parse::<i32>().unwrap())
+                .collect::<Vec<_>>();
+            if args.len() == 5 {
+                extended += 1;
+                continue;
+            }
+            let [model, rate, reset] = args[..] else {
+                panic!("unexpected shape {raw}")
+            };
+            if db.monster.get(model).is_none() {
+                unavailable += 1;
+                continue;
+            }
+            checked += 1;
+            let behavior = ParsedBehavior::from_spec(
+                BehaviorSpec::new(40008, "MonsterChangeClearSelfCard"),
+                args,
+                raw.split('#').map(str::to_owned).collect(),
+            );
+            if !super::super::is_supported(&behavior) {
+                rejected.push((row.id, slot));
+                continue;
+            }
+            assert_eq!(
+                transform_parameters(&behavior),
+                Some((model, [rate, reset]))
+            );
+            assert_eq!(Handler::references(&behavior).models, [model]);
+        }
+    }
+    assert_eq!((checked, unavailable, extended), (124, 4, 2));
+    assert!(
+        rejected.is_empty(),
+        "{} rejected: {rejected:?}",
+        rejected.len()
+    );
 }
 
 #[test]
