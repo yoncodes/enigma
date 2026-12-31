@@ -44,6 +44,7 @@ pub(super) enum TargetRule {
     EnemyMostQueuedAttacks,
     EnemyPosition(i32),
     LeftmostEnemy,
+    InjuredSupporter,
     BurnPriorityEnemy,
     RandomEnemy,
     EnemyWithSourceModelLabel,
@@ -133,6 +134,7 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::EnemyMostQueuedAttacks
         | TargetRule::EnemyPosition(_)
         | TargetRule::LeftmostEnemy
+        | TargetRule::InjuredSupporter
         | TargetRule::BurnPriorityEnemy
         | TargetRule::PriorityEnemyWithBuffType
         | TargetRule::PriorityEnemyWithMonsterLabel(_) => false,
@@ -233,6 +235,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::EnemyMostQueuedAttacks
         | TargetRule::EnemyPosition(_)
         | TargetRule::LeftmostEnemy
+        | TargetRule::InjuredSupporter
         | TargetRule::BurnPriorityEnemy
         | TargetRule::RandomEnemy
         | TargetRule::EnemyWithSourceModelLabel
@@ -341,6 +344,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         208 => TargetRule::HighestHpEnemy,
         216 | 252 => TargetRule::SecondaryEnemies,
         217 => TargetRule::LeftmostEnemy,
+        1046 => TargetRule::InjuredSupporter,
         235 => TargetRule::EnemyMostShell,
         244 => TargetRule::EnemyMostQueuedAttacks,
         222..=225 => TargetRule::EnemyPosition(code - 221),

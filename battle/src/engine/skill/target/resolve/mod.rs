@@ -1,5 +1,8 @@
 use crate::engine::{
-    fight::{rules::BattleRuleSide, versions::FightVersion},
+    fight::{
+        rules::{BattleRuleSide, Side},
+        versions::FightVersion,
+    },
     manager::{BattleManagers, buff::BuffStatus, emitter},
     runtime::determinism::RoundDeterminism,
     skill::{
@@ -262,6 +265,15 @@ impl TargetResolver {
                 .filter(|uid| !pool.is_assist_boss(*uid))
                 .collect(),
             TargetRule::Source => vec![source_uid],
+            TargetRule::InjuredSupporter => pool
+                .field_enemies(source_uid)
+                .into_iter()
+                .filter(|enemy| managers.is_none_or(|managers| managers.hp.current(enemy.uid) > 0))
+                .filter(|enemy| {
+                    pool.is_special(enemy.uid) && Side::Attacker.is(pool.team_type(enemy.uid))
+                })
+                .map(|enemy| enemy.uid)
+                .collect(),
             TargetRule::AllActiveEntities => {
                 pool.active_entities().map(|entity| entity.uid).collect()
             }
