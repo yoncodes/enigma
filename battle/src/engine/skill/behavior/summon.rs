@@ -15,8 +15,8 @@ pub fn rule_op(source_uid: i64, target_uid: i64, behavior: &ParsedBehavior) -> O
     let operation = match behavior.spec.kind {
         BehaviorKind::AddSummoned => SummonOperation::Add {
             target_uid,
-            count: behavior.arg(1).unwrap_or(1),
-            level: behavior.arg(2).unwrap_or(1),
+            level: behavior.arg(1)?,
+            count: behavior.arg(2)?,
         },
         BehaviorKind::ChangeSummonedLevel => SummonOperation::ChangeLevel {
             level: behavior.arg(1)?,
@@ -56,7 +56,7 @@ pub(super) fn supports_special(behavior: &ParsedBehavior) -> bool {
 }
 
 pub(super) fn supports_add_summoned(behavior: &ParsedBehavior) -> bool {
-    matches!(behavior.args.as_slice(), [summoned_id, count, level] if *summoned_id > 0 && *count > 0 && *level > 0)
+    matches!(behavior.args.as_slice(), [summoned_id, level, count] if *summoned_id > 0 && *level > 0 && *count > 0)
 }
 
 pub(super) fn supports_change_summoned_level(behavior: &ParsedBehavior) -> bool {

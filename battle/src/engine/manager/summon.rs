@@ -147,6 +147,21 @@ impl SummonManager {
         self.execute_command_with_catalog(crate::catalog::BattleCatalog::try_global(), command)
     }
 
+    // Level operations fan out over the instances present when the command commits.
+    // A single cast can plant one species and then advance several different species.
+    fn level_targets(
+        &mut self,
+        catalog: Option<crate::catalog::BattleCatalog>,
+        owner_uid: i64,
+        summoned_id: i32,
+    ) -> Result<&mut [SummonInstance], SummonCommandError> {
+        match self.active.get_mut(&(owner_uid, summoned_id)) {
+            Some(instances) => Ok(instances.as_mut_slice()),
+            None if catalog.is_some_and(|db| db.has_summoned(summoned_id)) => Ok(&mut []),
+            None => Err(SummonCommandError::MissingSummon),
+        }
+    }
+
     pub(crate) fn execute_command_with_catalog(
         &mut self,
         catalog: Option<crate::catalog::BattleCatalog>,
@@ -156,9 +171,6 @@ impl SummonManager {
             return Err(SummonCommandError::InvalidCommand);
         }
         let before = self.get(command.owner_uid, command.summoned_id);
-        let max_count = catalog
-            .map(|catalog| catalog.summoned_max_count(command.summoned_id))
-            .unwrap_or(1);
         let max_level = catalog
             .map(|catalog| catalog.summoned_max_level(command.summoned_id))
             .unwrap_or(i32::MAX);
@@ -177,17 +189,14 @@ impl SummonManager {
                     command.summoned_id,
                     count,
                     level.clamp(1, max_level),
-                    max_count,
+                    catalog,
                 );
                 (target_uid, applied)
             }
             SummonOperation::ChangeLevel { level } => {
                 let target_level = level.clamp(0, max_level);
-                let instances = self
-                    .active
-                    .get_mut(&(command.owner_uid, command.summoned_id))
-                    .filter(|instances| !instances.is_empty())
-                    .ok_or(SummonCommandError::MissingSummon)?;
+                let instances =
+                    self.level_targets(catalog, command.owner_uid, command.summoned_id)?;
                 let mut applied = Vec::new();
                 for instance in instances.iter_mut() {
                     let delta = target_level - instance.level;
@@ -209,11 +218,8 @@ impl SummonManager {
                 if delta == 0 {
                     return Err(SummonCommandError::InvalidCommand);
                 }
-                let instances = self
-                    .active
-                    .get_mut(&(command.owner_uid, command.summoned_id))
-                    .filter(|instances| !instances.is_empty())
-                    .ok_or(SummonCommandError::MissingSummon)?;
+                let instances =
+                    self.level_targets(catalog, command.owner_uid, command.summoned_id)?;
                 let mut applied = Vec::new();
                 for instance in instances.iter_mut() {
                     let next = instance.level.saturating_add(delta).clamp(0, max_level);
@@ -260,11 +266,18 @@ impl SummonManager {
     }
 
     pub(crate) fn skill_owners(&self, mut skills: impl FnMut(i32) -> Vec<i32>) -> Vec<(i64, i32)> {
-        let mut active = self.active.keys().copied().collect::<Vec<_>>();
-        active.sort_by_key(|(owner_uid, summoned_id)| (*owner_uid, -summoned_lane(*summoned_id)));
+        // Equal lanes share a priority. Break ties by the same committed UID order as sync_entity.
+        let mut active = self.active.iter().collect::<Vec<_>>();
+        active.sort_by_key(|((owner_uid, summoned_id), instances)| {
+            (
+                *owner_uid,
+                -summoned_lane(*summoned_id),
+                instances.first().map(|instance| instance.uid),
+            )
+        });
         active
             .into_iter()
-            .flat_map(|(owner_uid, summoned_id)| {
+            .flat_map(|(&(owner_uid, summoned_id), _)| {
                 skills(summoned_id)
                     .into_iter()
                     .map(move |skill_id| (owner_uid, skill_id))
@@ -306,13 +319,25 @@ impl SummonManager {
         summoned_id: i32,
         count: i32,
         level: i32,
-        max_count: i32,
+        catalog: Option<crate::catalog::BattleCatalog>,
     ) -> Vec<SummonApplyResult> {
-        if source_uid == 0 || summoned_id == 0 || count <= 0 || max_count <= 0 {
+        if source_uid == 0 || summoned_id == 0 || count <= 0 {
             return Vec::new();
         }
+        // Species in one configured group share planting slots for this owner.
+        // A different species still keeps its own instances, levels and triggers.
+        let max_count = catalog.map_or(1, |db| db.summoned_max_count(summoned_id));
+        let group_of = |id| catalog?.summoned_group(id);
         let key = (source_uid, summoned_id);
-        let existing = self.active.get(&key).map(Vec::len).unwrap_or_default();
+        let existing = match group_of(summoned_id) {
+            Some(group) => self
+                .active
+                .iter()
+                .filter(|&(&(owner, id), _)| owner == source_uid && group_of(id) == Some(group))
+                .map(|(_, instances)| instances.len())
+                .sum(),
+            None => self.active.get(&key).map(Vec::len).unwrap_or_default(),
+        };
         let to_add = (max_count as usize)
             .saturating_sub(existing)
             .min(count as usize);
@@ -388,10 +413,14 @@ impl SummonManager {
         count: i32,
         level: i32,
     ) -> Vec<SummonApplyResult> {
-        let max_count = crate::catalog::BattleCatalog::try_global()
-            .map(|catalog| catalog.summoned_max_count(summoned_id))
-            .unwrap_or(1);
-        self.add_with_limit(source_uid, target_uid, summoned_id, count, level, max_count)
+        self.add_with_limit(
+            source_uid,
+            target_uid,
+            summoned_id,
+            count,
+            level,
+            crate::catalog::BattleCatalog::try_global(),
+        )
     }
 
     #[cfg(test)]

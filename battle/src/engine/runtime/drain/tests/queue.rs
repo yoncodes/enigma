@@ -9,6 +9,7 @@ mod field_selected_casts;
 mod free_ultimate;
 mod hit_and_followups;
 mod marked_ally;
+mod mushroom_group;
 mod nested_casts;
 mod opening_might;
 mod paid_ultimate;
