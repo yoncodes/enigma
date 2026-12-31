@@ -82,12 +82,12 @@ fn poison_priority_key(
     feature: &crate::engine::manager::buff::ActiveBuffFeature,
 ) -> (i32, i32, i64) {
     (
+        feature.values.get(1).copied().unwrap_or(i32::MAX),
         managers
             .buff
             .remaining_duration(target_uid, feature.buff_uid)
             .filter(|&duration| duration > 0)
             .unwrap_or(i32::MAX),
-        feature.values.get(1).copied().unwrap_or(i32::MAX),
         feature.buff_uid,
     )
 }
