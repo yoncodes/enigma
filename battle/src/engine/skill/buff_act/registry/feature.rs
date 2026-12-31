@@ -97,6 +97,11 @@ pub(super) fn references_for_feature(
             add_skill(&mut references, feature.args.first().copied());
             add_buff(&mut references, feature.args.get(2).copied());
         }
+        Some(BuffActKind::RedOrBlueCount) => {
+            if let [_, justice, peace, balance] = feature.args.as_slice() {
+                references.skills.extend([*justice, *peace, *balance]);
+            }
+        }
         Some(BuffActKind::SubBuff) => add_buff(&mut references, feature.values.get(1).copied()),
         Some(BuffActKind::MasterHalo) => add_buff(&mut references, feature.values.get(2).copied()),
         Some(BuffActKind::BuffReplace) => add_buff(&mut references, feature.values.get(2).copied()),

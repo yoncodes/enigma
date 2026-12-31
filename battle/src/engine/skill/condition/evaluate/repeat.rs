@@ -123,6 +123,9 @@ pub(super) fn condition_repeat_count(
                 .map(|uid| managers.buff.buff_group_amount(*uid, *group_id))
                 .sum()
         }),
+        ParsedConditionKind::PerRedOrBlue { color, divisor } => {
+            Some(context.red_or_blue_counts.repeats(*color, *divisor))
+        }
         ParsedConditionKind::PerBullet { divisor, max_count } => managers.map(|managers| {
             (managers.buff.buff_act_type_count(
                 condition_targets,

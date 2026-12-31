@@ -82,3 +82,47 @@ fn indicator_threshold_reads_the_configured_indicator() {
         TargetContext::default(),
     ));
 }
+
+#[test]
+fn consumed_red_blue_totals_are_local_to_the_cast_and_combine_half_talons_before_rounding() {
+    use crate::engine::skill::action::RedOrBlueCounts;
+    init_config();
+    for opcode in [703203, 703210] {
+        for (color, divisor, expected) in
+            [("1", "1", 3), ("2", "1", 1), ("3", "1", 5), ("3", "2", 2)]
+        {
+            let condition = exact_condition(opcode, "PerRedOrBlue", &[color, divisor]);
+            let count = |context| {
+                conditions_fire_count(
+                    std::slice::from_ref(&condition),
+                    10,
+                    &[10],
+                    None,
+                    &TargetPool::default(),
+                    context,
+                )
+            };
+            assert_eq!(
+                count(TargetContext {
+                    red_or_blue_counts: RedOrBlueCounts {
+                        justice_twice: 3,
+                        peace_twice: 7
+                    },
+                    ..Default::default()
+                }),
+                expected
+            );
+            assert_eq!(count(TargetContext::default()), 0);
+        }
+    }
+    for raw in [["4", "1"], ["0", "1"], ["1", "0"]] {
+        assert!(
+            crate::engine::skill::condition::registry::parse(
+                703203,
+                "PerRedOrBlue",
+                &raw.map(str::to_owned)
+            )
+            .is_none()
+        );
+    }
+}

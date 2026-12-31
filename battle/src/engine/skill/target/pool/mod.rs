@@ -127,6 +127,7 @@ pub struct TargetContext {
     pub action_start_hp: Option<(i32, i32)>,
     pub(crate) action_moxie_cost: Option<i32>,
     pub additional_moxie: i32,
+    pub(crate) red_or_blue_counts: crate::engine::skill::action::RedOrBlueCounts,
     pub lost_power_id: i32,
     pub lost_power_amount: i32,
     pub(crate) assist_boss_power_spent: i32,

@@ -279,8 +279,29 @@ pub(crate) struct PaidUltimate {
     pub priority_buff: i32,
 }
 
+/// Consumed talons belong to the generated skill. Half units let mixed colors
+/// contribute to the combined amount before either color is rounded down.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct RedOrBlueCounts {
+    pub justice_twice: i32,
+    pub peace_twice: i32,
+}
+
+impl RedOrBlueCounts {
+    pub(crate) fn repeats(self, color: i32, divisor: i32) -> i32 {
+        let twice = match color {
+            1 => self.peace_twice,
+            2 => self.justice_twice,
+            3 => self.justice_twice.saturating_add(self.peace_twice),
+            _ => 0,
+        };
+        twice.max(0) / 2 / divisor.max(1)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkillInvocation {
+    pub(crate) red_or_blue_counts: RedOrBlueCounts,
     pub plan: SkillRequest,
     pub card_index: i32,
     pub additional_moxie: i32,
@@ -411,6 +432,7 @@ impl From<SkillRequest> for SkillInvocation {
             refund_rule_progress: None,
             action_hand_settlement: None,
             card_enchants: Vec::new(),
+            red_or_blue_counts: RedOrBlueCounts::default(),
             recorded_skill: None,
             round_cap: None,
             target_hp_below_permille: None,

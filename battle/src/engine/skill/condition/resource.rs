@@ -682,5 +682,11 @@ fn event_in_scope(
     }
 }
 
+pub fn per_red_or_blue(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
+    let [color, divisor] = parse_fixed(args)?;
+    ((1..=3).contains(&color) && divisor > 0)
+        .then_some(ParsedConditionKind::PerRedOrBlue { color, divisor })
+}
+
 #[cfg(test)]
 mod tests;
