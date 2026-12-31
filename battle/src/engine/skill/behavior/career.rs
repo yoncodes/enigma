@@ -9,6 +9,8 @@ use crate::engine::skill::{
 
 pub struct Handler;
 
+const HIT_SOURCE_CAREER: i32 = 1002;
+
 impl BehaviorHandler for Handler {
     const VALIDATES_ARGUMENTS: bool = true;
 
@@ -18,7 +20,7 @@ impl BehaviorHandler for Handler {
             (BehaviorKind::CareerRatioFix, [bonus]) if *bonus != 0
         ) || matches!(
             (behavior.spec.kind, behavior.args.as_slice()),
-            (BehaviorKind::ChangeCareer, [career]) if (1..=6).contains(career)
+            (BehaviorKind::ChangeCareer, [1..=6 | HIT_SOURCE_CAREER])
         ) || matches!(
             (behavior.spec.kind, behavior.args.as_slice()),
             (BehaviorKind::ChangeAttackCareer, [career]) if (1..=8).contains(career)
@@ -30,12 +32,30 @@ impl BehaviorHandler for Handler {
         if let (BehaviorKind::ChangeCareer, [career]) =
             (behavior.spec.kind, behavior.args.as_slice())
         {
-            return (1..=6).contains(career).then(|| {
+            let career = if *career == HIT_SOURCE_CAREER {
+                let hit_source = context.target.hit_source_uid;
+                let Some(source) = context.pool.entity(hit_source) else {
+                    return Some(Vec::new());
+                };
+                let current = context
+                    .managers
+                    .entity
+                    .identity(hit_source)
+                    .and_then(|entity| entity.career)
+                    .unwrap_or(source.career);
+                if !(1..=6).contains(&current) {
+                    return Some(Vec::new());
+                }
+                current
+            } else {
+                *career
+            };
+            return (1..=6).contains(&career).then(|| {
                 vec![RuleOp::Command(BattleCommand::Entity(EntityCommand {
                     origin: super::command_origin(behavior).expect("registered behavior"),
                     source_uid: context.source_uid,
                     target_uid: context.target_uid,
-                    operation: EntityOperation::ChangeCareer { career: *career },
+                    operation: EntityOperation::ChangeCareer { career },
                 }))]
             });
         }
