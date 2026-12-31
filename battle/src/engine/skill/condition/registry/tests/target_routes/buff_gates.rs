@@ -30,9 +30,15 @@ fn round_start_buff_gates_keep_their_exact_registered_keys() {
 }
 
 #[test]
-fn round_start_card_buff_gate_is_a_pure_exact_predicate() {
+fn round_start_card_buff_gate_routes_to_card_setup() {
     let definition = find_key(19106, "HasBuffId").unwrap();
-    assert_eq!(definition.role, ConditionRole::Predicate);
+    assert_eq!(
+        definition.role,
+        ConditionRole::Setup {
+            stage: SetupStage::CardSetup,
+            priority: 0,
+        }
+    );
     assert!(definition.dependencies.is_empty());
     assert!(definition.filters_behavior_targets);
     assert_eq!(

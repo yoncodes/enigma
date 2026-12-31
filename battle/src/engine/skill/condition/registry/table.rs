@@ -94,7 +94,7 @@ condition_definitions! {
     [19104] "HasBuffId" => buff::buff_present, qualifies_drivers(defender_setup_after_power_clear(filters_behavior_targets(setup_route(SetupStage::BuffSync, 0, &[]))), &[LATE_ROUND_INTERVAL_KEY]);
     [191041] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::RoundStart, 5, &[]));
     [19105] "HasBuffId" => buff::buff_present, late_round_start_card(filters_behavior_targets(setup_route(SetupStage::AfterRoundStart, 0, &[])), &[ADD_DEVICE_POWER_KEY]);
-    [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[]));
+    [19106] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::CardSetup, 0, &[]));
     [19107] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::ActionQueueCommitted, None));
     [19021] "HasBuffId" => buff::buff_present, filters_behavior_targets(predicate(&[EventKind::BuffChanged]));
     [19201] "HasBuffId" => buff::buff_present, uses_active_skill_targets(actions_only(reads_psychube_target_at_action_start(filters_behavior_targets(predicate(&[EventKind::BuffChanged])))));

@@ -637,3 +637,131 @@ fn round_start_card_splits_buff_acts_and_skills_into_separate_command_steps() {
         "skill-lane RoundStartCard reaction opens a separate top-level command step"
     );
 }
+
+#[test]
+fn condition_19106_runs_in_card_setup_stage_after_stage_106_duration_and_condition_106() {
+    init_config();
+    let db = config::configs::get();
+    let fight = Fight {
+        version: Some(FightVersion::V7.as_i32()),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                FightEntityInfo {
+                    uid: Some(10),
+                    model_id: Some(3142),
+                    team_type: Some(1),
+                    position: Some(1),
+                    current_hp: Some(1000),
+                    passive_skill: vec![31421151],
+                    skill_group1: vec![31420111, 31420112, 31420113],
+                    skill_group2: vec![31420121, 31420122, 31420123],
+                    buffs: vec![
+                        BuffInfo {
+                            uid: Some(1001),
+                            buff_id: Some(31420004),
+                            from_uid: Some(10),
+                            duration: Some(2),
+                            ..Default::default()
+                        },
+                        BuffInfo {
+                            uid: Some(1002),
+                            buff_id: Some(31420001),
+                            from_uid: Some(10),
+                            layer: Some(1),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+                FightEntityInfo {
+                    uid: Some(20),
+                    model_id: Some(3087),
+                    team_type: Some(1),
+                    position: Some(2),
+                    current_hp: Some(1000),
+                    passive_skill: vec![30870341],
+                    buffs: vec![BuffInfo {
+                        uid: Some(2001),
+                        buff_id: Some(30870131),
+                        from_uid: Some(20),
+                        duration: Some(2),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(1000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(db, &fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers
+        .execute_card(CardCommand::Setup(CardSetup {
+            hand: vec![CardInfo {
+                uid: Some(10),
+                skill_id: Some(31420111),
+                ..Default::default()
+            }],
+            draw_pile: Vec::new(),
+            deck_num: 0,
+        }))
+        .unwrap();
+
+    let (_, next_round) = run_round_start_split(
+        &mut managers,
+        &pool,
+        &catalog,
+        &mut RoundDeterminism::default(),
+        TargetContext {
+            current_round: 2,
+            ..Default::default()
+        },
+        1,
+    )
+    .unwrap();
+
+    let steps =
+        crate::engine::packet::timeline::project_wire_fixture(&next_round.frames, FightVersion::V7)
+            .unwrap();
+    use sonettobuf::effect_type_enum::EffectType;
+    assert_eq!(
+        steps[0].act_effect[0].effect_type,
+        Some(EffectType::Dealcard1 as i32)
+    );
+    // Stage 105 (RoundStartCard): 1106 AddTempEnchantCard from 31420004.
+    assert_eq!(
+        steps[1].act_effect[0]
+            .fight_step
+            .as_ref()
+            .and_then(|step| step.act_effect.first())
+            .and_then(|effect| effect.effect_type),
+        Some(EffectType::Spcardadd as i32)
+    );
+    // Stage 106 (CardSetup): takeStage=106 BUFFUPDATE -> 106 (31421151) -> 19106 (30870341).
+    let stage_106 = &steps[2].act_effect;
+    assert_eq!(
+        stage_106[0].effect_type,
+        Some(EffectType::Buffupdate as i32)
+    );
+    let nested_skill = |effect: &sonettobuf::ActEffect| {
+        effect
+            .fight_step
+            .as_ref()
+            .and_then(|step| step.act_effect.first())
+            .and_then(|inner| inner.fight_step.as_ref())
+            .and_then(|step| step.act_id)
+    };
+    assert_eq!(nested_skill(&stage_106[1]), Some(31421151));
+    assert_eq!(nested_skill(&stage_106[2]), Some(30870341));
+}

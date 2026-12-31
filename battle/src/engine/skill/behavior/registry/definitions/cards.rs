@@ -23,7 +23,7 @@ behavior_definitions! {
     [60032] "AddSkillCard" => crate::engine::skill::behavior::tuning_precast::Handler, AddSkillCard, Immediate, once_destination;
     [60012] "RedealCardKeepStar2" => crate::engine::skill::behavior::card::Handler, RedealCardKeepStar2, Immediate, destination, crate::engine::skill::behavior::card::supports_redeal;
     [60070] "AddUseSkillCard" => crate::engine::skill::behavior::card::Handler, AddQueuedSkillCard, Immediate, destination, crate::engine::skill::behavior::card::supports_queued_skill_card;
-    [50031] "AddSpTempCard" => crate::engine::skill::behavior::card::Handler, AddSpTempCard, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(19106, "HasBuffId"), event: EventKind::RoundStartCard, phase: None }), crate::engine::skill::behavior::card::supports_temporary_skill_card;
+    [50031] "AddSpTempCard" => crate::engine::skill::behavior::card::Handler, AddSpTempCard, Immediate, destination, crate::engine::skill::behavior::card::supports_temporary_skill_card;
     [60300] "AddSpTempCard2" => crate::engine::skill::behavior::card::Handler, AddSpTempCard2, Immediate, destination, crate::engine::skill::behavior::card::supports_temporary_skill_card;
     [100024] "UseCardCopy" => crate::engine::skill::behavior::card_copy::Handler, UseCardCopy, Immediate, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(1061, "None"), event: EventKind::ActionQueueSubmitted, phase: None }), crate::engine::skill::behavior::card_copy::supports_arguments;
     [100018] "ConsumeBuffCreateTempCardOrder" => crate::engine::skill::behavior::precast::Handler, ConsumeBuffCreatePrecast, Immediate, destination, crate::engine::skill::behavior::precast::supports_arguments;
