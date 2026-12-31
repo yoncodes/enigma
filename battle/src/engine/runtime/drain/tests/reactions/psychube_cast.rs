@@ -287,3 +287,105 @@ fn defeated_active_caster_still_triggers_after_hit_psychube_reaction() {
                 && change.buff_id == ADDIO_CODA_EXTRA_ATTACK
     )));
 }
+
+#[test]
+fn partings_quiet_lament_checks_the_wearers_afflatus_and_completed_incantation_rank() {
+    let db = crate::test_support::game_data();
+    let unit = |uid, team, position, career| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(position),
+        career: Some(career),
+        current_hp: Some(10_000),
+        attr: Some(HeroAttribute {
+            hp: Some(10_000),
+            attack: Some(100),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for reward in 424511..=424515 {
+        for (career, caster, skill, expected) in [
+            (3, 10, 30060113, Some(reward)),
+            (3, 10, 30060111, None),
+            (3, 10, 30060112, None),
+            (3, 11, 30050113, None),
+            (4, 10, 30050113, None),
+            (4, 10, 30050131, Some(reward + 10)),
+        ] {
+            let mut wearer = unit(10, 1, 1, career);
+            wearer.model_id = Some(if career == 3 { 3006 } else { 3005 });
+            wearer.skill_group1 = if career == 3 {
+                vec![30060111, 30060112, 30060113]
+            } else {
+                vec![30050111, 30050112, 30050113]
+            };
+            if career == 4 {
+                wearer.ex_skill = Some(30050131);
+                wearer.ex_point = Some(5);
+            }
+            wearer.passive_skill = vec![reward];
+            wearer.equips.push(sonettobuf::EquipRecord {
+                equip_id: Some(1445),
+                refine_lv: Some(reward - 424510),
+                ..Default::default()
+            });
+            let ally = FightEntityInfo {
+                skill_group1: vec![30050111, 30050112, 30050113],
+                ..unit(11, 1, 2, 4)
+            };
+            let fight = Fight {
+                version: Some(7),
+                attacker: Some(FightTeam {
+                    entitys: vec![wearer, ally],
+                    ..Default::default()
+                }),
+                defender: Some(FightTeam {
+                    entitys: vec![unit(-1, 2, 1, 1)],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let pool = TargetPool::from_fight(&fight);
+            let mut managers = BattleManagers::seeded(&fight);
+            assert_eq!(
+                managers.entity.passive_source(10, reward),
+                crate::engine::entity::passive::PassiveSourceKind::Psychube
+            );
+            let catalog = SkillEffectCatalog::from_fight(db, &fight);
+            let mut cast = SkillInvocation::from(SkillRequest {
+                source_uid: caster,
+                skill_id: skill,
+            });
+            cast.mode = SkillExecutionMode::Active;
+            cast.target = SkillTarget::Explicit(-1);
+            let result = run(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::with_seed(421),
+                TargetContext {
+                    current_round: 2,
+                    ..Default::default()
+                },
+                [RuleOp::Skill(cast)],
+            )
+            .unwrap();
+            for uid in [10, 11, -1] {
+                for buff in [reward, reward + 10] {
+                    let duration = managers
+                        .buff
+                        .active_for(uid)
+                        .find(|status| status.buff_id == Some(buff))
+                        .and_then(|status| status.duration);
+                    assert_eq!(
+                        duration,
+                        (uid > 0 && expected == Some(buff)).then_some(3),
+                        "wearer {career}, caster {caster}, skill {skill}, target {uid}, buff {buff}"
+                    );
+                }
+            }
+            crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        }
+    }
+}
