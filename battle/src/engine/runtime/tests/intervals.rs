@@ -1,6 +1,50 @@
 use super::*;
 
 #[test]
+fn periodic_wood_shell_checks_the_status_on_even_rounds() {
+    let mut game = runtime(Fight {
+        version: Some(7),
+        cur_round: Some(1),
+        attacker: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(10),
+                team_type: Some(1),
+                current_hp: Some(10000),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                team_type: Some(2),
+                current_hp: Some(10000),
+                passive_skill: vec![71600078],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    // Advance a second copy from round one with no opening stacks.
+    let mut without_shell = game.clone();
+    game.start_round(None).unwrap();
+    assert_eq!(game.managers.buff.buff_id_amount(-1, 7160019), 3);
+    assert!(!game.managers.buff.has_buff_id(-1, 301));
+    game.advance_round(BeginRoundRequest::default()).unwrap();
+    assert!(!game.managers.buff.has_buff_id(-1, 7160019));
+    assert!(game.managers.buff.has_buff_id(-1, 301));
+    assert!(!game.managers.buff.has_buff_id(-1, 303));
+    without_shell
+        .advance_round(BeginRoundRequest::default())
+        .unwrap();
+    assert!(without_shell.managers.buff.has_buff_id(-1, 303));
+    assert!(!without_shell.managers.buff.has_buff_id(-1, 301));
+    game.advance_round(BeginRoundRequest::default()).unwrap();
+    assert_eq!(game.managers.buff.buff_id_amount(-1, 7160019), 3);
+}
+
+#[test]
 fn defender_round_start_interval_counts_starts_with_or_without_extra_rounds() {
     crate::test_support::init_config();
     for extra in [false, true] {

@@ -615,8 +615,8 @@ fn blood_pool_after_hit_trigger_qualifies_use_ex_skill_driver() {
     );
     assert!(definition.dependencies.is_empty());
     assert_eq!(
-        definition.qualifies_driver,
-        Some(DefinitionKey::new(25210, "UseExSkill"))
+        definition.qualified_drivers,
+        &[DefinitionKey::new(25210, "UseExSkill")]
     );
     assert!(find_key(726211, "BloodPoolValue").is_none());
 }

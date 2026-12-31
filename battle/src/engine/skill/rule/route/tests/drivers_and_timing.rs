@@ -3,6 +3,33 @@ use crate::engine::skill::condition::parse_conditions;
 use crate::test_support::init_config;
 
 #[test]
+fn periodic_gates_keep_both_conditions_and_use_the_interval_in_either_order() {
+    let db = crate::test_support::game_data();
+    for (interval, gate, opcode) in [
+        ("45100#2#2", "19100#7160019", 45100),
+        ("45102#3#3", "73102#0", 45102),
+        ("45102#3#3", "19102#8134", 45102),
+        ("45104#2#2", "19104#4004", 45104),
+    ] {
+        for raw in [format!("{interval}&{gate}"), format!("{gate}&{interval}")] {
+            let route =
+                ConditionRoute::compile(&parse_conditions(db, &raw), Default::default()).unwrap();
+            assert_eq!(
+                route.branches[0].driver_key(),
+                Some(DefinitionKey::new(opcode, "HeroRoundInterval")),
+                "{raw}"
+            );
+            assert_eq!(route.branches[0].conditions.len(), 2);
+        }
+    }
+    let unrelated = parse_conditions(db, "45102#2#2&19100#7160019");
+    assert!(matches!(
+        ConditionRoute::compile(&unrelated, Default::default()),
+        Err(RouteError::ConflictingConditionDrivers { .. })
+    ));
+}
+
+#[test]
 fn living_teammate_count_qualifies_the_explicit_round_start_marker() {
     init_config();
     let db = config::configs::get();

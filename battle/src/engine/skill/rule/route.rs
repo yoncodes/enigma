@@ -338,7 +338,7 @@ fn compile_branch(
             .and_then(|route| contextual_driver(route, definition.key, options.is_passive))
         {
             Some(driver) => driver,
-            None if definition.qualifies_driver.is_some_and(|driver| {
+            None if definition.qualified_drivers.iter().any(|driver| {
                 !matches!(
                     condition.kind,
                     ParsedConditionKind::Not(_) | ParsedConditionKind::Unsupported(_)
