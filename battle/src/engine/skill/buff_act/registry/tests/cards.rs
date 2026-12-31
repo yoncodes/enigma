@@ -214,6 +214,7 @@ fn card_blocking_is_declared_only_by_the_control_acts() {
             (731, CardBlock::Every),
             (836, CardBlock::Every),
             (837, CardBlock::Every),
+            (842, CardBlock::Every),
         ]
     );
     assert!(CardBlock::Ultimate.blocks(0, true));
