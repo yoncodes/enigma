@@ -285,7 +285,6 @@ fn scaled(
         HpCommand::Heal(mut heal) => {
             heal.amount = heal.amount.saturating_mul(rate) / 1000;
             heal.config_effect = origin.key.opcode;
-            heal.origin = origin;
             (heal.amount > 0).then_some(HpCommand::Heal(heal))
         }
         HpCommand::Damage(mut damage) => {

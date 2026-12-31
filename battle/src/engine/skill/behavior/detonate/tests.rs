@@ -822,8 +822,16 @@ fn detonate2_scales_advanced_cure_by_layer_and_duration() {
         panic!("expected AdvancedCure heal and removal");
     };
     assert_eq!(
-        (heal_single.amount, heal_single.config_effect),
-        (1_000, 20009)
+        (
+            heal_single.amount,
+            heal_single.config_effect,
+            heal_single.origin.domain,
+        ),
+        (
+            1_000,
+            20009,
+            crate::engine::skill::rule::RuleDomain::BuffAct,
+        )
     );
 
     let multi_round = emit(2, 3, 1);
@@ -835,8 +843,16 @@ fn detonate2_scales_advanced_cure_by_layer_and_duration() {
         panic!("expected AdvancedCure heal and removal");
     };
     assert_eq!(
-        (heal_multi.amount, heal_multi.config_effect),
-        (3_000, 20009)
+        (
+            heal_multi.amount,
+            heal_multi.config_effect,
+            heal_multi.origin.domain,
+        ),
+        (
+            3_000,
+            20009,
+            crate::engine::skill::rule::RuleDomain::BuffAct,
+        )
     );
 
     let non_consuming = emit(2, 3, 0);
@@ -844,5 +860,16 @@ fn detonate2_scales_advanced_cure_by_layer_and_duration() {
     else {
         panic!("expected single-round AdvancedCure heal without removal");
     };
-    assert_eq!((heal_once.amount, heal_once.config_effect), (1_000, 20009));
+    assert_eq!(
+        (
+            heal_once.amount,
+            heal_once.config_effect,
+            heal_once.origin.domain,
+        ),
+        (
+            1_000,
+            20009,
+            crate::engine::skill::rule::RuleDomain::BuffAct,
+        )
+    );
 }
