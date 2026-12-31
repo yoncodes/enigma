@@ -393,7 +393,7 @@ fn repeat_poison_1110_latches_origin_crit_per_merge_group_and_resets_next_round(
                     let changes = managers
                         .hp
                         .execute_command(HpCommand::MergedDotDamage {
-                            damage: damage.clone(),
+                            damage,
                             merge_group,
                         })
                         .unwrap();
@@ -523,7 +523,7 @@ fn repeat_poison_1110_breaks_current_pass_on_lethal_save_and_restarts_next_pass(
                     let changes = managers
                         .hp
                         .execute_command(HpCommand::MergedDotDamage {
-                            damage: damage.clone(),
+                            damage,
                             merge_group,
                         })
                         .unwrap();

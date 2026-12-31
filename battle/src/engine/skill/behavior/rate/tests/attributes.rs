@@ -1387,7 +1387,7 @@ fn in_magic_circle_id_542201_applies_attr_fix_only_when_matching_array_is_active
                     ..Default::default()
                 },
             },
-            &mut RoundDeterminism::default(),
+            &RoundDeterminism::default(),
         )
         .attack_attributes
     };

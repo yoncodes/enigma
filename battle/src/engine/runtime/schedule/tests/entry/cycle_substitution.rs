@@ -1361,8 +1361,7 @@ fn v7_defender_card_action_cleans_defeated_cycle_defender_cards_before_reserve_c
 
     let run_case = |source_uid, skill_id, target_uid| {
         let mut managers =
-            BattleManagers::seeded_with_catalog(battle_catalog.clone(), &fight, FightVersion::V7)
-                .unwrap();
+            BattleManagers::seeded_with_catalog(battle_catalog, &fight, FightVersion::V7).unwrap();
         managers
             .execute_card(CardCommand::DealAiHand(
                 crate::engine::manager::card::CardDealAiHand {

@@ -281,7 +281,6 @@ mod tests {
                         power_id: Some(1),
                         num: Some(eureka),
                         max: Some(6),
-                        ..Default::default()
                     }],
                     ..Default::default()
                 }],

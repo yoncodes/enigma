@@ -625,7 +625,6 @@ fn power_maintained_array_consumes_eureka_updates_expires_and_replaces() {
                     power_id: Some(1),
                     num: Some(3),
                     max: Some(10),
-                    ..Default::default()
                 }],
                 ..Default::default()
             }],

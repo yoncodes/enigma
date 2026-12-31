@@ -526,7 +526,6 @@ fn power_compare_evaluates_resolved_condition_targets() {
                     power_id: Some(1),
                     num: Some(6),
                     max: Some(6),
-                    ..Default::default()
                 }],
                 ..Default::default()
             }],
@@ -539,7 +538,6 @@ fn power_compare_evaluates_resolved_condition_targets() {
                     power_id: Some(6),
                     num: Some(2),
                     max: Some(5),
-                    ..Default::default()
                 }],
                 ..Default::default()
             }],
@@ -550,7 +548,7 @@ fn power_compare_evaluates_resolved_condition_targets() {
     let managers = BattleManagers::seeded(&fight);
     let self_eureka = exact_condition(180201, "PowerCompare", &["1", "1", "6"]);
     assert!(conditions_match(
-        &[self_eureka.clone()],
+        std::slice::from_ref(&self_eureka),
         10,
         &[10],
         Some(&managers),
@@ -568,7 +566,7 @@ fn power_compare_evaluates_resolved_condition_targets() {
 
     let target_detection = exact_condition(180201, "PowerCompare", &["2", "6", "2"]);
     assert!(conditions_match(
-        &[target_detection.clone()],
+        std::slice::from_ref(&target_detection),
         10,
         &[-1],
         Some(&managers),
@@ -634,7 +632,7 @@ fn round_end_has_type_buff_ids_more_than_counts_distinct_visible_types_per_targe
     // Threshold 2 across [10, 11]: ally 10 has 2 distinct types (2001, 2002) -> true
     let need_two = exact_condition(511301, "HasTypeBuffIdsMoreThan", &["2", "2,6"]);
     assert!(conditions_match(
-        &[need_two.clone()],
+        std::slice::from_ref(&need_two),
         10,
         &[10, 11],
         Some(&managers),

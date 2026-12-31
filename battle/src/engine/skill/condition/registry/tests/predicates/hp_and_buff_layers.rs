@@ -252,7 +252,7 @@ fn action_start_lost_life_per_12201_keeps_its_strict_attr_fix_route_and_reads_op
     // (8106/12865 = 37.0% missing) before an Immediate self-HP-loss yields 7 stacks.
     assert_eq!(
         crate::engine::skill::condition::conditions_fire_count(
-            &[condition.clone()],
+            std::slice::from_ref(&condition),
             10,
             &[10],
             Some(&managers),
