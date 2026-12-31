@@ -2,7 +2,8 @@
 
 1. Open or claim an issue.
 2. Branch from `dev`.
-3. Follow the current code style and conventions.
+3. Follow the current code style and conventions. For `battle` crate changes,
+   follow [BATTLE_WORKFLOW.md](BATTLE_WORKFLOW.md).
 4. Test the change.
 5. Open a focused pull request into `dev` and link the issue.
 
