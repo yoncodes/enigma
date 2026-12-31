@@ -585,6 +585,7 @@ condition_definitions! {
     [1210] "LifeLess" => parse::hp_less_permille, strict_arguments(attack_only(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterDamage)));
     [1213] "LifeLess" => parse::hp_less_permille, strict_arguments(opposing_team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives))));
     [1402] "LifeLess" => parse::hp_less_permille, strict_arguments(attack_only(uses_hit_targets(filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))))));
+    [2101] "LifeMore" => hp::more_than_permille, requires_behaviors(strict_arguments(setup_route(SetupStage::RoundStartCondition, 101, &[])), &[DefinitionKey::new(30005, "LostLife")]);
     [2104] "LifeMore" => parse::hp_more, defender_setup_after_power_clear(setup_route(SetupStage::RoundStartLate, 0, &[]));
     [2203] "LifeMore" => parse::hp_more, predicate(&[]);
     [2204] "LifeMore" => hp::more_than_permille, strict_arguments(incoming_attack_modifier(predicate(&[])));
