@@ -79,6 +79,13 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        if behavior.spec.kind == BehaviorKind::ReleaseStoredPrecasts {
+            return Some(crate::engine::skill::buff_act::stored_precast::release_now(
+                context.managers,
+                context.target_uid,
+                super::command_origin(behavior)?,
+            ));
+        }
         if behavior.spec.kind == BehaviorKind::EnchantHand {
             return enchant_hand_ops(context, behavior);
         }

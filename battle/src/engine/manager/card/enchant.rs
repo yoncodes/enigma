@@ -14,12 +14,20 @@ pub enum EnchantedType {
     Rouge2Treasure = 10_009,
     Lorenz = 10_010,
     Ramona = 10_011,
+    Preserve = 10_013,
 }
 
 impl EnchantedType {
     pub const fn id(self) -> i32 {
         self as i32
     }
+}
+
+pub(crate) fn waives_hand_limit(card: &CardInfo) -> bool {
+    card.enchants.iter().any(|enchant| {
+        enchant.enchant_id == Some(EnchantedType::Preserve.id())
+            && matches!(enchant.duration, Some(-1 | 1..))
+    })
 }
 
 impl TryFrom<i32> for EnchantedType {
@@ -38,6 +46,7 @@ impl TryFrom<i32> for EnchantedType {
             10_009 => Ok(Self::Rouge2Treasure),
             10_010 => Ok(Self::Lorenz),
             10_011 => Ok(Self::Ramona),
+            10_013 => Ok(Self::Preserve),
             _ => Err(()),
         }
     }

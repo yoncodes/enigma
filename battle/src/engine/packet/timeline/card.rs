@@ -473,12 +473,40 @@ pub(super) fn project_card(
             .then(|| {
                 let mut effect =
                     EffectPacket::card_remove(&changes.expired_indices, CardRemoval::Standard);
-                effect.json_param = Some(r#"{"buffActActiveIds":""}"#.to_owned());
+                let mut stored = changes
+                    .stored_precasts
+                    .iter()
+                    .map(|(index, _)| index + 1)
+                    .collect::<Vec<_>>();
+                stored.sort_unstable();
+                stored.dedup();
+                let active_ids = if stored.is_empty() {
+                    String::new()
+                } else {
+                    let positions = stored
+                        .iter()
+                        .map(usize::to_string)
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    format!("10034#{positions}")
+                };
+                effect.json_param =
+                    Some(serde_json::json!({"buffActActiveIds": active_ids}).to_string());
                 effect
             })
             .into_iter()
             .collect(),
         CardChangeKind::TemporaryPersisted => Vec::new(),
+        CardChangeKind::StoredPrecastsReturned => changes
+            .drawn
+            .iter()
+            .map(|card| {
+                let mut effect =
+                    CardPacket::add_hand_card(card.uid.unwrap_or_default(), card.clone());
+                effect.reserve_id = Some(10034);
+                effect
+            })
+            .collect(),
         CardChangeKind::Drawn => {
             vec![CardPacket::cards_push(changes.after.clone(), 1)]
         }

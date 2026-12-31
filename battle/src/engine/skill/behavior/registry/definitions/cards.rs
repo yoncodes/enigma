@@ -6,6 +6,7 @@ use crate::engine::skill::{
 
 behavior_definitions! {
     CARDS;
+    [100035] "ProcessStoreClearTempCard" => crate::engine::skill::behavior::card::Handler, ReleaseStoredPrecasts, Immediate, once_destination, arguments::none;
     [60296] "UnnamedMoveCard" => crate::engine::skill::behavior::sovereign_boost::Handler, InitialSovereignBoost, Immediate, destination;
     [60189] "AddEnergyToCard" => crate::engine::skill::behavior::card::Handler, AddEnergyToCard, Immediate, destination, crate::engine::skill::behavior::card::supports_basic_card_energy;
     [60041] "Enchant" => crate::engine::skill::behavior::card::Handler, EnchantHand, Immediate, once_destination, crate::engine::skill::behavior::card::supports_enchant_hand;

@@ -13,6 +13,7 @@ mod nested_casts;
 mod opening_might;
 mod paid_ultimate;
 mod precognition;
+mod refrigerator;
 mod resource_commands;
 mod shadow_cloak;
 mod shield_counter;

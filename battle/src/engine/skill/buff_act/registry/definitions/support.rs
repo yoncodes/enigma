@@ -4,6 +4,10 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (10034, "StoreClearTempCard") => StoreClearTempCard,
+        source: Owner, scoped_runtime: buff_act::stored_precast::round_start,
+        supports: |args| buff_act::stored_precast::StorageRule::parse(args).is_some(),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10034, "StoreClearTempCard"), &[EffectType::None as i32]));
     (1157, "NarcissusAddAttrByPassionEx") => MoxieMightField,
         effect_time_subscription: false, events: [EventKind::UltimateMoxiePaid, EventKind::SkillEffectsPrepared],
         source: Owner, actor: Team,
