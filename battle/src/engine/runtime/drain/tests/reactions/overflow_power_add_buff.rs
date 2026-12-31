@@ -234,3 +234,109 @@ fn mapping_owns_a_fully_overflowed_critical_gain_in_the_attack_frame() {
         );
     }
 }
+
+#[test]
+fn windsong_converts_only_her_own_overflow_at_the_configured_rate_and_cap() {
+    use crate::engine::entity::{builder::EntityBuilder, input::HeroBuildInput};
+
+    let db = crate::test_support::game_data();
+    for tier in 0..=4 {
+        let mut hero = EntityBuilder::new(
+            HeroBuildInput {
+                uid: 10,
+                hero_id: 3077,
+                rank: 4,
+                level: 180,
+                destiny_stone: if tier == 0 { 0 } else { 307701 },
+                destiny_rank: tier,
+                ..Default::default()
+            },
+            1,
+            1,
+        )
+        .build()
+        .unwrap();
+        let power = hero
+            .power_infos
+            .iter_mut()
+            .find(|p| p.power_id == Some(EUREKA_RESOURCE_ID))
+            .unwrap();
+        assert_eq!(power.max, Some(5));
+        power.num = Some(2);
+        let ally = FightEntityInfo {
+            uid: Some(11),
+            position: Some(2),
+            team_type: Some(1),
+            current_hp: Some(100),
+            power_infos: hero.power_infos.clone(),
+            ..Default::default()
+        };
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![hero, ally],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let catalog = SkillEffectCatalog::from_fight(db, &fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let mut rng = RoundDeterminism::with_seed(421);
+        run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut rng,
+            TargetContext::default(),
+            SetupStage::EnterFight,
+            0,
+        )
+        .unwrap();
+        let (measure, cap) = if tier == 4 {
+            (307701411, 55)
+        } else {
+            (30770141, 15)
+        };
+        let gain = |target_uid, delta| {
+            RuleOp::Command(BattleCommand::Eureka(EurekaCommand::Change(EurekaChange {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(50017, "ChangePower"),
+                },
+                source_uid: 11,
+                target_uid,
+                power_id: EUREKA_RESOURCE_ID,
+                delta,
+                effect_type: EffectType::Powerchange as i32,
+            })))
+        };
+        // Without Euphoria, conversion requires the temporary Mapping buff.
+        for (target, delta, expected) in [
+            (11, 5, 0),
+            (10, 2, 0),
+            (10, 2, 2),
+            (10, 2, 6),
+            (10, 25, cap),
+            (10, 1, cap),
+        ] {
+            let result = run(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut rng,
+                TargetContext::default(),
+                [gain(target, delta)],
+            )
+            .unwrap();
+            project_wire_fixture(&result.frames, FightVersion::V7).unwrap();
+            let expected = if tier == 0 { 0 } else { expected };
+            assert_eq!(
+                managers.buff.buff_id_amount(10, measure),
+                expected,
+                "tier {tier}, gain {delta}"
+            );
+            assert_eq!(managers.buff.buff_id_amount(11, measure), 0);
+        }
+    }
+}

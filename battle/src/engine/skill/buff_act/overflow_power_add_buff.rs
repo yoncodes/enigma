@@ -15,7 +15,7 @@ use crate::engine::{
 };
 
 pub(super) fn supports(args: &[i32]) -> bool {
-    matches!(args, [buff_id, 1] if *buff_id > 0)
+    matches!(args, [buff_id, 1 | 2] if *buff_id > 0)
 }
 
 pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> {
@@ -30,7 +30,7 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
     {
         return Some(Vec::new());
     }
-    let [buff_id, 1] = subscriber.args.as_slice() else {
+    let [buff_id, layers_per_point @ (1 | 2)] = subscriber.args.as_slice() else {
         return None;
     };
     let origin = super::command_origin(subscriber)?;
@@ -53,7 +53,7 @@ pub(super) fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRu
         child_uid_reservations: 0,
     })));
     Some(
-        (0..change.overflow)
+        (0..change.overflow.checked_mul(*layers_per_point)?)
             .map(|_| BuffActRuleOp {
                 scope,
                 frame_owner: BuffActFrameOwner::Reward { buff_id: *buff_id },
