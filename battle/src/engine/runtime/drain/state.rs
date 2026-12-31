@@ -53,22 +53,12 @@ impl HitTargetReactions {
         prepend_ops(&mut self.hp_thresholds, ops);
     }
 
-    fn drain_in_order(mut self, target_order: &[i64], roster_order: &[i64]) -> Vec<QueuedOp> {
+    fn drain_in_order(mut self, roster_order: &[i64]) -> Vec<QueuedOp> {
         if self.hp_thresholds.is_empty() {
             return self.attacked_skills;
         }
-        if self.attacked_skills.is_empty() {
-            let mut drained = Vec::with_capacity(self.hp_thresholds.len());
-            for &uid in roster_order {
-                drained.extend(self.hp_thresholds.extract_if(.., |op| {
-                    op.subscriber.as_ref().map(|sub| sub.owner_uid) == Some(uid)
-                }));
-            }
-            drained.extend(self.hp_thresholds);
-            return drained;
-        }
         let mut owners = Vec::new();
-        for uid in target_order.iter().copied().chain(
+        for uid in roster_order.iter().copied().chain(
             self.attacked_skills
                 .iter()
                 .chain(self.hp_thresholds.iter())
@@ -274,12 +264,11 @@ impl DrainState {
     pub(super) fn take_hit_target_reactions(
         &mut self,
         action_path: Option<&FramePath>,
-        target_order: &[i64],
         roster_order: &[i64],
     ) -> Vec<QueuedOp> {
         action_path
             .and_then(|path| self.hit_target_reactions_by_owner.remove(path))
-            .map(|reactions| reactions.drain_in_order(target_order, roster_order))
+            .map(|reactions| reactions.drain_in_order(roster_order))
             .unwrap_or_default()
     }
 
@@ -759,4 +748,55 @@ fn defer(
         return;
     };
     prepend_ops(deferred.entry(action_path.to_vec()).or_default(), queued);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{
+        runtime::drain::{SkillOpTrigger, SubscriberContext},
+        skill::action::{SkillInvocation, SkillRequest},
+    };
+
+    fn queued_op(owner_uid: i64, skill_id: i32) -> QueuedOp {
+        let invocation: SkillInvocation = SkillRequest {
+            source_uid: owner_uid,
+            skill_id,
+        }
+        .into();
+        QueuedOp {
+            op: RuleOp::Skill(invocation),
+            trigger: SkillOpTrigger::Active,
+            skill_execution: None,
+            frame_path: None,
+            parent_path: None,
+            frame_group: None,
+            independent_parent_group: None,
+            frame_owner: None,
+            subscriber: Some(SubscriberContext::new(owner_uid)),
+            caster_frame: None,
+        }
+    }
+
+    #[test]
+    fn mixed_attacked_skills_and_hp_thresholds_drain_in_roster_order() {
+        let mut reactions = HitTargetReactions::default();
+        // Simulate reversed hit order [30, 10] with both attacked_skills and hp_thresholds queued.
+        reactions.push_attacked(vec![queued_op(30, 101)]);
+        reactions.push_hp_thresholds(vec![queued_op(30, 201)]);
+        reactions.push_attacked(vec![queued_op(10, 102)]);
+        reactions.push_hp_thresholds(vec![queued_op(10, 202)]);
+
+        let drained = reactions.drain_in_order(&[10, 20, 30]);
+        let skills = drained
+            .into_iter()
+            .filter_map(|queued| match queued.op {
+                RuleOp::Skill(invocation) => {
+                    Some((invocation.plan.source_uid, invocation.plan.skill_id))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(skills, vec![(10, 102), (10, 202), (30, 101), (30, 201)]);
+    }
 }

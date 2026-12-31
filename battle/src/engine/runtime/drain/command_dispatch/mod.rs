@@ -791,15 +791,9 @@ pub(super) fn drain_command(
         if let Some(path) = action_scope.as_deref() {
             state.reactions(path).hit_passives_released = true;
         }
-        let target_order = match result.outcomes.last() {
-            Some(RuleOutcome::SkillLifecycle(
-                crate::engine::skill::action::SkillLifecycle::PhaseCompleted(event),
-            )) => event.attacked_target_uids.as_slice(),
-            _ => &[],
-        };
         let roster_order = pool.entities().map(|entity| entity.uid).collect::<Vec<_>>();
         let mut released_hit_passives =
-            state.take_hit_target_reactions(action_scope.as_ref(), target_order, &roster_order);
+            state.take_hit_target_reactions(action_scope.as_ref(), &roster_order);
         if let Some(hit_passives) = state.take_hit_passive_skills(action_scope.as_ref()) {
             released_hit_passives.extend(hit_passives);
         }
