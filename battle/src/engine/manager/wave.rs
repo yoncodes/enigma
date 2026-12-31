@@ -1,7 +1,7 @@
 use crate::engine::fight::rules::Side;
 use sonettobuf::{Fight, FightEntityInfo};
 
-use crate::engine::fight::defender::{Defender, monster_ids};
+use crate::engine::fight::defender::Defender;
 
 const DEFENDER_TEAM: i32 = Side::Defender.team_type();
 
@@ -36,25 +36,11 @@ impl WaveManager {
         };
         let group_ids = ids(&battle.monster_group_ids);
         let current_index = fight.cur_wave.unwrap_or(1).max(1) as usize - 1;
-        let configured_offset: usize = group_ids
-            .iter()
-            .take(current_index.saturating_add(1))
-            .filter_map(|group_id| db.monster_group.get(*group_id))
-            .map(|group| monster_ids(&group.monster).len())
-            .sum();
-        let pool =
-            crate::engine::skill::target::TargetPool::from_fight_with_catalog(catalog, fight);
-        let occupied_offset = pool
-            .entities()
-            .filter(|entity| Side::Defender.is(pool.team_type(entity.uid)))
-            .filter_map(|entity| (entity.uid < 0).then_some(entity.uid.unsigned_abs() as usize))
-            .max()
-            .unwrap_or_default();
         Self {
             group_ids,
             current_index,
             monster_max: battle.monster_max.max(0) as usize,
-            next_uid_offset: configured_offset.max(occupied_offset),
+            next_uid_offset: catalog.next_wave_uid_offset(fight),
         }
     }
 

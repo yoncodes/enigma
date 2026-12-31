@@ -194,3 +194,56 @@ fn monster_weak_careers_fall_back_to_skill_template() {
     let monster_override = Defender::test_monster(109_350_221, -3, 1, 2).unwrap();
     assert_eq!(monster_override.weak_careers, vec![2, 4]);
 }
+
+#[test]
+fn reserve_and_wave_uids_never_overlap_specials_or_summons() {
+    use crate::engine::manager::wave::WaveManager;
+    use sonettobuf::{Fight, FightTeam};
+    use std::collections::HashSet;
+    let catalog = crate::catalog::BattleCatalog::new(crate::test_support::game_data());
+    for battle in [
+        1305, 2305, 800705, 9110702, 501206, 501207, 501305, 501306, 616103, 9014006, 9014007,
+        502307, 812909, 813009, 8231009, 8234009, 1208, 1401, 612129, 9110103, 9121002, 9130802,
+        117351120, 117352120, 9000303, 2514,
+    ] {
+        let setup = Defender::get(battle, 1).unwrap();
+        let fight = Fight {
+            battle_id: Some(battle),
+            cur_wave: Some(1),
+            attacker: Some(FightTeam {
+                sp_entitys: setup.attacker_sp_entitys,
+                sp_fight_entities: setup.attacker_sp_fight_entities,
+                ..Default::default()
+            }),
+            defender: Some(setup.team),
+            ..Default::default()
+        };
+        let mut used = HashSet::from([-1]);
+        for team in fight.attacker.iter().chain(&fight.defender) {
+            for entity in team
+                .entitys
+                .iter()
+                .chain(&team.sub_entitys)
+                .chain(&team.sp_entitys)
+                .chain(&team.sp_fight_entities)
+            {
+                assert!(
+                    used.insert(entity.uid.unwrap()),
+                    "duplicate opening UID in {battle}"
+                );
+            }
+        }
+        let mut waves = WaveManager::seed(&fight);
+        let reserved = catalog.defender_reservation_count(&fight);
+        while let Some(wave) = waves.advance(catalog).unwrap() {
+            for entity in wave.entitys.iter().chain(&wave.sub_entitys) {
+                let uid = entity.uid.unwrap();
+                assert!(used.insert(uid), "duplicate wave UID {uid} in {battle}");
+                assert!(
+                    uid.unsigned_abs() <= reserved as u64,
+                    "summon range in {battle}"
+                );
+            }
+        }
+    }
+}

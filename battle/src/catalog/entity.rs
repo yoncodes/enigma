@@ -85,16 +85,65 @@ pub(crate) fn configured_defender_reservation_count(
     game_data: &config::GameDB,
     fight: &sonettobuf::Fight,
 ) -> usize {
+    defender_wave_offsets(game_data, fight).end
+}
+
+// Wave entry and summons must agree on the whole occupied range, including
+// negative aid IDs, waiting reserves, special entities and later waves.
+fn defender_wave_offsets(
+    game_data: &config::GameDB,
+    fight: &sonettobuf::Fight,
+) -> std::ops::Range<usize> {
     let Some(battle) = game_data.battle.get(fight.battle_id.unwrap_or_default()) else {
-        return 0;
+        return 0..0;
     };
-    battle
-        .monster_group_ids
-        .split('#')
-        .filter_map(|id| id.parse::<i32>().ok())
-        .filter_map(|id| game_data.monster_group.get(id))
-        .map(|group| group.monster.split('#').filter(|id| !id.is_empty()).count())
-        .sum()
+    let wave = fight.cur_wave.unwrap_or(1).max(1) as usize;
+    let mut dealt = 0;
+    let mut pending = 0;
+    for (index, id) in battle.monster_group_ids.split('#').enumerate() {
+        let Some(group) = id
+            .parse()
+            .ok()
+            .and_then(|id| game_data.monster_group.get(id))
+        else {
+            continue;
+        };
+        let count = group
+            .monster
+            .split('#')
+            .filter(|id| id.parse::<i32>().is_ok())
+            .count();
+        if index < wave {
+            dealt += count;
+        } else {
+            pending += count;
+        }
+    }
+    fn indices(team: &sonettobuf::FightTeam) -> impl Iterator<Item = usize> + '_ {
+        team.entitys
+            .iter()
+            .chain(&team.sub_entitys)
+            .chain(&team.sp_entitys)
+            .chain(&team.sp_fight_entities)
+            .filter_map(|entity| entity.uid.filter(|uid| *uid < 0))
+            .map(|uid| uid.unsigned_abs() as usize)
+    }
+    let mut offset = fight
+        .defender
+        .iter()
+        .flat_map(indices)
+        .max()
+        .unwrap_or_default()
+        .max(dealt);
+    // A supporter beyond the final wave must not shift otherwise free slots.
+    let mut allies = fight.attacker.iter().flat_map(indices).collect::<Vec<_>>();
+    allies.sort_unstable();
+    for index in allies {
+        if index > offset && index <= offset + pending {
+            offset = index;
+        }
+    }
+    offset..offset + pending
 }
 
 impl BattleCatalog {
@@ -145,6 +194,10 @@ impl BattleCatalog {
         .into_iter()
         .max()
         .unwrap_or(1000)
+    }
+
+    pub(crate) fn next_wave_uid_offset(self, fight: &sonettobuf::Fight) -> usize {
+        defender_wave_offsets(self.game_data, fight).start
     }
 
     pub(crate) fn defender_reservation_count(self, fight: &sonettobuf::Fight) -> usize {
