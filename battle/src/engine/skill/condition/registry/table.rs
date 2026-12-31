@@ -106,6 +106,7 @@ condition_definitions! {
     [19208] "HasBuffId" => buff::buff_present_and_consume, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
     [19209] "HasBuffId" => buff::buff_present, after_shared_hit(filters_behavior_targets(predicate(&[EventKind::TargetAttacked])));
     [19210] "HasBuffId" => buff::buff_present, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AfterHit));
+    [19211] "HasBuffId" => buff::buff_present, requires_event_driver(requires_behaviors(strict_arguments(filters_behavior_targets(predicate(&[]))), &[DefinitionKey::new(50013, "ChangeCareer")]), EventKind::TargetAttacked);
     [19213] "HasBuffId" => buff::buff_present, filters_behavior_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)));
     [192081] "HasBuffId" => buff::buff_present, filters_behavior_targets(phased_predicate(&[EventKind::SkillAction], SkillPhase::AdditionalDamage));
     [19103 as BUFF_GATE_HAS_ID_KEY] "HasBuffId" => buff::buff_present, filters_behavior_targets(setup_route(SetupStage::BuffGate, 0, &[]));

@@ -77,3 +77,78 @@ fn reality_attack_reacts_for_a_secondary_target_before_damage() {
         }
     }
 }
+
+#[test]
+fn veil_changes_to_the_actual_attackers_afflatus_only_after_the_hit() {
+    let db = crate::test_support::game_data();
+    for (career, has_veil, expected) in [(1, true, 1), (6, true, 6), (4, false, 2)] {
+        let actor = |uid, team, attr| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(team),
+            entity_type: Some(team),
+            position: Some(1),
+            career: Some(attr),
+            current_hp: Some(5000),
+            attr: Some(HeroAttribute {
+                hp: Some(5000),
+                attack: Some(50),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut target = actor(-1, 2, 2);
+        target.passive_skill = vec![1195001];
+        if has_veil {
+            target.buffs.push(BuffInfo {
+                uid: Some(100),
+                from_uid: Some(-1),
+                buff_id: Some(11950011),
+                duration: Some(1),
+                ..Default::default()
+            });
+        }
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    model_id: Some(3023),
+                    skill_group1: vec![30230111],
+                    ..actor(10, 1, career)
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![target],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog = SkillEffectCatalog::from_fight(db, &fight);
+        let mut cast = SkillInvocation::from(SkillRequest {
+            source_uid: 10,
+            skill_id: 30230111,
+        });
+        cast.target = SkillTarget::Explicit(-1);
+        cast.mode = SkillExecutionMode::Active;
+        cast.card_index = 1;
+        let result = run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::with_seed(421),
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+            [RuleOp::Skill(cast)],
+        )
+        .unwrap();
+        assert!(result.events.iter().any(
+            |event| matches!(event, BattleEvent::Hit(hit) if hit.source_uid == 10 && hit.target_uid == -1)
+        ));
+        assert_eq!(managers.entity.identity(-1).unwrap().career, Some(expected));
+        assert_eq!(managers.entity.identity(10).unwrap().career, Some(career));
+    }
+}
