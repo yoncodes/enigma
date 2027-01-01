@@ -457,6 +457,8 @@ condition_definitions! {
     [737212] "IsEffectEntity" => target_identity::active_skill_source, reaction_targets_causing_frame(predicate(&[EventKind::AllyAction]));
     [502212 as ACTIVE_ALLY_USE_SKILL_KEY] "ActiveUseSkill" => active_skill::active_ally_use, reaction_targets_causing_frame(ally_action_buff_grant(event_trigger(EventKind::AllyAction, None)));
     [502213] "ActiveUseSkill" => active_skill::active_source_use, filters_behavior_targets(reaction_targets_event_source(latest_holder_grant(after_skill(opposing_team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))))));
+    [620202] "CurrSkillLevel" => active_skill::rank, incoming_attack_modifier(predicate(&[]));
+    [620209] "CurrSkillLevel" => active_skill::rank, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
     [620210] "CurrSkillLevel" => active_skill::rank, requires_behaviors(actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))), &[ADD_BUFF_KEY]);
     [620212] "CurrSkillLevel" => active_skill::judged_rank, event_trigger(EventKind::AllyAction, None);
     [502201] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
@@ -499,6 +501,7 @@ condition_definitions! {
     [180104] "PowerCompare" => resource::power_compare, setup_route(SetupStage::RoundStart, 1, &[]);
     [180106] "PowerCompare" => resource::power_compare, setup_route(SetupStage::CardSetup, 0, &[]);
     [89103] "ExpointMoreThan" => resource::ex_point_at_least, setup_route(SetupStage::RoundStart, 1, &[]);
+    [89209] "ExpointMoreThan" => resource::ex_point_at_least, predicate(&[EventKind::ExPointChanged]);
     [89210] "ExpointMoreThan" => resource::ex_point_at_least, predicate(&[EventKind::ExPointChanged]);
     [89301] "ExpointMoreThan" => resource::ex_point_at_least, reaction_targets_owner(event_trigger(EventKind::SmallRoundEnd, None));
     [89304] "ExpointMoreThan" => resource::ex_point_at_least, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));

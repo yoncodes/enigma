@@ -429,6 +429,11 @@ pub(crate) fn collect_incoming_target_attack_modifiers(
     context.hit_target_uid = target_uid;
     context.event_source_uid = source_uid;
     context.runtime_target_uid = source_uid;
+    // Attacks without a queued card can reach the damage pass before the hit
+    // event has filled in the rank. Use the same skill as the eventual hit.
+    if context.active_skill_rank == 0 {
+        context.active_skill_rank = managers.catalog().skill_rank(active_skill_id);
+    }
     let mut passive_skills = managers
         .entity
         .passive_override(target_uid)

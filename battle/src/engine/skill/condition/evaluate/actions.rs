@@ -260,8 +260,13 @@ pub(super) fn active_skill_rank(
     ranks: &[i32],
     skill_rank: i32,
 ) -> bool {
-    skill_rank != 0
-        && ranks
+    if skill_rank == 0 || ranks.is_empty() {
+        return false;
+    }
+    match compare {
+        ConditionCompare::NotEqual => !ranks.contains(&skill_rank),
+        _ => ranks
             .iter()
-            .any(|rank| compare_value(skill_rank, *compare, *rank))
+            .any(|rank| compare_value(skill_rank, *compare, *rank)),
+    }
 }
