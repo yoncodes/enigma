@@ -396,3 +396,50 @@ fn ultimate_attack_attribute_scales_ultimate_and_consumes_effect_count() {
     assert_eq!(managers.buff.buff_id_amount(10, 30730211), 0);
     assert_eq!(managers.origin_attribute(10, AttrId::Attack), 1_000);
 }
+
+#[test]
+fn ultimate_attributes_support_configured_attack_damage_and_penetration_only_during_rituals() {
+    use crate::engine::skill::buff_act::ultimate_attribute;
+    crate::test_support::init_config();
+    for (buff_id, attr, value) in [
+        (723301, AttrId::Penetration, 300),
+        (6255578, AttrId::DmgBonus, 300),
+        (12841051, AttrId::FinalDmgBonus, 100),
+        (30730211, AttrId::Attack, 30),
+        (31180131, AttrId::DmgBonus, 500),
+        (31180133, AttrId::DmgBonus, 650),
+    ] {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![FightEntityInfo {
+                    uid: Some(10),
+                    team_type: Some(1),
+                    current_hp: Some(10000),
+                    buffs: vec![BuffInfo {
+                        uid: Some(20),
+                        buff_id: Some(buff_id),
+                        from_uid: Some(10),
+                        duration: Some(1),
+                        layer: Some(1),
+                        count: Some(1),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let managers = BattleManagers::seeded(&fight);
+        assert!(
+            ultimate_attribute::supports(&[attr.id(), value]),
+            "buff {buff_id}"
+        );
+        assert!(
+            ultimate_attribute::attributes(&managers, 10, true).contains(&(attr, value)),
+            "buff {buff_id}"
+        );
+        assert!(ultimate_attribute::attributes(&managers, 10, false).is_empty());
+        assert!(ultimate_attribute::attributes(&managers, 11, true).is_empty());
+    }
+}

@@ -6,7 +6,7 @@ pub fn supports(args: &[i32]) -> bool {
     matches!(args, [raw_attr, value]
         if matches!(
             AttrId::from_raw(*raw_attr),
-            Some(AttrId::Attack | AttrId::CriticalRate | AttrId::CriticalDmg)
+            Some(AttrId::Attack | AttrId::CriticalRate | AttrId::CriticalDmg | AttrId::DmgBonus | AttrId::FinalDmgBonus | AttrId::Penetration)
         ) && *value != 0)
 }
 
