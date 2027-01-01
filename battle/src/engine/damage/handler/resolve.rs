@@ -894,7 +894,8 @@ pub(super) fn direct_damage(
         + attack_attribute_delta(AttrId::CriticalDmg)
         + attack_local_attribute(AttrId::CriticalDmg);
     let target_base_crit = attributes.get(target.uid, AttrId::CriticalDef);
-    let target_buff_crit = attribute_delta(target, AttrId::CriticalDef);
+    let target_buff_crit =
+        attribute_delta(target, AttrId::CriticalDef) + attack_attribute_delta(AttrId::CriticalDef);
     let target_crit = if formula_rules.applies_target_base_critical_defense {
         target_base_crit
     } else {
