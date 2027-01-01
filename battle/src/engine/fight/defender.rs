@@ -51,7 +51,8 @@ impl Defender {
             .ok_or_else(|| anyhow::anyhow!("MonsterGroup {} not found", group_id))?;
         let (entitys, sub_entitys) =
             Self::build_wave(catalog, group_id, monster_max, 2, uid_offset)?;
-        let mut next_uid_index = uid_offset + monster_max;
+        // Reserve the full opening roster, including enemies waiting off the field.
+        let mut next_uid_index = uid_offset + monster_max.max(entitys.len() + sub_entitys.len());
         let mut build_specials =
             |raw: &str, team_type: i32, position_offset: usize| -> Result<Vec<FightEntityInfo>> {
                 monster_ids(raw)
