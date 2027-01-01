@@ -884,3 +884,110 @@ fn target_code_1042_selects_allies_with_monster_label_42() {
         vec![-2, -3]
     );
 }
+
+#[test]
+fn configured_monster_labels_select_only_live_field_allies_in_roster_order() {
+    init_config();
+    let monster = |uid, position, model_id| FightEntityInfo {
+        model_id: Some(model_id),
+        entity_type: Some(2),
+        ..entity_at(uid, position)
+    };
+    for (label, model) in [
+        (42, 900043102),
+        (6, 50230708),
+        (11, 106310123),
+        (12, 10161024),
+        (13, 10161022),
+        (14, 10161023),
+        (15, 106312005),
+        (16, 81341203),
+        (17, 62113203),
+        (18, 801420301),
+        (19, 801420403),
+        (20, 801720301),
+        (21, 900044102),
+        (22, 10241021),
+        (23, 801630302),
+        (24, 801730301),
+        (25, 801530301),
+        (26, 801530302),
+        (27, 801730401),
+        (28, 801730501),
+        (29, 62016502),
+        (30, 822101201),
+        (31, 62012502),
+        (34, 913010701),
+        (35, 913010702),
+        (36, 913010703),
+        (37, 913010704),
+        (38, 913030501),
+        (39, 823400901),
+        (41, 10222131),
+        (43, 802140404),
+        (44, 802140101),
+        (45, 1083041511),
+        (51, 41916503),
+        (52, 251311052),
+        (53, 106323233),
+    ] {
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![monster(10, 1, model)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![
+                    monster(-2, 1, model),
+                    monster(-3, 2, 100104),
+                    monster(-4, 3, model),
+                ],
+                sub_entitys: vec![monster(-5, -1, model)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let code = 1000 + label;
+        let select = |managers: &BattleManagers| {
+            let current = pool.runtime_view_including(managers, Some(-3));
+            resolve_code(code, -3, &current, &mut RoundDeterminism::with_seed(421))
+        };
+        assert_eq!(select(&managers), [-2, -4], "{code}");
+        assert_eq!(targets_enemy(code), Some(false));
+        managers.hp.lose(-2, 100, 0, None);
+        assert_eq!(select(&managers), [-4]);
+        managers.hp.lose(-4, 100, 0, None);
+        assert!(select(&managers).is_empty());
+    }
+}
+
+#[test]
+fn marked_enemies_use_the_configured_buff_label() {
+    init_config();
+    let marked = |uid, position, id| enemy_with_buff(uid, position, 100, buff(id, 0));
+    let pool = TargetPool::from_fight(&Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![marked(10, 1, 308401131)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                marked(-2, 1, 30840111),
+                marked(-3, 2, 308401131),
+                marked(-4, 3, 6295018),
+            ],
+            sub_entitys: vec![marked(-5, -1, 6295018)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    for (code, uid) in [(4101, -2), (4102, -3), (4103, -4)] {
+        assert_eq!(
+            resolve_code(code, 10, &pool, &mut RoundDeterminism::with_seed(421)),
+            [uid]
+        );
+        assert_eq!(targets_enemy(code), Some(true));
+    }
+}
