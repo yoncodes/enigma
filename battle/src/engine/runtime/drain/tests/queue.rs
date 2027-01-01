@@ -10,6 +10,7 @@ mod free_ultimate;
 mod glow_progress;
 mod hit_and_followups;
 mod marked_ally;
+mod mushroom_group;
 mod nested_casts;
 mod opening_might;
 mod paid_ultimate;

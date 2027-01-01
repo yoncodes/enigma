@@ -217,6 +217,15 @@ impl BattleCatalog {
         summoned_unique_skills(self.game_data, summoned_id)
     }
 
+    pub(crate) fn has_summoned(self, summoned_id: i32) -> bool {
+        self.game_data.summoned.get(summoned_id).is_some()
+    }
+
+    pub(crate) fn summoned_group(self, id: i32) -> Option<i32> {
+        let row = self.game_data.summoned.get(id)?;
+        (row.group > 0).then_some(row.group)
+    }
+
     pub(crate) fn summoned_max_count(self, summoned_id: i32) -> i32 {
         self.game_data
             .summoned
