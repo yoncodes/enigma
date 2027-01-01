@@ -160,6 +160,71 @@ fn clear_self_card_transform_preserves_state_and_invalidates_only_its_queue() {
 }
 
 #[test]
+fn clear_self_card_route_restores_the_configured_hp_and_obeys_the_reset_flag() {
+    use crate::engine::fight::defender::Defender;
+    use sonettobuf::BuffInfo;
+    crate::test_support::init_config();
+    let mut original = Defender::test_monster(900035101, -7, 1, 2).unwrap();
+    original.buffs.push(BuffInfo {
+        uid: Some(8),
+        buff_id: Some(7253500),
+        from_uid: Some(-7),
+        ..Default::default()
+    });
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(40008, "MonsterChangeClearSelfCard"),
+    };
+    for (model, rate, reset) in [
+        (106312004, 100, 1),
+        (62115704, 200, 0),
+        (61813501, 500, 1),
+        (41816305, 1000, 1),
+        (62111402, 0, 1),
+        (900035102, 0, 0),
+    ] {
+        let mut boss = original.clone();
+        boss.current_hp = Some(if rate == 0 { 117 } else { 0 });
+        let mut managers = BattleManagers::seeded(&Fight {
+            version: Some(7),
+            defender: Some(FightTeam {
+                entitys: vec![boss],
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let before = managers.hp.current(-7);
+        let change = execute(
+            &mut managers,
+            MonsterChangeCommand {
+                cleanup: TransformCleanup::ClearSelfCards,
+                entity: EntityCommand {
+                    origin,
+                    source_uid: -7,
+                    target_uid: -7,
+                    operation: EntityOperation::Transform {
+                        model_id: model,
+                        parameters: [rate, reset],
+                    },
+                },
+            },
+        )
+        .unwrap();
+        let max = managers.hp.max(-7);
+        assert!(max > 0);
+        let expected = (i64::from(before) + i64::from(max) * i64::from(rate) / 1000)
+            .min(i64::from(max)) as i32;
+        assert_eq!(managers.hp.current(-7), expected, "model {model}");
+        assert_eq!(change.entity.entity.current_hp, Some(expected));
+        assert_eq!(managers.entity.model_id(-7), Some(model));
+        assert_eq!(managers.entity.team_type(-7), Some(2));
+        assert_eq!(managers.buff.snapshot(-7, 8).is_some(), reset == 0);
+        assert!(change.pending_cleanup.is_some());
+        execute_cleanup(&mut managers, change.pending_cleanup.unwrap()).unwrap();
+    }
+}
+
+#[test]
 fn clear_self_card_transform_rejects_a_zero_owner_before_replacing_it() {
     crate::test_support::init_config();
     let boss = crate::engine::fight::defender::Defender::test_monster(900035101, 0, 1, 2).unwrap();

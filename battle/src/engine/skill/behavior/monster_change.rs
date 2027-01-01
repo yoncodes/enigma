@@ -43,8 +43,10 @@ pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
 }
 
 pub(super) fn supports_clear_self_card(behavior: &ParsedBehavior) -> bool {
+    // The ordinary transform path already applies permille restoration and state reset.
+    // This variant additionally invalidates the holder's remaining actions.
     behavior.raw_arity == 3
-        && matches!(behavior.args.as_slice(), [model_id, 0 | 1000, 0] if *model_id > 0)
+        && matches!(behavior.args.as_slice(), [model_id, 0..=1000, 0 | 1] if *model_id > 0)
 }
 
 impl BehaviorHandler for Handler {
@@ -63,9 +65,6 @@ impl BehaviorHandler for Handler {
             },
             BehaviorKind::MonsterChangeClearSelfCard => {
                 match (behavior.raw_arity, behavior.args.as_slice()) {
-                    (3, [model_id, 0..=1000, 0 | 1]) => {
-                        *model_id > 0 && !supports_clear_self_card(behavior)
-                    }
                     (5, [model_id, 0..=1000, 0 | 1, 0..=1000, 0..=1000]) => *model_id > 0,
                     _ => false,
                 }
