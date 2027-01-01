@@ -234,3 +234,90 @@ fn team_buff_type_layer_gate_sums_every_condition_target() {
     assert!(matches("6"));
     assert!(!matches("7"));
 }
+
+#[test]
+fn opposing_array_boss_round_start_hp_gate_checks_the_same_phase_and_strict_boundary() {
+    use crate::engine::skill::{effect::SkillEffectCatalog, rule::SetupStage};
+    let db = crate::test_support::game_data();
+    let catalog = SkillEffectCatalog::from_roots(db, [1212003, 52810311], []);
+    for skill in [1212003, 52810311] {
+        let slot = &catalog.get(skill).unwrap().slots[1];
+        assert_eq!(
+            slot.compiled_setup_keys(SetupStage::RoundStartCondition, 101)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(
+            slot.compiled_setup_keys(SetupStage::RoundStartLate, 0)
+                .unwrap()
+                .is_empty()
+        );
+        for (current, present, expected) in [
+            (499, true, false),
+            (500, true, false),
+            (501, true, true),
+            (950, false, false),
+        ] {
+            let fight = Fight {
+                version: Some(7),
+                defender: Some(FightTeam {
+                    entitys: vec![FightEntityInfo {
+                        uid: Some(-1),
+                        team_type: Some(2),
+                        current_hp: Some(current),
+                        position: Some(1),
+                        passive_skill: vec![skill],
+                        attr: Some(sonettobuf::HeroAttribute {
+                            hp: Some(1000),
+                            ..Default::default()
+                        }),
+                        buffs: present
+                            .then_some(BuffInfo {
+                                uid: Some(101),
+                                from_uid: Some(-1),
+                                buff_id: Some(12120031),
+                                duration: Some(-1),
+                                ..Default::default()
+                            })
+                            .into_iter()
+                            .collect(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let mut managers = BattleManagers::seeded(&fight);
+            let pool = TargetPool::from_fight(&fight);
+            assert_eq!(
+                conditions_match(
+                    &slot.conditions,
+                    -1,
+                    &[-1],
+                    Some(&managers),
+                    &pool,
+                    TargetContext::default()
+                ),
+                expected,
+                "skill {skill} hp {current}"
+            );
+            crate::engine::runtime::drain::run_setup_stage(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut crate::engine::runtime::determinism::RoundDeterminism::with_seed(421),
+                TargetContext::default(),
+                SetupStage::RoundStartCondition,
+                101,
+            )
+            .unwrap();
+            let loss = if skill == 1212003 { 30 } else { 3 };
+            assert_eq!(
+                managers.hp.current(-1),
+                current - if expected { loss } else { 0 },
+                "skill {skill} hp {current}"
+            );
+        }
+    }
+}
