@@ -735,3 +735,67 @@ fn blood_pool_value_triggers_after_hit_standalone_and_qualifies_use_ex_skill() {
         }))
     );
 }
+
+#[test]
+fn blood_pool_value_after_damage_keeps_the_authored_pool_bounds_and_attack_driver() {
+    use crate::engine::skill::{
+        condition::conditions_match,
+        target::{TargetContext, TargetPool},
+    };
+    let db = crate::test_support::game_data();
+    for (id, min, max, blood) in [
+        (6270005, 1, 9999, true),
+        (106320101, 60000, 1000000, false),
+        (116370112, 100000, 1000000, false),
+        (116370122, 400000, 1000000, false),
+        (116370212, 20, 200, false),
+        (116370222, 50, 200, false),
+    ] {
+        let raw = &db.skill_effect.get(id).unwrap().condition1;
+        let conditions = parse_conditions(db, raw);
+        if id == 106320101 {
+            let route = ConditionRoute::compile(
+                &conditions,
+                RouteOptions {
+                    behavior: Some(DefinitionKey::new(60107, "ProgressChange")),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                route.branches[0].driver,
+                Some(ConditionDriver::Trigger(ConditionTrigger {
+                    key: DefinitionKey::new(501208, "UseHurtSkill"),
+                    event: EventKind::SkillAction,
+                    phase: Some(SkillPhase::AfterDamage)
+                })),
+                "effect {id}"
+            );
+        } else {
+            assert!(matches!(
+                ConditionRoute::compile(&conditions, Default::default()),
+                Err(RouteError::UnsupportedConditionBehavior { .. })
+            ));
+        }
+        let gate = conditions.iter().find(|c| c.opcode == 726208).unwrap();
+        for value in [min - 1, min, max, max + 1] {
+            let context = TargetContext {
+                blood_pool_value: if blood { value } else { min },
+                heat_scale_raw_value: if blood { min } else { value },
+                ..Default::default()
+            };
+            assert_eq!(
+                conditions_match(
+                    std::slice::from_ref(gate),
+                    10,
+                    &[10],
+                    None,
+                    &TargetPool::default(),
+                    context
+                ),
+                (min..=max).contains(&value),
+                "effect {id}, value {value}"
+            );
+        }
+    }
+}

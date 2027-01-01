@@ -104,6 +104,13 @@ impl BehaviorHandler for ChangeHandler {
                                     crate::engine::skill::condition::none::NoneMode::SkillActionAfterHit
                                 )
                     )
+                    || matches!(
+                        slot.conditions.as_slice(),
+                        [attack, pool] if attack.opcode == 501208
+                            && attack.kind == ParsedConditionKind::UseHurtSkill
+                            && pool.opcode == 726208
+                            && matches!(pool.kind, ParsedConditionKind::BloodPoolValue { .. })
+                    )
                     || progress::matches(slot)
             }
             Some(Change::Clear) => matches!(
