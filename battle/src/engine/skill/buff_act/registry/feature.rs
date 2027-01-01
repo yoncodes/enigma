@@ -126,6 +126,11 @@ pub(super) fn references_for_feature(
                 buff_act::consume_buff_layer_cast_channel::referenced_skills(&feature.args),
             );
         }
+        Some(BuffActKind::AddPassiveSkillByLayer) if feature.arguments_supported => {
+            // Catalog discovery precedes any future layer changes. Runtime links
+            // still check the actual count on the buff holder.
+            add_skill(&mut references, feature.args.get(1).copied());
+        }
         Some(BuffActKind::AddPassiveSkills) if feature.arguments_supported => {
             for &skill_id in &feature.args {
                 add_skill(&mut references, Some(skill_id));

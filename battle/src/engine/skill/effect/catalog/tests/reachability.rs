@@ -400,3 +400,40 @@ fn monster_change_model_closure_preloads_toughness_passive_skills() {
     assert!(catalog.get(119401157).is_some());
     assert!(catalog.reachable_buffs.contains(&119401151));
 }
+
+#[test]
+fn layer_gated_catalog_includes_every_configured_passive_before_activation() {
+    use crate::engine::skill::buff_act::registry::{BuffActKind, resolve_feature};
+    let db = crate::test_support::game_data();
+    let mut slots = 0;
+    let mut missing = Vec::new();
+    for row in db.skill_buff.iter() {
+        for raw in row.features.split('|') {
+            let Some(feature) = resolve_feature(Some(db), raw) else {
+                continue;
+            };
+            if feature.kind != Some(BuffActKind::AddPassiveSkillByLayer) {
+                continue;
+            }
+            slots += 1;
+            let [threshold, skill] = feature.args.as_slice() else {
+                panic!("unexpected gated passive {raw}")
+            };
+            assert!(*threshold > 0);
+            assert_eq!(feature.references(Some(db)).skills, [*skill]);
+            let catalog = SkillEffectCatalog::from_roots(db, [], [row.id]);
+            if db.skill.get(*skill).is_none() && db.skill_effect.get(*skill).is_none() {
+                missing.push((row.id, *skill));
+                assert!(catalog.get(*skill).is_none());
+            } else {
+                assert!(
+                    catalog.get(*skill).is_some(),
+                    "buff {} passive {skill}",
+                    row.id
+                );
+            }
+        }
+    }
+    assert_eq!(slots, 19);
+    assert_eq!(missing, [(6255571, 6250704)]);
+}
