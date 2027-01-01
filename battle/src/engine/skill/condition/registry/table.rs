@@ -237,6 +237,8 @@ condition_definitions! {
     [706203] "PerBuffLayerCountWithLimit" => buff::per_status_layer_count_with_limit, predicate(&[EventKind::BuffChanged]);
     [668203] "HasBuffGroupIdMoreThan" => buff::buff_group_count_at_least, requires_behaviors(strict_arguments(filters_behavior_targets(predicate(&[EventKind::BuffChanged]))), &[crate::engine::skill::behavior::registry::SKILL_RATE_UP_KEY]);
     [669203] "PerBuffGroupCount" => buff::per_buff_group_count, uses_active_skill_target_group(predicate(&[EventKind::BuffChanged]));
+    [703203] "PerRedOrBlue" => resource::per_red_or_blue, strict_arguments(predicate(&[]));
+    [703210] "PerRedOrBlue" => resource::per_red_or_blue, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [651103] "PerBullet" => buff::per_bullet, setup_route(SetupStage::RoundStart, 1, &[]);
     [651203] "PerBullet" => buff::per_bullet, uses_active_skill_targets(predicate(&[EventKind::BuffChanged]));
     [651210] "PerBullet" => buff::per_bullet, uses_active_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));

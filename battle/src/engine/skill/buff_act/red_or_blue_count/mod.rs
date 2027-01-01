@@ -4,8 +4,10 @@ use crate::engine::{
         BattleManagers,
         buff::{BuffCommand, BuffSetState},
     },
+    mechanic::card::CardMechanic,
     skill::{
-        action::{SkillInvocation, SkillRequest},
+        action::{ActionEvent, RedOrBlueCounts, SkillExecutionMode, SkillInvocation, SkillRequest},
+        buff_act::registry::BuffActKind,
         rule::output::{BattleCommand, RuleOp},
         subscriber::BuffActSubscriber,
     },
@@ -17,6 +19,10 @@ pub fn supports(args: &[i32]) -> bool {
         if *threshold > 0 && [justice, peace, balance].iter().all(|skill_id| **skill_id > 0))
 }
 
+pub(crate) fn supports_threshold_change(args: &[i32]) -> bool {
+    matches!(args, [-1])
+}
+
 pub fn append(current: Option<&str>, act_id: i32, color: i32, count: i32) -> Option<String> {
     if !(1..=3).contains(&color) || count <= 0 {
         return None;
@@ -26,12 +32,30 @@ pub fn append(current: Option<&str>, act_id: i32, color: i32, count: i32) -> Opt
     Some(format_state(act_id, &colors))
 }
 
+fn played_color(managers: &BattleManagers, action: &ActionEvent) -> Option<i32> {
+    if action.card_index <= 0 || action.mode != SkillExecutionMode::Active {
+        return None;
+    }
+    let played = managers.card.played().iter().find(|played| {
+        played.card_index == action.card_index
+            && played.caster_uid == action.source_uid
+            && played.skill_id == action.skill_id
+    })?;
+    if CardMechanic.is_device_card(managers, &played.card) {
+        return None;
+    }
+    played
+        .card
+        .area_red_or_blue
+        .filter(|value| (1..=3).contains(value))
+}
+
 pub fn rule_ops(
     managers: &BattleManagers,
     subscriber: &BuffActSubscriber,
     event: &BattleEvent,
 ) -> Option<Vec<RuleOp>> {
-    let BattleEvent::AllyAction(_) = event else {
+    let BattleEvent::AllyAction(action) = event else {
         return None;
     };
     let [threshold, justice_skill, peace_skill, balance_skill] = subscriber.args.as_slice() else {
@@ -40,22 +64,22 @@ pub fn rule_ops(
     let buff = managers
         .buff
         .snapshot(subscriber.owner_uid, subscriber.buff_uid)?;
-    let colors = parse(
+    let mut colors = parse(
         buff.act_common_params.as_deref(),
         subscriber.key.definition.opcode,
     )?;
-    let threshold = usize::try_from(*threshold).ok()?;
-    if colors.len() < threshold {
+    // The card's own 60154 effects resolve first. The played area adds one final point.
+    let color = played_color(managers, action);
+    colors.extend(color);
+    let adjustment = managers
+        .buff
+        .buff_act_scalar(subscriber.owner_uid, BuffActKind::RedOrBlueChangeTrigger);
+    let threshold = threshold.saturating_add(adjustment).max(1) as usize;
+    let ready = colors.len() >= threshold;
+    if !ready && color.is_none() {
         return Some(Vec::new());
     }
-
-    let (consumed, remaining) = colors.split_at(threshold);
-    let (justice_twice, peace_twice) = totals(consumed);
-    let skill_id = match justice_twice.cmp(&peace_twice) {
-        std::cmp::Ordering::Greater => *justice_skill,
-        std::cmp::Ordering::Less => *peace_skill,
-        std::cmp::Ordering::Equal => *balance_skill,
-    };
+    let (consumed, remaining) = colors.split_at(if ready { threshold } else { 0 });
     let origin = super::command_origin(subscriber)?;
     let params = if remaining.is_empty() {
         String::new()
@@ -63,17 +87,38 @@ pub fn rule_ops(
         format_state(subscriber.key.definition.opcode, remaining)
     };
 
+    let update = RuleOp::Command(BattleCommand::Buff(BuffCommand::SetStateSnapshot(
+        BuffSetState {
+            origin,
+            target_uid: subscriber.owner_uid,
+            buff_uid: subscriber.buff_uid,
+            params: Some(params),
+            act_info: None,
+            ex_info: None,
+        },
+    )));
+    if !ready {
+        return Some(vec![update]);
+    }
+    let (justice_twice, peace_twice) = totals(consumed);
+    let skill_id = match justice_twice.cmp(&peace_twice) {
+        std::cmp::Ordering::Greater => *justice_skill,
+        std::cmp::Ordering::Less => *peace_skill,
+        std::cmp::Ordering::Equal => *balance_skill,
+    };
+    let mut invocation = SkillInvocation::from(SkillRequest {
+        source_uid: subscriber.owner_uid,
+        skill_id,
+    });
+    // Recheck the saved tail after this cast has granted or consumed threshold layers.
+    // A nested completion has no played card, so it cannot add the area point again.
+    invocation.mode = SkillExecutionMode::NestedExtra;
+    invocation.red_or_blue_counts = RedOrBlueCounts {
+        justice_twice,
+        peace_twice,
+    };
     Some(vec![
-        RuleOp::Command(BattleCommand::Buff(BuffCommand::SetStateSnapshot(
-            BuffSetState {
-                origin,
-                target_uid: subscriber.owner_uid,
-                buff_uid: subscriber.buff_uid,
-                params: Some(params),
-                act_info: None,
-                ex_info: None,
-            },
-        ))),
+        update,
         RuleOp::EffectMarker(
             crate::engine::skill::rule::output::EffectMarker::new(
                 subscriber.owner_uid,
@@ -88,10 +133,7 @@ pub fn rule_ops(
                 decimal_half(peace_twice)
             )),
         ),
-        RuleOp::Skill(SkillInvocation::from(SkillRequest {
-            source_uid: subscriber.owner_uid,
-            skill_id,
-        })),
+        RuleOp::Skill(invocation),
     ])
 }
 

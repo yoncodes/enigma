@@ -109,6 +109,10 @@ pub enum ParsedConditionKind {
     PerBuffGroupCount {
         group_id: i32,
     },
+    PerRedOrBlue {
+        color: i32,
+        divisor: i32,
+    },
     PerBullet {
         divisor: i32,
         max_count: i32,

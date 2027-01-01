@@ -36,6 +36,7 @@ fn invocation_keeps_runtime_target_and_action_kind() {
         refund_rule_progress: None,
         action_hand_settlement: None,
         card_enchants: Vec::new(),
+        red_or_blue_counts: RedOrBlueCounts::default(),
         recorded_skill: None,
         round_cap: None,
         target_hp_below_permille: None,

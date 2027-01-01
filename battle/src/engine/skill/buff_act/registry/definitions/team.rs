@@ -114,9 +114,17 @@ buff_act_definitions! {
             &[],
             &[],
         ));
+    (898, "RedOrBlueChangeTrigger") => RedOrBlueChangeTrigger, effect_time_subscription: false,
+        supports: buff_act::red_or_blue_count::supports_threshold_change, state_consumer: true,
+        wire: (buff_act::wire::BuffActWireDefinition::new(
+            DefinitionKey::new(898, "RedOrBlueChangeTrigger"),
+            &[EffectType::Redorbluechangetrigger as i32],
+            &[],
+            &[EffectType::Redorbluechangetrigger as i32],
+        ));
     (897, "RedOrBlueCount") => RedOrBlueCount, source: Owner, actor: Team,
         runtime: |context| buff_act::red_or_blue_count::rule_ops(context.managers, context.subscriber, context.event?),
-        supports: buff_act::red_or_blue_count::supports,
+        supports: buff_act::red_or_blue_count::supports, references: references_for_feature,
         wire: (buff_act::wire::BuffActWireDefinition::new(
             DefinitionKey::new(897, "RedOrBlueCount"),
             &[EffectType::Redorbluecount as i32],

@@ -145,6 +145,9 @@ pub(super) fn condition_kind_matches(
                 .iter()
                 .any(|uid| managers.buff.buff_group_amount(*uid, *group_id) > 0)
         }),
+        ParsedConditionKind::PerRedOrBlue { color, divisor } => {
+            context.red_or_blue_counts.repeats(*color, *divisor) > 0
+        }
         ParsedConditionKind::PerBullet { divisor, .. } => managers.is_some_and(|managers| {
             managers.buff.buff_act_type_count(
                 condition_targets,
