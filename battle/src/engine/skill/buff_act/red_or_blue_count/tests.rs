@@ -63,6 +63,17 @@ fn captured_threshold_clears_state_marks_totals_and_casts_peace_skill() {
         .find(|subscriber| subscriber.key.definition.opcode == 897)
         .expect("captured counter buff must subscribe to allied actions");
 
+    let mut fallen = subscriber.clone();
+    fallen.owner_alive = false;
+    assert!(
+        rule_ops(
+            &managers,
+            &fallen,
+            &BattleEvent::AllyAction(Default::default())
+        )
+        .unwrap()
+        .is_empty()
+    );
     let ops = rule_ops(
         &managers,
         &subscriber,
@@ -86,4 +97,35 @@ fn captured_threshold_clears_state_marks_totals_and_casts_peace_skill() {
             && totals == "2.0#4.0"
             && invocation.plan.skill_id == 31100563
     ));
+}
+
+#[test]
+fn played_area_follows_the_card_when_the_action_skill_changes() {
+    crate::test_support::init_config();
+    let mut managers = BattleManagers::default();
+    let card = sonettobuf::CardInfo {
+        uid: Some(10),
+        skill_id: Some(31100111),
+        area_red_or_blue: Some(2),
+        ..Default::default()
+    };
+    managers.card.reset(vec![card], vec![], 1);
+    let played = managers
+        .card
+        .play_card(0, Some(-1), None, None, None)
+        .unwrap();
+    let mut action = ActionEvent {
+        card_index: played.card_index,
+        source_uid: 10,
+        skill_id: 31100112,
+        mode: SkillExecutionMode::Active,
+        ..Default::default()
+    };
+    assert_ne!(action.skill_id, played.skill_id);
+    assert_eq!(played_color(&managers, &action), Some(2));
+    action.source_uid = 11;
+    assert_eq!(played_color(&managers, &action), None);
+    action.source_uid = 10;
+    action.card_index += 1;
+    assert_eq!(played_color(&managers, &action), None);
 }
