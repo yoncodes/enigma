@@ -1,6 +1,109 @@
 use super::*;
 
 #[test]
+fn active_enemy_cards_prefer_live_targeting_tags_but_allow_an_unmarked_opponent() {
+    init_config();
+    let source = FightEntityInfo {
+        skill_group1: vec![420000811, 420000812],
+        skill_group2: vec![420001011, 420001021],
+        ex_skill: Some(420000831),
+        ..entity_at(-1, 1)
+    };
+    let request = TargetRequest {
+        code: 307,
+        raw: vec![],
+    };
+    for tag in [None, Some(4200001), Some(4200002)] {
+        let mut first = entity_at(10, 1);
+        if let Some(id) = tag {
+            first.buffs.push(buff(id, id));
+        }
+        let fight = Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![
+                    first,
+                    entity_at(11, 2),
+                    enemy_with_buff(12, 3, 0, buff(4200001, 4200001)),
+                ],
+                sub_entitys: vec![enemy_with_buff(13, -1, 100, buff(4200002, 4200002))],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![source.clone()],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let managers = BattleManagers::seeded(&fight);
+        for skill in [420000811, 420000812, 420000831, 420001011, 420001021] {
+            let context = TargetContext {
+                active_skill_mode: crate::engine::skill::action::SkillExecutionMode::Active,
+                active_skill_id: skill,
+                active_skill_source_uid: -1,
+                active_skill_is_attack: true,
+                runtime_target_uid: 11,
+                ..Default::default()
+            };
+            let mut rng = RoundDeterminism::with_seed(421);
+            let candidates = TargetResolver::resolve_primary_candidates(
+                &request,
+                skill,
+                -1,
+                &pool,
+                &rng,
+                Some(&managers),
+                context,
+            );
+            assert_eq!(
+                candidates,
+                if tag.is_some() {
+                    vec![10]
+                } else {
+                    vec![10, 11]
+                },
+                "skill {skill}"
+            );
+            let chosen = TargetResolver::resolve_action_targets(
+                &request,
+                skill,
+                -1,
+                &pool,
+                &mut rng,
+                Some(&managers),
+                context,
+            );
+            assert_eq!(chosen, [if tag.is_some() { 10 } else { 11 }]);
+        }
+        for skill in [52720442, 530000432, 530000156, 109310106] {
+            let mut rng = RoundDeterminism::with_seed(421);
+            let context = TargetContext {
+                active_skill_mode: crate::engine::skill::action::SkillExecutionMode::NestedExtra,
+                active_skill_id: skill,
+                active_skill_source_uid: -1,
+                active_skill_is_attack: true,
+                runtime_target_uid: 11,
+                ..Default::default()
+            };
+            let result = TargetResolver::resolve_action_targets(
+                &request,
+                skill,
+                -1,
+                &pool,
+                &mut rng,
+                Some(&managers),
+                context,
+            );
+            assert_eq!(
+                result,
+                if tag.is_some() { vec![10] } else { vec![] },
+                "triggered skill {skill}"
+            );
+        }
+    }
+}
+
+#[test]
 fn resolves_buff_type_feature_and_monster_label_targets() {
     init_config();
 
@@ -423,4 +526,102 @@ fn marked_ally_target_matches_the_exact_buff_id_on_its_own_side() {
         raw: Vec::new(),
         ..request
     }));
+}
+
+#[test]
+fn tracking_fallback_is_an_active_attack_on_either_side_and_uses_replay_or_rng() {
+    use crate::engine::skill::action::SkillExecutionMode;
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity_at(-1, 1), entity_at(-2, 2), entity_at(-3, 3)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.hp.lose(-3, i32::MAX, 0, None);
+    let context = TargetContext {
+        active_skill_mode: SkillExecutionMode::Active,
+        active_skill_id: 420000811,
+        active_skill_source_uid: 10,
+        active_skill_is_attack: true,
+        ..Default::default()
+    };
+    let pick = |rng: &mut RoundDeterminism, ctx| {
+        TargetResolver::resolve_action_targets(
+            &TargetRequest {
+                code: 307,
+                raw: vec![],
+            },
+            420000811,
+            10,
+            &pool,
+            rng,
+            Some(&managers),
+            ctx,
+        )
+    };
+    assert!(uses_rng(307));
+    let mut rng = RoundDeterminism::with_seed(421);
+    assert!(
+        pick(
+            &mut rng,
+            TargetContext {
+                active_skill_mode: SkillExecutionMode::NestedExtra,
+                ..context
+            }
+        )
+        .is_empty()
+    );
+    assert!(
+        pick(
+            &mut rng,
+            TargetContext {
+                active_skill_is_attack: false,
+                ..context
+            }
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        pick(
+            &mut rng,
+            TargetContext {
+                runtime_target_uid: -2,
+                ..context
+            }
+        ),
+        [-2]
+    );
+    rng.enqueue_skill_target_choices([SkillTargetChoice {
+        skill_id: 420000811,
+        source_uid: 10,
+        target_code: 307,
+        targets: vec![-2],
+        additional_targets: vec![],
+        crit_targets: vec![],
+        additional_crit_targets: vec![],
+    }]);
+    assert_eq!(pick(&mut rng, context), [-2]);
+    // As in action setup, consume the replay record after resolving the card.
+    assert!(rng.take_skill_target_choice(420000811, 10, 307).is_some());
+    let mut reference = RoundDeterminism::with_seed(421);
+    let live: Vec<_> = pool
+        .field_enemies(10)
+        .into_iter()
+        .filter(|e| e.uid != -3)
+        .collect();
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..32 {
+        let actual = pick(&mut rng, context);
+        assert_eq!(actual, random_enemy_by_rng(&live, &mut reference));
+        seen.extend(actual);
+    }
+    assert_eq!(seen.len(), 2);
 }

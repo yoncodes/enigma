@@ -429,11 +429,41 @@ impl TargetResolver {
                 _ => Vec::new(),
             },
             TargetRule::Enemies => uids(&pool.field_enemies(source_uid)),
-            TargetRule::EnemyWithBuffAct => enemy_with_buff_act_kind(
-                &pool.field_enemies(source_uid),
-                crate::engine::skill::buff_act::registry::BuffActKind::TargetingTag,
-                context,
-            ),
+            TargetRule::EnemyWithBuffAct => {
+                let enemies = pool
+                    .field_enemies(source_uid)
+                    .into_iter()
+                    .filter(|enemy| managers.is_none_or(|state| state.hp.current(enemy.uid) > 0))
+                    .collect::<Vec<_>>();
+                let tagged = enemy_with_buff_act_kind(
+                    &enemies,
+                    crate::engine::skill::buff_act::registry::BuffActKind::TargetingTag,
+                    context,
+                );
+                if !tagged.is_empty()
+                    || !action
+                    || context.active_skill_mode
+                        != crate::engine::skill::action::SkillExecutionMode::Active
+                    || !context.active_skill_is_attack
+                    || context.active_skill_id != skill_id
+                    || context.active_skill_source_uid != source_uid
+                {
+                    tagged
+                } else if enemies
+                    .iter()
+                    .any(|enemy| enemy.uid == context.runtime_target_uid)
+                {
+                    random_enemy(&enemies, context)
+                } else if let Some(uid) = determinism
+                    .take_skill_targets(skill_id, source_uid, request.code)
+                    .and_then(|targets| targets.into_iter().next())
+                    .filter(|uid| enemies.iter().any(|enemy| enemy.uid == *uid))
+                {
+                    vec![uid]
+                } else {
+                    random_enemy_by_rng(&enemies, determinism)
+                }
+            }
             TargetRule::EnemiesWithMonsterLabel(label) => {
                 entities_with_monster_label(&pool.field_enemies(source_uid), label)
             }

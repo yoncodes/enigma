@@ -153,6 +153,7 @@ pub(crate) fn uses_rng(target_code: i32) -> bool {
                 | TargetRule::RandomAllyByRng
                 | TargetRule::RandomEnemy
                 | TargetRule::BurnPriorityEnemy
+                | TargetRule::EnemyWithBuffAct
         )
     )
 }
