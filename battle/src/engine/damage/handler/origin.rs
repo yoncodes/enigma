@@ -40,19 +40,15 @@ pub(super) fn amount(
         1000
     };
     let basis = managers.origin_attribute(basis_uid, attr_id);
-    let (input_basis, input_rate) = if managers.fight_version() == FightVersion::V7 {
-        (scale_permille(basis, *rate), 1_000)
-    } else {
-        (basis, *rate)
-    };
-    let mut formula = DamageFormulaInput::genesis(
-        input_basis,
-        input_rate,
-        genesis_multiplier(managers, source_uid, target_uid, runtime),
+    let trace = scaled_genesis(
+        source_uid,
+        target_uid,
+        runtime,
+        crit_multiplier,
+        is_crit,
+        basis,
+        *rate,
     );
-    formula.crit_multiplier = crit_multiplier;
-    formula.is_crit = is_crit;
-    let trace = calculate_genesis(formula);
     if diagnostics::enabled(TraceArea::Damage) {
         eprintln!(
             "genesis behavior={} source={source_uid} target={target_uid} basis_uid={basis_uid} attr={attr_id:?} trace={trace:?}",
@@ -62,7 +58,32 @@ pub(super) fn amount(
     Some(trace.amount)
 }
 
-fn critical_multiplier(
+pub(super) fn scaled_genesis(
+    source_uid: i64,
+    target_uid: i64,
+    runtime: OriginRuntime<'_>,
+    crit_multiplier: i32,
+    is_crit: bool,
+    basis: i32,
+    rate: i32,
+) -> crate::engine::damage::DamageTrace {
+    let managers = runtime.managers;
+    let (input_basis, input_rate) = if managers.fight_version() == FightVersion::V7 {
+        (scale_permille(basis, rate), 1_000)
+    } else {
+        (basis, rate)
+    };
+    let mut formula = DamageFormulaInput::genesis(
+        input_basis,
+        input_rate,
+        genesis_multiplier(managers, source_uid, target_uid, runtime),
+    );
+    formula.crit_multiplier = crit_multiplier;
+    formula.is_crit = is_crit;
+    calculate_genesis(formula)
+}
+
+pub(super) fn critical_multiplier(
     source_uid: i64,
     target_uid: i64,
     runtime: OriginRuntime<'_>,

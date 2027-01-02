@@ -34,6 +34,7 @@ pub enum BehaviorKind {
     AddExPoint,
     AddAdrenalineExPoint,
     AddSynchronization,
+    EzioOrigin,
     EzioProps,
     EzioBigSkillType1,
     EzioBigSkillType2,
