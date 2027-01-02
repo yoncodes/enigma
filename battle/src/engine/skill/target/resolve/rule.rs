@@ -38,7 +38,9 @@ pub(super) enum TargetRule {
     PriorityBossEnemy,
     LowestHpPercentageEnemy,
     HighestAttackEnemy,
-    HighestHpEnemy,
+    HighestHpEnemy(usize),
+    EnemyMoxie { highest: bool },
+    EnemyMostLayers,
     SecondaryEnemies,
     EnemyMostShell,
     EnemyMostQueuedAttacks,
@@ -128,7 +130,9 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::PriorityBossEnemy
         | TargetRule::LowestHpPercentageEnemy
         | TargetRule::HighestAttackEnemy
-        | TargetRule::HighestHpEnemy
+        | TargetRule::HighestHpEnemy(_)
+        | TargetRule::EnemyMoxie { .. }
+        | TargetRule::EnemyMostLayers
         | TargetRule::EnemyMostShell
         | TargetRule::EnemyMostQueuedAttacks
         | TargetRule::EnemyPosition(_)
@@ -171,7 +175,9 @@ pub(crate) fn targets_event_source(code: i32) -> bool {
 
 pub fn is_supported_target(request: &TargetRequest) -> bool {
     target_rule(request.code).is_some_and(|rule| match rule {
-        TargetRule::AlliesWithBuff | TargetRule::PriorityEnemyWithBuffType => {
+        TargetRule::AlliesWithBuff
+        | TargetRule::PriorityEnemyWithBuffType
+        | TargetRule::EnemyMostLayers => {
             matches!(request.raw.as_slice(), [buff] if *buff > 0)
         }
         TargetRule::HighestExPointAlly => request.raw.is_empty(),
@@ -188,7 +194,7 @@ pub(crate) fn compile_logic_target(mut request: TargetRequest) -> Option<TargetR
         TargetRule::AlliesPreservingSelection => {
             return uses_ally_aim_roll(&request).then_some(request);
         }
-        TargetRule::PriorityEnemyWithBuffType => {}
+        TargetRule::PriorityEnemyWithBuffType | TargetRule::EnemyMostLayers => {}
         _ => request.raw.clear(),
     }
     is_supported_target(&request).then_some(request)
@@ -227,7 +233,9 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::PriorityBossEnemy
         | TargetRule::LowestHpPercentageEnemy
         | TargetRule::HighestAttackEnemy
-        | TargetRule::HighestHpEnemy
+        | TargetRule::HighestHpEnemy(_)
+        | TargetRule::EnemyMoxie { .. }
+        | TargetRule::EnemyMostLayers
         | TargetRule::SecondaryEnemies
         | TargetRule::EnemyMostShell
         | TargetRule::EnemyMostQueuedAttacks
@@ -373,7 +381,12 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         221 => TargetRule::PriorityBossEnemy,
         210 => TargetRule::LowestHpPercentageEnemy,
         207 => TargetRule::HighestAttackEnemy,
-        208 => TargetRule::HighestHpEnemy,
+        208 => TargetRule::HighestHpEnemy(1),
+        211 | 212 => TargetRule::EnemyMoxie {
+            highest: code == 211,
+        },
+        213 => TargetRule::HighestHpEnemy(2),
+        311 => TargetRule::EnemyMostLayers,
         216 | 252 => TargetRule::SecondaryEnemies,
         217 => TargetRule::LeftmostEnemy,
         235 => TargetRule::EnemyMostShell,

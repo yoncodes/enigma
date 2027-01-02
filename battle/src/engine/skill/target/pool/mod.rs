@@ -634,6 +634,17 @@ impl TargetPool {
             .collect()
     }
 
+    pub(crate) fn field_enemy_iter<'a>(
+        &'a self,
+        source_uid: i64,
+        managers: Option<&'a BattleManagers>,
+    ) -> impl Iterator<Item = &'a TargetEntity> {
+        self.enemies(source_uid, false).iter().filter(move |enemy| {
+            !self.is_reserve(enemy.uid)
+                && managers.is_none_or(|managers| managers.hp.current(enemy.uid) > 0)
+        })
+    }
+
     pub fn field_allies(&self, source_uid: i64) -> Vec<TargetEntity> {
         self.allies(source_uid)
             .iter()
@@ -852,6 +863,13 @@ impl TargetEntity {
 
     pub(super) fn has_buff_type(&self, type_id: i32) -> bool {
         self.buffs.iter().any(|buff| buff.type_id == type_id)
+    }
+
+    pub(super) fn buff_type_layers(&self, type_id: i32) -> i32 {
+        self.buffs
+            .iter()
+            .filter(|buff| buff.type_id == type_id)
+            .fold(0i32, |sum, buff| sum.saturating_add(buff.layers))
     }
 
     pub(super) fn has_buff_status(&self, status: crate::engine::manager::buff::BuffStatus) -> bool {

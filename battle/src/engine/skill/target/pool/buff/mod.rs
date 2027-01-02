@@ -14,6 +14,7 @@ use crate::{
 pub(super) struct TargetBuff {
     pub(super) id: i32,
     pub(super) type_id: i32,
+    pub(super) layers: i32,
     pub(super) source_uid: i64,
     definition: Arc<TargetBuffDefinition>,
 }
@@ -31,6 +32,7 @@ impl PartialEq for TargetBuff {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id
             && self.type_id == other.type_id
+            && self.layers == other.layers
             && self.source_uid == other.source_uid
             && self.definition.status == other.definition.status
             && self.definition.features == other.definition.features
@@ -48,6 +50,8 @@ impl TargetBuff {
         Self {
             id,
             type_id: buff.r#type.unwrap_or(definition.type_id),
+            // A non-stacking mark is present once even when its wire layer is absent.
+            layers: buff.layer.unwrap_or(1).max(1),
             source_uid: buff.from_uid.unwrap_or_default(),
             definition,
         }

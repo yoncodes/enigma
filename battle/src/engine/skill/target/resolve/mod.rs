@@ -388,7 +388,35 @@ impl TargetResolver {
             TargetRule::HighestAttackEnemy => {
                 highest_attack(&pool.field_enemies(source_uid), managers)
             }
-            TargetRule::HighestHpEnemy => highest_hp(source_uid, pool, managers),
+            TargetRule::HighestHpEnemy(count) => highest_hp(source_uid, pool, managers, count),
+            TargetRule::EnemyMoxie { highest } => {
+                let enemies: Vec<_> = pool
+                    .field_enemy_iter(source_uid, managers)
+                    .cloned()
+                    .collect();
+                if highest {
+                    highest_moxie::best(&[], &enemies, managers, None)
+                        .into_iter()
+                        .collect()
+                } else {
+                    lowest_moxie::select(&[], &enemies, source_uid, managers)
+                }
+            }
+            TargetRule::EnemyMostLayers => match request.raw.as_slice() {
+                [buff_type] if *buff_type > 0 => pool
+                    .field_enemy_iter(source_uid, managers)
+                    .min_by_key(|entity| {
+                        let layers = managers.map_or_else(
+                            || entity.buff_type_layers(*buff_type),
+                            |state| state.buff.buff_type_amount(entity.uid, *buff_type),
+                        );
+                        (std::cmp::Reverse(layers), entity.position, entity.uid)
+                    })
+                    .map(|entity| entity.uid)
+                    .into_iter()
+                    .collect(),
+                _ => Vec::new(),
+            },
             TargetRule::SecondaryEnemies => {
                 secondary_targets(&pool.field_enemies(source_uid), context)
             }
