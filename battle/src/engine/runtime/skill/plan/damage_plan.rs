@@ -194,6 +194,9 @@ pub(in super::super) fn damage_ops(
         target_context.hit_target_uid = target_uid;
         target_context.active_skill_primary_target = active_skill_primary_target;
         target_context.runtime_target_uid = target_uid;
+        // Rank-based hit modifiers read the rank captured before the cast could change its buffs.
+        target_context.judged_skill_rank =
+            target_context.judged_skill_rank.or(execution.judged_rank);
         rate::emit_active_target_attack_attributes(
             &mut target_modifiers,
             source_uid,

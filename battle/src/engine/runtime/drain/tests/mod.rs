@@ -33,6 +33,7 @@ use crate::engine::{
 };
 
 mod battle_triggers;
+mod combined_conditions;
 mod frames;
 mod queue;
 mod reactions;
