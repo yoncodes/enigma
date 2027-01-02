@@ -33,7 +33,24 @@ pub(super) fn amount(
         return None;
     };
     let attr_id = AttrId::from_raw(*raw_attr)?;
-    let basis_uid = if *mode == 0 { source_uid } else { target_uid };
+    let basis_uid = match *mode {
+        0 => source_uid,
+        1 => target_uid,
+        2 if behavior
+            .spec
+            .is(crate::engine::skill::behavior::registry::DAMAGE_KEY)
+            && attr_id == AttrId::Attack =>
+        {
+            runtime
+                .pool
+                .main_allies(source_uid)
+                .iter()
+                .filter(|ally| managers.hp.current(ally.uid) > 0)
+                .max_by_key(|ally| managers.origin_attribute(ally.uid, AttrId::Attack))?
+                .uid
+        }
+        _ => return None,
+    };
     let crit_multiplier = if is_crit {
         critical_multiplier(source_uid, target_uid, runtime, attack_attributes)
     } else {

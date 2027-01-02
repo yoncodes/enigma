@@ -198,3 +198,91 @@ fn butterfly_damage_uses_allied_round_skill_damage_and_capped_lingering_glow() {
         ));
     }
 }
+
+#[test]
+fn attribute_damage_uses_each_configured_basis_without_changing_kill_credit() {
+    init_config();
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![
+                entity(10, 1, 1, 400, 200),
+                entity(11, 1, 1, 750, 100),
+                entity(12, 1, 1, 900, 50),
+            ],
+            sp_entitys: vec![FightEntityInfo {
+                position: Some(5),
+                ..entity(14, 1, 1, 2200, 50)
+            }],
+            sub_entitys: vec![FightEntityInfo {
+                position: Some(-1),
+                ..entity(13, 1, 1, 1800, 50)
+            }],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                current_hp: Some(2000),
+                attr: Some(HeroAttribute {
+                    hp: Some(2000),
+                    attack: Some(5000),
+                    ..Default::default()
+                }),
+                ..entity(-1, 2, 1, 5000, 200)
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    managers.hp.lose(10, 200, 0, None);
+    managers.hp.lose(12, 1000, 0, None);
+    managers.hp.lose(-1, 800, 0, None);
+    let pool = TargetPool::from_fight(&fight);
+    assert!(pool.is_special(14));
+    assert!(!pool.main_allies(10).iter().any(|ally| ally.uid == 14));
+    let mut supported = fight.clone();
+    supported.attacker.as_mut().unwrap().sp_entitys[0].skill_group1 = vec![30610111];
+    let combatants = TargetPool::from_fight(&supported);
+    assert!(combatants.main_allies(10).iter().any(|ally| ally.uid == 14));
+    for (mode, attr, rate, expected) in [
+        (0, 99, 50, 10),
+        (0, 101, 80, 80),
+        (0, 102, 500, 200),
+        (0, 103, 750, 150),
+        (1, 100, 200, 240),
+        (1, 101, 200, 400),
+        (2, 102, 2000, 1500),
+    ] {
+        let behavior = ParsedBehavior::new(10006, "Damage", vec![mode, attr, rate]);
+        assert!(supports_attribute_damage(&behavior));
+        let ops = crate::engine::skill::behavior::rule_ops(
+            BehaviorOpContext {
+                source_uid: 10,
+                source_team: 1,
+                target_uid: -1,
+                active_skill_id: 71600024,
+                transfer_count: 1,
+                event: None,
+                managers: &managers,
+                pool: &pool,
+                determinism: &mut crate::engine::runtime::determinism::RoundDeterminism::with_seed(
+                    421,
+                ),
+                modifiers: &mut crate::engine::skill::action::SkillModifiers::default(),
+                target: &mut TargetContext::default(),
+            },
+            &behavior,
+        )
+        .unwrap();
+        let [RuleOp::Command(BattleCommand::Hp(HpCommand::Damage(hit)))] = ops.as_slice() else {
+            panic!("expected one hit")
+        };
+        assert_eq!(
+            (hit.source_uid, hit.target_uid, hit.amount),
+            (10, -1, expected),
+            "{mode} {attr}"
+        );
+        assert_eq!(hit.effect_kind, DamageEffectKind::Genesis);
+    }
+}

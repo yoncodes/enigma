@@ -70,10 +70,18 @@ pub(crate) fn supports_buff_group_damage(behavior: &ParsedBehavior) -> bool {
 }
 
 pub fn supports_attribute_damage(behavior: &ParsedBehavior) -> bool {
-    matches!(
-        behavior.args.as_slice(),
-        [1, raw_attr, 100] if AttrId::from_raw(*raw_attr) == Some(AttrId::Hp)
-    )
+    let [mode, raw_attr, rate] = behavior.args.as_slice() else {
+        return false;
+    };
+    *rate > 0
+        && matches!(
+            (*mode, AttrId::from_raw(*raw_attr)),
+            (
+                0,
+                Some(AttrId::LostHp | AttrId::Hp | AttrId::Attack | AttrId::RealityDef)
+            ) | (1, Some(AttrId::CurrentHp | AttrId::Hp))
+                | (2, Some(AttrId::Attack))
+        )
 }
 
 pub fn supports_bloodlust(behavior: &ParsedBehavior) -> bool {
