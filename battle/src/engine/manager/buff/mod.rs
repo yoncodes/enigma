@@ -94,6 +94,7 @@ pub struct BuffManager {
     added_by_team: HashMap<(i32, i32), i32>,
     added_history: HashMap<i64, Vec<i32>>,
     triggered_buff_additions: Vec<(i64, i32)>,
+    action_removals: Vec<crate::engine::event::payload::BuffChangeEvent>,
     diamond_bullet_triggers: HashMap<i64, i32>,
     diamond_bullet_casts_this_round: HashMap<i64, i32>,
     layer_settlement: layer_settlement::Ledger,
@@ -127,6 +128,7 @@ impl Default for BuffManager {
             added_by_team: HashMap::new(),
             added_history: HashMap::new(),
             triggered_buff_additions: Vec::new(),
+            action_removals: Vec::new(),
             diamond_bullet_triggers: HashMap::new(),
             diamond_bullet_casts_this_round: HashMap::new(),
             layer_settlement: layer_settlement::Ledger::default(),
@@ -528,6 +530,23 @@ impl BuffManager {
             .entry(owner_uid)
             .or_default()
             .push(buff_id);
+    }
+
+    pub(crate) fn replace_action_removals(
+        &mut self,
+        removals: Vec<crate::engine::event::payload::BuffChangeEvent>,
+    ) -> Vec<crate::engine::event::payload::BuffChangeEvent> {
+        std::mem::replace(&mut self.action_removals, removals)
+    }
+
+    pub(crate) fn action_removed_type_count(&self, owner_uid: i64, type_id: i32) -> usize {
+        self.action_removals
+            .iter()
+            .filter(|change| {
+                change.target_uid == owner_uid
+                    && self.catalog().buff_type_id(change.buff_id) == type_id
+            })
+            .count()
     }
 
     pub(crate) fn clear_triggered_buff_additions(&mut self) {

@@ -101,6 +101,7 @@ pub enum BuffActKind {
     CareerRestraint,
     CastChannel,
     ContinueChannel,
+    UseSkillByLayerOverCount,
     UseSkillByTarget,
     ChangeRemoveBuffUseSkillParam,
     ChantAddBuffAndReplace,
