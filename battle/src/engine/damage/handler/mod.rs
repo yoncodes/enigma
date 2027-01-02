@@ -39,7 +39,9 @@ pub(crate) use critical::{
     excess_rate as excess_crit_rate, heal_multiplier as crit_heal_multiplier,
 };
 pub use heal::MissingHpHeal;
-pub(crate) use heal::{modified as modified_heal, modified_fraction as modified_fractional_heal};
+pub(crate) use heal::{
+    modified as modified_heal, modified_fraction as modified_fractional_heal, modified_status_heal,
+};
 pub(crate) use resolve::{
     DamageRequest, DamageRuntime, ProportionalAdditionalDamageRequest,
     resolve_additional_damage_command, resolve_attack_command, resolve_avoided_attack_command,
@@ -103,7 +105,8 @@ pub(crate) fn leech_efficacy(
     managers: &crate::engine::manager::BattleManagers,
     source_uid: i64,
 ) -> i32 {
-    let (healing_taken_delta, cure_up_delta) = heal::healing_taken_terms(source_uid, managers);
+    let (healing_taken_delta, cure_up_delta) =
+        heal::healing_taken_terms(source_uid, managers, None);
     let base_healing_taken = 1000_i32
         .saturating_add(healing_taken_delta)
         .saturating_sub(

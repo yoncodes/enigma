@@ -1,5 +1,5 @@
 use crate::engine::{
-    damage::{handler::modified_heal, scale_permille},
+    damage::{handler::modified_status_heal, scale_permille},
     entity::attr::AttrId,
     event::payload::BattleEvent,
     manager::{
@@ -43,7 +43,7 @@ pub fn rule_ops(
             .iter()
             .filter(|ally| managers.hp.current(ally.uid) > 0)
             .filter_map(|ally| {
-                let amount = modified_heal(base, source_uid, ally.uid, managers, &[]);
+                let amount = modified_status_heal(base, source_uid, ally.uid, managers);
                 (amount > 0).then_some(RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(
                     HpHeal {
                         origin,

@@ -74,6 +74,7 @@ pub type HealingTakenReader = fn(&ActiveBuffFeature, i32) -> Option<i32>;
 
 #[derive(Debug, Clone, Copy)]
 pub enum HealingTaken {
+    CureCorrect,
     Sum(HealingTakenReader),
     Lowest(HealingTakenReader),
     MultiplierSum(HealingTakenReader),

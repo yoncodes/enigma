@@ -299,9 +299,11 @@ condition_definitions! {
     [725304] "ComsumePower" => resource::power_consumed, event_trigger(EventKind::RoundEndAfterSettlement, None);
     [713203] "AssistBossLostPowerDifference" => resource::assist_boss_lost_power_difference, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
     [726208] "BloodPoolValue" => resource::blood_pool_value, requires_behaviors(strict_arguments(qualifies_drivers(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)), &[DefinitionKey::new(501208, "UseHurtSkill")])), &[DefinitionKey::new(60107, "ProgressChange")]);
-    [726203] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
-    [726103] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::RoundEnd, None);
-    [726210] "BloodPoolValue" => resource::blood_pool_value, qualifies_drivers(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)), &[DefinitionKey::new(25210, "UseExSkill")]);
+    [726203] "BloodPoolValue" => resource::blood_pool_value, strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate)));
+    [726101] "BloodPoolValue" => resource::blood_pool_value, strict_arguments(setup_route(SetupStage::RoundStartCondition, 101, &[]));
+    [726302] "BloodPoolValue" => resource::blood_pool_value, strict_arguments(event_trigger(EventKind::RoundEnd, None));
+    [726103] "BloodPoolValue" => resource::blood_pool_value, strict_arguments(event_trigger(EventKind::RoundEnd, None));
+    [726210] "BloodPoolValue" => resource::blood_pool_value, strict_arguments(qualifies_drivers(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)), &[DefinitionKey::new(25210, "UseExSkill")]));
     [589] "PowerIncrChange" => resource::power_increase, reaction_targets_owner(event_trigger(EventKind::EurekaChanged, None));
     [749301] "PowerRatio" => resource::power_ratio, event_trigger(EventKind::SmallRoundEnd, None);
     [749209] "PowerRatio" => resource::power_ratio, attacked_skills(predicate(&[EventKind::TargetAttacked]));
@@ -418,7 +420,7 @@ condition_definitions! {
     [24102] "TeammateAlive" => entity_count::teammate_alive, qualifies_drivers(event_trigger(EventKind::RoundStart, None), &[ROUND_TRANSITION_INTERVAL_KEY]);
     [24204] "TeammateAlive" => entity_count::teammate_alive, incoming_attack_modifier(predicate(&[]));
     [524302] "GroupSummonedNumEqual" => entity_count::group_summoned_equal, event_trigger(EventKind::RoundEnd, None);
-    [726304] "BloodPoolValue" => resource::blood_pool_value, event_trigger(EventKind::RoundEndAfterSettlement, None);
+    [726304] "BloodPoolValue" => resource::blood_pool_value, strict_arguments(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [649, 649203, 649210] "TriggerBullet" => trigger::parse_buff_feature, event_trigger(EventKind::BuffFeatureTriggered, None);
     [
         741000, 741002, 741100, 741101, 741102, 741103, 741104, 741105, 741106,

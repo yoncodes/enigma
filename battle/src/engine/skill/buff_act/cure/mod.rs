@@ -169,12 +169,11 @@ pub(crate) fn heal_command_scaled(
         }
         _ => return None,
     };
-    let amount = crate::engine::damage::handler::modified_heal(
+    let amount = crate::engine::damage::handler::modified_status_heal(
         base,
         source_uid,
         subscriber.owner_uid,
         managers,
-        &[],
     );
     (amount > 0).then(|| {
         HpCommand::Heal(HpHeal {

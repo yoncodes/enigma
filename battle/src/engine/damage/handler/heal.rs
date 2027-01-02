@@ -7,6 +7,10 @@ use crate::engine::{
     },
     skill::{
         behavior::BehaviorOpContext,
+        buff_act::{
+            cure_correct::{self, CureSource},
+            registry::HealingTaken,
+        },
         effect::ParsedBehavior,
         rule::{
             CommandOrigin,
@@ -126,10 +130,45 @@ pub(crate) fn modified(
     managers: &BattleManagers,
     attack_attributes: &[(AttrId, i32)],
 ) -> i32 {
+    modified_for(
+        base,
+        source_uid,
+        target_uid,
+        managers,
+        attack_attributes,
+        Some(CureSource::Skill),
+    )
+}
+
+pub(crate) fn modified_status_heal(
+    base: i32,
+    source_uid: i64,
+    target_uid: i64,
+    managers: &BattleManagers,
+) -> i32 {
+    modified_for(
+        base,
+        source_uid,
+        target_uid,
+        managers,
+        &[],
+        Some(CureSource::Status),
+    )
+}
+
+pub(in crate::engine::damage) fn modified_for(
+    base: i32,
+    source_uid: i64,
+    target_uid: i64,
+    managers: &BattleManagers,
+    attack_attributes: &[(AttrId, i32)],
+    source: Option<CureSource>,
+) -> i32 {
     if base <= 0 {
         return 0;
     }
-    let (healing_done, healing_taken, cure_up) = modifier_rates(source_uid, target_uid, managers);
+    let (healing_done, healing_taken, cure_up) =
+        modifier_rates(source_uid, target_uid, managers, source);
     let healing_done = healing_done.saturating_add(attack_healing_done(attack_attributes));
     if healing_done <= 0 || healing_taken <= 0 || cure_up <= 0 {
         return 0;
@@ -152,10 +191,16 @@ pub(crate) fn modified_fraction(
         return 0;
     }
     let base = (base_numerator / base_denominator).clamp(1, i128::from(i32::MAX)) as i32;
-    final_multiplier.apply(modified(base, source_uid, target_uid, managers, &[]))
+    // The shell retrieval buff supplies this fractional heal and its own critical roll.
+    final_multiplier.apply(modified_status_heal(base, source_uid, target_uid, managers))
 }
 
-fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -> (i32, i32, i32) {
+fn modifier_rates(
+    source_uid: i64,
+    target_uid: i64,
+    managers: &BattleManagers,
+    source: Option<CureSource>,
+) -> (i32, i32, i32) {
     let healing_done = managers.attribute.get(source_uid, AttrId::HealingDone)
         + managers
             .buff
@@ -165,7 +210,7 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
             source_uid,
             AttrId::HealingDone,
         );
-    let (healing_taken, cure_up_delta) = healing_taken_terms(target_uid, managers);
+    let (healing_taken, cure_up_delta) = healing_taken_terms(target_uid, managers, source);
     (
         1000_i32.saturating_add(healing_done).max(0),
         1000_i32.saturating_add(healing_taken).max(0),
@@ -173,7 +218,11 @@ fn modifier_rates(source_uid: i64, target_uid: i64, managers: &BattleManagers) -
     )
 }
 
-pub(super) fn healing_taken_terms(target_uid: i64, managers: &BattleManagers) -> (i32, i32) {
+pub(super) fn healing_taken_terms(
+    target_uid: i64,
+    managers: &BattleManagers,
+    source: Option<CureSource>,
+) -> (i32, i32) {
     let target = managers.hp.get(target_uid);
     let missing_permille = if target.max > 0 {
         ((i64::from((target.max - target.current).max(0)) * 1000) / i64::from(target.max))
@@ -196,15 +245,20 @@ pub(super) fn healing_taken_terms(target_uid: i64, managers: &BattleManagers) ->
             continue;
         };
         match term {
-            crate::engine::skill::buff_act::registry::HealingTaken::Sum(read) => {
+            HealingTaken::CureCorrect => {
+                if let Some(source) = source {
+                    sum = sum.saturating_add(cure_correct::correction(&feature, source));
+                }
+            }
+            HealingTaken::Sum(read) => {
                 sum = sum.saturating_add(read(&feature, missing_permille).unwrap_or_default());
             }
-            crate::engine::skill::buff_act::registry::HealingTaken::Lowest(read) => {
+            HealingTaken::Lowest(read) => {
                 if let Some(value) = read(&feature, missing_permille) {
                     lowest = Some(lowest.map_or(value, |current| current.min(value)));
                 }
             }
-            crate::engine::skill::buff_act::registry::HealingTaken::MultiplierSum(read) => {
+            HealingTaken::MultiplierSum(read) => {
                 multiplier_sum = multiplier_sum
                     .saturating_add(read(&feature, missing_permille).unwrap_or_default());
             }

@@ -232,12 +232,11 @@ pub fn rule_ops(context: &mut RuntimeContext<'_>) -> Option<Vec<BuffActRuleOp>> 
             rule.heal_rate,
             consumed,
         );
-        let amount = crate::engine::damage::handler::modified_heal(
+        let amount = crate::engine::damage::handler::modified_status_heal(
             base,
             subscriber.owner_uid,
             target_uid,
             context.managers,
-            &[],
         );
         (amount > 0).then(|| {
             BuffActRuleOp::causing(RuleOp::Command(BattleCommand::Hp(HpCommand::Heal(

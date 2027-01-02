@@ -50,7 +50,8 @@ pub fn take_settlement_rule_ops(
                 .saturating_add(passive_delta)
                 .max(0);
             let base = damage.saturating_mul(rate) / 1000;
-            let amount = super::handler::heal::modified(base, 0, target_uid, managers, &[]);
+            let amount =
+                super::handler::heal::modified_for(base, 0, target_uid, managers, &[], None);
             (managers.hp.current(target_uid) > 0 && amount > 0).then_some(RuleOp::Command(
                 BattleCommand::Hp(HpCommand::Heal(HpHeal {
                     origin: ORIGIN,

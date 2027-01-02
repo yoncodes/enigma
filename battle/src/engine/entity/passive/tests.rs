@@ -214,3 +214,21 @@ fn mercuria_euphoria_two_adds_the_round_start_rank_passive() {
             && passive.source.kind == PassiveSourceKind::Destiny)
     );
 }
+
+#[test]
+fn ezra_second_facet_accumulates_only_the_added_passives() {
+    init_config();
+    let added = [30740203, 30740213, 30740253, 30740263];
+    for (rank, count) in [(0, 0), (1, 2), (2, 2), (3, 3), (4, 4)] {
+        let skills = destiny_build_skills(3074, 307402, rank)
+            .into_iter()
+            .filter(|id| added.contains(id))
+            .collect::<Vec<_>>();
+        assert_eq!(skills, added[..count]);
+    }
+    assert!(
+        destiny_build_skills(3074, 307401, 4)
+            .iter()
+            .all(|id| !added.contains(id))
+    );
+}

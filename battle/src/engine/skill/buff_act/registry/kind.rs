@@ -134,6 +134,7 @@ pub enum BuffActKind {
     CrystalAddBuff,
     Cure,
     CureBeAttacked,
+    CureCorrect,
     AdvancedCure,
     UltimateMoxieHeal,
     MoxieMightField,
