@@ -70,14 +70,21 @@ pub(crate) struct EntityExAttributes {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ConfiguredWinTarget {
+    Protect(i32),
+    Indicator { id: i32, required: i32 },
+    EnemyHp { model_id: i32, permille: i32 },
+    AllSurvive,
     Immediate(i32),
     RoundEnd(i32),
 }
 
 impl ConfiguredWinTarget {
-    pub(crate) const fn model_id(self) -> i32 {
+    pub(crate) const fn enemy_model_id(self) -> Option<i32> {
         match self {
-            Self::Immediate(model_id) | Self::RoundEnd(model_id) => model_id,
+            Self::Immediate(model_id)
+            | Self::RoundEnd(model_id)
+            | Self::EnemyHp { model_id, .. } => Some(model_id),
+            Self::Protect(_) | Self::AllSurvive | Self::Indicator { .. } => None,
         }
     }
 }
@@ -346,24 +353,42 @@ impl BattleCatalog {
     }
 
     pub(crate) fn battle_win_target(self, battle_id: i32) -> Option<ConfiguredWinTarget> {
-        let mut parts = self
-            .game_data
-            .battle
-            .get(battle_id)?
-            .win_condition
-            .split('#');
-        let kind = parts.next().and_then(|value| value.parse::<i32>().ok())?;
-        let model_id = parts.next().and_then(|value| value.parse::<i32>().ok())?;
+        let battle = self.game_data.battle.get(battle_id)?;
+        Self::parse_win_target(&battle.win_condition)
+    }
+
+    fn parse_win_target(value: &str) -> Option<ConfiguredWinTarget> {
+        let mut parts = value.split('#');
+        let kind = parts.next()?.parse::<i32>().ok()?;
+        if kind == 8 {
+            let id = parts.next()?.parse::<i32>().ok()?;
+            let required = parts.next()?.parse::<i32>().ok()?;
+            return (id > 0 && required > 0 && parts.next().is_none())
+                .then_some(ConfiguredWinTarget::Indicator { id, required });
+        }
+        if kind == 7 {
+            return parts
+                .next()
+                .is_none()
+                .then_some(ConfiguredWinTarget::AllSurvive);
+        }
+        let model_id = parts.next()?.parse::<i32>().ok().filter(|id| *id > 0)?;
         match kind {
-            3 => Some(ConfiguredWinTarget::Immediate(model_id)),
-            9 => Some(ConfiguredWinTarget::RoundEnd(model_id)),
+            2 if parts.next().is_none() => Some(ConfiguredWinTarget::Protect(model_id)),
+            3 if parts.next().is_none() => Some(ConfiguredWinTarget::Immediate(model_id)),
+            5 => {
+                let permille = parts.next()?.parse::<i32>().ok()?;
+                (parts.next().is_none() && (1..=1000).contains(&permille))
+                    .then_some(ConfiguredWinTarget::EnemyHp { model_id, permille })
+            }
+            9 if parts.next().is_none() => Some(ConfiguredWinTarget::RoundEnd(model_id)),
             _ => None,
         }
     }
 
     pub(crate) fn battle_win_target_model(self, battle_id: i32) -> Option<i32> {
         self.battle_win_target(battle_id)
-            .map(ConfiguredWinTarget::model_id)
+            .and_then(ConfiguredWinTarget::enemy_model_id)
     }
 
     pub(crate) fn battle_win_survival_round(self, battle_id: i32) -> Option<i32> {
@@ -730,3 +755,14 @@ pub(crate) use rouge2::rouge2_entry_rule_skills;
 pub(crate) use skill::card_enchant_current_hp_loss_permille;
 pub use skill::configured_card_choices;
 pub(crate) use skill::tuning_passive;
+
+#[cfg(test)]
+#[test]
+fn win_targets_reject_trailing_fields_including_empty_fields() {
+    for value in ["2#42", "3#42", "5#42#300", "7", "8#1#2", "9#42"] {
+        assert!(BattleCatalog::parse_win_target(value).is_some(), "{value}");
+        for suffix in ["#", "#1"] {
+            assert!(BattleCatalog::parse_win_target(&format!("{value}{suffix}")).is_none());
+        }
+    }
+}

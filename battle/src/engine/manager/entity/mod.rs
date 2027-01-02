@@ -415,12 +415,16 @@ impl EntityManager {
                     .get(&command.target_uid)
                     .ok_or(EntityCommandError::MissingSource)?
                     .clone();
+                // Older snapshots can omit team_type. The roster already resolved the side.
+                let team_type = self
+                    .team_type(command.target_uid)
+                    .ok_or(EntityCommandError::MissingSource)?;
                 let mut entity = Defender::build_monster(
                     catalog,
                     model_id,
                     command.target_uid,
                     current.position.unwrap_or_default(),
-                    current.team_type.unwrap_or_default(),
+                    team_type,
                 )
                 .map_err(|_| EntityCommandError::MissingModel)?;
                 let intrinsic_identity = current.model_id.and_then(|current_model_id| {
@@ -429,7 +433,7 @@ impl EntityManager {
                         current_model_id,
                         command.target_uid,
                         current.position.unwrap_or_default(),
-                        current.team_type.unwrap_or_default(),
+                        team_type,
                     )
                     .ok()
                 });
