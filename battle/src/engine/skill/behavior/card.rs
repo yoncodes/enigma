@@ -3,7 +3,7 @@ use crate::engine::{
         buff::{BuffCommand, BuffRemove, BuffRemoveSelector},
         card::{
             CardAddTemporary, CardAddUniversal, CardCommand, CardEnchantHand, CardEnergyChange,
-            CardMarkTemporary, CardQueueUse, EnchantedType, HandCardRankUp,
+            CardMarkTemporary, CardQueueUse, DeckSelection, EnchantedType, HandCardRankUp,
         },
         eureka::{EUREKA_RESOURCE_ID, EurekaChange, EurekaCommand},
     },
@@ -51,6 +51,12 @@ pub(super) struct Handler;
 
 impl BehaviorHandler for Handler {
     fn references(behavior: &ParsedBehavior) -> RuleReferences {
+        if behavior.spec.kind == BehaviorKind::CardDeckExtractSkillId {
+            return RuleReferences {
+                skills: behavior.arg(0).into_iter().collect(),
+                ..Default::default()
+            };
+        }
         if behavior.spec.kind == BehaviorKind::RemoveBuffToEnchant {
             return RuleReferences {
                 buffs: behavior.args.first().copied().into_iter().collect(),
@@ -97,6 +103,14 @@ impl BehaviorHandler for Handler {
         }
         if behavior.spec.kind == BehaviorKind::CardLevelChange {
             return card_level_change_ops(context, behavior);
+        }
+        if matches!(
+            behavior.spec.kind,
+            BehaviorKind::CardDeckDelete
+                | BehaviorKind::CardDeckExtract
+                | BehaviorKind::CardDeckExtractSkillId
+        ) {
+            return deck_selection_ops(context, behavior);
         }
         if behavior.spec.kind == BehaviorKind::CardDeckTopRankCorrect {
             return deck_top_rank_correct_ops(context, behavior);
@@ -542,6 +556,60 @@ fn card_level_change_all_ops(
     )
 }
 
+fn deck_selection(behavior: &ParsedBehavior) -> Option<DeckSelection> {
+    if behavior.raw_arity != 2 {
+        return None;
+    }
+    let [mode, count] = behavior.args.as_slice() else {
+        return None;
+    };
+    if behavior.spec.kind == BehaviorKind::CardDeckDelete && [*mode, *count] == [0, -1] {
+        return Some(DeckSelection::Top(usize::MAX));
+    }
+    let count = usize::try_from(*count).ok().filter(|n| *n > 0)?;
+    if behavior.spec.kind == BehaviorKind::CardDeckExtractSkillId {
+        return (*mode > 0).then_some(DeckSelection::BySkill {
+            skill_id: *mode,
+            count,
+        });
+    }
+    match *mode {
+        0 => Some(DeckSelection::Random {
+            count,
+            shuffle_all: behavior.spec.kind == BehaviorKind::CardDeckExtract,
+        }),
+        1 => Some(DeckSelection::Top(count)),
+        2 => Some(DeckSelection::Bottom(count)),
+        _ => None,
+    }
+}
+
+fn deck_selection_ops(
+    context: BehaviorOpContext<'_>,
+    behavior: &ParsedBehavior,
+) -> Option<Vec<RuleOp>> {
+    let selection = deck_selection(behavior)?;
+    // The finite spellbox belongs to the player. AI hands are dealt separately.
+    if context.pool.team_type(context.target_uid)? != 1 {
+        return Some(Vec::new());
+    }
+    let origin = super::command_origin(behavior)?;
+    let command = if behavior.spec.kind == BehaviorKind::CardDeckDelete {
+        CardCommand::DeleteDeckCards {
+            origin,
+            selection,
+            indices: Vec::new(),
+        }
+    } else {
+        CardCommand::ExtractDeckCards {
+            origin,
+            selection,
+            indices: Vec::new(),
+        }
+    };
+    Some(vec![RuleOp::Command(BattleCommand::Card(command))])
+}
+
 fn deck_top_rank_correct_ops(
     _context: BehaviorOpContext<'_>,
     behavior: &ParsedBehavior,
@@ -705,6 +773,10 @@ pub(super) fn supports_card_level_change(behavior: &ParsedBehavior) -> bool {
         [3, 1, 1] => true,
         _ => false,
     }
+}
+
+pub(super) fn supports_deck_selection(behavior: &ParsedBehavior) -> bool {
+    deck_selection(behavior).is_some()
 }
 
 pub(super) fn supports_deck_top_rank_correct(behavior: &ParsedBehavior) -> bool {

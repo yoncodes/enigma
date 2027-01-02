@@ -1,5 +1,68 @@
 use super::*;
 
+#[test]
+fn deck_extract_validates_selector_and_quantity_and_keeps_referenced_skills() {
+    for args in [
+        vec![],
+        vec![1],
+        vec![0, 0],
+        vec![1, -1],
+        vec![3, 1],
+        vec![2, 1, 1],
+    ] {
+        assert!(!supports_deck_selection(&ParsedBehavior::new(
+            60097,
+            "CardDeckExtract",
+            args
+        )));
+    }
+    for args in [
+        vec![],
+        vec![123],
+        vec![0, 1],
+        vec![1, 0],
+        vec![1, -1],
+        vec![2, 1, 3],
+    ] {
+        assert!(!supports_deck_selection(&ParsedBehavior::new(
+            60130,
+            "CardDeckExtractSkillId",
+            args
+        )));
+    }
+    let behavior = ParsedBehavior::new(60130, "CardDeckExtractSkillId", vec![6230222, 2]);
+    assert_eq!(Handler::references(&behavior).skills, [6230222]);
+}
+
+#[test]
+fn spellbox_deletion_rejects_incomplete_selectors_and_only_random_accepts_all() {
+    let accepts =
+        |args| supports_deck_selection(&ParsedBehavior::new(60098, "CardDeckDelete", args));
+    for args in [
+        vec![0, -1],
+        vec![0, 2],
+        vec![1, 1],
+        vec![1, 2],
+        vec![1, 3],
+        vec![1, 5],
+        vec![2, 3],
+    ] {
+        assert!(accepts(args));
+    }
+    for args in [
+        vec![],
+        vec![1],
+        vec![0, 0],
+        vec![0, -2],
+        vec![1, -1],
+        vec![2, -1],
+        vec![3, 1],
+        vec![1, 2, 3],
+    ] {
+        assert!(!accepts(args));
+    }
+}
+
 mod hand_enchant;
 
 #[test]

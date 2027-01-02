@@ -155,6 +155,51 @@ impl CardDeck {
         true
     }
 
+    fn take_stock(&mut self, indices: Vec<usize>) -> Option<Vec<(CardInfo, StockOrigin)>> {
+        if indices.is_empty()
+            || indices.iter().any(|&index| {
+                self.draw_pile
+                    .cards()
+                    .get(index)
+                    .is_none_or(|card| self.is_persistent_draw_card(card))
+            })
+        {
+            return None;
+        }
+        // Remove back to front, then restore selection order for the hand and discard pile.
+        let mut selection = indices.into_iter().enumerate().collect::<Vec<_>>();
+        selection.sort_unstable_by_key(|&(_, index)| index);
+        if selection.windows(2).any(|pair| pair[0].1 == pair[1].1) {
+            return None;
+        }
+        let mut removed = selection
+            .into_iter()
+            .rev()
+            .map(|(order, index)| (order, self.draw_pile.remove(index)))
+            .collect::<Vec<_>>();
+        removed.sort_unstable_by_key(|(order, _)| *order);
+        Some(removed.into_iter().map(|(_, item)| item).collect())
+    }
+
+    pub(super) fn delete_cards(&mut self, indices: Vec<usize>) -> Option<Vec<CardInfo>> {
+        Some(
+            self.take_stock(indices)?
+                .into_iter()
+                .map(|(card, _)| card)
+                .collect(),
+        )
+    }
+
+    pub(super) fn extract_cards(&mut self, indices: Vec<usize>) -> Option<Vec<CardInfo>> {
+        let mut drawn = Vec::with_capacity(indices.len());
+        for (card, origin) in self.take_stock(indices)? {
+            self.discard_pile.push(card.clone(), origin);
+            self.push_hand(card.clone());
+            drawn.push(card);
+        }
+        Some(drawn)
+    }
+
     pub fn consume_draw_card(&mut self, card: &CardInfo) -> bool {
         let Some(index) = self
             .draw_pile

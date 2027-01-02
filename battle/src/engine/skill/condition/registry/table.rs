@@ -459,7 +459,7 @@ condition_definitions! {
     [502213] "ActiveUseSkill" => active_skill::active_source_use, filters_behavior_targets(reaction_targets_event_source(latest_holder_grant(after_skill(opposing_team_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::HitPassives)))))));
     [620202] "CurrSkillLevel" => active_skill::rank, incoming_attack_modifier(predicate(&[]));
     [620209] "CurrSkillLevel" => active_skill::rank, after_shared_hit(predicate(&[EventKind::TargetAttacked]));
-    [620210] "CurrSkillLevel" => active_skill::rank, requires_behaviors(actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))), &[ADD_BUFF_KEY]);
+    [620210] "CurrSkillLevel" => active_skill::rank, requires_behaviors(actions_only(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))), &[ADD_BUFF_KEY, DefinitionKey::new(60098, "CardDeckDelete")]);
     [620212] "CurrSkillLevel" => active_skill::judged_rank, event_trigger(EventKind::AllyAction, None);
     [502201] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [502203 as IMMEDIATE_ACTIVE_USE_KEY] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));

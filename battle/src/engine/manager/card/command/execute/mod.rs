@@ -177,6 +177,12 @@ pub(in crate::engine::manager::card) fn execute(
             queue::change_queued_ranks(manager, origin, changes)?
         }
         CardCommand::RankUpHand(change) => hand::rank_up_hand(manager, change)?,
+        CardCommand::DeleteDeckCards {
+            origin, indices, ..
+        } => draw::delete_deck_cards(manager, origin, indices)?,
+        CardCommand::ExtractDeckCards {
+            origin, indices, ..
+        } => draw::extract_deck_cards(manager, origin, indices)?,
         CardCommand::RankUpDeckRange(change) => draw::rank_up_deck_range(manager, change)?,
         CardCommand::CompleteActionPhase {
             origin,

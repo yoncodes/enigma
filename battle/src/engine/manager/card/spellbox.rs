@@ -8,6 +8,44 @@ struct StockCard {
 }
 
 impl CardManager {
+    pub(crate) fn plan_deck_selection(
+        &self,
+        selection: DeckSelection,
+        determinism: &mut RoundDeterminism,
+    ) -> Vec<usize> {
+        let mut eligible: Vec<_> = self
+            .draw_pile()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, card)| (!self.deck.is_persistent_draw_card(card)).then_some(index))
+            .collect();
+        let count = match selection {
+            DeckSelection::Top(count) => count,
+            DeckSelection::Bottom(count) => {
+                eligible.reverse();
+                count
+            }
+            DeckSelection::BySkill { skill_id, count } => {
+                eligible.retain(|&index| self.draw_pile()[index].skill_id == Some(skill_id));
+                count
+            }
+            DeckSelection::Random { count, shuffle_all } => {
+                if !shuffle_all && count >= eligible.len() {
+                    return eligible;
+                }
+                for pos in 0..count.min(eligible.len().saturating_sub(1)) {
+                    let offset = determinism
+                        .card_random_index(eligible.len() - pos)
+                        .expect("nonempty spellbox selection");
+                    eligible.swap(pos, pos + offset);
+                }
+                count
+            }
+        };
+        eligible.truncate(count);
+        eligible
+    }
+
     pub(crate) fn plan_deck_order(
         &self,
         change: &CardDeckRankUpRange,

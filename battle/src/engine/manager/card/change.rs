@@ -29,6 +29,9 @@ pub enum CardChange {
         index: usize,
         team_type: i32,
     },
+    DeckDeleted {
+        cards: Vec<CardInfo>,
+    },
     DeckCount {
         deck_num: i32,
         team_type: i32,
