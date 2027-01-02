@@ -303,28 +303,27 @@ pub(super) fn highest_hp(
     source_uid: i64,
     pool: &TargetPool,
     managers: Option<&BattleManagers>,
+    count: usize,
 ) -> Vec<i64> {
-    pool.field_enemies(source_uid)
-        .iter()
-        .min_by(|left, right| {
-            let left_current = managers
-                .map(|managers| managers.hp.current(left.uid))
-                .unwrap_or(left.current_hp);
-            let left_max = managers
-                .map(|managers| managers.hp.max(left.uid))
-                .unwrap_or(left.max_hp);
-            let right_current = managers
-                .map(|managers| managers.hp.current(right.uid))
-                .unwrap_or(right.current_hp);
-            let right_max = managers
-                .map(|managers| managers.hp.max(right.uid))
-                .unwrap_or(right.max_hp);
-            compare_hp_percentage(right_current, right_max, left_current, left_max)
-                .then_with(|| left.position.cmp(&right.position))
-                .then_with(|| left.uid.cmp(&right.uid))
+    let mut enemies = pool
+        .field_enemy_iter(source_uid, managers)
+        .map(|enemy| {
+            let (hp, max) = managers.map_or((enemy.current_hp, enemy.max_hp), |state| {
+                (state.hp.current(enemy.uid), state.hp.max(enemy.uid))
+            });
+            (hp, max, enemy.position, enemy.uid)
         })
-        .map(|entity| vec![entity.uid])
-        .unwrap_or_default()
+        .collect::<Vec<_>>();
+    enemies.sort_by(|left, right| {
+        compare_hp_percentage(right.0, right.1, left.0, left.1)
+            .then_with(|| left.2.cmp(&right.2))
+            .then_with(|| left.3.cmp(&right.3))
+    });
+    enemies
+        .into_iter()
+        .take(count)
+        .map(|enemy| enemy.3)
+        .collect()
 }
 
 pub(super) fn enemy_with_most_queued_attacks(

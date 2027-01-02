@@ -991,3 +991,146 @@ fn marked_enemies_use_the_configured_buff_label() {
         assert_eq!(targets_enemy(code), Some(true));
     }
 }
+
+#[test]
+fn ranked_enemies_use_current_hp_ratio_moxie_and_field_membership() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-1, 1, 60, 100, 4),
+                entity_stats(-2, 2, 90, 200, 2),
+                entity_stats(-3, 3, 30, 50, 3),
+            ],
+            sub_entitys: vec![entity_stats(-4, -1, 100, 100, 5)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let select = |code, managers: &BattleManagers| {
+        let current = pool.runtime_view_including(managers, None);
+        resolve_code(code, 10, &current, &mut RoundDeterminism::with_seed(421))
+    };
+    assert_eq!(select(213, &managers), [-1, -3]);
+    assert_eq!(select(211, &managers), [-1]);
+    assert_eq!(select(212, &managers), [-2]);
+    managers.hp.lose(-1, 30, 0, None);
+    assert_eq!(select(213, &managers), [-3, -2]);
+    managers.hp.lose(-3, 30, 0, None);
+    managers.hp.lose(-1, 30, 0, None);
+    for code in [211, 212, 213] {
+        assert_eq!(select(code, &managers), [-2]);
+        assert_eq!(targets_enemy(code), Some(true));
+    }
+    managers.hp.lose(-2, 90, 0, None);
+    for code in [211, 212, 213] {
+        assert!(select(code, &managers).is_empty());
+    }
+}
+
+#[test]
+fn configured_urgency_uses_the_highest_matching_enemy_stack_count() {
+    init_config();
+    let marked = |uid, position, layers| {
+        enemy_with_buff(
+            uid,
+            position,
+            100,
+            BuffInfo {
+                layer: Some(layers),
+                ..buff(116360001, 116360001)
+            },
+        )
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![marked(10, 1, 8)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![marked(-1, 1, 1), marked(-2, 2, 3)],
+            sub_entitys: vec![marked(-3, -1, 6)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let request = TargetRequest {
+        code: 311,
+        raw: vec![116360001],
+    };
+    assert!(is_supported_target(&request));
+    assert!(!is_supported_target(&TargetRequest {
+        code: 311,
+        raw: vec![]
+    }));
+    for skill_id in [116360141, 116360142] {
+        assert_eq!(
+            TargetResolver::resolve(
+                &request,
+                skill_id,
+                10,
+                &pool,
+                &mut RoundDeterminism::with_seed(421),
+                None,
+                Default::default()
+            ),
+            [-2]
+        );
+    }
+}
+
+#[test]
+fn ranked_enemies_ignore_deaths_since_the_pool_snapshot() {
+    init_config();
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![entity_at(10, 1)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![
+                entity_stats(-1, 1, 100, 100, 5),
+                entity_stats(-2, 2, 100, 100, 1),
+                entity_stats(-3, 3, 100, 100, 3),
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut managers = BattleManagers::seeded(&fight);
+    let pick = |code, managers: &BattleManagers| {
+        TargetResolver::resolve(
+            &TargetRequest {
+                code,
+                raw: if code == 311 { vec![116360001] } else { vec![] },
+            },
+            116360141,
+            10,
+            &pool,
+            &mut RoundDeterminism::with_seed(421),
+            Some(managers),
+            Default::default(),
+        )
+    };
+    assert_eq!(pick(211, &managers), [-1]);
+    assert_eq!(pick(212, &managers), [-2]);
+    // Both one-target attacks rank every living enemy, even in a zero-stack tie.
+    assert_eq!(pick(311, &managers), [-1]);
+    managers.hp.lose(-1, 100, 0, None);
+    managers.hp.lose(-2, 100, 0, None);
+    for code in [211, 212, 311] {
+        assert_eq!(pick(code, &managers), [-3]);
+    }
+    managers.hp.lose(-3, 100, 0, None);
+    for code in [211, 212, 311] {
+        assert!(pick(code, &managers).is_empty());
+    }
+}
