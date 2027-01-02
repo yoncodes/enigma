@@ -13,6 +13,7 @@ mod core;
 mod intervals;
 mod qte;
 mod rounds;
+mod spellbox_stock;
 mod terminal;
 
 fn runtime(mut fight: Fight) -> BattleRuntime {

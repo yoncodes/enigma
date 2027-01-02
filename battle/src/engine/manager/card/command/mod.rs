@@ -455,6 +455,14 @@ pub struct HandCardRankUp {
     pub target_rank: Option<i32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeckSelection {
+    Random { count: usize, shuffle_all: bool },
+    Top(usize),
+    Bottom(usize),
+    BySkill { skill_id: i32, count: usize },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardDeckRankUpRange {
     pub origin: CommandOrigin,
@@ -681,6 +689,16 @@ pub enum CardCommand {
         changes: Vec<QueuedCardRankChange>,
     },
     RankUpHand(HandCardRankUp),
+    DeleteDeckCards {
+        origin: CommandOrigin,
+        selection: DeckSelection,
+        indices: Vec<usize>,
+    },
+    ExtractDeckCards {
+        origin: CommandOrigin,
+        selection: DeckSelection,
+        indices: Vec<usize>,
+    },
     RankUpDeckRange(CardDeckRankUpRange),
     CompleteActionPhase {
         origin: CommandOrigin,
@@ -756,6 +774,7 @@ pub enum CardChangeKind {
     Drawn,
     OpeningDrawn,
     DrawPileRecycled,
+    DeckCardsDeleted,
     Refilled,
     RefilledConverted,
     UltimateAvailabilityChanged,

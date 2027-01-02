@@ -91,6 +91,13 @@ impl CardPacket {
                 team_type: Some(team_type),
                 ..Default::default()
             },
+            CardChange::DeckDeleted { cards } => ActEffect {
+                target_id: Some(0),
+                effect_type: Some(EffectType::Carddeckdelete as i32),
+                card_info_list: wire_cards(cards),
+                team_type: Some(1),
+                ..Default::default()
+            },
             CardChange::DeckCount {
                 deck_num,
                 team_type,

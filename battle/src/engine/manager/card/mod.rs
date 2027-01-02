@@ -45,8 +45,8 @@ pub use command::{
     CardRecordCastChannel, CardRedealKeepRanks, CardRefillAiHandBatch, CardRefillOne,
     CardRefillStage, CardRefreshAiQueue, CardRemoveOwner, CardReplaceOwnerSkills, CardSetAiQueue,
     CardSetTeamCards, CardSetUltimateAvailability, CardSettleAiPlayedCards, CardSetup,
-    CardUnlockHedone, CardUseUniversal, HandCardRankUp, QueuedCardRankChange, QueuedCardRankUp,
-    QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
+    CardUnlockHedone, CardUseUniversal, DeckSelection, HandCardRankUp, QueuedCardRankChange,
+    QueuedCardRankUp, QueuedUseCard, SovereignBoostChange, TemporaryCardKind,
 };
 pub use deck::CardDeck;
 pub(crate) use deck::CardInstanceId;

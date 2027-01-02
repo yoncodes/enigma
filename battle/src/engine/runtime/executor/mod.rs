@@ -646,8 +646,24 @@ pub(crate) fn execute_rule_op(
             ))
         }
         RuleOp::Command(BattleCommand::Card(mut command)) => {
-            if let crate::engine::manager::card::CardCommand::RankUpDeckRange(rank) = &mut command {
-                rank.draw_order = managers.card.plan_deck_order(rank, determinism)?;
+            use crate::engine::manager::card::CardCommand;
+            match &mut command {
+                CardCommand::RankUpDeckRange(rank) => {
+                    rank.draw_order = managers.card.plan_deck_order(rank, determinism)?;
+                }
+                CardCommand::DeleteDeckCards {
+                    selection, indices, ..
+                }
+                | CardCommand::ExtractDeckCards {
+                    selection, indices, ..
+                } => {
+                    // Earlier rewards from this same event may have consumed some of the stock.
+                    *indices = managers.card.plan_deck_selection(*selection, determinism);
+                    if indices.is_empty() {
+                        return Ok(RuleOutcome::StateChanged);
+                    }
+                }
+                _ => {}
             }
             let changes = managers.execute_card(command)?;
             for event in changes.events() {

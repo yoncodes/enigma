@@ -133,6 +133,52 @@ pub(super) fn convert_refilled(
     })
 }
 
+pub(super) fn extract_deck_cards(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    indices: Vec<usize>,
+) -> Result<CardChanges, CardCommandError> {
+    let drawn = manager
+        .deck
+        .extract_cards(indices)
+        .ok_or(CardCommandError::InvalidCommand)?;
+    let operation = manager.refill_consumes_deck().then(|| {
+        manager.deck_num = manager
+            .deck_num
+            .saturating_sub(i32::try_from(drawn.len()).unwrap_or(i32::MAX))
+            .max(0);
+        CardChange::DeckCount {
+            deck_num: manager.deck_num(),
+            team_type: 1,
+        }
+    });
+    Ok(CardChanges {
+        operation,
+        drawn,
+        ..CardChanges::new(Some(origin), CardChangeKind::Drawn)
+    })
+}
+
+pub(super) fn delete_deck_cards(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    indices: Vec<usize>,
+) -> Result<CardChanges, CardCommandError> {
+    let cards = manager
+        .deck
+        .delete_cards(indices)
+        .ok_or(CardCommandError::InvalidCommand)?;
+    if !manager.preserve_deck_count {
+        let removed = i32::try_from(cards.len()).unwrap_or(i32::MAX);
+        manager.deck_num = manager.deck_num.saturating_sub(removed).max(0);
+        manager.deck_capacity = manager.deck_capacity.saturating_sub(removed).max(0);
+    }
+    Ok(CardChanges {
+        operation: Some(CardChange::DeckDeleted { cards }),
+        ..CardChanges::new(Some(origin), CardChangeKind::DeckCardsDeleted)
+    })
+}
+
 pub(super) fn rank_up_deck_range(
     manager: &mut CardManager,
     change: CardDeckRankUpRange,

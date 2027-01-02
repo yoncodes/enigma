@@ -14,6 +14,9 @@ behavior_definitions! {
     [50023] "ChangeToTempCards" => crate::engine::skill::behavior::card::Handler, ChangeHandToTemporary, Immediate, once_destination, crate::engine::skill::behavior::card::supports_mark_hand_temporary;
     [60075] "AroundChangeRank" => crate::engine::skill::behavior::card::Handler, AroundChangeRank, Immediate, queue_preparation, crate::engine::skill::behavior::card::supports_around_change_rank;
     [50011] "CardLevelChange" => crate::engine::skill::behavior::card::Handler, CardLevelChange, Immediate, destination, crate::engine::skill::behavior::card::supports_card_level_change;
+    [60097] "CardDeckExtract" => crate::engine::skill::behavior::card::Handler, CardDeckExtract, Immediate, once_destination, crate::engine::skill::behavior::card::supports_deck_selection;
+    [60130] "CardDeckExtractSkillId" => crate::engine::skill::behavior::card::Handler, CardDeckExtractSkillId, Immediate, once_destination, crate::engine::skill::behavior::card::supports_deck_selection;
+    [60098] "CardDeckDelete" => crate::engine::skill::behavior::card::Handler, CardDeckDelete, Immediate, once_destination, crate::engine::skill::behavior::card::supports_deck_selection;
     [60116] "CardDeckTopRankCorrect" => crate::engine::skill::behavior::card::Handler, CardDeckTopRankCorrect, Immediate, destination, crate::engine::skill::behavior::card::supports_deck_top_rank_correct;
     [50034] "ConsumePowerUpgradeSkillCard" => crate::engine::skill::behavior::card::Handler, ConsumePowerUpgradeSkillCard, Immediate, destination, crate::engine::skill::behavior::card::supports_power_card_upgrade;
     [60265] "ConsumePowerUpdateActorCard" => crate::engine::skill::behavior::power_queue_rank::Handler, ConsumePowerUpdateActorCard, Immediate, parent_destination, crate::engine::skill::behavior::power_queue_rank::supports_arguments;

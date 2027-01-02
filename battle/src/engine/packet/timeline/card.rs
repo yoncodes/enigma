@@ -508,10 +508,18 @@ pub(super) fn project_card(
             })
             .collect(),
         CardChangeKind::Drawn => {
-            vec![CardPacket::cards_push(changes.after.clone(), 1)]
+            let mut effects = vec![CardPacket::cards_push(changes.after.clone(), 1)];
+            if let Some(crate::engine::manager::card::CardChange::DeckCount {
+                deck_num,
+                team_type,
+            }) = &changes.operation
+            {
+                effects.push(CardPacket::card_deck_num(*deck_num, *team_type));
+            }
+            effects
         }
         CardChangeKind::OpeningDrawn => Vec::new(),
-        CardChangeKind::DrawPileRecycled => changes
+        CardChangeKind::DeckCardsDeleted | CardChangeKind::DrawPileRecycled => changes
             .operation
             .clone()
             .map(CardPacket::from_change)
