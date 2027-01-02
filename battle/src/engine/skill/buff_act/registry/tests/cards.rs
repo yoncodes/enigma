@@ -211,6 +211,7 @@ fn card_blocking_is_declared_only_by_the_control_acts() {
             (405, CardBlock::Disarm),
             (406, CardBlock::Forbid),
             (407, CardBlock::Ultimate),
+            (408, CardBlock::SpecifiedEffects),
             (731, CardBlock::Every),
             (836, CardBlock::Every),
             (837, CardBlock::Every),
@@ -406,4 +407,16 @@ fn round_start_schedule_routes_lanes_for_scheduled_buff_acts() {
             ReactionTiming::Immediate
         )
     );
+}
+
+#[test]
+fn forbid_spec_effect_rejects_unverified_argument_sets() {
+    let supported = |args: &[i32]| {
+        crate::engine::skill::buff_act::registry::has_destination(408, "ForbidSpecEffect", args)
+    };
+    assert!(supported(&[1, 2, 3, 4, 5, 6, 7, 9]));
+    assert!(!supported(&[11]));
+    assert!(!supported(&[3, 4]));
+    assert!(!supported(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 11]));
+    assert!(!supported(&[]));
 }

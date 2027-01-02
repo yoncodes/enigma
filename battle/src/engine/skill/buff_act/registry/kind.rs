@@ -208,6 +208,7 @@ pub enum BuffActKind {
     FixTempAttrByBuffLayer,
     MustCritAndFixTempAttr,
     Forbid,
+    ForbidSpecEffect,
     Frozen,
     Seal,
     Sleep,

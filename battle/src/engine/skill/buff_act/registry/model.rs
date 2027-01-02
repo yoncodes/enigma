@@ -375,6 +375,7 @@ pub enum GrantParams {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardBlock {
+    SpecifiedEffects,
     Every,
     Ultimate,
     Forbid,
@@ -384,6 +385,9 @@ pub enum CardBlock {
 impl CardBlock {
     pub fn blocks(self, effect_tag: i32, is_big_skill: bool) -> bool {
         match self {
+            Self::SpecifiedEffects => {
+                crate::engine::skill::buff_act::forbid_spec_effect::blocks(effect_tag, is_big_skill)
+            }
             Self::Every => true,
             Self::Ultimate => is_big_skill,
             Self::Forbid => {
