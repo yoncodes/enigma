@@ -327,6 +327,11 @@ pub enum HpCommand {
     SetCurrent(CurrentHpSet),
     GrantShield(ShieldGrant),
     AdjustMax(MaxHpAdjust),
+    // One instance can add Max HP to both the applier and its holder.
+    AdjustSharedMax {
+        buff_uid: i64,
+        adjustment: MaxHpAdjust,
+    },
     RestoreMax(MaxHpAdjust),
     // The HP transaction also captures the lender's displayed Max HP for this grant.
     GrantBorrowedMax {
@@ -660,6 +665,7 @@ pub enum HpCommandError {
 pub struct HpManager {
     states: HashMap<i64, HpState>,
     stat_max: HashMap<i64, i32>,
+    shared_max: HashMap<(i64, i64), i32>,
     revisions: HashMap<i64, u64>,
     action_start: HashMap<(i64, i32), HpState>,
     shields: HashMap<i64, PersonalShield>,

@@ -1344,3 +1344,235 @@ fn redeal_falls_back_to_carrier_when_all_living_allies_have_redeal_card_exclude(
     assert_eq!(runtime.card_hand().len(), 2);
     assert!(runtime.card_hand().iter().all(|card| card.uid == Some(10)));
 }
+
+#[test]
+fn contract_binding_shares_hp_from_original_values_and_releases_on_partner_death() {
+    use crate::engine::{
+        manager::{
+            contract::ContractCommand,
+            hp::{HpCommand, HpKill},
+        },
+        runtime::{determinism::RoundDeterminism, drain::run_command_group},
+        skill::{
+            effect::SkillEffectCatalog,
+            rule::output::{BattleCommand, RuleOp},
+            target::{TargetContext, TargetPool},
+        },
+    };
+    use sonettobuf::HeroAttribute;
+    let db = crate::test_support::game_data();
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60092, "NotifyHeroContract"),
+    };
+    for career in [5, 6, 1, 2, 3, 4, 101] {
+        for portrait in 0..=5 {
+            let passive = if portrait < 4 { 31000141 } else { 31000142 };
+            let entity = |uid, pos, hp, atk, kind| FightEntityInfo {
+                uid: Some(uid),
+                team_type: Some(if uid > 0 { 1 } else { 2 }),
+                position: Some(pos),
+                career: Some(kind),
+                current_hp: Some(hp),
+                attr: Some(HeroAttribute {
+                    hp: Some(hp),
+                    attack: Some(atk),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let fight = Fight {
+                version: Some(7),
+                attacker: Some(FightTeam {
+                    entitys: vec![
+                        FightEntityInfo {
+                            model_id: Some(3100),
+                            ex_skill_level: Some(portrait),
+                            passive_skill: vec![passive],
+                            ..entity(10, 1, 10000, 1000, 4)
+                        },
+                        entity(20, 2, 20000, 2000, career),
+                    ],
+                    ..Default::default()
+                }),
+                defender: Some(FightTeam {
+                    entitys: vec![entity(-1, 1, 50000, 500, 1)],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let mut battle = runtime(fight.clone());
+            battle
+                .managers
+                .contract
+                .execute(ContractCommand::Offer {
+                    origin,
+                    owner_uid: 10,
+                    candidates: vec![20],
+                })
+                .unwrap();
+            let request = UseClothSkillRequest {
+                skill_id: Some(0),
+                from_id: Some(10),
+                to_id: Some(20),
+                r#type: Some(ClothSkillType::Contract as i32),
+            };
+            battle.use_cloth_skill(request.clone()).unwrap();
+            assert!(battle.use_cloth_skill(request).is_none());
+            let (owner, partner) = battle
+                .managers
+                .catalog()
+                .contract_binding_buffs(portrait, career)
+                .unwrap();
+            assert!(battle.managers.buff.has_buff_id(10, owner));
+            assert!(battle.managers.buff.has_buff_id(20, partner));
+            let rate = if !matches!(career, 5 | 6) {
+                0
+            } else if portrait < 4 {
+                4
+            } else {
+                8
+            };
+            assert_eq!(
+                battle.managers.hp.max(10),
+                10000 + 200 * rate,
+                "career {career}, portrait {portrait}"
+            );
+            assert_eq!(battle.managers.hp.max(20), 20000 + 100 * rate);
+            assert_eq!(
+                battle
+                    .managers
+                    .origin_attribute(10, crate::engine::entity::attr::AttrId::Attack),
+                1000 + 20 * rate
+            );
+            assert_eq!(
+                battle
+                    .managers
+                    .origin_attribute(20, crate::engine::entity::attr::AttrId::Attack),
+                2000 + 10 * rate
+            );
+            let result = run_command_group(
+                &mut battle.managers,
+                &TargetPool::from_fight(&fight),
+                &SkillEffectCatalog::from_fight(db, &fight),
+                &mut RoundDeterminism::with_seed(421),
+                TargetContext::default(),
+                [RuleOp::Command(BattleCommand::Hp(HpCommand::Kill(
+                    HpKill {
+                        origin,
+                        source_uid: -1,
+                        target_uid: 20,
+                        config_effect: 60015,
+                    },
+                )))],
+            )
+            .unwrap();
+            crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+            assert_eq!(battle.managers.hp.max(10), 10000);
+            assert_eq!(battle.managers.hp.max(20), 20000);
+            assert_eq!(battle.managers.hp.current(20), 0);
+            assert_eq!(
+                battle
+                    .managers
+                    .origin_attribute(10, crate::engine::entity::attr::AttrId::Attack),
+                1000
+            );
+            assert_eq!(battle.managers.contract.bound_uid(10), None);
+        }
+    }
+}
+
+#[test]
+fn shared_hp_granted_without_selection_reverts_the_snapshot_on_direct_removal() {
+    use crate::engine::{
+        manager::{
+            buff::{BuffCommand, BuffGrant, BuffRemove, BuffRemoveSelector},
+            hp::{HpCommand, MaxHpAdjust},
+        },
+        runtime::{determinism::RoundDeterminism, drain::run_command_group},
+        skill::{
+            effect::SkillEffectCatalog,
+            rule::output::{BattleCommand, RuleOp},
+            target::{TargetContext, TargetPool},
+        },
+    };
+    let entity = |uid, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(if uid > 0 { 1 } else { 2 }),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(hp),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let fight = Fight {
+        version: Some(7),
+        attacker: Some(FightTeam {
+            entitys: vec![entity(10, 10000), entity(20, 20000)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![entity(-1, 20000)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let origin = CommandOrigin {
+        domain: RuleDomain::Behavior,
+        key: DefinitionKey::new(60092, "NotifyHeroContract"),
+    };
+    let catalog = SkillEffectCatalog::from_fight(crate::test_support::game_data(), &fight);
+    let mut battle = runtime(fight.clone());
+    let run = |managers: &mut crate::engine::manager::BattleManagers, command| {
+        run_command_group(
+            managers,
+            &TargetPool::from_fight(&fight),
+            &catalog,
+            &mut RoundDeterminism::with_seed(421),
+            TargetContext::default(),
+            [RuleOp::Command(BattleCommand::Buff(command))],
+        )
+        .unwrap();
+    };
+    // Temporary capacity must not inflate the amount shared with the holder.
+    let managers = &mut battle.managers;
+    managers
+        .execute_hp(HpCommand::AdjustCapacity(MaxHpAdjust {
+            origin,
+            source_uid: 10,
+            target_uid: 10,
+            delta: 1000,
+        }))
+        .unwrap();
+    run(
+        managers,
+        BuffCommand::Grant(BuffGrant {
+            origin,
+            source_uid: 10,
+            target_uid: 20,
+            buff_id: 31000171,
+            amount: None,
+            occurrences: 1,
+            child_uid_reservations: 0,
+        }),
+    );
+    assert_eq!((managers.hp.max(10), managers.hp.max(20)), (11800, 20400));
+    managers
+        .execute_hp(HpCommand::AdjustMax(MaxHpAdjust {
+            origin,
+            source_uid: 20,
+            target_uid: 20,
+            delta: 5000,
+        }))
+        .unwrap();
+    run(
+        managers,
+        BuffCommand::Remove(BuffRemove {
+            origin,
+            target_uid: 20,
+            selector: BuffRemoveSelector::ExactId(31000171),
+        }),
+    );
+    assert_eq!((managers.hp.max(10), managers.hp.max(20)), (11000, 25000));
+}

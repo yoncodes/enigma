@@ -101,18 +101,21 @@ pub(super) fn changed_features(
         .collect()
 }
 
-pub(super) fn attribute_transaction_rule_ops(
+pub(super) fn attribute_transaction_rule_ops<I: IntoIterator<Item = RuleOp>>(
     managers: &BattleManagers,
     event: &BattleEvent,
     kind: registry::BuffActKind,
-    rule_op: fn(&BattleManagers, &ActiveBuffFeature, i32) -> Option<RuleOp>,
+    rule_ops: fn(&BattleManagers, &ActiveBuffFeature, i32) -> I,
     owns_refresh_markers: bool,
 ) -> Vec<(ActiveBuffFeature, RuleOp)> {
     changed_features(managers, event, kind)
         .into_iter()
         .flat_map(|(feature, amount_delta)| {
-            let op = rule_op(managers, &feature, amount_delta);
-            let owns_marker = op.is_some()
+            let mut ops = rule_ops(managers, &feature, amount_delta)
+                .into_iter()
+                .map(|op| (feature.clone(), op))
+                .collect::<Vec<_>>();
+            let owns_marker = !ops.is_empty()
                 || (owns_refresh_markers
                     && matches!(event, BattleEvent::BuffChanged(_))
                     && !managers
@@ -121,10 +124,6 @@ pub(super) fn attribute_transaction_rule_ops(
             if !owns_marker {
                 return Vec::new();
             }
-            let mut ops = op
-                .into_iter()
-                .map(|op| (feature.clone(), op))
-                .collect::<Vec<_>>();
             if !matches!(event, BattleEvent::BuffRemoved(_))
                 && let Some(wire) =
                     wire::find(feature.act_id().unwrap_or_default(), &feature.act_type)

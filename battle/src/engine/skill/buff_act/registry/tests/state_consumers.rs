@@ -27,7 +27,10 @@ fn each_change_attr_requires_exact_attribute_arguments() {
     assert!(!supports(&[205, -1, 102, 150]));
     assert!(!supports(&[205, 0, 999, 150]));
     assert!(!supports(&[205, 0, 102, -1]));
-    assert!(!supports(&[101, 40, 101, 40]));
+    assert!(supports(&[101, 40, 101, 40]));
+    assert!(supports(&[101, 80, 101, 80]));
+    assert!(!supports(&[101, 40, 102, 40]));
+    assert!(!supports(&[101, 40, 101, 0]));
     assert!(!supports(&[206, 0, 206, 100]));
 }
 

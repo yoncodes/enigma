@@ -4,6 +4,7 @@ impl HpManager {
     pub fn seed(&mut self, fight: &Fight) {
         self.states.clear();
         self.stat_max.clear();
+        self.shared_max.clear();
         self.revisions.clear();
         self.action_start.clear();
         self.shields.clear();
@@ -146,6 +147,13 @@ impl HpManager {
                 .copied()
                 .unwrap_or_default()
                 == death.revision
+    }
+
+    pub(crate) fn shared_max(&self, buff_uid: i64, uid: i64) -> i32 {
+        self.shared_max
+            .get(&(buff_uid, uid))
+            .copied()
+            .unwrap_or_default()
     }
 
     pub fn max(&self, uid: i64) -> i32 {

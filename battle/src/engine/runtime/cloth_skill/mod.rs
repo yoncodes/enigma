@@ -202,104 +202,79 @@ impl BattleRuntime {
                         owner.ex_skill_level.unwrap_or_default(),
                         bound.career?,
                     )?;
-                let owner_buff = self
-                    .managers
-                    .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
-                        crate::engine::manager::buff::BuffGrant {
-                            origin,
-                            source_uid: owner_uid,
-                            target_uid: owner_uid,
-                            buff_id: owner_buff_id,
-                            amount: None,
-                            occurrences: 1,
-                            child_uid_reservations: 0,
-                        },
-                    ))
-                    .ok()?;
-                let owner_selected = self
-                    .managers
-                    .contract
-                    .execute(
-                        crate::engine::manager::contract::ContractCommand::SelectOwner {
-                            owner_uid,
-                            bound_uid,
-                        },
-                    )
-                    .ok()?;
-                let bound_moxie = self.managers.ex_point.get(bound_uid);
-                let transferred_moxie = (bound_moxie > 0)
-                    .then(|| {
-                        self.managers
-                            .execute_ex_point(
-                                crate::engine::manager::ex_point::ExPointCommand::Transfer(
-                                    crate::engine::manager::ex_point::ExPointTransfer {
-                                        origin,
-                                        source_uid: owner_uid,
-                                        from_uid: bound_uid,
-                                        to_uid: owner_uid,
-                                        amount: bound_moxie,
-                                        config_effect: 0,
-                                        effect_type:
-                                            sonettobuf::effect_type_enum::EffectType::Expointchange
-                                                as i32,
-                                    },
-                                ),
-                                false,
-                            )
-                            .ok()
-                    })
-                    .flatten();
-                let bound_buff = self
-                    .managers
-                    .execute_buff(crate::engine::manager::buff::BuffCommand::Grant(
-                        crate::engine::manager::buff::BuffGrant {
-                            origin,
-                            source_uid: owner_uid,
-                            target_uid: bound_uid,
-                            buff_id: bound_buff_id,
-                            amount: None,
-                            occurrences: 1,
-                            child_uid_reservations: 0,
-                        },
-                    ))
-                    .ok()?;
-                let bound_selected = self
-                    .managers
-                    .contract
-                    .execute(
-                        crate::engine::manager::contract::ContractCommand::SelectBound {
-                            owner_uid,
-                            bound_uid,
-                        },
-                    )
-                    .ok()?;
-                let mut items = vec![
-                    record::FrameItem::Change(Box::new(change::BattleChange::Buff(Box::new(
-                        owner_buff,
-                    )))),
-                    record::FrameItem::Change(Box::new(change::BattleChange::Contract(
-                        owner_selected,
-                    ))),
+                use crate::engine::{
+                    manager::{
+                        buff::{BuffCommand, BuffGrant},
+                        contract::ContractCommand,
+                        ex_point::{ExPointCommand, ExPointTransfer},
+                    },
+                    skill::{
+                        rule::output::{BattleCommand, RuleOp},
+                        target::{TargetContext, TargetPool},
+                    },
+                };
+                let grant = |target_uid, buff_id| {
+                    BattleCommand::Buff(BuffCommand::Grant(BuffGrant {
+                        origin,
+                        source_uid: owner_uid,
+                        target_uid,
+                        buff_id,
+                        amount: None,
+                        occurrences: 1,
+                        child_uid_reservations: 0,
+                    }))
+                };
+                let mut commands = vec![
+                    grant(owner_uid, owner_buff_id),
+                    BattleCommand::Contract(ContractCommand::SelectOwner {
+                        owner_uid,
+                        bound_uid,
+                    }),
                 ];
-                if let Some(transferred) = transferred_moxie {
-                    items.push(record::FrameItem::Change(Box::new(
-                        change::BattleChange::ExPoint(transferred),
+                let amount = self.managers.ex_point.get(bound_uid);
+                if amount > 0 {
+                    commands.push(BattleCommand::ExPoint(ExPointCommand::Transfer(
+                        ExPointTransfer {
+                            origin,
+                            source_uid: owner_uid,
+                            from_uid: bound_uid,
+                            to_uid: owner_uid,
+                            amount,
+                            config_effect: 0,
+                            effect_type: sonettobuf::effect_type_enum::EffectType::Expointchange
+                                as i32,
+                        },
                     )));
                 }
-                items.push(record::FrameItem::Change(Box::new(
-                    change::BattleChange::Buff(Box::new(bound_buff)),
-                )));
-                items.push(record::FrameItem::Change(Box::new(
-                    change::BattleChange::Contract(bound_selected),
-                )));
-                let mut frames = vec![record::SemanticFrame {
-                    owner: record::FrameOwner::EventEffect {
+                commands.extend([
+                    grant(bound_uid, bound_buff_id),
+                    BattleCommand::Contract(ContractCommand::SelectBound {
+                        owner_uid,
+                        bound_uid,
+                    }),
+                ]);
+                // Publish grants through the same transaction routes as combat skills.
+                let pool =
+                    TargetPool::from_fight_with_catalog(self.managers.catalog(), &self.fight)
+                        .runtime_view(&self.managers);
+                let mut frames = drain::run_command_group_as(
+                    &mut self.managers,
+                    &pool,
+                    &self.catalog,
+                    &mut self.determinism,
+                    TargetContext {
+                        battle_id: self.fight.battle_id.unwrap_or_default(),
+                        current_round: self.round_state.cur_round,
+                        ..Default::default()
+                    },
+                    record::FrameOwner::EventEffect {
                         source_uid: owner_uid,
                         target_uid: 0,
                     },
-                    trigger: record::FrameTrigger::Active,
-                    items,
-                }];
+                    commands.into_iter().map(RuleOp::Command),
+                )
+                .ok()?
+                .frames;
                 if fight_version == FightVersion::V7 {
                     let snapshot = self.managers.card.visible_state_snapshot(1);
                     frames.push(record::SemanticFrame {
