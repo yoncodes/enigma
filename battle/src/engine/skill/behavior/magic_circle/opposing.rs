@@ -17,9 +17,18 @@ pub struct OpposingArrayRouteGap<'a> {
     pub driver: ConditionDriver,
 }
 
-pub(crate) fn supports_setup(key: DefinitionKey) -> bool {
-    registry::find_key(key.opcode, key.type_name)
-        .is_some_and(|definition| definition.opposing_array_setup)
+pub(crate) fn setup_by_side(key: DefinitionKey) -> Option<bool> {
+    match registry::find_key(key.opcode, key.type_name)?.opposing_array? {
+        registry::OpposingArrayRoute::SetupPerEntrant => Some(false),
+        registry::OpposingArrayRoute::SetupBySide => Some(true),
+        registry::OpposingArrayRoute::Event => None,
+    }
+}
+
+pub(crate) fn supports_event(key: DefinitionKey) -> bool {
+    registry::find_key(key.opcode, key.type_name).is_some_and(|definition| {
+        definition.opposing_array == Some(registry::OpposingArrayRoute::Event)
+    })
 }
 
 pub fn route_gaps<'a>(
@@ -51,7 +60,11 @@ pub fn route_gaps<'a>(
                 let (Some(driver), Some(key)) = (branch.driver, branch.driver_key()) else {
                     continue;
                 };
-                if matches!(driver, ConditionDriver::Setup(_)) && supports_setup(key) {
+                let supported = match driver {
+                    ConditionDriver::Setup(_) => setup_by_side(key).is_some(),
+                    ConditionDriver::Trigger(_) => supports_event(key),
+                };
+                if supported {
                     continue;
                 }
                 gaps.push(OpposingArrayRouteGap {
@@ -66,4 +79,23 @@ pub fn route_gaps<'a>(
         }
     }
     gaps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opposing_array_requires_exact_keys_even_for_identical_event_phases() {
+        assert!(supports_event(DefinitionKey::new(302, "None")));
+        assert!(!supports_event(DefinitionKey::new(306, "None")));
+        assert!(!supports_event(DefinitionKey::new(302, "HasBuff")));
+        assert!(supports_event(DefinitionKey::new(502210, "ActiveUseSkill")));
+        assert!(!supports_event(DefinitionKey::new(210, "None")));
+        assert_eq!(setup_by_side(DefinitionKey::new(100, "None")), Some(false));
+        assert_eq!(setup_by_side(DefinitionKey::new(101, "None")), Some(true));
+        assert_eq!(setup_by_side(DefinitionKey::new(104, "None")), Some(true));
+        assert_eq!(setup_by_side(DefinitionKey::new(102, "None")), None);
+        assert_eq!(setup_by_side(DefinitionKey::new(301, "None")), None);
+    }
 }
