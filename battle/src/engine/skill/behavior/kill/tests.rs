@@ -392,3 +392,68 @@ fn kill_60015_emits_attributed_kill_and_projects_v7_hurt_info_while_keeping_v6_w
     assert_eq!(v6_effects[0].config_effect, Some(60015));
     assert!(v6_effects[0].hurt_info.is_none());
 }
+
+#[test]
+fn explicit_full_kill_uses_the_same_command_and_never_accepts_partial_amounts() {
+    let fight = Fight {
+        defender: Some(FightTeam {
+            entitys: vec![FightEntityInfo {
+                uid: Some(-1),
+                current_hp: Some(500),
+                shield_value: Some(800),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut managers = BattleManagers::seeded(&fight);
+    for args in [
+        vec![0],
+        vec![1],
+        vec![-1],
+        vec![999],
+        vec![1001],
+        vec![1000, 1],
+    ] {
+        let b = ParsedBehavior::new(60015, "Kill", args);
+        assert!(!supports(&b));
+    }
+    let b = ParsedBehavior::new(60015, "Kill", vec![1000]);
+    assert!(supports(&b));
+    let pool = TargetPool::from_fight(&fight);
+    let mut determinism = RoundDeterminism::default();
+    let mut modifiers = crate::engine::skill::action::SkillModifiers::default();
+    let mut target = crate::engine::skill::target::TargetContext::default();
+
+    let ops = super::super::rule_ops(
+        BehaviorOpContext {
+            source_uid: 10,
+            source_team: 1,
+            target_uid: -1,
+            active_skill_id: 1,
+            transfer_count: 1,
+            event: None,
+            managers: &managers,
+            pool: &pool,
+            determinism: &mut determinism,
+            modifiers: &mut modifiers,
+            target: &mut target,
+        },
+        &b,
+    )
+    .unwrap();
+    let [RuleOp::Command(BattleCommand::Hp(command))] = ops.as_slice() else {
+        panic!("expected a kill")
+    };
+    let result = managers.hp.execute_command(command.clone()).unwrap();
+    assert!(result.kill.is_some());
+    assert!(result.death.is_some());
+    assert_eq!(managers.hp.current(-1), 0);
+}
+
+#[test]
+fn lethal_hp_loss_only_accepts_the_argument_free_form() {
+    assert!(supports(&ParsedBehavior::new(60018, "Kill", vec![])));
+    assert!(!supports(&ParsedBehavior::new(60018, "Kill", vec![1000])));
+}

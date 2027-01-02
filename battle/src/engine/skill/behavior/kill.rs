@@ -10,7 +10,15 @@ use crate::engine::{
 use sonettobuf::effect_type_enum::EffectType;
 
 pub(super) fn supports(behavior: &ParsedBehavior) -> bool {
-    behavior.args.is_empty()
+    matches!((behavior.raw_arity, behavior.args.as_slice()), (0, []))
+        || matches!(
+            (
+                behavior.spec.kind,
+                behavior.raw_arity,
+                behavior.args.as_slice()
+            ),
+            (BehaviorKind::Kill, 1, [1000])
+        )
 }
 
 pub(super) fn supports_targets(behavior: &ParsedBehavior) -> bool {
@@ -53,6 +61,9 @@ impl BehaviorHandler for Handler {
                     })
                     .collect(),
             );
+        }
+        if !supports(behavior) {
+            return None;
         }
         if behavior.spec.kind == BehaviorKind::LethalHpLoss {
             let amount = context.managers.hp.current(context.target_uid);
