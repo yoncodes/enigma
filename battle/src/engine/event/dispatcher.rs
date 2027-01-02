@@ -819,6 +819,22 @@ fn retain_observing_subscribers(
         subscribers
             .skills
             .retain(|subscriber| subscriber.owner_uid == *target_uid);
+        subscribers
+            .buff_acts
+            .retain(|subscriber| subscriber.owner_uid == *target_uid);
+    }
+    // V6 wave entry preserves passive declaration order. V7 reactivates
+    // battle-start effects before entry effects, including on reserve promotion.
+    let staged_entry = managers.fight_version() == crate::engine::fight::versions::FightVersion::V7
+        && matches!(
+            event,
+            BattleEvent::EntityEntered {
+                entry: crate::engine::event::payload::EntityEntry::Reserve
+                    | crate::engine::event::payload::EntityEntry::Wave,
+                ..
+            }
+        );
+    if staged_entry || matches!(event, BattleEvent::EntityTransformed { .. }) {
         subscribers.skills.sort_by_key(|subscriber| {
             crate::engine::skill::condition::registry::find_key(
                 subscriber.key.definition.opcode,
@@ -828,9 +844,6 @@ fn retain_observing_subscribers(
                 definition.entry_setup_order()
             })
         });
-        subscribers
-            .buff_acts
-            .retain(|subscriber| subscriber.owner_uid == *target_uid);
     }
     if let BattleEvent::EntityDied(death) = event {
         subscribers.skills.retain(|subscriber| {
