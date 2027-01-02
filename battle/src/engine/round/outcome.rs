@@ -1,3 +1,4 @@
+use crate::catalog::ConfiguredWinTarget;
 use crate::engine::fight::rules::Side;
 use sonettobuf::Fight;
 
@@ -90,9 +91,52 @@ pub(crate) fn terminal_outcome_for_battle_id(
     pool: &TargetPool,
     managers: &BattleManagers,
 ) -> Option<BattleOutcome> {
-    if immediate_win_target_defeated(battle_id, managers)
-        .unwrap_or_else(|| defenders_defeated(pool, managers) && !managers.wave.has_next_wave())
-    {
+    let cleared = || defenders_defeated(pool, managers) && !managers.wave.has_next_wave();
+    let victory = match managers.catalog().battle_win_target(battle_id) {
+        Some(ConfiguredWinTarget::Indicator { id, required }) => {
+            managers.indicator.value(id) >= required
+        }
+        Some(ConfiguredWinTarget::Protect(model_id)) => {
+            let mut protected = managers
+                .entity
+                .ordered_uids()
+                .filter(|&uid| {
+                    Side::Attacker.is(managers.entity.team_type(uid))
+                        && managers.entity.model_id(uid) == Some(model_id)
+                })
+                .peekable();
+            let cleared = cleared();
+            if (cleared && protected.peek().is_none())
+                || protected.any(|uid| managers.hp.current(uid) <= 0)
+            {
+                return Some(BattleOutcome::Defeat);
+            }
+            cleared
+        }
+        Some(ConfiguredWinTarget::AllSurvive) => {
+            let cleared = cleared();
+            if cleared
+                && managers
+                    .entity
+                    .defeated_combatant_count(Side::Attacker.team_type(), &managers.hp)
+                    > 0
+            {
+                return Some(BattleOutcome::Defeat);
+            }
+            cleared
+        }
+        Some(ConfiguredWinTarget::Immediate(model_id)) => target_model_defeated(model_id, managers),
+        Some(ConfiguredWinTarget::RoundEnd(_)) => false,
+        Some(ConfiguredWinTarget::EnemyHp { model_id, permille }) => {
+            defender_models(model_id, managers).any(|uid| {
+                let hp = managers.hp.get(uid);
+                hp.max > 0
+                    && i64::from(hp.current) * 1000 <= i64::from(hp.max) * i64::from(permille)
+            })
+        }
+        None => cleared(),
+    };
+    if victory {
         return Some(BattleOutcome::Victory);
     }
     attackers_defeated(pool, managers).then_some(BattleOutcome::Defeat)
@@ -104,13 +148,8 @@ pub(crate) fn battle_outcome(
     managers: &BattleManagers,
 ) -> BattleOutcome {
     let battle_id = fight.battle_id.unwrap_or_default();
-    if immediate_win_target_defeated(battle_id, managers)
-        .unwrap_or_else(|| defenders_defeated(pool, managers) && !managers.wave.has_next_wave())
-    {
-        return BattleOutcome::Victory;
-    }
-    if attackers_defeated(pool, managers) {
-        return BattleOutcome::Defeat;
+    if let Some(outcome) = terminal_outcome_for_battle_id(battle_id, pool, managers) {
+        return outcome;
     }
     if round_end_win_target_defeated(fight, managers) {
         return BattleOutcome::Victory;
@@ -147,9 +186,7 @@ pub(crate) fn round_end_win_target_defeated(fight: &Fight, managers: &BattleMana
         .catalog()
         .battle_win_target(fight.battle_id.unwrap_or_default())
     {
-        Some(crate::catalog::ConfiguredWinTarget::RoundEnd(model_id)) => {
-            target_model_defeated(model_id, managers)
-        }
+        Some(ConfiguredWinTarget::RoundEnd(model_id)) => target_model_defeated(model_id, managers),
         _ => false,
     }
 }
@@ -186,22 +223,15 @@ pub(crate) fn round_limit_reached_at(round: i32, managers: &BattleManagers) -> b
         .is_some_and(|max_round| max_round > 0 && round > max_round)
 }
 
-fn target_model_defeated(model_id: i32, managers: &BattleManagers) -> bool {
-    managers
-        .entity
-        .ordered_uids()
-        .any(|uid| managers.entity.model_id(uid) == Some(model_id) && managers.hp.current(uid) <= 0)
+fn defender_models(model_id: i32, managers: &BattleManagers) -> impl Iterator<Item = i64> + '_ {
+    managers.entity.ordered_uids().filter(move |&uid| {
+        Side::Defender.is(managers.entity.team_type(uid))
+            && managers.entity.model_id(uid) == Some(model_id)
+    })
 }
 
-fn immediate_win_target_defeated(battle_id: i32, managers: &BattleManagers) -> Option<bool> {
-    match managers.catalog().battle_win_target(battle_id)? {
-        crate::catalog::ConfiguredWinTarget::Immediate(model_id) => {
-            Some(target_model_defeated(model_id, managers))
-        }
-        // Round-end special target battles (winCondition 9#) still supersede normal
-        // defenders_defeated mid-round, but commit victory only at round end.
-        crate::catalog::ConfiguredWinTarget::RoundEnd(_) => Some(false),
-    }
+fn target_model_defeated(model_id: i32, managers: &BattleManagers) -> bool {
+    defender_models(model_id, managers).any(|uid| managers.hp.current(uid) <= 0)
 }
 
 #[cfg(test)]

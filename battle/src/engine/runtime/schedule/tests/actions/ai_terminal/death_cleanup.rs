@@ -276,6 +276,8 @@ fn action_queue_stops_when_the_configured_win_target_dies() {
             },
         })
         .unwrap();
+    assert_eq!(managers.entity.team_type(-1), Some(2));
+    assert_eq!(managers.entity.identity(-1).unwrap().team_type, Some(2));
     let mut catalog = SkillEffectCatalog::from_roots(
         config::configs::get(),
         managers
