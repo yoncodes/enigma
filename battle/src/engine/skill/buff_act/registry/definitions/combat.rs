@@ -489,6 +489,10 @@ buff_act_definitions! {
         supports: |args| args.is_empty(), state_consumer: true, card_block: Forbid, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(406, "Forbid"), &[EffectType::Forbid as i32]));
     (407, "Seal") => Seal, effect_time_subscription: false,
         supports: |args| args.is_empty(), state_consumer: true, card_block: Ultimate, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(407, "Seal"), &[EffectType::Seal as i32]));
+    (408, "ForbidSpecEffect") => ForbidSpecEffect, effect_time_subscription: false,
+        supports: buff_act::forbid_spec_effect::supports,
+        state_consumer: true, card_block: SpecifiedEffects,
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(408, "ForbidSpecEffect"), &[EffectType::Forbidspeceffect as i32]));
     (10005, "Provoke") => Provoke, effect_time_subscription: false, state_consumer: true, reapply_uid_reservations: 1, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(10005, "Provoke"), &[EffectType::None as i32]));
     (10003, "AssassinateCreateAdditionalDamage") => AssassinateCreateAdditionalDamage,
         supports: buff_act::assassinate_create_additional_damage::supports, state_consumer: true,

@@ -760,3 +760,65 @@ fn cleansing_control_buff_before_execution_unblocks_later_queued_card() {
         .expect("cleansed ally's queued card must execute normally");
     assert_eq!(cast_step.card_index, Some(2));
 }
+
+#[test]
+fn forbidden_effects_preserve_dream_rituals_and_only_restrict_the_named_spell_categories() {
+    init_config();
+    let catalog = crate::engine::skill::effect::catalog::global();
+    let holder_with_restriction = |buff_id| {
+        let unit = |uid, position| FightEntityInfo {
+            uid: Some(uid),
+            team_type: Some(1),
+            position: Some(position),
+            current_hp: Some(1000),
+            ..Default::default()
+        };
+        let mut holder = unit(10, 1);
+        holder.buffs.push(BuffInfo {
+            uid: Some(101),
+            from_uid: Some(11),
+            buff_id: Some(buff_id),
+            duration: Some(1),
+            layer: Some(1),
+            ..Default::default()
+        });
+        BattleManagers::seeded(&Fight {
+            attacker: Some(FightTeam {
+                entitys: vec![holder, unit(11, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    };
+    // A real mental attack and an ordinary buff share the same legality
+    // path as an ultimate. Tag 11 occurs both with and without isBigSkill.
+    assert_eq!(catalog.effect_tag(30610111), 2);
+    assert_eq!(catalog.effect_tag(30990121), 4);
+    assert_eq!(catalog.effect_tag(30990131), 4);
+    assert!(!catalog.is_big_skill(30990121));
+    assert!(catalog.is_big_skill(30990131));
+    assert_eq!(catalog.effect_tag(800001), 11);
+    assert_eq!(catalog.effect_tag(31470131), 11);
+    assert!(!catalog.is_big_skill(800001));
+    assert!(catalog.is_big_skill(31470131));
+    assert_eq!(catalog.effect_tag(31446011), 14);
+    for buff_id in [30990132, 30990134, 22300961, 22300962, 22300963, 102310033] {
+        let managers = holder_with_restriction(buff_id);
+        for id in [
+            30610111, 30990111, 30990112, 30990113, 30990121, 30990122, 30990123,
+        ] {
+            assert!(
+                card_skill_is_blocked(&managers, catalog, 10, id),
+                "buff {buff_id}, skill {id}"
+            );
+            assert!(!card_skill_is_blocked(&managers, catalog, 11, id));
+        }
+        for id in [30990131, 30990132, 30990151, 800001, 31470131, 31446011] {
+            assert!(
+                !card_skill_is_blocked(&managers, catalog, 10, id),
+                "buff {buff_id}, skill {id}"
+            );
+        }
+        assert!(!managers.buff.blocks_card(10, 0, false));
+    }
+}
