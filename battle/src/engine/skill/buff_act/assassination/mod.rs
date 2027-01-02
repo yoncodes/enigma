@@ -37,6 +37,7 @@ pub struct AssassinationModifier {
     pub assassinate: bool,
     pub triggered_by_target: bool,
     pub final_damage_bonus: i32,
+    pub genesis_damage_bonus: i32,
 }
 
 pub fn supports_source_bonus(args: &[i32]) -> bool {
@@ -151,6 +152,14 @@ pub fn rate_marks_for_skill(
         .collect()
 }
 
+pub(crate) fn technique_steps(managers: &BattleManagers, source_uid: i64, target_uid: i64) -> i32 {
+    managers
+        .origin_attribute(source_uid, AttrId::CriticalTechnique)
+        .saturating_sub(managers.origin_attribute(target_uid, AttrId::CriticalTechnique))
+        .max(0)
+        / 100
+}
+
 pub fn target_modifier(
     managers: &BattleManagers,
     source_uid: i64,
@@ -189,22 +198,22 @@ pub fn target_modifier(
         .filter_map(|feature| feature.values.get(1))
         .copied()
         .sum::<i32>();
-    let technique_excess = (managers.origin_attribute(source_uid, AttrId::CriticalTechnique)
-        - managers.origin_attribute(target_uid, AttrId::CriticalTechnique))
-    .max(0);
+    let bonus = if assassinate {
+        let rate = TARGET_ASSASSINATION_BASE_RATE
+            .saturating_add(source_rate)
+            .saturating_add(target_rate);
+        technique_steps(managers, source_uid, target_uid).saturating_mul(rate)
+    } else {
+        0
+    };
+    let redirect = managers
+        .entity
+        .assassination_redirects_to_genesis(source_uid);
     AssassinationModifier {
         assassinate,
         triggered_by_target: marked && !already_assassinate,
-        final_damage_bonus: if managers
-            .entity
-            .assassination_redirects_to_genesis(source_uid)
-        {
-            0
-        } else {
-            i32::from(assassinate)
-                * (technique_excess / 100)
-                * (TARGET_ASSASSINATION_BASE_RATE + source_rate + target_rate)
-        },
+        final_damage_bonus: if redirect { 0 } else { bonus },
+        genesis_damage_bonus: if redirect { bonus } else { 0 },
     }
 }
 

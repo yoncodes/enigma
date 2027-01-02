@@ -18,6 +18,7 @@ behavior_definitions! {
     [100002 as EZIO_BIG_SKILL_TYPE2_KEY] "EzioBigSkillTyp2" => crate::engine::skill::behavior::synchronization::Handler, EzioBigSkillType2, AfterHit, destination, crate::engine::skill::behavior::synchronization::supports_big_skill_rate;
     [100003 as EZIO_BIG_SKILL_END_KEY] "EzioBigSkillEnd" => crate::engine::skill::behavior::synchronization::Handler, EzioBigSkillEnd, AfterHit, destination, crate::engine::skill::behavior::synchronization::supports_big_skill_end;
     [100022] "EzioBigSkillCheckTimes" => crate::engine::skill::behavior::synchronization::Handler, EzioBigSkillCheckTimes, HitPassives, destination, @route(ConditionRouteOverride::Trigger { key: DefinitionKey::new(214, "None"), event: EventKind::SkillAction, phase: Some(SkillPhase::HitPassives) }), arguments::none;
+    [100008] "EzioOrigin" => crate::engine::damage::handler::ezio::Handler, EzioOrigin, Immediate, destination, crate::engine::damage::handler::ezio::supports;
     [100012] "EzioBigSkillWeapon2" => crate::engine::skill::behavior::ultimate_kind::Handler, UltimateExtraAction, Immediate, destination;
     [100013] "EzioBigSkillWeapon3" => crate::engine::skill::behavior::ultimate_kind::Handler, UltimateWeapon3, Immediate, destination;
     [40009] "AddSummoned" => crate::engine::skill::behavior::summon::Handler, AddSummoned, Immediate, destination, crate::engine::skill::behavior::summon::supports_add_summoned;

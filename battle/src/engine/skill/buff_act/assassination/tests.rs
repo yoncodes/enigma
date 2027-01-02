@@ -56,6 +56,7 @@ fn lethal_injury_marks_the_attack_and_scales_final_damage_from_technique_excess(
         assassinate: true,
         triggered_by_target: true,
         final_damage_bonus: 402,
+        genesis_damage_bonus: 0,
     };
     let start_mark = TargetMark {
         owner_uid: -1,
@@ -97,6 +98,7 @@ fn lethal_injury_marks_the_attack_and_scales_final_damage_from_technique_excess(
             assassinate: true,
             triggered_by_target: false,
             final_damage_bonus: 432,
+            genesis_damage_bonus: 0,
         }
     );
     assert!(!target_modifier(&consumed, 10, -1, false, Some(&[]), Some(&[])).assassinate);
@@ -287,6 +289,7 @@ fn independent_attacker_bonuses_add_for_an_inherent_assassination() {
             assassinate: true,
             triggered_by_target: false,
             final_damage_bonus: 300,
+            genesis_damage_bonus: 0,
         }
     );
 }
@@ -454,4 +457,5 @@ fn weapon3_suppresses_assassination_final_damage_while_preserving_assassination_
     let suppressed = target_modifier(&managers, 10, -1, true, None, None);
     assert!(suppressed.assassinate);
     assert_eq!(suppressed.final_damage_bonus, 0);
+    assert_eq!(suppressed.genesis_damage_bonus, 450);
 }

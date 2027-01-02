@@ -261,7 +261,7 @@ condition_definitions! {
     [501203] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [501201] "UseHurtSkill" => active_skill::hurt_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [501208] "UseHurtSkill" => active_skill::hurt_skill, uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
-    [5012081] "UseHurtSkill" => active_skill::hurt_skill, uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
+    [5012081] "UseHurtSkill" => active_skill::hurt_skill, qualifies_drivers(uses_hit_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage))), &[DefinitionKey::new(2081, "None")]);
     [501209] "UseHurtSkill" => active_skill::hurt_skill, attacked_skills(once_per_action(event_target_observes(event_trigger(EventKind::TargetAttacked, None))));
     [501210 as AFTER_HIT_ATTACK_KEY] "UseHurtSkill" => active_skill::hurt_skill, uses_inherited_skill_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [501212 as ALLY_HURT_SKILL_KEY] "UseHurtSkill" => active_skill::hurt_skill, reaction_targets_causing_frame(event_trigger(EventKind::AllyAction, None));
@@ -452,6 +452,7 @@ condition_definitions! {
     [25210 as AFTER_ULTIMATE_KEY] "UseExSkill" => trigger::after_ultimate, reaction_targets_delegated_anchor(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
     [564210] "BurnOverflow" => buff::main_burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [564203] "BurnOverflow" => buff::burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
+    [252081] "UseExSkill" => trigger::after_ultimate, team_observes(strict_arguments(event_trigger(EventKind::SkillAction, Some(SkillPhase::AdditionalDamage))));
     [25212] "UseExSkill" => trigger::action_ultimate, event_trigger(EventKind::AllyAction, None);
     [720212] "TeammateUseExSkill" => trigger::parse_teammate_use_ex_skill, reaction_targets_delegated_anchor(event_trigger(EventKind::AllyAction, None));
     [737212] "IsEffectEntity" => target_identity::active_skill_source, reaction_targets_causing_frame(predicate(&[EventKind::AllyAction]));
