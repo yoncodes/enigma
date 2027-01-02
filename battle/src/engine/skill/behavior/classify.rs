@@ -79,6 +79,7 @@ pub enum BehaviorKind {
     AddSpTempCard,
     AddSpTempCard2,
     AddEmitterEnergy,
+    CardRoundHighestEnergyToEmitter,
     AddTeamEnergy,
     PerTypeBuffAddEnergyToTeam,
     PerTypeBuffAddEnergyToEmitter,

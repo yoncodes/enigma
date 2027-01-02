@@ -171,6 +171,14 @@ fn recipients(
     subscriber: &BuffActSubscriber,
     counted: bool,
 ) -> RecipientScope {
+    // A single after-attack grant can select the main target without a bullet charge.
+    // Counted compound bullets and before-attack carriers have their own scope rules.
+    if !counted
+        && subscriber.key.definition.matches(503, "AddToTarget")
+        && matches!(subscriber.args.as_slice(), [1, _])
+    {
+        return RecipientScope::Primary;
+    }
     if counted
         && matches!(subscriber.args.as_slice(), [1, _])
         && managers

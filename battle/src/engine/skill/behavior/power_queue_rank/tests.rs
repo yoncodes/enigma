@@ -79,6 +79,7 @@ fn emitted_ops(power: i32, cost: i32, hand: Vec<CardInfo>) -> Vec<RuleOp> {
             .unwrap();
     }
     let event = BattleEvent::ActionQueueCommitted {
+        current_round: 1,
         team: 1,
         emitter_uid: 10,
         cards: Vec::new(),
@@ -173,6 +174,7 @@ fn ignores_the_other_teams_queue() {
     let managers = crate::engine::manager::BattleManagers::default();
     let pool = TargetPool::default();
     let event = BattleEvent::ActionQueueCommitted {
+        current_round: 1,
         team: 2,
         emitter_uid: -1,
         cards: Vec::new(),

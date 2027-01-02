@@ -466,6 +466,7 @@ fn action_queue_committed_107_skills_share_one_caster_wrapper_under_shared_root(
         &mut RoundDeterminism::default(),
         TargetContext::default(),
         BattleEvent::ActionQueueCommitted {
+            current_round: 1,
             team: 1,
             emitter_uid: 0,
             cards: vec![played_card],

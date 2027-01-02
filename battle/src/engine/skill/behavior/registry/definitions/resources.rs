@@ -26,6 +26,7 @@ behavior_definitions! {
     [60187] "AddPowerByCritCount" => crate::engine::skill::behavior::resource::Handler, AddPowerByCritCount, Immediate, destination, crate::engine::skill::behavior::resource::supports_power_by_critical_count;
     [60115] "TotalSkillRankToPower" => crate::engine::skill::behavior::resource::Handler, TotalSkillRankToPower, Immediate, destination, crate::engine::skill::behavior::resource::supports_total_skill_rank_power;
     [60152] "AddEmitterEnergy" => crate::engine::skill::behavior::resource::Handler, AddEmitterEnergy, Immediate, destination, crate::engine::skill::behavior::resource::supports_emitter_energy;
+    [60217] "CardRoundHighestEnergyToEmitter" => crate::engine::skill::behavior::highest_energy::Handler, CardRoundHighestEnergyToEmitter, AfterDamage, destination, arguments::none;
     [60153] "AddTeamEnergy" => crate::engine::skill::behavior::resource::Handler, AddTeamEnergy, Immediate, setup_parent_destination, crate::engine::skill::behavior::resource::supports_team_energy;
     [60264] "PerTypeBuffAddEnergyToTeam" => crate::engine::skill::behavior::resource::Handler, PerTypeBuffAddEnergyToTeam, Immediate, setup_parent_destination, crate::engine::skill::behavior::resource::supports_per_type_buff_energy;
     [60266] "PerTypeBuffAddEnergyToEmitter" => crate::engine::skill::behavior::resource::Handler, PerTypeBuffAddEnergyToEmitter, Immediate, destination, crate::engine::skill::behavior::resource::supports_per_type_buff_emitter_energy;

@@ -211,6 +211,12 @@ buff_act_definitions! {
         event: EventKind::SkillAction, phase: AfterDamage,
         runtime: |context| buff_act::add_to_target::rule_ops(context.managers, context.subscriber, context.event?, context.catalog, context.pool),
         supports: |_| true, wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(928, "AddToTarget"), &[EffectType::Addtotarget as i32]));
+    (1016, "NoUseCardEnergyRecordByRound") => NoUseCardEnergyRecordByRound,
+        event: EventKind::ActionQueueCommitted, events: [EventKind::EmptyActionAreaResolving],
+        publication: BeforePublish, frame: IndependentEvent,
+        runtime: buff_act::highest_energy::record,
+        supports: |args| args.is_empty(), effect_route: (1061, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1016, "NoUseCardEnergyRecordByRound"), &[EffectType::Nousecardenergyrecordbyround as i32]));
     (929, "AddCardRecordByRound") => AddCardRecordByRound,
         event: EventKind::ActionQueueCommitted, publication: BeforePublish,
         frame: IndependentEvent,

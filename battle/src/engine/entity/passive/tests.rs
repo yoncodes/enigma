@@ -163,6 +163,24 @@ fn destiny_build_skills(hero_id: i32, destiny_stone: i32, destiny_rank: i32) -> 
 }
 
 #[test]
+fn regulus_euphoria_passives_start_at_the_configured_level() {
+    init_config();
+    for (facet, skill, unlock) in [(302501, 228102, 1), (302501, 228103, 4)] {
+        for rank in 0..=4 {
+            let count = destiny_build_skills(3025, facet, rank)
+                .into_iter()
+                .filter(|&id| id == skill)
+                .count();
+            assert_eq!(
+                count,
+                usize::from(rank >= unlock),
+                "{facet} / {rank} / {skill}"
+            );
+        }
+    }
+}
+
+#[test]
 fn marcus_euphoria_levels_add_their_unlinked_passives() {
     init_config();
     let at = |rank| destiny_build_skills(3065, 306501, rank);
