@@ -440,15 +440,41 @@ pub(in crate::engine::runtime::drain) fn dispatch_reactions(
         }
     }
     if lane.is_none() {
+        use crate::engine::{
+            manager::buff::BuffDurationAdvance,
+            skill::{action::SkillExecutionMode, buff_act::effect_time},
+        };
         let duration_advances = match event {
             BattleEvent::AllyAction(action) => {
                 let owner_uids = pool
                     .team_type(action.source_uid)
                     .map(|team| pool.team_uids(team))
                     .unwrap_or_else(|| vec![action.source_uid]);
-                crate::engine::manager::buff::BuffDurationAdvance::for_ally_action(owner_uids)
+                BuffDurationAdvance::for_ally_action(owner_uids)
             }
-            _ => crate::engine::manager::buff::BuffDurationAdvance::for_event(event),
+            BattleEvent::SkillAction(action)
+                if action.mode == SkillExecutionMode::Active
+                    && action.extra_skill_kind == 0
+                    && event
+                        .subscription_kinds()
+                        .any(|kind| kind == EventKind::SkillCast) =>
+            {
+                // Only the caster's existing instances count. Reactions to this
+                // cast can add new instances before the duration command runs.
+                effect_time::duration_stages_for_event(EventKind::SkillCast)
+                    .filter(|&stage| effect_time::supports_duration_policy(stage))
+                    .filter_map(|stage| {
+                        let owners = vec![action.source_uid];
+                        let uids = managers.buff.duration_buff_uids(stage, &owners);
+                        if uids.is_empty() {
+                            return None;
+                        }
+                        BuffDurationAdvance::new(stage, owners, Some(uids))
+                    })
+                    .chain(BuffDurationAdvance::for_event(event))
+                    .collect()
+            }
+            _ => BuffDurationAdvance::for_event(event),
         };
         reactions
             .after_publish

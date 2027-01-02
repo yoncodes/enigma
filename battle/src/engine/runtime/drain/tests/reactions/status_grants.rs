@@ -167,3 +167,125 @@ fn converted_buff_grants_do_not_trigger_probability_status_grants() {
     .unwrap();
     assert_eq!(direct_managers.buff.buff_id_amount(-1, 30980145), 1);
 }
+
+#[test]
+fn cast_duration_expires_for_only_the_actor_even_without_after_damage_slots() {
+    let db = crate::test_support::game_data();
+    let unit = |uid, team, position| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(position),
+        current_hp: Some(100_000),
+        attr: Some(HeroAttribute {
+            hp: Some(100_000),
+            attack: Some(1000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for buff_id in [30485, 119600131, 7300006] {
+        for (skill, target) in [
+            (30610111, -1),
+            (30290111, -1),
+            (30730241, 10),
+            (30480111, -1),
+            (30480121, 10),
+        ] {
+            let mut caster = unit(10, 1, 1);
+            caster.model_id = Some(3048);
+            caster.skill_group1 = vec![skill];
+            let mut team = vec![caster, unit(11, 1, 2)];
+            for hero in &mut team {
+                hero.buffs.push(BuffInfo {
+                    uid: hero.uid.map(|uid| uid + 100),
+                    buff_id: Some(buff_id),
+                    from_uid: hero.uid,
+                    duration: Some(1),
+                    ..Default::default()
+                });
+            }
+            let fight = Fight {
+                version: Some(7),
+                attacker: Some(FightTeam {
+                    entitys: team,
+                    ..Default::default()
+                }),
+                defender: Some(FightTeam {
+                    entitys: vec![unit(-1, 2, 1)],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let pool = TargetPool::from_fight(&fight);
+            let catalog = SkillEffectCatalog::from_fight(db, &fight);
+            let mut managers = BattleManagers::seeded(&fight);
+            assert!(managers.buff.has_buff_id(10, buff_id));
+            let mut invocation = SkillInvocation::from(SkillRequest {
+                source_uid: 10,
+                skill_id: skill,
+            });
+            invocation.target = SkillTarget::Explicit(target);
+            use crate::engine::skill::condition::extra::ExtraSkillKind;
+            if skill == 30480111 {
+                for (mode, extra) in [
+                    (SkillExecutionMode::Nested, None),
+                    (
+                        SkillExecutionMode::NestedExtra,
+                        Some(ExtraSkillKind::FollowUp),
+                    ),
+                    (SkillExecutionMode::Nested, Some(ExtraSkillKind::Riposte)),
+                    (SkillExecutionMode::Active, Some(ExtraSkillKind::FollowUp)),
+                ] {
+                    let mut reaction = invocation.clone();
+                    reaction.mode = mode;
+                    reaction.extra_skill_kind = extra;
+                    let result = run_action(
+                        BattleAccess::new(
+                            &mut managers,
+                            &pool,
+                            &catalog,
+                            &mut RoundDeterminism::with_seed(421),
+                            TargetContext::default(),
+                        ),
+                        [],
+                        None,
+                        reaction,
+                    )
+                    .unwrap();
+                    assert!(
+                        managers.buff.has_buff_id(10, buff_id),
+                        "{mode:?} {extra:?} consumed {buff_id}"
+                    );
+                    assert!(!result.events.iter().any(|event| {
+                    matches!(event, BattleEvent::BuffRemoved(change) if change.buff_id == buff_id)
+                }));
+                }
+            }
+            invocation.mode = SkillExecutionMode::Active;
+            let result = run_action(
+                BattleAccess::new(
+                    &mut managers,
+                    &pool,
+                    &catalog,
+                    &mut RoundDeterminism::with_seed(421),
+                    TargetContext::default(),
+                ),
+                [],
+                None,
+                invocation,
+            )
+            .unwrap();
+            assert!(
+                !managers.buff.has_buff_id(10, buff_id),
+                "buff {buff_id} after skill {skill}"
+            );
+            assert!(managers.buff.has_buff_id(11, buff_id));
+            let removals = result.events.iter().filter(|event| {
+                matches!(event, BattleEvent::BuffRemoved(change)
+                    if change.buff_id == buff_id && change.target_uid == 10)
+            });
+            assert_eq!(removals.count(), 1);
+            crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+        }
+    }
+}
