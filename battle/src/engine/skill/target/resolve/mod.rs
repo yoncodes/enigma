@@ -358,6 +358,13 @@ impl TargetResolver {
                 .filter(|entity| entity.has_career(career))
                 .map(|entity| entity.uid)
                 .collect(),
+            TargetRule::EnemiesWithCareer(career) => pool
+                .field_enemies(source_uid)
+                .into_iter()
+                .filter(|enemy| managers.is_none_or(|state| state.hp.current(enemy.uid) > 0))
+                .filter(|enemy| enemy.has_career(career))
+                .map(|enemy| enemy.uid)
+                .collect(),
             TargetRule::AttackTargets | TargetRule::Runtime => runtime_target(context),
             TargetRule::SelectedTarget
                 if !context.active_skill_is_attack

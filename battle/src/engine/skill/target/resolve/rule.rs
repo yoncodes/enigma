@@ -50,6 +50,7 @@ pub(super) enum TargetRule {
     PriorityEnemyWithBuffType,
     Enemies,
     EnemyWithBuffAct,
+    EnemiesWithCareer(i32),
     EnemiesWithMonsterLabel(i32),
     AlliesWithBuff,
     AlliesWithStatus,
@@ -135,6 +136,7 @@ pub(crate) fn prefers_random_ai_target(code: i32) -> bool {
         | TargetRule::LeftmostEnemy
         | TargetRule::BurnPriorityEnemy
         | TargetRule::PriorityEnemyWithBuffType
+        | TargetRule::EnemiesWithCareer(_)
         | TargetRule::PriorityEnemyWithMonsterLabel(_) => false,
     })
 }
@@ -240,6 +242,7 @@ pub fn targets_enemy(code: i32) -> Option<bool> {
         | TargetRule::Enemies
         | TargetRule::EnemyWithBuffAct
         | TargetRule::PriorityEnemyWithMonsterLabel(_)
+        | TargetRule::EnemiesWithCareer(_)
         | TargetRule::EnemiesWithMonsterLabel(_) => Some(true),
         TargetRule::Logic
         | TargetRule::Fixed(_)
@@ -393,6 +396,7 @@ pub(super) fn target_rule(code: i32) -> Option<TargetRule> {
         302 => TargetRule::Enemies,
         307 => TargetRule::EnemyWithBuffAct,
         2001 => TargetRule::EnemiesWithMonsterLabel(1),
+        3201 => TargetRule::EnemiesWithCareer(1),
         4101 => TargetRule::EnemiesWithMonsterLabel(101),
         4102 => TargetRule::EnemiesWithMonsterLabel(102),
         4103 => TargetRule::EnemiesWithMonsterLabel(103),

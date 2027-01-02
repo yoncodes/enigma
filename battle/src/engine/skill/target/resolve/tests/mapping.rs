@@ -36,6 +36,31 @@ fn afflatus_target_codes_select_matching_allies() {
 }
 
 #[test]
+fn opposing_mineral_targets_stay_on_their_own_side() {
+    init_config();
+    let rock = |uid, position| FightEntityInfo {
+        career: Some(1),
+        ..entity_at(uid, position)
+    };
+    let fight = Fight {
+        attacker: Some(FightTeam {
+            entitys: vec![rock(10, 1)],
+            sp_entitys: vec![rock(11, 5)],
+            ..Default::default()
+        }),
+        defender: Some(FightTeam {
+            entitys: vec![rock(-1, 1), entity_at(-2, 2)],
+            sub_entitys: vec![rock(-3, -1)],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let pool = TargetPool::from_fight(&fight);
+    let mut rng = RoundDeterminism::with_seed(421);
+    assert_eq!(resolve_code(3201, 10, &pool, &mut rng), [-1]);
+}
+
+#[test]
 fn overlapping_enemy_codes_keep_their_exact_rules() {
     assert_eq!(target_rule(204), Some(TargetRule::AttackTargets));
     assert_eq!(target_rule(205), Some(TargetRule::Runtime));
