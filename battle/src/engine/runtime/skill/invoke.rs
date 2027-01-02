@@ -23,6 +23,9 @@ pub(super) fn resource_event(
     managers: &crate::engine::manager::BattleManagers,
 ) -> Option<ResourceEvent> {
     match event {
+        BattleEvent::IndicatorAdded { indicator_id } => Some(ResourceEvent::IndicatorAdded {
+            indicator_id: *indicator_id,
+        }),
         BattleEvent::ExPointChanged(change) => Some(ResourceEvent::ExPoint {
             target_uid: change.target_uid,
             kind: change.kind.as_wire(),
@@ -370,6 +373,7 @@ pub(super) fn apply_event_context(
         | BattleEvent::QteRoundEnter { .. }
         | BattleEvent::QteRoundExit { .. }
         | BattleEvent::PositionChanged(_)
+        | BattleEvent::IndicatorAdded { .. }
         | BattleEvent::Kind(_) => {}
         BattleEvent::SkillEffectStarted(_)
         | BattleEvent::SkillEffectsPrepared(_)

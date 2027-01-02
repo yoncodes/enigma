@@ -78,6 +78,40 @@ pub(super) fn unlock_hedone(
     })
 }
 
+pub(super) fn add_special(
+    manager: &mut CardManager,
+    origin: CommandOrigin,
+    target_uid: i64,
+    team_type: i32,
+    skill_id: i32,
+) -> Result<CardChanges, CardCommandError> {
+    use crate::engine::fight::rules::Side;
+    if skill_id <= 0 {
+        return Err(CardCommandError::InvalidCommand);
+    }
+    // FightCalculateDataMgr.playEffect78 appends one side-owned, non-temporary card.
+    let mut card = crate::engine::manager::card::battle_selection_card(skill_id);
+    let added = match team_type {
+        1 => Some(manager.add_to_hand(card)),
+        2 => {
+            card.uid = Some(Side::Defender.side_uid());
+            manager.ai_hand.add_special(card);
+            None
+        }
+        _ => return Err(CardCommandError::InvalidCommand),
+    };
+    Ok(CardChanges {
+        added,
+        operation: Some(CardChange::SpCardAdd {
+            target_uid,
+            skill_id,
+            reserve_id: 0,
+            team_type,
+        }),
+        ..CardChanges::new(Some(origin), CardChangeKind::GeneratedAdded)
+    })
+}
+
 pub(super) fn add_generated(
     manager: &mut CardManager,
     add: CardAddGenerated,

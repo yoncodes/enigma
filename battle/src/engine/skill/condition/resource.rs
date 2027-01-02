@@ -276,6 +276,9 @@ pub fn lost_power(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKin
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResourceEvent {
+    IndicatorAdded {
+        indicator_id: i32,
+    },
     ExPoint {
         target_uid: i64,
         kind: i32,
@@ -310,7 +313,8 @@ pub(crate) fn has_event_condition(conditions: &[ParsedCondition]) -> bool {
     conditions.iter().any(|condition| match &condition.kind {
         ParsedConditionKind::Any(groups) => groups.iter().any(|group| has_event_condition(group)),
         ParsedConditionKind::Not(inner) => has_event_kind(inner),
-        ParsedConditionKind::ExPointDecrease { .. }
+        ParsedConditionKind::IndicatorAtLeast { .. }
+        | ParsedConditionKind::ExPointDecrease { .. }
         | ParsedConditionKind::ExPointLost
         | ParsedConditionKind::ExPointIncrChange { .. }
         | ParsedConditionKind::ClueGainHasBuff { .. }
@@ -329,7 +333,8 @@ pub(crate) fn has_event_condition(conditions: &[ParsedCondition]) -> bool {
 fn has_event_kind(kind: &ParsedConditionKind) -> bool {
     match kind {
         ParsedConditionKind::Not(inner) => has_event_kind(inner),
-        ParsedConditionKind::ExPointDecrease { .. }
+        ParsedConditionKind::IndicatorAtLeast { .. }
+        | ParsedConditionKind::ExPointDecrease { .. }
         | ParsedConditionKind::ExPointLost
         | ParsedConditionKind::ExPointIncrChange { .. }
         | ParsedConditionKind::ClueGainHasBuff { .. }
@@ -375,6 +380,13 @@ fn event_condition_count(
             .map(|group| event_conditions_count(group, context))
             .max()
             .unwrap_or(0),
+        ParsedConditionKind::IndicatorAtLeast {
+            indicator_id,
+            threshold,
+        } => i32::from(
+            !matches!(event, ResourceEvent::IndicatorAdded { indicator_id: added } if added != *indicator_id)
+                && managers.indicator.value(*indicator_id) >= *threshold,
+        ),
         ParsedConditionKind::ClueGainHasBuff { buff_id } => {
             let ResourceEvent::ExPoint {
                 target_uid,

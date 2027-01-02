@@ -76,6 +76,7 @@ pub enum BehaviorKind {
     RedealCardKeepStar2,
     AddQueuedSkillCard,
     ReleaseStoredPrecasts,
+    AddSpCard,
     AddSpTempCard,
     AddSpTempCard2,
     AddEmitterEnergy,

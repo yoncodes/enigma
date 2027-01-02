@@ -10,6 +10,7 @@ mod auto_battle;
 mod cards;
 mod cloth;
 mod core;
+mod hand_rewards;
 mod intervals;
 mod qte;
 mod rounds;

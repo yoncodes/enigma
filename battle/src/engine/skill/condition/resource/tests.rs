@@ -452,3 +452,65 @@ fn conduit_cost_keeps_owner_team_and_side_scopes_distinct() {
         3
     );
 }
+
+#[test]
+fn indicator_threshold_is_durable_during_other_resource_events() {
+    use crate::engine::manager::indicator::IndicatorCommand;
+    let mut managers = BattleManagers::default();
+    let pool = attacker_pool();
+    let threshold = |threshold| {
+        condition(ParsedConditionKind::IndicatorAtLeast {
+            indicator_id: 4140004,
+            threshold,
+        })
+    };
+    let lost = || condition(ParsedConditionKind::ExPointLost);
+    let eureka = || {
+        condition(ParsedConditionKind::AddPower {
+            power_id: 1,
+            threshold: 1,
+        })
+    };
+    managers
+        .indicator
+        .add(IndicatorCommand {
+            indicator_id: 4140004,
+            amount: 5,
+            config_effect: 60016,
+        })
+        .unwrap();
+    let count = |event, conditions: &[ParsedCondition]| {
+        event_conditions_count(conditions, context(event, 10, &[10], &managers, &pool))
+    };
+    let loss = ResourceEvent::ExPoint {
+        target_uid: 10,
+        kind: 1,
+        delta: -1,
+    };
+    let gain = ResourceEvent::Eureka {
+        target_uid: 10,
+        eureka_id: 1,
+        applied_delta: 1,
+        overflow: 0,
+    };
+    assert_eq!(count(loss, &[lost(), threshold(5)]), 1);
+    assert_eq!(count(loss, &[lost(), threshold(6)]), 0);
+    assert_eq!(count(gain, &[threshold(5), eureka()]), 1);
+    assert_eq!(count(gain, &[threshold(6), eureka()]), 0);
+    assert_eq!(
+        count(
+            ResourceEvent::IndicatorAdded {
+                indicator_id: 4140004
+            },
+            &[threshold(5)]
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            ResourceEvent::IndicatorAdded { indicator_id: 3 },
+            &[threshold(5)]
+        ),
+        0
+    );
+}

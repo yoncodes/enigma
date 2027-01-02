@@ -32,6 +32,10 @@ impl AiHand {
         self.deck.hand().len()
     }
 
+    pub(super) fn add_special(&mut self, card: CardInfo) {
+        self.deck.add_to_hand(card);
+    }
+
     pub(super) fn has_owner(&self, owner_uid: i64) -> bool {
         self.deck
             .hand()
