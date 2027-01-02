@@ -23,6 +23,7 @@ pub const ROUND_START_CARD_STAGES: [i32; 2] = [
     ROUND_START_CARD_REACTION_DURATION,
     ROUND_START_CARD_SETTLED_DURATION,
 ];
+pub(crate) const SKILL_CAST_DURATION: i32 = 208;
 pub(crate) const AFTER_HIT_DURATION: i32 = 210;
 pub(super) const ACTION_RESOLUTION_DURATION: i32 = 108;
 
@@ -79,7 +80,7 @@ effect_time_definitions! {
     ACTION_RESOLUTION_DURATION => BuffActEvent::TriggeredDuration,
     201 => BuffActEvent::Runtime(EventKind::SkillAction); SkillPhase::Immediate,
     AFTER_HIT_DURATION => BuffActEvent::Runtime(EventKind::SkillAction); SkillPhase::AfterHit,
-    208 => BuffActEvent::Runtime(EventKind::SkillCast),
+    SKILL_CAST_DURATION => BuffActEvent::Runtime(EventKind::SkillCast),
     2081 => BuffActEvent::Runtime(EventKind::SkillCast),
     2101 => BuffActEvent::Runtime(EventKind::SkillCast),
     209 => BuffActEvent::Runtime(EventKind::BeAttacked),
@@ -151,6 +152,7 @@ pub fn supports_duration_policy(take_stage: i32) -> bool {
         return false;
     };
     definition.event == BuffActEvent::StaticRead
+        || take_stage == SKILL_CAST_DURATION
         || take_stage == ROUND_START_INITIAL_DURATION
         || ROUND_START_CONDITION_DURATION_STAGES.contains(&take_stage)
         || ROUND_START_DURATION_STAGES.contains(&take_stage)

@@ -74,6 +74,9 @@ fn duration_support_accepts_non_advancing_and_scheduled_policies() {
     assert!(supports_duration_policy(
         ROUND_START_AFTER_REACTION_DURATION
     ));
+    assert!(supports_duration_policy(208));
+    assert!(!supports_duration_policy(2081));
+    assert!(!supports_duration_policy(2101));
     assert!(supports_duration_policy(210));
     assert!(supports_duration_policy(107));
     assert!(supports_duration_policy(212));
