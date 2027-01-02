@@ -314,6 +314,9 @@ fn target(command: HpCommand) -> i64 {
         HpCommand::Kill(value) | HpCommand::AttributedKill { kill: value, .. } => value.target_uid,
         HpCommand::Heal(value) => value.target_uid,
         HpCommand::AdjustMax(value)
+        | HpCommand::AdjustSharedMax {
+            adjustment: value, ..
+        }
         | HpCommand::RestoreMax(value)
         | HpCommand::GrantBorrowedMax {
             adjustment: value, ..

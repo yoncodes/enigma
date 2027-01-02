@@ -210,6 +210,9 @@ impl HpManager {
                 changes.shield_granted = (gain.added != 0).then_some(gain);
             }
             HpCommand::AdjustMax(value)
+            | HpCommand::AdjustSharedMax {
+                adjustment: value, ..
+            }
             | HpCommand::RestoreMax(value)
             | HpCommand::GrantBorrowedMax {
                 adjustment: value, ..
@@ -219,6 +222,19 @@ impl HpManager {
                 let before = self.get(target_uid);
                 let after = match command {
                     HpCommand::AdjustCapacity(_) => self.adjust_capacity(target_uid, value.delta),
+                    HpCommand::AdjustSharedMax { buff_uid, .. } => {
+                        let key = (buff_uid, target_uid);
+                        let previous = self.shared_max(buff_uid, target_uid);
+                        let delta = value.delta.clamp(-previous, i32::MAX - before.max);
+                        let after = self.add_max_snapshot(target_uid, delta);
+                        let total = previous + (after.max - before.max);
+                        if total == 0 {
+                            self.shared_max.remove(&key);
+                        } else {
+                            self.shared_max.insert(key, total);
+                        }
+                        after
+                    }
                     HpCommand::RestoreMax(_)
                     | HpCommand::RemoveReplacedMax(_)
                     | HpCommand::GrantBorrowedMax {
@@ -364,7 +380,11 @@ impl HpManager {
                 value.target_uid,
                 value.amount > 0 && value.max > 0,
             ),
-            HpCommand::AdjustMax(value) | HpCommand::AdjustCapacity(value) => (
+            HpCommand::AdjustMax(value)
+            | HpCommand::AdjustSharedMax {
+                adjustment: value, ..
+            }
+            | HpCommand::AdjustCapacity(value) => (
                 value.origin,
                 value.source_uid,
                 value.target_uid,

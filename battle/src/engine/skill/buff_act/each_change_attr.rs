@@ -110,7 +110,7 @@ pub(crate) fn seed(managers: &mut BattleManagers) {
 
 pub fn supports(args: &[i32]) -> bool {
     matches!(args, [source_attr, source_rate, target_attr, target_rate]
-        if AttrId::from_raw(*source_attr).is_some_and(|attr| *source_rate == 0 || (supported_attr(attr) && attr != AttrId::Hp))
+        if AttrId::from_raw(*source_attr).is_some_and(|attr| *source_rate == 0 || (supported_attr(attr) && (attr != AttrId::Hp || (*target_attr == AttrId::Hp.id() && *target_rate > 0))))
             && *source_rate >= 0
             && AttrId::from_raw(*target_attr).is_some_and(supported_attr)
             && *target_rate >= 0)
@@ -141,7 +141,60 @@ pub(crate) fn attribute_delta(
         .saturating_mul(amount)
 }
 
-pub fn max_hp_rule_op(
+fn max_hp_rule_ops(
+    managers: &BattleManagers,
+    feature: &ActiveBuffFeature,
+    amount_delta: i32,
+) -> Vec<RuleOp> {
+    let [_, source_attr, source_rate, target_attr, target_rate] = feature.values.as_slice() else {
+        return Vec::new();
+    };
+    if !buff_act::is_kind(feature, BuffActKind::EachChangeAttr) {
+        return Vec::new();
+    }
+    if *source_attr != AttrId::Hp.id() || *source_rate == 0 || *target_attr != AttrId::Hp.id() {
+        return max_hp_rule_op(managers, feature, amount_delta)
+            .into_iter()
+            .collect();
+    }
+    let Some(origin) = buff_act::feature_command_origin(feature) else {
+        return Vec::new();
+    };
+    if amount_delta == 0 || feature.source_uid == feature.owner_uid || feature.source_uid == 0 {
+        return Vec::new();
+    }
+    // Both amounts are planned before either HP mutation. A removal must
+    // release the original grant even if the other party's Max HP changed.
+    [
+        (feature.source_uid, feature.owner_uid, *source_rate),
+        (feature.owner_uid, feature.source_uid, *target_rate),
+    ]
+    .into_iter()
+    .filter_map(|(target_uid, source_uid, rate)| {
+        let delta = if amount_delta < 0 {
+            let grant = managers.hp.shared_max(feature.buff_uid, target_uid);
+            let previous = feature.amount - amount_delta;
+            (i64::from(grant) * i64::from(amount_delta) / i64::from(previous)) as i32
+        } else {
+            scale_attribute(managers.hp.max_without_capacity(source_uid), rate)
+                .saturating_mul(amount_delta)
+        };
+        (delta != 0).then_some(RuleOp::Command(BattleCommand::Hp(
+            HpCommand::AdjustSharedMax {
+                buff_uid: feature.buff_uid,
+                adjustment: MaxHpAdjust {
+                    origin,
+                    source_uid,
+                    target_uid,
+                    delta,
+                },
+            },
+        )))
+    })
+    .collect()
+}
+
+fn max_hp_rule_op(
     managers: &BattleManagers,
     feature: &ActiveBuffFeature,
     amount_delta: i32,
@@ -194,7 +247,7 @@ pub fn transaction_rule_ops(
         managers,
         event,
         BuffActKind::EachChangeAttr,
-        max_hp_rule_op,
+        max_hp_rule_ops,
         false,
     )
 }
