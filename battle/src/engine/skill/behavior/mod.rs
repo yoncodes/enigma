@@ -33,6 +33,7 @@ pub mod heal_or_buff;
 pub mod hedone;
 pub mod hedone_card;
 pub mod hedone_device_power;
+pub(crate) mod highest_energy;
 pub mod injury_bank;
 pub mod kill;
 mod legacy_progress;

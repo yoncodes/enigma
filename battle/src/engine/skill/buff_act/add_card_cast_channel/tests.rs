@@ -85,6 +85,7 @@ fn releases_once_after_the_action_queue_is_committed() {
         raw: "923#200#2#1".to_owned(),
     };
     let event = BattleEvent::ActionQueueCommitted {
+        current_round: 1,
         team: 1,
         emitter_uid: 99998,
         cards: vec![CardInfo::default(); 3],

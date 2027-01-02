@@ -301,6 +301,7 @@ fn queued_skill_card_uses_committed_rank_threshold_and_next_queue_index() {
     }
     let pool = crate::engine::skill::target::TargetPool::from_fight(&fight);
     let event = crate::engine::event::payload::BattleEvent::ActionQueueCommitted {
+        current_round: 1,
         team: 1,
         emitter_uid: 1,
         cards: vec![

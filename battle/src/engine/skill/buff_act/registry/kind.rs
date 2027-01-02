@@ -15,6 +15,7 @@ pub enum BuffActKind {
     AddCardByNoCard,
     AddCardCastChannel,
     AddCardRecordByRound,
+    NoUseCardEnergyRecordByRound,
     AdrenalineAddCard,
     AddSelfSkill3Card,
     ColdSaturdayHurt,

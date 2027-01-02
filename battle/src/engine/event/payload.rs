@@ -353,12 +353,15 @@ pub enum BattleEvent {
         action_count: usize,
     },
     ActionQueueCommitted {
+        current_round: i32,
         team: i32,
         emitter_uid: i64,
         cards: Vec<CardInfo>,
         action_count: usize,
     },
     EmptyActionAreaResolving {
+        current_round: i32,
+        team: i32,
         emitter_uid: i64,
     },
     PlayerActionsResolved {
@@ -491,7 +494,7 @@ impl BattleEvent {
         match self {
             Self::ActionQueueSubmitted { emitter_uid, .. }
             | Self::ActionQueueCommitted { emitter_uid, .. }
-            | Self::EmptyActionAreaResolving { emitter_uid }
+            | Self::EmptyActionAreaResolving { emitter_uid, .. }
             | Self::PlayerActionsResolved { emitter_uid, .. }
             | Self::ImpromptuResolved { emitter_uid, .. } => Some(*emitter_uid),
             Self::SkillEffectStarted(started) => Some(started.source_uid),

@@ -8,6 +8,7 @@ mod design_revision;
 mod field_selected_casts;
 mod free_ultimate;
 mod glow_progress;
+mod highest_energy;
 mod hit_and_followups;
 mod marked_ally;
 mod mushroom_group;

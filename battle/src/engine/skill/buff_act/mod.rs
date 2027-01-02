@@ -140,6 +140,7 @@ pub mod heat_scale_use_skill;
 pub mod hedone_card;
 pub mod hedone_fix_attr;
 pub mod hedone_hurt_counter;
+pub(crate) mod highest_energy;
 pub mod hurt_to_progress;
 pub mod injury;
 pub mod injury_bank;

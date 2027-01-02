@@ -449,7 +449,11 @@ pub(super) fn run_player_card_ops(
                 catalog,
                 determinism,
                 context,
-                BattleEvent::EmptyActionAreaResolving { emitter_uid },
+                BattleEvent::EmptyActionAreaResolving {
+                    current_round: context.current_round,
+                    team,
+                    emitter_uid,
+                },
             )?,
             None,
         )

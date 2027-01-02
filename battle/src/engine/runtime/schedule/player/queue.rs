@@ -104,6 +104,7 @@ pub(super) fn run_action_queue_committed_with_extra_round(
     );
     let durations = super::super::duration::action_queue_durations(managers, pool, team);
     let commit = BattleEvent::ActionQueueCommitted {
+        current_round: context.current_round,
         team,
         emitter_uid,
         cards: cards.clone(),
