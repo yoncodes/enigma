@@ -829,3 +829,51 @@ fn entity_transformed_orders_entry_passives_by_setup_stage() {
         .collect();
     assert_eq!(skill_ids, vec![70018, 119401151, 119401150]);
 }
+
+#[test]
+fn reserve_and_wave_entry_order_all_slots_by_stage_preserving_peers() {
+    use crate::engine::{
+        event::{payload::EntityEntry, subscription::SubscriptionKey},
+        skill::condition::registry::{BATTLE_START_KEY, ENTER_FIGHT_KEY},
+    };
+    let db = crate::test_support::game_data();
+    let fight = Fight {
+        version: Some(7),
+        ..Default::default()
+    };
+    let managers = BattleManagers::seeded(&fight);
+    let pool = TargetPool::from_fight(&fight);
+    let catalog = SkillEffectCatalog::from_fight(db, &fight);
+    for (entry, activation) in [
+        (EntityEntry::Reserve, EventKind::ReserveEntry),
+        (EntityEntry::Wave, EventKind::WaveEntry),
+    ] {
+        let slot = |skill_id, index, event, key| SkillSubscriber {
+            owner_uid: 10,
+            skill_id,
+            slot_index: Some(index),
+            key: SubscriptionKey::at_phase(event, key, None),
+        };
+        let enter = slot(1, 0, EventKind::EntityEntered, ENTER_FIGHT_KEY);
+        let first = slot(2, 0, activation, BATTLE_START_KEY);
+        let second = slot(2, 1, activation, BATTLE_START_KEY);
+        let next = slot(3, 0, EventKind::EntityEntered, ENTER_FIGHT_KEY);
+        let last = slot(4, 0, activation, BATTLE_START_KEY);
+        let mut subscribers = subscriber::EventSubscribers {
+            skills: vec![enter, first, second, next, last],
+            ..Default::default()
+        };
+        retain_observing_subscribers(
+            &mut subscribers,
+            &pool,
+            &managers,
+            &catalog,
+            &RoundDeterminism::default(),
+            &BattleEvent::EntityEntered {
+                target_uid: 10,
+                entry,
+            },
+        );
+        assert_eq!(subscribers.skills, [first, second, last, enter, next]);
+    }
+}

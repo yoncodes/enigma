@@ -1,6 +1,109 @@
 use super::*;
 
 #[test]
+fn entry_charge_applies_after_the_carrier_across_reserves_waves_and_transforms() {
+    use crate::engine::event::payload::{EntityEntry, TransformEntry};
+    let db = crate::test_support::game_data();
+    for (passive, carrier, expected_moxie, expected_charge) in [
+        (31460171, 31460141, 3, 70000),
+        (31460174, 31460141, 5, 70000),
+        (31460172, 31460142, 5, 85000),
+        (31460173, 31460143, 5, 100000),
+    ] {
+        for skills in [vec![passive, carrier], vec![carrier, passive]] {
+            let fight = Fight {
+                version: Some(7),
+                attacker: Some(FightTeam {
+                    entitys: vec![FightEntityInfo {
+                        uid: Some(13),
+                        model_id: Some(3146),
+                        team_type: Some(1),
+                        entity_type: Some(1),
+                        position: Some(2),
+                        current_hp: Some(1000),
+                        ex_point: Some(0),
+                        ex_point_max: Some(5),
+                        passive_skill: skills,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let catalog = SkillEffectCatalog::from_fight(db, &fight);
+            let pool = TargetPool::from_fight(&fight);
+            for event in [
+                BattleEvent::EntityEntered {
+                    target_uid: 13,
+                    entry: EntityEntry::Reserve,
+                },
+                BattleEvent::EntityEntered {
+                    target_uid: 13,
+                    entry: EntityEntry::Wave,
+                },
+                BattleEvent::EntityTransformed {
+                    target_uid: 13,
+                    entry: TransformEntry::Sibling,
+                },
+                BattleEvent::EntityTransformed {
+                    target_uid: 13,
+                    entry: TransformEntry::WithinTransform,
+                },
+            ] {
+                let mut managers = BattleManagers::seeded(&fight);
+                let result = crate::engine::runtime::drain::run_owner_event(
+                    &mut managers,
+                    &pool,
+                    &catalog,
+                    &mut RoundDeterminism::with_seed(421),
+                    TargetContext {
+                        current_round: 2,
+                        ..Default::default()
+                    },
+                    event.clone(),
+                    &[13],
+                )
+                .unwrap();
+                let carriers: Vec<_> = managers
+                    .buff
+                    .active_for(13)
+                    .filter(|buff| buff.buff_id == Some(carrier))
+                    .collect();
+                assert_eq!(carriers.len(), 1, "{event:?} passive {passive}");
+                let charge = carriers[0]
+                    .act_info
+                    .iter()
+                    .find(|act| act.act_id == Some(1139))
+                    .unwrap();
+                assert_eq!(
+                    charge.param,
+                    [expected_charge],
+                    "{event:?} passive {passive}"
+                );
+                assert_eq!(managers.ex_point.get(13), expected_moxie);
+                let steps = crate::engine::packet::timeline::project_test(&result.frames).unwrap();
+                let mut effects = Vec::new();
+                crate::test_support::effects(&steps, &mut effects);
+                let slot = effects
+                    .iter()
+                    .position(|e| e.buff.as_ref().and_then(|b| b.buff_id) == Some(carrier))
+                    .unwrap();
+                let deposit = effects
+                    .iter()
+                    .position(|e| {
+                        e.buff_act_info.as_ref().is_some_and(|info| {
+                            info.act_id == Some(1139) && info.param == [expected_charge]
+                        })
+                    })
+                    .unwrap();
+                assert!(slot < deposit, "{event:?} passive {passive}");
+                assert_eq!(effects[deposit].reserve_id, carriers[0].uid);
+            }
+        }
+    }
+}
+
+#[test]
 fn round_start_harmonization_preserves_each_owned_passive_in_version_seven() {
     use crate::engine::runtime::determinism::ConditionRandomChoice;
 
