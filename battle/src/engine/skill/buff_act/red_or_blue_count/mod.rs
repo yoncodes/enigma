@@ -37,9 +37,7 @@ fn played_color(managers: &BattleManagers, action: &ActionEvent) -> Option<i32> 
         return None;
     }
     let played = managers.card.played().iter().find(|played| {
-        played.card_index == action.card_index
-            && played.caster_uid == action.source_uid
-            && played.skill_id == action.skill_id
+        played.card_index == action.card_index && played.caster_uid == action.source_uid
     })?;
     if CardMechanic.is_device_card(managers, &played.card) {
         return None;
@@ -58,6 +56,9 @@ pub fn rule_ops(
     let BattleEvent::AllyAction(action) = event else {
         return None;
     };
+    if !subscriber.owner_alive {
+        return Some(Vec::new());
+    }
     let [threshold, justice_skill, peace_skill, balance_skill] = subscriber.args.as_slice() else {
         return None;
     };
