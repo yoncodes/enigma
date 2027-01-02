@@ -52,12 +52,11 @@ pub(crate) fn runtime_rule_ops(
         .max(0)
         .saturating_mul(*permille)
         / 1000;
-    let amount = crate::engine::damage::handler::modified_heal(
+    let amount = crate::engine::damage::handler::modified_status_heal(
         base,
         source_uid,
         subscriber.owner_uid,
         managers,
-        &[],
     );
     if amount <= 0 {
         return Some(Vec::new());

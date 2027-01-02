@@ -5,6 +5,7 @@ mod buff_reentry;
 mod completion;
 mod defeating_hit;
 mod design_revision;
+mod ezra_blood;
 mod field_selected_casts;
 mod free_ultimate;
 mod glow_progress;

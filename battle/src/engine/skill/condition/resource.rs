@@ -110,13 +110,16 @@ pub fn blood_pool_max(_: i32, _: &str, args: &[String]) -> Option<ParsedConditio
 }
 
 pub fn blood_pool_value(_: i32, _: &str, args: &[String]) -> Option<ParsedConditionKind> {
-    Some(ParsedConditionKind::BloodPoolValue {
-        min: first_i32(args)?,
-        max: args.get(1).and_then(|arg| parse_i32(arg))?,
-        config_effect: args
-            .get(2)
-            .and_then(|arg| parse_i32(arg))
-            .unwrap_or_default(),
+    let (min, max, config_effect) = match args {
+        [min, max] => (parse_i32(min)?, parse_i32(max)?, 0),
+        [min, max, pool] => (parse_i32(min)?, parse_i32(max)?, parse_i32(pool)?),
+        _ => return None,
+    };
+    crate::engine::manager::gauge::GaugeKind::from_shared_pool_config_effect(config_effect)?;
+    (min >= 0 && max >= min).then_some(ParsedConditionKind::BloodPoolValue {
+        min,
+        max,
+        config_effect,
     })
 }
 

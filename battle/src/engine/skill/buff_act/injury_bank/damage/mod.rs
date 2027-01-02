@@ -1,5 +1,5 @@
 use crate::engine::{
-    damage::{handler::modified_heal, scale_permille},
+    damage::{handler::modified_status_heal, scale_permille},
     entity::attr::AttrId,
     manager::{
         BattleManagers,
@@ -71,7 +71,7 @@ pub(crate) fn plan(
                 )
                 && managers.hp.current(ally) > 0)
                 .then(|| {
-                    let amount = modified_heal(base_amount, uid, ally, managers, &[]);
+                    let amount = modified_status_heal(base_amount, uid, ally, managers);
                     HpHeal {
                         origin,
                         source_uid: uid,

@@ -338,6 +338,45 @@ fn parses_round_end_heat_scale_range_with_its_config_effect() {
 }
 
 #[test]
+fn blood_pool_value_rejects_malformed_ranges_and_unknown_pool_kinds() {
+    init_config();
+    let db = config::configs::get();
+    for opcode in [726101, 726103, 726203, 726210, 726302, 726304] {
+        let parse = |args: &str| {
+            parse_conditions(db, &format!("{opcode}#{args}"))[0]
+                .kind
+                .clone()
+        };
+        for (args, config_effect) in [("0#0", 0), ("0#0#0", 0), ("0#0#1", 1)] {
+            assert_eq!(
+                parse(args),
+                ParsedConditionKind::BloodPoolValue {
+                    min: 0,
+                    max: 0,
+                    config_effect,
+                }
+            );
+        }
+        for args in [
+            "5#9999#bad",
+            "5#9999#2",
+            "5#9999#1#0",
+            "5",
+            "5#4",
+            "-1#5",
+            "5#9999#",
+            "5##1",
+            "#5#9999",
+        ] {
+            assert!(
+                matches!(parse(args), ParsedConditionKind::Unsupported(_)),
+                "{opcode}#{args}"
+            );
+        }
+    }
+}
+
+#[test]
 fn parses_hurt_restraint_conditions_by_type() {
     init_config();
 
