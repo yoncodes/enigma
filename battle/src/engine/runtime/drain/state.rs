@@ -33,6 +33,7 @@ pub(super) type ActionReactionKey = (i64, i32, Option<usize>, DefinitionKey);
 
 #[derive(Default)]
 pub(super) struct ActionReactions {
+    pub(super) buff_removals: Vec<crate::engine::event::payload::BuffChangeEvent>,
     pub(super) skills: HashSet<ActionReactionKey>,
     pub(super) buff_targets: HashSet<OncePerTargetKey>,
     pub(super) hit_passives_released: bool,

@@ -90,6 +90,11 @@ pub(super) fn references_for_feature(
         Some(BuffActKind::SovereignCardUnlock) => {
             add_skill(&mut references, feature.args.first().copied());
         }
+        Some(BuffActKind::UseSkillByLayerOverCount) if feature.arguments_supported => {
+            references
+                .skills
+                .extend(feature.args[2..].chunks_exact(2).map(|pair| pair[1]));
+        }
         Some(BuffActKind::UseSkillByTarget) => {
             add_skill(&mut references, feature.args.get(1).copied());
         }

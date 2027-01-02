@@ -143,6 +143,7 @@ pub mod hedone_hurt_counter;
 pub mod hurt_to_progress;
 pub mod injury;
 pub mod injury_bank;
+mod layer_over_count;
 pub mod life_attack_fix_rate;
 pub mod lock_hp;
 pub mod lost_hp_add_extra_blood_pool_value;

@@ -4,6 +4,12 @@ use super::super::*;
 use crate::engine::skill::buff_act;
 
 buff_act_definitions! {
+    (1057, "UseSkillByLayerOverCount") => UseSkillByLayerOverCount,
+        event: EventKind::AllyAction, source: Owner, team: Same,
+        runtime: buff_act::layer_over_count::after_action,
+        supports: buff_act::layer_over_count::supports, parser: buff_act::layer_over_count::parse,
+        references: references_for_feature, effect_route: (402, 0),
+        wire: (buff_act::wire::BuffActWireDefinition::add(DefinitionKey::new(1057, "UseSkillByLayerOverCount"), &[EffectType::None as i32]));
     (808, "AttrByLayer") => AttrByLayer,
         source: Applier, timing: AfterHitPassives,
         scoped_runtime: buff_act::attr_by_layer::rule_ops,

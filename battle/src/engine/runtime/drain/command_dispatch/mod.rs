@@ -280,6 +280,21 @@ pub(super) fn drain_command(
     };
     state.defeats.hold_redefeat_events(&mut events);
     state.assist_actions.record_grants(&frame_path, &events);
+    // Record each committed removal once, including effects of nested passives.
+    // Independently completing actions have their own reaction scope.
+    if events
+        .iter()
+        .any(|event| matches!(event, BattleEvent::BuffRemoved(_)))
+        && let Some(path) = state.innermost_open_action(&frame_path)
+    {
+        state
+            .reactions(&path)
+            .buff_removals
+            .extend(events.iter().filter_map(|event| match event {
+                BattleEvent::BuffRemoved(change) => Some(*change),
+                _ => None,
+            }));
+    }
     let team_layer_settlements = managers.buff.settle_team_buff_layers(&events, catalog);
     bank_ally_crit_progress(managers, pool, catalog, &mut events);
     let mut event_groups = match &outcome {
@@ -765,6 +780,10 @@ pub(super) fn drain_command(
         )?;
     }
 
+    let previous_removals = completes_action.then(|| {
+        let removed = std::mem::take(&mut state.reactions(&frame_path).buff_removals);
+        managers.buff.replace_action_removals(removed)
+    });
     let reactions = publication::dispatch_after(
         DrainAccess {
             managers: &mut *managers,
@@ -784,7 +803,11 @@ pub(super) fn drain_command(
             death_groups: death_groups.as_deref(),
             was_skill_action_started,
         },
-    )?;
+    );
+    if let Some(previous) = previous_removals {
+        managers.buff.replace_action_removals(previous);
+    }
+    let reactions = reactions?;
     let mut after_publish = reactions.after_publish;
     let after_settlement = reactions.after_settlement;
     if releases_hit_passive_skills {

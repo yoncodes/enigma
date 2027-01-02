@@ -14,6 +14,7 @@ mod mushroom_group;
 mod nested_casts;
 mod opening_might;
 mod paid_ultimate;
+mod planet_removal;
 mod precognition;
 mod refrigerator;
 mod resource_commands;
