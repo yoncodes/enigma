@@ -15,7 +15,7 @@ condition_definitions! {
     [655036, 655038] "None" => none::enter_battle, companion_setup(event_trigger(EventKind::EntityEntered, None), &[(SetupStage::EnterBattleStatic, 0)]);
     [6] "None" => none::unconditional, setup_route(SetupStage::Unconditional, 0, &[]);
     [5021 as BATTLE_START_KEY] "EnterFight" => lifecycle::battle_start, reactivates_on(in_event_sibling_frame(setup_route(SetupStage::BattleStart, 0, &[])), &[EventKind::ReserveEntry, EventKind::WaveEntry, EventKind::EntityTransformed]);
-    [100 as ROUND_START_KEY] "None" => none::round_start, opening_owner_both_sides(setup_route(SetupStage::RoundStart, -1, &[]));
+    [100 as ROUND_START_KEY] "None" => none::round_start, opposing_array_entrant(opening_owner_both_sides(setup_route(SetupStage::RoundStart, -1, &[])));
     [101] "None" => none::round_start, opposing_array_setup(setup_route(SetupStage::RoundStartCondition, 101, &[]));
     [102 as ROUND_START_CONDITION_KEY] "None" => none::round_start, setup_route(SetupStage::RoundStartCondition, 102, &[]);
     [103] "None" => none::round_start, setup_route(SetupStage::RoundStart, 1, &[]);
@@ -60,12 +60,12 @@ condition_definitions! {
     [501000] "None" => none::qte_round_enter, event_trigger(EventKind::QteRoundEnter, None);
     [502000] "None" => none::qte_round_exit, event_trigger(EventKind::QteRoundExit, None);
     [30321] "None" => none::position_changed, reaction_targets_owner(event_trigger(EventKind::PositionChanged, None));
-    [301] "None" => none::small_round_end, event_trigger(EventKind::SmallRoundEnd, None);
-    [302 as ROUND_END_KEY] "None" => none::round_end, reaction_targets_owner(event_trigger(EventKind::RoundEnd, None));
+    [301] "None" => none::small_round_end, opposing_array_event(event_trigger(EventKind::SmallRoundEnd, None));
+    [302 as ROUND_END_KEY] "None" => none::round_end, opposing_array_event(reaction_targets_owner(event_trigger(EventKind::RoundEnd, None)));
     [305] "None" => none::round_end_after_settlement, group_reaction_v7(BehaviorKind::Summon, in_independent_frame(event_trigger(EventKind::RoundEndAfterOwnerSettlement, None)));
     [306] "None" => none::round_end, event_trigger(EventKind::RoundEnd, None);
     [98306] "IndicatorNum" => indicator::at_least, event_trigger(EventKind::RoundEnd, None);
-    [303] "None" => none::round_end_entity_settlement, reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None));
+    [303] "None" => none::round_end_entity_settlement, opposing_array_event(reaction_targets_owner(event_trigger(EventKind::RoundEndEntitySettlement, None)));
     [307] "None" => none::round_end_final_settlement, event_trigger(EventKind::RoundEndFinalSettlement, None);
     [304] "None" => none::round_end_after_settlement, reaction_targets_owner(event_trigger(EventKind::RoundEndAfterSettlement, None));
     [402 as AFTER_ATTACK_KEY] "None" => none::skill_after_attack, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
@@ -449,7 +449,7 @@ condition_definitions! {
     [25203] "UseExSkill" => trigger::parse_use_ex_skill_slot, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25204] "UseExSkill" => trigger::incoming_ultimate, incoming_attack_modifier(attack_target_observes(event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate))));
     [25208] "UseExSkill" => trigger::parse_use_ex_skill, qualifies_drivers(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)), &[DEVICE_CAST_KEY]);
-    [25210 as AFTER_ULTIMATE_KEY] "UseExSkill" => trigger::after_ultimate, reaction_targets_delegated_anchor(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
+    [25210 as AFTER_ULTIMATE_KEY] "UseExSkill" => trigger::after_ultimate, opposing_array_event(reaction_targets_delegated_anchor(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))));
     [564210] "BurnOverflow" => buff::main_burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [564203] "BurnOverflow" => buff::burn_overflow, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [25212] "UseExSkill" => trigger::action_ultimate, event_trigger(EventKind::AllyAction, None);
@@ -465,7 +465,7 @@ condition_definitions! {
     [502203 as IMMEDIATE_ACTIVE_USE_KEY] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));
     [502202] "ActiveUseSkill" => active_skill::active_use, incoming_attack_modifier(attack_target_observes(event_trigger(EventKind::SkillEffectStarted, Some(SkillPhase::Immediate))));
     [502208] "ActiveUseSkill" => active_skill::active_use, self_origin_damage_targets(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterDamage)));
-    [502210] "ActiveUseSkill" => active_skill::active_use, reaction_targets_causing_frame(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit)));
+    [502210] "ActiveUseSkill" => active_skill::active_use, opposing_array_event(reaction_targets_causing_frame(event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit))));
     [502402] "ActiveUseSkill" => active_skill::active_use, event_trigger(EventKind::SkillAction, Some(SkillPhase::AfterHit));
     [659212] "UseSkill" => active_skill::use_skill, event_trigger(EventKind::AllyAction, None);
     [66201] "UseSpecificSkill" => active_skill::specific_skill, event_trigger(EventKind::SkillAction, Some(SkillPhase::Immediate));

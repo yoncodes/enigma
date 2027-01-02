@@ -394,6 +394,282 @@ fn opposing_array_round_start_runs_for_its_living_field_receivers() {
 }
 
 #[test]
+fn opposing_array_early_round_grants_once_on_the_live_receiving_side() {
+    init_config();
+    let actor = |uid, team, hp| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        current_hp: Some(hp),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (source, field, status, amount) in [
+        (71600081, 20002, 7160022, 1),
+        (71600082, 20003, 7160023, 1),
+        (1173004, 20007, 117300101, 2),
+        (1173005, 20008, 4150001, 3),
+        (1173006, 20009, 117300301, 2),
+        (1173010, 20010, 117300301, 2),
+        (1201008, 20021, 117300301, 2),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![actor(10, 1, 1_000), actor(11, 1, 0)],
+                sub_entitys: vec![actor(12, 1, 1_000)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![actor(-1, 2, 1_000)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let catalog = SkillEffectCatalog::from_roots(config::configs::get(), [source], []);
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        managers
+            .field
+            .execute_command(FieldCommand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(50019, "AddMagicCircle"),
+                },
+                team: 2,
+                operation: FieldOperation::DeployIfAbsent {
+                    definition: FieldDefinition {
+                        field_id: field,
+                        duration: 4,
+                    },
+                    create_uid: -1,
+                    initial_level: 0,
+                    thresholds: Vec::new(),
+                },
+            })
+            .unwrap();
+        let mut rng = RoundDeterminism::with_seed(421);
+        drain::run_setup_stage(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut rng,
+            TargetContext {
+                current_round: 2,
+                ..Default::default()
+            },
+            SetupStage::RoundStart,
+            -1,
+        )
+        .unwrap();
+        assert_eq!(
+            managers.buff.buff_id_amount(10, status),
+            amount,
+            "field {field}"
+        );
+        for uid in [11, 12, -1] {
+            assert!(!managers.buff.has_buff_id(uid, status));
+        }
+    }
+}
+
+#[test]
+fn opposing_array_penalties_follow_the_casting_actor_and_exclude_the_ultimate_or_rank_three() {
+    use crate::engine::skill::action::{
+        SkillExecutionMode, SkillInvocation, SkillRequest, SkillTarget,
+    };
+    let db = crate::test_support::game_data();
+    let entity = |uid, team, pos| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(pos),
+        model_id: Some(3023),
+        current_hp: Some(1000),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(1000),
+            attack: Some(10),
+            ..Default::default()
+        }),
+        skill_group1: vec![30230111, 30230112, 30230113],
+        ex_skill: Some(30230131),
+        ..Default::default()
+    };
+    for (field, spell, expected) in [
+        (23001, 30230111, 850),
+        (23001, 30230131, 1000),
+        (23002, 30230111, 900),
+        (23002, 30230112, 900),
+        (23002, 30230113, 1000),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![entity(10, 1, 1), entity(11, 1, 2)],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![entity(-1, 2, 1)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog =
+            SkillEffectCatalog::from_roots(db, [231040171, 231040172, 231040173, spell], []);
+        managers
+            .field
+            .execute_command(FieldCommand {
+                origin: CommandOrigin {
+                    domain: RuleDomain::Behavior,
+                    key: DefinitionKey::new(50019, "AddMagicCircle"),
+                },
+                team: 2,
+                operation: FieldOperation::DeployIfAbsent {
+                    definition: FieldDefinition {
+                        field_id: field,
+                        duration: 3,
+                    },
+                    create_uid: -1,
+                    initial_level: 0,
+                    thresholds: Vec::new(),
+                },
+            })
+            .unwrap();
+        let mut cast = SkillInvocation::from(SkillRequest {
+            source_uid: 10,
+            skill_id: spell,
+        });
+        cast.target = SkillTarget::Explicit(-1);
+        cast.mode = SkillExecutionMode::Active;
+        cast.card_index = 1;
+        drain::run(
+            &mut managers,
+            &pool,
+            &catalog,
+            &mut RoundDeterminism::with_seed(421),
+            TargetContext {
+                current_round: 1,
+                ..Default::default()
+            },
+            [RuleOp::Skill(cast)],
+        )
+        .unwrap();
+        assert_eq!(
+            managers.hp.current(10),
+            expected,
+            "field {field} spell {spell}"
+        );
+        assert_eq!(managers.hp.current(11), 1000);
+    }
+}
+
+#[test]
+fn opposing_array_round_end_uses_current_or_max_life_once_until_removed() {
+    use crate::engine::event::kind::EventKind;
+    let db = crate::test_support::game_data();
+    let actor = |uid, team| FightEntityInfo {
+        uid: Some(uid),
+        team_type: Some(team),
+        position: Some(1),
+        current_hp: Some(800),
+        attr: Some(sonettobuf::HeroAttribute {
+            hp: Some(1_000),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    for (field, skill, phase, expected) in [
+        (20005, 901203653, EventKind::SmallRoundEnd, 750),
+        (20012, 11950033, EventKind::RoundEnd, 640),
+        (23001, 231040171, EventKind::RoundEndEntitySettlement, 680),
+        (23002, 231040172, EventKind::RoundEndEntitySettlement, 720),
+    ] {
+        let fight = Fight {
+            version: Some(7),
+            attacker: Some(FightTeam {
+                entitys: vec![actor(10, 1)],
+                sub_entitys: vec![FightEntityInfo {
+                    position: Some(-1),
+                    ..actor(11, 1)
+                }],
+                ..Default::default()
+            }),
+            defender: Some(FightTeam {
+                entitys: vec![actor(-1, 2)],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let pool = TargetPool::from_fight(&fight);
+        let mut managers = BattleManagers::seeded(&fight);
+        let catalog =
+            SkillEffectCatalog::from_roots(db, [skill, 231040173, 901203652, 11950032], []);
+        let origin = CommandOrigin {
+            domain: RuleDomain::Behavior,
+            key: DefinitionKey::new(50019, "AddMagicCircle"),
+        };
+        managers
+            .field
+            .execute_command(FieldCommand {
+                origin,
+                team: 2,
+                operation: FieldOperation::DeployIfAbsent {
+                    definition: FieldDefinition {
+                        field_id: field,
+                        duration: 3,
+                    },
+                    create_uid: -1,
+                    initial_level: 0,
+                    thresholds: Vec::new(),
+                },
+            })
+            .unwrap();
+        let settle = |managers: &mut BattleManagers| {
+            drain::run_owner_event(
+                managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::with_seed(421),
+                TargetContext {
+                    current_round: 2,
+                    ..Default::default()
+                },
+                BattleEvent::Kind(phase),
+                &[10, 11],
+            )
+            .unwrap()
+        };
+        let mut replay = managers.clone();
+        let result = settle(&mut managers);
+        let repeated = settle(&mut replay);
+        assert_eq!(
+            crate::engine::packet::timeline::project_test(&result.frames).unwrap(),
+            crate::engine::packet::timeline::project_test(&repeated.frames).unwrap()
+        );
+        assert_eq!(managers.hp.current(10), expected, "field {field}");
+        assert_eq!(managers.hp.current(11), 800);
+        assert_eq!(managers.hp.current(-1), 800);
+        managers
+            .field
+            .execute_command(FieldCommand {
+                origin,
+                team: 2,
+                operation: FieldOperation::Remove,
+            })
+            .unwrap();
+        settle(&mut managers);
+        assert_eq!(
+            managers.hp.current(10),
+            expected,
+            "field {field} after removal"
+        );
+    }
+}
+
+#[test]
 fn poison_array_condition_is_owned_by_living_opposing_entry_lanes() {
     init_config();
     let entity = |uid, team, hp| FightEntityInfo {

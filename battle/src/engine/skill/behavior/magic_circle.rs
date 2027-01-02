@@ -347,7 +347,8 @@ pub fn active_self_skills(
 }
 
 pub use opposing::route_gaps as opposing_array_route_gaps;
-pub(crate) use opposing::supports_setup as supports_opposing_setup;
+pub(crate) use opposing::setup_by_side as opposing_setup_by_side;
+pub(crate) use opposing::supports_event as supports_opposing_event;
 
 mod opposing;
 

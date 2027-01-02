@@ -45,7 +45,7 @@ pub const fn definition(
         reactivation_events: metadata.reactivation_events,
         setup_frame_scope: metadata.setup_frame_scope,
         setup_multiplicity: metadata.setup_multiplicity,
-        opposing_array_setup: metadata.opposing_array_setup,
+        opposing_array: metadata.opposing_array,
         defender_setup_after_power_clear: metadata.defender_setup_after_power_clear,
         round_start_card_behaviors: metadata.round_start_card_behaviors,
         opening_owner_eligibility: metadata.opening_owner_eligibility,
@@ -91,7 +91,7 @@ pub const fn predicate(dependencies: &'static [EventKind]) -> ConditionMetadata 
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         setup_multiplicity: SetupMultiplicity::PerSkill,
-        opposing_array_setup: false,
+        opposing_array: None,
         defender_setup_after_power_clear: false,
         round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
@@ -146,7 +146,7 @@ pub const fn event_trigger(event: EventKind, phase: Option<SkillPhase>) -> Condi
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         setup_multiplicity: SetupMultiplicity::PerSkill,
-        opposing_array_setup: false,
+        opposing_array: None,
         defender_setup_after_power_clear: false,
         round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
@@ -196,7 +196,7 @@ pub const fn setup_route(
         reactivation_events: &[],
         setup_frame_scope: SetupFrameScope::Entity,
         setup_multiplicity: SetupMultiplicity::PerSkill,
-        opposing_array_setup: false,
+        opposing_array: None,
         defender_setup_after_power_clear: false,
         round_start_card_behaviors: &[],
         opening_owner_eligibility: OpeningOwnerEligibility::PlayerSide,
@@ -230,7 +230,17 @@ pub(super) const fn defender_setup_after_power_clear(
 }
 
 pub const fn opposing_array_setup(mut metadata: ConditionMetadata) -> ConditionMetadata {
-    metadata.opposing_array_setup = true;
+    metadata.opposing_array = Some(OpposingArrayRoute::SetupBySide);
+    metadata
+}
+
+pub const fn opposing_array_entrant(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opposing_array = Some(OpposingArrayRoute::SetupPerEntrant);
+    metadata
+}
+
+pub const fn opposing_array_event(mut metadata: ConditionMetadata) -> ConditionMetadata {
+    metadata.opposing_array = Some(OpposingArrayRoute::Event);
     metadata
 }
 
