@@ -56,6 +56,12 @@ pub(in crate::engine::manager::card) fn execute(
         )?,
         CardCommand::InsertSovereign(insert) => sovereign::insert(manager, insert)?,
         CardCommand::AddGenerated(add) => hand::add_generated(manager, add)?,
+        CardCommand::AddSpecial {
+            origin,
+            target_uid,
+            team_type,
+            skill_id,
+        } => hand::add_special(manager, origin, target_uid, team_type, skill_id)?,
         CardCommand::AddSkill3(add) => hand::add_skill3(manager, add)?,
         CardCommand::AddHedone(add) => hand::add_hedone(manager, add)?,
         CardCommand::AddUniversal(add) => hand::add_universal(manager, add)?,

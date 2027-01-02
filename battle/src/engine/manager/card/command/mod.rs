@@ -533,6 +533,12 @@ pub enum CardCommand {
         card_index: usize,
     },
     AddGenerated(CardAddGenerated),
+    AddSpecial {
+        origin: CommandOrigin,
+        target_uid: i64,
+        team_type: i32,
+        skill_id: i32,
+    },
     AddSkill3(CardAddSkill3),
     AddHedone(CardAddHedone),
     InsertSovereign(CardInsertSovereign),

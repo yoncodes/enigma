@@ -47,6 +47,10 @@ pub(super) fn supports_redeal(behavior: &ParsedBehavior) -> bool {
     behavior.raw_arity == 0 && super::registry::arguments::none(behavior)
 }
 
+pub(super) fn supports_special_card(behavior: &ParsedBehavior) -> bool {
+    behavior.raw_arity == 1 && matches!(behavior.args.as_slice(), [skill_id] if *skill_id > 0)
+}
+
 pub(super) struct Handler;
 
 impl BehaviorHandler for Handler {
@@ -54,6 +58,12 @@ impl BehaviorHandler for Handler {
         if behavior.spec.kind == BehaviorKind::RemoveBuffToEnchant {
             return RuleReferences {
                 buffs: behavior.args.first().copied().into_iter().collect(),
+                ..Default::default()
+            };
+        }
+        if behavior.spec.kind == BehaviorKind::AddSpCard {
+            return RuleReferences {
+                skills: behavior.arg(0).into_iter().collect(),
                 ..Default::default()
             };
         }
@@ -79,6 +89,18 @@ impl BehaviorHandler for Handler {
     }
 
     fn emit_ops(context: BehaviorOpContext<'_>, behavior: &ParsedBehavior) -> Option<Vec<RuleOp>> {
+        if behavior.spec.kind == BehaviorKind::AddSpCard {
+            let skill_id = behavior.arg(0)?;
+            context.managers.try_catalog()?.skill_hero_id(skill_id)?;
+            return Some(vec![RuleOp::Command(BattleCommand::Card(
+                CardCommand::AddSpecial {
+                    origin: super::command_origin(behavior)?,
+                    target_uid: context.target_uid,
+                    team_type: context.pool.team_type(context.target_uid)?,
+                    skill_id,
+                },
+            ))]);
+        }
         if behavior.spec.kind == BehaviorKind::ReleaseStoredPrecasts {
             return Some(crate::engine::skill::buff_act::stored_precast::release_now(
                 context.managers,

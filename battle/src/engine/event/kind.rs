@@ -32,6 +32,7 @@ pub enum EventKind {
     BloodtitheChanged,
     HeatScaleChanged,
     GaugeChanged,
+    IndicatorAdded,
     CardChanged,
     SovereignCardCreated,
     SovereignUnlock,

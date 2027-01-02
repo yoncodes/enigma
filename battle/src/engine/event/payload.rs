@@ -429,6 +429,9 @@ pub enum BattleEvent {
         winning_team: i32,
     },
     ExPointChanged(ExPointChangeEvent),
+    IndicatorAdded {
+        indicator_id: i32,
+    },
     UltimateMoxiePaid(UltimateMoxiePaidEvent),
     ExPointOverflow(ExPointChangeEvent),
     EurekaChanged(EurekaChangeEvent),
@@ -530,6 +533,7 @@ impl BattleEvent {
             | Self::FieldChanged(_)
             | Self::FieldTransferred { .. }
             | Self::TeamBuffLayersSettled(_)
+            | Self::IndicatorAdded { .. }
             | Self::BuffsSettled(_)
             | Self::PostSettlement(_)
             | Self::AfterSideFinalExpiry(_)
@@ -583,6 +587,7 @@ impl BattleEvent {
             | Self::FieldChanged(_)
             | Self::FieldTransferred { .. }
             | Self::TeamBuffLayersSettled(_)
+            | Self::IndicatorAdded { .. }
             | Self::BuffsSettled(_)
             | Self::PostSettlement(_)
             | Self::AfterSideFinalExpiry(_)
@@ -638,6 +643,7 @@ impl BattleEvent {
             Self::EntityDied(_) => EventKind::EntityDied,
             Self::BattleTerminalCommitted { .. } => EventKind::BattleTerminalCommitted,
             Self::ExPointChanged(_) => EventKind::ExPointChanged,
+            Self::IndicatorAdded { .. } => EventKind::IndicatorAdded,
             Self::UltimateMoxiePaid(_) => EventKind::UltimateMoxiePaid,
             Self::ExPointOverflow(_) => EventKind::ExPointOverflow,
             Self::EurekaChanged(_) => EventKind::EurekaChanged,

@@ -256,10 +256,17 @@ pub(crate) fn execute_rule_op(
                 Ok(RuleOutcome::EffectMarkers(markers))
             }
         }
-        RuleOp::Command(BattleCommand::Indicator(command)) => managers
-            .execute_indicator(command)
-            .map(RuleOutcome::EffectMarker)
-            .map_or(Ok(RuleOutcome::StateChanged), Ok),
+        RuleOp::Command(BattleCommand::Indicator(command)) => {
+            let Some(marker) = managers.execute_indicator(command) else {
+                return Ok(RuleOutcome::StateChanged);
+            };
+            if command.amount > 0 {
+                events.push(BattleEvent::IndicatorAdded {
+                    indicator_id: command.indicator_id,
+                });
+            }
+            Ok(RuleOutcome::EffectMarker(marker))
+        }
         RuleOp::Command(BattleCommand::IndicatorClear(command)) => managers
             .execute_indicator_clear(command)
             .map(RuleOutcome::EffectMarker)
