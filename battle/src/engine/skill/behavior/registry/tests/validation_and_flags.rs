@@ -120,9 +120,13 @@ fn attribute_damage_is_an_exact_targeted_genesis_route() {
     assert!(definition.destination);
     assert!(definition.supports.unwrap()(&supported));
     for args in [
-        vec![0, crate::engine::entity::attr::AttrId::Hp.id(), 100],
+        vec![0, crate::engine::entity::attr::AttrId::Hp.id(), 0],
         vec![1, crate::engine::entity::attr::AttrId::Attack.id(), 100],
-        vec![1, crate::engine::entity::attr::AttrId::Hp.id(), 200],
+        vec![2, crate::engine::entity::attr::AttrId::Hp.id(), 200],
+        vec![3, crate::engine::entity::attr::AttrId::Attack.id(), 200],
+        vec![1, 101, -1],
+        vec![0, 101],
+        vec![0, 101, 80, 1],
     ] {
         assert!(!definition.supports.unwrap()(&ParsedBehavior::from_spec(
             BehaviorSpec::new(10006, "Damage"),

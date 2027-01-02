@@ -924,3 +924,58 @@ fn round_end_seed_batches_defeated_defender_dead_effects_into_one_trailing_step(
         "all round-end Seed deaths should flush together in one trailing step"
     );
 }
+
+#[test]
+fn niuyang_round_end_deals_one_max_hp_tick_per_element_layer() {
+    let db = crate::test_support::game_data();
+    for status in [7160022, 7160023] {
+        for layers in [1, 2] {
+            let fight = Fight {
+                version: Some(7),
+                attacker: Some(FightTeam {
+                    entitys: vec![FightEntityInfo {
+                        uid: Some(10),
+                        team_type: Some(1),
+                        position: Some(1),
+                        current_hp: Some(1_000),
+                        attr: Some(sonettobuf::HeroAttribute {
+                            hp: Some(1_000),
+                            ..Default::default()
+                        }),
+                        passive_skill: vec![71600085],
+                        buffs: vec![sonettobuf::BuffInfo {
+                            uid: Some(201),
+                            buff_id: Some(status),
+                            layer: Some(layers),
+                            from_uid: Some(10),
+                            duration: Some(-1),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let pool = TargetPool::from_fight(&fight);
+            let catalog = SkillEffectCatalog::from_fight(db, &fight);
+            let mut managers = BattleManagers::seeded(&fight);
+            crate::engine::runtime::schedule::run_attacker_round_end(
+                &mut managers,
+                &pool,
+                &catalog,
+                &mut RoundDeterminism::with_seed(421),
+                TargetContext {
+                    current_round: 2,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                managers.hp.current(10),
+                1000 - 80 * layers,
+                "status {status} layers {layers}"
+            );
+        }
+    }
+}
